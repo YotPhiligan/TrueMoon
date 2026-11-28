@@ -37,6 +37,9 @@ public static class UiBuildExtensions
         /// <summary>Creates and populates a panel.</summary>
         public UiControl<Panel, TData> Panel(params Element[] children) => ui.Create<Panel>().WithChildren(children);
 
+        /// <summary>Creates a grid; declare its tracks with <c>WithRows</c> and <c>WithColumns</c>, then place cells.</summary>
+        public UiControl<Grid, TData> Grid() => ui.Create<Grid>();
+
         /// <summary>Creates a bordered content container.</summary>
         public UiControl<Border, TData> Border(Element? child = null) => ui.Create<Border>().Content(child);
 
@@ -296,6 +299,57 @@ public static class UiBuildExtensions
         {
             control.Element.BindItems(items, factory, keySelector, rebind);
             return control;
+        }
+    }
+
+    extension<TData>(UiControl<Grid, TData> grid)
+    {
+        /// <summary>Replaces the row definitions from a specification such as <c>"Auto, 1*, 96"</c>.</summary>
+        public UiControl<Grid, TData> WithRows(string specification)
+        {
+            grid.Element.SetRows(specification);
+            return grid;
+        }
+
+        /// <summary>Replaces the column definitions from a specification such as <c>"Auto, 1*, 96"</c>.</summary>
+        public UiControl<Grid, TData> WithColumns(string specification)
+        {
+            grid.Element.SetColumns(specification);
+            return grid;
+        }
+
+        /// <summary>Replaces the row definitions with typed lengths.</summary>
+        public UiControl<Grid, TData> WithRows(GridLength[] lengths)
+        {
+            grid.Element.SetRows(lengths);
+            return grid;
+        }
+
+        /// <summary>Replaces the column definitions with typed lengths.</summary>
+        public UiControl<Grid, TData> WithColumns(GridLength[] lengths)
+        {
+            grid.Element.SetColumns(lengths);
+            return grid;
+        }
+
+        /// <summary>Sets the distance between rows in logical pixels.</summary>
+        public UiControl<Grid, TData> RowSpacing(float spacing) => grid.SetValue(global::TrueMoon.Argentis.Layout.Grid.RowSpacingProperty, spacing);
+
+        /// <summary>Sets the distance between columns in logical pixels.</summary>
+        public UiControl<Grid, TData> ColumnSpacing(float spacing) => grid.SetValue(global::TrueMoon.Argentis.Layout.Grid.ColumnSpacingProperty, spacing);
+
+        /// <summary>Places a child in one cell. The placement is validated before the child enters the tree.</summary>
+        public UiControl<Grid, TData> Cell(int row, int column, Element child)
+        {
+            grid.Element.Cell(row, column, child);
+            return grid;
+        }
+
+        /// <summary>Places a child over a span of cells. The placement is validated before the child enters the tree.</summary>
+        public UiControl<Grid, TData> Cell(int row, int column, int rowSpan, int columnSpan, Element child)
+        {
+            grid.Element.Cell(row, column, rowSpan, columnSpan, child);
+            return grid;
         }
     }
 

@@ -99,6 +99,15 @@ internal sealed class ConsumerView : View<ConsumerModel>
             _richEditor = ui.RichTextEditor().Height(80).Configure(editor => editor.Text = "Rich text from NuGet"),
             child,
             (_rows = ui.VStack().BindItems(model.Items, rows.Create).Element),
+            (ui.Grid().Named("TrackGrid")
+                .WithRows("Auto, Auto")
+                .WithColumns("Auto, 1*, 96")
+                .RowSpacing(4)
+                .ColumnSpacing(6)
+                .Cell(0, 0, ui.Text("Grid label"))
+                .Cell(0, 1, ui.Text("Grid value"))
+                .Cell(0, 2, ui.Text("mm"))
+                .Cell(1, 0, 1, 2, ui.Text("Grid span across two columns")).Element),
             ui.Button("Rename").WithRole(ConsumerViewRoles.PrimaryAction).Named("RenameButton")
                 .OnClick(() => model.Name = "Button update"))
             .Padding(16));
@@ -120,6 +129,22 @@ internal sealed class ConsumerView : View<ConsumerModel>
                 Require(_child.IsAttached && _child.Padding == new Thickness(3) && _child.Child is Text { Value: "Package consumer" },
                     "Direct child creation, style or binding failed.");
                 Require(_rows.Items.Count == 2, "The collection did not create its initial rows.");
+                var tracks = this.TrackGrid;
+                Require(tracks.Rows.Count == 2 && tracks.Columns.Count == 3,
+                    "The packaged track specification did not build rows and columns.");
+                Require(tracks.Rows[0].Length.Kind == GridLengthKind.Auto && tracks.Columns[1].Length.Kind == GridLengthKind.Star &&
+                    tracks.Columns[2].Length.Kind == GridLengthKind.Pixel,
+                    "The packaged track specification lost a length kind.");
+                Require(tracks.Items.Count == 4 && tracks.Items[1].Get(Grid.ColumnProperty) == 1 &&
+                    tracks.Items[3].Get(Grid.RowProperty) == 1 && tracks.Items[3].Get(Grid.ColumnSpanProperty) == 2,
+                    "The packaged cells or their attached placement are missing.");
+                Require(tracks.Items[2].Bounds.Width == 96 && tracks.Items[0].Bounds.X < tracks.Items[1].Bounds.X &&
+                    tracks.Items[1].Bounds.X + tracks.Items[1].Bounds.Width <= tracks.Items[2].Bounds.X + 0.5f,
+                    "The packaged pixel and star columns were not laid out as specified.");
+                Require(tracks.Items[3].Bounds.Width > tracks.Items[0].Bounds.Width &&
+                    Math.Abs(tracks.Items[3].Bounds.X + tracks.Items[3].Bounds.Width -
+                        (tracks.Items[1].Bounds.X + tracks.Items[1].Bounds.Width)) <= 0.5f,
+                    "The packaged span cell did not cover the two columns it declares.");
                 _first = (ConsumerRow)_rows.Items[0];
                 _second = (ConsumerRow)_rows.Items[1];
                 Require(ReferenceEquals(_first.DataContext, _model.Items[0]) && ReferenceEquals(_second.DataContext, _model.Items[1]) &&

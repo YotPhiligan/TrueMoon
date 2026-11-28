@@ -399,3 +399,33 @@ children, drafts and selection; there are no timers, file IO or idle redraw.
 Collapse, docking, cursor shapes and OS accessibility are outside v1. Style
 Divider.Background/Foreground with local properties or a typed View style;
 colors default to semantic theme states.
+
+## Grid layout (UIA4.12 stage A)
+
+`Grid` places children on rows and columns: `Layout/Grid.cs`, `Layout/GridTrack.cs` and
+`Layout/GridLength.cs`. It emits cell rectangles only — `Margin`, `Padding`, `Min`/`Max`,
+`Width`/`Height` and alignment stay in `Element.Measure`/`Arrange`.
+
+Track lengths are `GridLength.Auto`, `GridLength.Star(share)` or `GridLength.Pixel(extent)`, or a
+specification such as `SetColumns("Auto, 1*, 96")`. Tracks carry `Minimum` and `Maximum`, and an
+invalid length, share, bound or specification fails before the tree changes. Placement uses the
+attached properties `Grid.RowProperty`, `Grid.ColumnProperty`, `Grid.RowSpanProperty`,
+`Grid.ColumnSpanProperty`, `Grid.RowSpacingProperty` and `Grid.ColumnSpacingProperty`; the fluent
+`.Cell(row, column, child)` and `.Cell(row, column, rowSpan, columnSpan, child)` write the same
+attached values, so a style, a binding or a later rewrite addresses the same placement. Changing the
+placement of an attached child moves it without rebuilding the grid.
+
+Resolution runs columns first, then rows: `Auto` takes the largest single-cell request and then grows
+for a span, `Pixel` keeps its extent, and `Star` shares what the other tracks leave, proportionally to
+its share and inside its bounds. There is no iterate-to-convergence loop — a third measure pass covers
+only cells that span rows or sit in a starred row. A `Star` track on an open-ended axis (the scroll
+axis of `ScrollViewer`) stays at its track minimum, so scrolling content declares `Auto` tracks. When
+one axis is too small, starred tracks fall back to their minimum first and `Auto`/`Pixel` tracks do not
+shrink: content overflows the grid instead of being clipped. Overlapping cells are allowed and paint in
+child order, like `Panel`.
+
+`SharedSizeGroup` and `SharedSizeScope` are not part of this stage and are not shipped: grids do not
+share sizes. Until stage D, an equal label width across grids uses an explicit `Pixel` track. The
+measured pair against the manual nested-stack shape is in
+`docs/alloy/PERFORMANCE_BASELINE.md` (`layout-grid`); the grid adds no allocations to a steady layout
+pass, and adopting it in a screen is decided from those numbers.

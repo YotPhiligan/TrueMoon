@@ -4,6 +4,65 @@
 ## Текущее состояние
 
 
+<a id="uia412a-grid-stage-a-2026-11-28"></a>
+28.11.2026 — UIA4.12, этап A (адресная сетка в движке): `Grid`, `GridTrack` и `GridLength` в
+`Argentis/Layout/Grid.cs`, `GridTrack.cs`, `GridLength.cs`. Контрол выдаёт только прямоугольники
+ячеек — `Margin`, `Padding`, `Min`/`Max`, `Width`/`Height` и выравнивание остаются в
+`Element.Measure`/`Arrange`. Дорожки: `Auto`/`Star(share)`/`Pixel` типизированно или спецификацией
+`SetColumns("Auto, 1*, 96")`, у дорожки `Minimum`/`Maximum`; отказ приходит до изменения дерева
+(отрицательный `Pixel`, share ≤ 0, `Maximum` меньше `Minimum`, `1**`, незнакомый токен — в сообщении
+параметр, позиция и значение). Размещение — attached-свойства `Grid.RowProperty`, `ColumnProperty`,
+`RowSpanProperty`, `ColumnSpanProperty`, `RowSpacingProperty`, `ColumnSpacingProperty` и fluent
+`.Cell(...)` из `Views/UiBuildExtensions.cs`, который пишет те же attached-значения; `Grid`
+зарегистрирован в `Alloy/Runtime/UiControlFactories.cs`, поэтому доступен обычным сессиям и View.
+Разрешение: сначала колонки, затем строки; `Auto` доращивается под span, `Star` делит остаток
+пропорционально share внутри границ; третий проход measure получают только cells с span по строкам и
+cells в `Star`-строке. `Star` на открытой оси остаётся на `Minimum`, при нехватке оси `Star` падает к
+`Minimum`, `Auto`/`Pixel` не сжимаются — контент выходит за сетку; перекрытие ячеек разрешено и
+рисуется в порядке детей. Граница этапа зафиксирована в `TrueMoon.Argentis/PACKAGE.md`:
+`SharedSizeGroup`/`SharedSizeScope` в поставке отсутствуют. Версия сборки
+`1.2611.28.1-alpha` → `1.2611.28.2-alpha`.
+
+Проверки этого прогона: `TrueMoon.Alloy.Tests` — 1359 пройдено, 0 не пройдено (из них новые
+`GridLayoutTests` — 22 теста: `Auto`/`Pixel`/`Star`, пропорция share, `Star` на открытой оси,
+переполнение при малой оси, дорастание `Auto` под span и отказ при `Maximum`, скрытые дети,
+перекрытие, `Margin` и выравнивание, адресная смена размещения у присоединённого ребёнка, отказ
+`.Cell` до принятия ребёнка, отказ размещения вне дорожек, разбор спецификации и её диагностика);
+`TrueMoon.Argentis.Generator.Tests` — 38 пройдено (новые `GridCellTests` — 2 теста: именованная часть
+и выводимая роль внутри `.Cell(...)`, генератор править не пришлось); 
+`TrueMoon.Alloy.Hosting.Tests` — 225 пройдено. Сборка `TrueMoon.slnx` в Release — 0 ошибок.
+`TrueMoon.Aether.Editor.Tests` и нативные smoke этого среза не запускались: `Grid` пока не имеет
+прикладного потребителя, пиксельных проверок сетки нет.
+
+Стенд: новая группа `layout-grid` (8 замеряемых операций + `NoOp`, размеры 8/64/512 ячеек) в
+`Benchmarks/TrueMoon.Argentis.Benchmarks/LayoutGrid.cs`; `WorkloadVerification.GridLayout` проверяет,
+что сетка и её ручной компаратор дают одну геометрию (ширина звёздной колонки ±0.5, одинаковая полная
+высота, одинаковый `x` колонки значения, реакция на сужение слота и на более длинную подпись) —
+`--verify` даёт `VIEW_BASELINE_VERIFIED`. Первый замер — `TestResults/ViewBaseline/run-grid-stageA-01`
+(6 процессов, 54 результата): стационарный проход сетки не аллоцирует вовсе (0 байт против 120…44 272
+байт у ручной формы), `StarRemeasure` у сетки быстрее (71/70 µs против 96/93 µs при 512), а чистый
+`MeasureRepeat` и сборка сцены — дороже (49/49 против 3/3 µs и 501/508 против 78/76 µs при
+аллокаций меньше на 45 472 байта); механизм разницы по времени не установлен. Полные пары, читка и
+решение о применении — [база стоимости](PERFORMANCE_BASELINE.md#uia412a-grid-layout-2026-11-28).
+
+Пакетный профиль `view-composition` (`ManualTests/AlloyPackageConsumer`) расширен consumer-сценарием
+сетки: `ui.Grid().Named("TrackGrid").WithRows/WithColumns/RowSpacing/ColumnSpacing/Cell(...)` с span
+через две колонки и проверкой `Bounds` после layout — `TestResults/AlloyPackages/run-grid-stageA-02`,
+9 пакетов `1.2611.28.2-alpha.ui.20261128125453253`, consumers `generated` и `di-only`, Debug,
+raster и opengl — пройдены. Этот профиль и нашёл две ошибки в самом проверочном коде consumer
+(порядок аргументов перегрузки `.Cell(row, column, rowSpan, columnSpan, child)` и разбор
+`GridLength` через `Kind`, а не вымышленные `IsStar`/`IsPixel`) — в репозитории они исправлены до
+приёмки.
+
+Особенность инструментальной проверки этого прогона: языковой сервер C# удерживает Debug-выходы
+`TrueMoon.Argentis.Generator.dll`, поэтому Debug-сборка этого проекта прерывается MSB3027/MSB3021,
+снимок проекта `TrueMoon.Argentis.Benchmarks` в языковом сервере ссылается на устаревшую сборку
+`TrueMoon.Argentis` и выдаёт CS0246/CS0103 на `Grid` и `GridLength` в новом файле стенда. Roslyn
+из MSBuild те же файлы компилирует: Release-сборка решения — 0 ошибок, а Debug `TrueMoon.Argentis`
+с `-p:BuildProjectReferences=false` собирается и содержит новые типы. Проверка этого среза
+выполнялась в профиле Release/net11.0.
+
+
 <a id="uia41-keyed-rebind-allocation-2026-11-28"></a>
 28.11.2026 — UIA4.1 (снятие источника в привязке списков): `CollectionBinding` больше не аллоцирует
 массив снапшота на каждое обновление и не держит четыре словаря. Источник копируется в переиспользуемый
@@ -527,16 +586,22 @@ Editor/OpenGL в обеих темах. Цели ввода адресованы
 
 ## Следующий конкретный шаг
 
-**Ближайший движковый шаг:** [UIA4.12, этап A](PLAN.md#uia412-chrome-layout-plan) — базовый
-`Grid` с `.Cell` и attached-размещением. Миграция хедера и стиль подсказки следуют отдельно;
-`SharedSizeGroup` — только этап D. Независимо запланирован [прикладной срез keyed BindItems](PLAN.md#editor-keyed-snapshot-lists)
-для статусного popup и кнопок слотов инспектора, без нового API. Это план, новой приёмки нет.
+**Ближайший движковый шаг:** [UIA4.13, этап B](PLAN.md#uia412-chrome-layout-plan) — перевести хедер
+Editor (`EditorHeaderView.HeaderLayout` и `FileActions`) на `Grid`/`HStack` с хит-тестом по `Bounds`
+живых целей и `ConditionalContent` только для файловых кнопок; граница 368 логических единиц
+проверяется ниже/на/выше, фокус при удалении сфокусированной кнопки переносится явно. Стиль подсказки —
+этап C, `SharedSizeGroup` — только этап D. Независимо запланирован [прикладной срез keyed BindItems](PLAN.md#editor-keyed-snapshot-lists)
+для статусного popup и кнопок слотов инспектора, без нового API. Этап A закрыт
+([запись](#uia412a-grid-stage-a-2026-11-28)); `Grid` поставляется без приложения-потребителя, его
+применение в экране решается по замеру. Это план, новой приёмки этапов B…F нет.
 
 ### Состояние View-слоя
 
 Результаты закрытого объёма [UIA4.1–UIA4.10](HISTORY.md#uia4-completed) и границы проверок
 собраны в истории. Виртуализация плоских списков (`VirtualizingStack`, `BindVirtualizedItems`)
-проверена в движке, но пока не имеет прикладного потребителя. Разбор стоимости массовой
+проверена в движке, но пока не имеет прикладного потребителя; адресная сетка `Grid` (этап A)
+проверена тестами движка, генератора, пакетным consumer и замером, но тоже без прикладного
+потребителя. Разбор стоимости массовой
 смены значений оставил [кандидат для измерений](#uia41-keyed-rebind-allocation-2026-11-28),
 а не принятый этап оптимизации. UIA4.11 остаётся вне ближайшей очереди.
 

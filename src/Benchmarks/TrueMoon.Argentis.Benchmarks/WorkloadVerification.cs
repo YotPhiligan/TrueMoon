@@ -27,6 +27,7 @@ internal static class WorkloadVerification
         PropertyBinding();
         ConditionalSlot();
         TreeSync();
+        GridLayout();
     }
 
     private static void NodeLifecycle()
@@ -299,5 +300,41 @@ internal static class WorkloadVerification
         deferred.Run();
         Check(deferred.Passes == 2, "engine window reopens for the next operation");
         deferred.Cleanup();
+    }
+
+    /// <summary>The grid scene must resolve real tracks and its manual comparator must land on the same cells, so the
+    /// layout-grid pair measures the container instead of two different shapes.</summary>
+    private static void GridLayout()
+    {
+        const int cells = 8;
+        var text = new FixedTextLayout();
+        using var grid = GridScene.BuildGrid(cells);
+        using var manual = GridScene.BuildManual(cells);
+        Check(grid.Items.Count == cells, "grid cells");
+        Check(manual.Items.Count == GridScene.Rows(cells), "manual rows");
+
+        grid.Measure(Scene.Available, text);
+        grid.Arrange(Scene.Slot);
+        manual.Measure(Scene.Available, text);
+        manual.Arrange(Scene.Slot);
+
+        var firstLine = (HStack)manual.Items[0];
+        var star = GridScene.ManualStarWidth(HeadlessSurface.Width);
+        Check(grid.Columns.Count == GridScene.CellsPerRow && grid.Rows.Count == GridScene.Rows(cells), "grid tracks");
+        Check(Math.Abs(grid.Items[1].Bounds.Width - star) <= 0.5, "grid star column fills the remainder");
+        Check(Math.Abs(firstLine.Items[1].Bounds.Width - star) <= 0.5, "manual comparator gives the same width");
+        Check(Math.Abs(grid.DesiredSize.Height - manual.DesiredSize.Height) <= 0.5, "both shapes are the same height");
+        Check(Math.Abs(grid.Items[2].Bounds.X - firstLine.Items[2].Bounds.X) <= 0.5, "the value column starts at the same x");
+
+        var narrower = new Size(HeadlessSurface.Width - 100, HeadlessSurface.Height);
+        grid.Invalidate(Invalidation.Layout);
+        grid.Measure(narrower, text);
+        grid.Arrange(new Rect(0, 0, narrower.Width, HeadlessSurface.Height));
+        Check(Math.Abs(grid.Items[1].Bounds.Width - (star - 100)) <= 0.5, "the star column follows a narrower slot");
+
+        ((Text)grid.Items[0]).Value = "verified-field-name-that-is-longer";
+        grid.Measure(narrower, text);
+        grid.Arrange(new Rect(0, 0, narrower.Width, HeadlessSurface.Height));
+        Check(grid.Items[0].Bounds.Width > 0 && grid.Items[1].Bounds.X > grid.Items[0].Bounds.X + grid.Items[0].Bounds.Width, "a longer label moves the next column");
     }
 }

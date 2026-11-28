@@ -20,14 +20,15 @@ internal sealed record CaseDescriptor(string Group, string Method, Func<int, IUi
 /// <summary>The permanent UIA4.2 case set. Every group also measures <c>NoOp</c> as its harness floor.</summary>
 internal static class Cases
 {
-    internal static readonly string[] Groups = ["node-cost", "view-node", "property-access", "property-store", "collection-binding", "keyed-binding", "virtualized-binding", "property-binding", "conditional-slot", "tree-sync"];
+    internal static readonly string[] Groups = ["node-cost", "view-node", "property-access", "property-store", "collection-binding", "keyed-binding", "virtualized-binding", "property-binding", "conditional-slot", "tree-sync", "layout-grid"];
 
     /// <summary>Scene sizes per group: rows for the scene and binding groups, nodes for <c>property-store</c>, binding
-    /// count for <c>property-binding</c>.</summary>
+    /// count for <c>property-binding</c>, cells for <c>layout-grid</c>.</summary>
     internal static int[] Sizes(string group) => group switch
     {
         "property-store" => [39, 312, 2496],
         "property-binding" => [1, 64, 512],
+        "layout-grid" => [8, 64, 512],
         _ => [39, 312, 2496],
     };
 
@@ -43,6 +44,7 @@ internal static class Cases
         "property-binding" => [.. PropertyBinding(), new CaseDescriptor("property-binding", "NoOp", static _ => new NullCase())],
         "conditional-slot" => [.. ConditionalSlot(), new CaseDescriptor("conditional-slot", "NoOp", static _ => new NullCase())],
         "tree-sync" => [.. TreeSync(), new CaseDescriptor("tree-sync", "NoOp", static _ => new NullCase())],
+        "layout-grid" => [.. LayoutGrid(), new CaseDescriptor("layout-grid", "NoOp", static _ => new NullCase())],
         _ => throw new ArgumentOutOfRangeException(nameof(group)),
     };
 
@@ -137,6 +139,20 @@ internal static class Cases
     {
         yield return new("tree-sync", "ManualMaskQueue", size => new ManualMaskQueue(size));
         yield return new("tree-sync", "DeferredTreeSyncQueue", size => new DeferredTreeSyncQueue(size));
+    }
+
+    // Sizes are cells: the grid scene and the manual comparator own the same leaves, four cells per row, so the
+    // pair reads as the cost the container adds per cell (UIA4.12 stage A).
+    private static IEnumerable<CaseDescriptor> LayoutGrid()
+    {
+        yield return new("layout-grid", "GridBuildScene", size => new GridBuildScene(size));
+        yield return new("layout-grid", "ManualBuildScene", size => new ManualBuildScene(size));
+        yield return new("layout-grid", "GridMeasureRepeat", size => new GridMeasureRepeat(size));
+        yield return new("layout-grid", "ManualMeasureRepeat", size => new ManualMeasureRepeat(size));
+        yield return new("layout-grid", "GridArrangeAfterLeafEdit", size => new GridArrangeAfterLeafEdit(size));
+        yield return new("layout-grid", "ManualArrangeAfterLeafEdit", size => new ManualArrangeAfterLeafEdit(size));
+        yield return new("layout-grid", "GridStarRemeasure", size => new GridStarRemeasure(size));
+        yield return new("layout-grid", "ManualStarRemeasure", size => new ManualStarRemeasure(size));
     }
 }
 
