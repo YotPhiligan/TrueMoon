@@ -40,6 +40,9 @@ public static class UiBuildExtensions
         /// <summary>Creates a grid; declare its tracks with <c>WithRows</c> and <c>WithColumns</c>, then place cells.</summary>
         public UiControl<Grid, TData> Grid() => ui.Create<Grid>();
 
+        /// <summary>Creates an independent scope for shared grid tracks.</summary>
+        public UiControl<SharedSizeScope, TData> SharedSizeScope(Element child) => ui.Create<SharedSizeScope>().Content(child);
+
         /// <summary>Creates a bordered content container.</summary>
         public UiControl<Border, TData> Border(Element? child = null) => ui.Create<Border>().Content(child);
 
@@ -90,6 +93,9 @@ public static class UiBuildExtensions
             control.Element.Set(property, value);
             return control;
         }
+
+        /// <summary>Sets the pointer hint independently of the accessible name.</summary>
+        public UiControl<TControl, TData> TooltipText(string value) => control.SetValue(UiProperties.TooltipText, value);
 
         /// <summary>Sets the background.</summary>
         public UiControl<TControl, TData> Background(Color color) => control.SetValue(UiProperties.Background, color);
@@ -242,6 +248,14 @@ public static class UiBuildExtensions
 
     extension<TControl, TData>(UiControl<TControl, TData> control) where TControl : Text
     {
+        /// <summary>Enables or disables wrapping at Unicode text element boundaries.</summary>
+        public UiControl<TControl, TData> Wrap(bool value = true) =>
+            control.SetValue(global::TrueMoon.Argentis.Text.WrapProperty, value);
+
+        /// <summary>Sets the extra spacing per wrapped line.</summary>
+        public UiControl<TControl, TData> LineSpacing(float value) =>
+            control.SetValue(global::TrueMoon.Argentis.Text.LineSpacingProperty, value);
+
         /// <summary>Sets a text value.</summary>
         public UiControl<TControl, TData> Value(string value)
         {

@@ -21,13 +21,16 @@ public struct DelayedHoverHint
     /// <param name="y">Pointer Y in root coordinates.</param>
     /// <param name="delay">Time before showing the hint; zero tracks the target without scheduling a hint.</param>
     public void Start(Element target, float x, float y, TimeSpan delay)
+        => Start(target, x, y, delay, immediate: false);
+
+    internal void Start(Element target, float x, float y, TimeSpan delay, bool immediate)
     {
         ArgumentNullException.ThrowIfNull(target);
         if (delay < TimeSpan.Zero) throw new ArgumentOutOfRangeException(nameof(delay));
         Target = target; X = x; Y = y;
         _bounds = target.Bounds;
         _remaining = delay;
-        IsPending = delay > TimeSpan.Zero;
+        IsPending = immediate || delay > TimeSpan.Zero;
     }
 
     /// <summary>Checks whether the same visible target still occupies the original bounds and pointer position.</summary>

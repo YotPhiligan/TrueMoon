@@ -19,8 +19,6 @@ namespace TrueMoon.Aether.Editor.UI;
 /// <summary>Fluent editor composition borrowing its presentation model and style declaration.</summary>
 public sealed class EditorView : View<IEditorViewModel>, IUiInputObserver
 {
-    private static readonly IFactory<ViewportLayout> Viewports = new Factory<ViewportLayout>(static () => new());
-    private static readonly IFactory<InspectorLayout> Inspectors = new Factory<InspectorLayout>(static () => new());
     private static readonly IFactory<EditorIsland, (Element Content, bool FromRight)> Islands =
         new Factory<EditorIsland, (Element Content, bool FromRight)>(static x => new(x.Content, x.FromRight));
     private static readonly IFactory<EditorLayout, ShellRegions> Layouts = new Factory<EditorLayout, ShellRegions>(static x =>
@@ -167,16 +165,22 @@ public sealed class EditorView : View<IEditorViewModel>, IUiInputObserver
             var left = ui.Create(Islands, (explorer, false)).Named("HierarchyIsland").WithRole(IslandRole);
 
             var viewport = ui.Create<ContentControl>().Named("ViewportFrame").Content(
-                ui.Create(Viewports).WithChildren(canvas,
-                    ui.Text("VIEWPORT · Предпросмотр сцены").Named("ViewportTitle").SetValue(UiProperties.Visible, false)));
+                ui.Grid().WithRows("Auto, *").WithColumns("*")
+                    .Cell(1, 0, canvas)
+                    .Cell(0, 0, ui.Text("VIEWPORT · Предпросмотр сцены").Named("ViewportTitle")
+                        .SetValue(UiProperties.Visible, false)));
 
             var selection = ui.Text().Named("Selection").Bind(Text.ValueProperty, model, x => x.SelectedName);
             var error = ui.Text().Named("Error").Bind(Text.ValueProperty, model, x => x.ErrorText);
             UiControl<Border, IEditorViewModel> inspectorSurface;
             if (Inspector is { } inspectorView)
             {
-                inspectorSurface = ui.Border(ui.Create(Inspectors).WithChildren(
-                    ui.Text("ИНСПЕКТОР").WithRole(PaneTitleRole), selection, inspectorView, error)).WithRole(PaneRole);
+                inspectorSurface = ui.Border(ui.VStack(
+                    ui.Text("ИНСПЕКТОР").WithRole(PaneTitleRole).Configure(title => title.Margin = new(0, 0, 0, 6)),
+                    selection.Configure(label => label.Margin = new(0, 0, 0, 6)),
+                    inspectorView.Configure(view => view.Set(StackBase.FillProperty, true)),
+                    error.Configure(label => label.MaxHeight = 60)
+                        .Bind(UiProperties.Visible, model, data => data.ErrorText, static value => value.Length != 0))).WithRole(PaneRole);
             }
             else
             {
@@ -240,9 +244,13 @@ public sealed class EditorView : View<IEditorViewModel>, IUiInputObserver
     {
         if(ViewportController?.PreviewInput(input,context)==true)return true;
         if (Hierarchy is { IsAttached: true } hierarchy && hierarchy.NameEditor.IsFocused) return false;
-        if (Documents == null || input.Kind != InputKind.KeyDown || !input.Control || input.Key is not (UiKey.S or UiKey.W)) return false;
-        if (Header is { IsAttached: true } header) header.Menu.CloseMenu();
-        return Documents.HandleShortcut(input);
+        if (Documents == null || EditorDocumentShortcuts.Find(input) is not { } command) return false;
+        if (Header is { IsAttached: true } header)
+        {
+            header.Menu.CloseMenu();
+            return header.DispatchDocumentShortcut(command);
+        }
+        return Documents.DispatchShortcut(command);
     }
 
     private void UpdateEntities()
@@ -343,50 +351,4 @@ public sealed class EditorView : View<IEditorViewModel>, IUiInputObserver
         });
     }
 
-    private sealed class InspectorLayout : ElementList
-    {
-        protected override Size MeasureCore(Size available, ITextLayoutService text)
-        {
-            var fixedHeight = 0f;
-            for (var i = 0; i < 2; i++)
-            {
-                Children[i].Measure(available, text);
-                if (Children[i].IsVisible) fixedHeight += Children[i].DesiredSize.Height + 6;
-            }
-            var error = (Text)Children[3];
-            error.Measure(available, text);
-            var errorHeight = error.Value.Length == 0 ? 0 : Math.Min(60, error.DesiredSize.Height);
-            Children[2].Measure(new(available.Width, Math.Max(0, available.Height - fixedHeight - errorHeight)), text);
-            return new(Math.Min(280, available.Width), Math.Min(available.Height, fixedHeight + Children[2].DesiredSize.Height + errorHeight));
-        }
-        protected override void ArrangeCore(Rect area)
-        {
-            var y = area.Y; var bottom = area.Y + area.Height;
-            for (var i = 0; i < 2; i++)
-            {
-                var part = Children[i]; var height = part.IsVisible ? Math.Min(part.DesiredSize.Height, Math.Max(0, bottom - y)) : 0;
-                part.Arrange(new(area.X, y, area.Width, height)); if (height > 0) y += height + 6;
-            }
-            var error = (Text)Children[3]; var errorHeight = error.Value.Length == 0 ? 0 : Math.Min(60, error.DesiredSize.Height);
-            Children[2].Arrange(new(area.X, y, area.Width, Math.Max(0, bottom - y - errorHeight)));
-            error.Arrange(new(area.X, bottom - errorHeight, area.Width, errorHeight));
-        }
-    }
-
-    private sealed class ViewportLayout : ElementList
-    {
-        protected override Size MeasureCore(Size available, ITextLayoutService text)
-        {
-            foreach (var child in Children) child.Measure(available, text);
-            return new(600, 420);
-        }
-
-        protected override void ArrangeCore(Rect area)
-        {
-            var requested = !Children[1].IsVisible ? 0 : float.IsNaN(Children[1].Height) ? Children[1].DesiredSize.Height : Children[1].Height;
-            var height = Math.Min(requested, area.Height);
-            Children[1].Arrange(new(area.X, area.Y, area.Width, height));
-            Children[0].Arrange(new(area.X, area.Y + height, area.Width, Math.Max(0, area.Height - height)));
-        }
-    }
 }

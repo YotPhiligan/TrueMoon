@@ -13,6 +13,12 @@ namespace TrueMoon.Aether.Editor.UI.Hierarchy;
 /// <summary>Parent-owned hierarchy UI over borrowed App presentation and style.</summary>
 public sealed partial class EditorHierarchyView : View<IEditorHierarchyViewModel>, IUiFrameParticipant
 {
+    private static readonly UiProperty<string?> RenameIdProperty = new("RenameId", null, Invalidation.Layout);
+    private static readonly IFactory<AnchoredOverlay, (TreeView Tree, TextBox Editor)> RenameLayers =
+        new Factory<AnchoredOverlay, (TreeView Tree, TextBox Editor)>(static parts =>
+            new AnchoredOverlay(parts.Tree, parts.Editor, () => parts.Editor.Get(RenameIdProperty) is { } id
+                ? parts.Tree.GetItemLabelBounds(id) : null));
+
     private long _contextVersion;
     private bool _synchronizingItems;
     private bool _treeSyncPending;
@@ -70,7 +76,7 @@ public sealed partial class EditorHierarchyView : View<IEditorHierarchyViewModel
                 ui.RichTextEditor(new() { IsReadOnly = true, WordWrap = true }).Named("Error")
                     .Bind(RichTextEditor.TextProperty, data => data.ErrorText)
                     .Bind(UiProperties.Visible, data => data.HasError),
-                ui.ScrollViewer().Named("Scroll").Fill().Content(new RenameLayer(
+                ui.ScrollViewer().Named("Scroll").Fill().Content(ui.Create(RenameLayers, (
                     ui.TreeView()
                         .Named("Tree")
                         .SemanticId("editor.hierarchy.tree")
@@ -79,7 +85,7 @@ public sealed partial class EditorHierarchyView : View<IEditorHierarchyViewModel
                         .Bind(TreeView.MoveEnabledProperty, data => data.CanMove)
                         .OnSelectionChanged(Select)
                         .OnMoveRequested(Move)
-                        .OnPlacementRequested(Place),
+                        .OnPlacementRequested(Place).Element,
                     ui.TextBox()
                         .Named("NameEditor")
                         .BindValueTwoWay(data => data.RenameText)
@@ -88,8 +94,8 @@ public sealed partial class EditorHierarchyView : View<IEditorHierarchyViewModel
                         .MinWidth(0)
                         .Bind(UiProperties.Visible, data => data.IsRenaming)
                         .Bind(UiProperties.HasError, data => data.HasRenameError)
-                        .Bind(UiProperties.ErrorMessage, data => data.RenameError))
-                    .Bind(RenameLayer.RenameIdProperty, this, data => data.RenameId)));
+                        .Bind(UiProperties.ErrorMessage, data => data.RenameError)
+                        .Bind(RenameIdProperty, data => data.RenameId).Element))));
 
             return overlays;
         });
@@ -187,10 +193,13 @@ public sealed partial class EditorHierarchyView : View<IEditorHierarchyViewModel
         {
             if (!ReferenceEquals(_observedItems, items))
             {
-                tree.SetItems(items.Select(item => new TreeItem(item.Id, item.ParentId, item.Name, item.Kind switch
+                var childCounts = new Dictionary<string, int>(StringComparer.Ordinal);
+                foreach (var item in items)
+                    if (item.ParentId is { } parent) childCounts[parent] = childCounts.GetValueOrDefault(parent) + 1;
+                tree.SetItems(items, item => new TreeItem(item.Id, item.ParentId, item.Name, item.Kind switch
                 {
                     HierarchyItemKind.Renderable => UiSymbol.Cube, HierarchyItemKind.Interactive => UiSymbol.Interaction, _ => UiSymbol.Entity
-                })));
+                }) { Detail = childCounts.TryGetValue(item.Id, out var count) ? new TreeRowDetail(count) : null });
                 _observedItems = items;
             }
             tree.Select(selection);
@@ -198,28 +207,6 @@ public sealed partial class EditorHierarchyView : View<IEditorHierarchyViewModel
         finally { _synchronizingItems = false; }
     }
     private sealed class Release(Action release) : IDisposable { public void Dispose() => release(); }
-    private sealed class RenameLayer : ElementList
-    {
-        internal static readonly UiProperty<string?> RenameIdProperty = new("RenameId", null, Invalidation.Layout);
-        private readonly TreeView _tree;
-        private readonly TextBox _input;
-        public RenameLayer(TreeView tree, TextBox input)
-        { _tree = tree; _input = input; Add(tree); Add(input); }
-        protected override Size MeasureCore(Size available, ITextLayoutService text)
-        {
-            _tree.Measure(available, text); if (_input.IsVisible) _input.Measure(available, text);
-            return _tree.DesiredSize;
-        }
-        protected override void ArrangeCore(Rect area)
-        {
-            _tree.Arrange(area);
-            if (Get(RenameIdProperty) is not { } id || _tree.GetItemBounds(id) is not { } row) { _input.Arrange(default); return; }
-            var depth = 0; var item = _tree.Items.First(value => value.Id == id);
-            while (item.ParentId != null) { depth++; item = _tree.Items.First(value => value.Id == item.ParentId); }
-            var offset = Math.Min(depth * _tree.Indent, Math.Max(0, row.Width - 36)) + 34;
-            _input.Arrange(new(row.X + offset, row.Y, Math.Max(0, row.Width - offset), row.Height));
-        }
-    }
     private sealed class HierarchyLayout : VStack
     {
         protected override Size MeasureCore(Size available, ITextLayoutService text)

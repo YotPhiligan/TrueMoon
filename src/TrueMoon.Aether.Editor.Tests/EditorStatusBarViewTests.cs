@@ -467,18 +467,74 @@ public sealed class EditorStatusBarViewTests
         Assert.Same(secondCheck, CheckAt(0));
         Assert.True(secondCheck.IsChecked);
         Assert.Equal("Second · second.gltf", secondCheck.Value);
+        ui.Focus(secondCheck);
+        ActivateFocused(ui);
+        Assert.Same(model.ProjectModels[0], model.Selected);
+        model.Publish();
+        ui.Update();
+        Assert.True(secondCheck.IsDisposed);
+        Assert.Empty(popup.ModelCatalogRows.Children);
+        Assert.False(popup.ModelCatalogList.IsVisible);
 
         CheckBox CheckAt(int index) => Assert.Single(popup.ModelCatalogRows.Children[index].Children.OfType<CheckBox>());
+    }
+
+    [Fact]
+    public void ReimportRows_ReorderAndExecuteLatestGenerationForTheRetainedButton()
+    {
+        var model = new CatalogStatus();
+        var opening = DocumentData.Id(100);
+        var first = new EditorModelReimportAction(opening, DocumentData.Id(101), 2, "First", true);
+        var second = new EditorModelReimportAction(opening, DocumentData.Id(102), 3, "Second", true);
+        model.PublishReimports(first, second);
+        using var popup = new EditorStatusPopupView(model, new EditorStatusPopupViewStyle(), new(false));
+        using var ui = DocumentUiFixture.Ui(new Panel().WithChildren(popup));
+        ui.Update();
+        var target = Assert.IsAssignableFrom<Button>(popup.ReimportActions.Children[1]);
+        ui.Focus(target);
+
+        var newer = second with { Generation = 8 };
+        model.PublishReimports(newer, first);
+        ui.Update();
+        Assert.Same(target, popup.ReimportActions.Children[0]);
+        Assert.Same(target, ui.FocusedElement);
+        ActivateFocused(ui);
+        Assert.Same(newer, model.Reimported);
+
+        model.PublishReimports(first);
+        ui.Update();
+        Assert.True(target.IsDisposed);
+        Assert.Single(popup.ReimportActions.Children);
+        model.PublishReimports();
+        ui.Update();
+        Assert.Empty(popup.ReimportActions.Children);
+        Assert.False(popup.ReimportActions.IsVisible);
+    }
+
+    private static void ActivateFocused(UiSession ui)
+    {
+        ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.Enter));
+        ui.HandleInput(new(InputKind.KeyUp, Key: UiKey.Enter));
     }
 
     private sealed class CatalogStatus : IEditorStatusBarViewModel
     {
         public event PropertyChangedEventHandler? PropertyChanged;
         public IReadOnlyList<EditorProjectModelRow> ProjectModels { get; private set; } = [];
+        public IReadOnlyList<EditorModelReimportAction> ModelReimports { get; private set; } = [];
+        internal EditorProjectModelRow? Selected { get; private set; }
+        internal EditorModelReimportAction? Reimported { get; private set; }
+        public void SelectModel(EditorProjectModelRow row) => Selected = row;
+        public void ReimportModel(EditorModelReimportAction action) => Reimported = action;
         public void Publish(params EditorProjectModelRow[] rows)
         {
             ProjectModels = rows;
             PropertyChanged?.Invoke(this, new(nameof(ProjectModels)));
+        }
+        public void PublishReimports(params EditorModelReimportAction[] actions)
+        {
+            ModelReimports = actions;
+            PropertyChanged?.Invoke(this, new(nameof(ModelReimports)));
         }
         public string Summary => "Готово";
         public EditorStatusKind Kind => EditorStatusKind.Ready;

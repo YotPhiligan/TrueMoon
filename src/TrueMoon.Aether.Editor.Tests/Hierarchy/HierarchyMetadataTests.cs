@@ -22,6 +22,7 @@ public sealed class HierarchyMetadataTests
     {
         using var test = new HierarchyFixture(); var view = new EditorHierarchyView(test.Model, new EditorHierarchyViewStyle());
         using var ui = DocumentUiFixture.Ui(view); ui.Update(); ui.Focus(view.Tree);
+        Assert.Equal(new TreeRowDetail(1), view.Tree.Items.Single(item => item.Id == HierarchyFixture.Parent).Detail);
         ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.F2)); ui.Update();
         Assert.True(view.NameEditor.IsFocused); Assert.True(test.Model.IsRenaming); Assert.False(view.Tree.MoveEnabled);
         Assert.Equal(view.NameEditor.Value.Length, view.NameEditor.SelectionLength);
@@ -39,6 +40,7 @@ public sealed class HierarchyMetadataTests
         Assert.False(view.NameEditor.IsVisible); Assert.True(view.Tree.IsFocused); Assert.Equal(4, DocumentData.X(content));
         test.Transform.Undo(); test.Synchronize(); ui.Update(); Assert.Null(test.Owner.Document.Read().Content!.Resolved.Entities[DocumentData.Child].Name);
         test.Transform.Redo(); test.Synchronize(); ui.Update(); Assert.Equal("Страж 🛰️", view.Tree.Items.Single(item => item.Id == HierarchyFixture.Child).Text);
+        Assert.Equal(new TreeRowDetail(1), view.Tree.Items.Single(item => item.Id == HierarchyFixture.Parent).Detail);
     }
 
     [Theory]

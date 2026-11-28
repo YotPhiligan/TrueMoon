@@ -122,6 +122,8 @@ internal sealed class SkiaDrawingContext(SKCanvas canvas, SkiaDrawingResources r
         => Measure(text, fontSize, fontFamily, 400, false);
     public Size Measure(string text, float fontSize, string fontFamily, int fontWeight, bool fontItalic)
         => resources.Font(fontFamily, fontSize, fontWeight, fontItalic).Measure(text);
+    public Size Measure(ReadOnlySpan<char> text, float fontSize, string fontFamily, int fontWeight, bool fontItalic)
+        => resources.Font(fontFamily, fontSize, fontWeight, fontItalic).Measure(text);
     public Size MeasureEditorText(string text, float fontSize, string fontFamily, int fontWeight, bool fontItalic)
         => resources.EditorFont(fontFamily, fontSize, fontWeight, fontItalic).Measure(text);
     public Rect MeasureInkBounds(string text, float fontSize, string fontFamily, int fontWeight, bool fontItalic)
@@ -218,7 +220,7 @@ internal sealed class SkiaDrawingResources(SkiaFontCatalog? fonts = null, object
     private readonly record struct FontKey(string Family, float Size, int Weight, bool Italic, bool Subpixel);
     internal readonly record struct FontEntry(SKFont Font, SKFontMetrics Metrics)
     {
-        internal Size Measure(string text) => new(Font.MeasureText(text), Metrics.Descent - Metrics.Ascent);
+        internal Size Measure(ReadOnlySpan<char> text) => new(Font.MeasureText(text), Metrics.Descent - Metrics.Ascent);
     }
 
     internal void SetSubpixelPositioningForProbe(bool enabled)

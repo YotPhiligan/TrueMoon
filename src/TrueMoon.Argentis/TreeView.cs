@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Runtime.InteropServices;
 using TrueMoon.Argentis.Input;
 using TrueMoon.Argentis.Layout;
@@ -74,26 +75,34 @@ public sealed class TreeView : Element, ITreeView
         var values = new List<TreeItem>();
         foreach (var item in items)
         {
-            if (values.Count == 4096) throw new ArgumentOutOfRangeException(nameof(items), "At most 4096 tree items are supported.");
             if (item == null || string.IsNullOrWhiteSpace(item.Id) || item.Text == null ||
                 item.Text.Contains('\r') || item.Text.Contains('\n') || !Enum.IsDefined(item.Icon))
                 throw new ArgumentException("Tree items require a key, single-line label and valid icon.", nameof(items));
+            if (item.Detail is { Count: < 0 })
+                throw new ArgumentException("Tree row counts must be nonnegative.", nameof(items));
             values.Add(item);
         }
         var byId = new Dictionary<string, TreeItem>(StringComparer.Ordinal);
         foreach (var item in values)
             if (!byId.TryAdd(item.Id, item)) throw new ArgumentException("Duplicate tree key.", nameof(items));
-        var complete = new HashSet<string>(StringComparer.Ordinal);
+        var visited = new Dictionary<string, bool>(values.Count, StringComparer.Ordinal);
+        var path = new List<string>();
         foreach (var item in values)
         {
-            var chain = new HashSet<string>(StringComparer.Ordinal); string? current = item.Id;
-            while (current != null && !complete.Contains(current))
+            for (string? current = item.Id; current != null;)
             {
+                if (visited.TryGetValue(current, out var complete))
+                {
+                    if (!complete) throw new ArgumentException("Cyclic tree parent.", nameof(items));
+                    break;
+                }
                 if (!byId.TryGetValue(current, out var node)) throw new ArgumentException("Missing tree parent.", nameof(items));
-                if (!chain.Add(current)) throw new ArgumentException("Cyclic tree parent.", nameof(items));
+                visited.Add(current, false);
+                path.Add(current);
                 current = node.ParentId;
             }
-            complete.UnionWith(chain);
+            foreach (var id in path) visited[id] = true;
+            path.Clear();
         }
         CancelMove();
         if (_items.SequenceEqual(values)) return;
@@ -105,6 +114,14 @@ public sealed class TreeView : Element, ITreeView
         if (removed) _selected = null;
         _hover = null; Rebuild();
         if (removed) SelectionChanged?.Invoke(null);
+    }
+
+    /// <summary>Replaces the snapshot using a typed source and its immutable row projection.</summary>
+    public void SetItems<TItem>(IEnumerable<TItem> source, Func<TItem, TreeItem> describe)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        ArgumentNullException.ThrowIfNull(describe);
+        SetItems(source.Select(describe));
     }
     /// <summary>Gets whether a branch is expanded.</summary>
     /// <param name="id">Existing key.</param><returns>Stored expansion state.</returns>
@@ -141,6 +158,22 @@ public sealed class TreeView : Element, ITreeView
         var index = _rows.FindIndex(row => row.Item.Id == id);
         return index < 0 ? null : RowBounds(index);
     }
+
+    /// <summary>Gets the label slot after indentation and icons, in logical root coordinates.</summary>
+    /// <param name="id">Stable item key.</param><returns>Label bounds, or null for an absent or collapsed item.</returns>
+    public Rect? GetItemLabelBounds(string id)
+    {
+        VerifyAccess();
+        ArgumentNullException.ThrowIfNull(id);
+        var index = _rows.FindIndex(row => row.Item.Id == id);
+        if (index < 0) return null;
+        var bounds = RowBounds(index);
+        var row = _rows[index];
+        var width = Math.Max(0, bounds.Width - 36);
+        var indent = Math.Min(row.Depth * Indent, width);
+        var detail = DetailExtent(in row, width - indent);
+        return new Rect(bounds.X + indent + 34, bounds.Y, Math.Max(0, bounds.Width - indent - 34 - detail), bounds.Height);
+    }
     private TreeItem RequireItem(string id) => id != null && _byId.TryGetValue(id, out var item) ? item :
         throw new ArgumentException("The tree item does not exist.", nameof(id));
     private void Rebuild()
@@ -152,6 +185,7 @@ public sealed class TreeView : Element, ITreeView
             var children = _children[row.Item.Id];
             row.HasChildren = children.Count != 0;
             row.Expanded = _expanded.Contains(row.Item.Id);
+            row.DetailText = row.Item.Detail?.Count.ToString(CultureInfo.InvariantCulture);
             _rows.Add(row);
             if (!row.Expanded) continue;
             for (var i = children.Count - 1; i >= 0; i--) pending.Push(new(children[i], row.Depth + 1));
@@ -167,7 +201,8 @@ public sealed class TreeView : Element, ITreeView
         foreach (ref var row in CollectionsMarshal.AsSpan(_rows))
         {
             row.TextWidth = text.Measure(row.Item.Text, FontSize, FontFamily, FontWeight, FontItalic).Width;
-            width = Math.Max(width, row.TextWidth + row.Depth * Indent + 36);
+            row.DetailWidth = row.DetailText is { } detail ? text.Measure(detail, FontSize, FontFamily, FontWeight, FontItalic).Width : 0;
+            width = Math.Max(width, row.TextWidth + row.Depth * Indent + 36 + (row.DetailText == null ? 0 : row.DetailWidth + DetailGap));
         }
         return new(Math.Min(available.Width, width), _rows.Count * RowHeight);
     }
@@ -207,6 +242,10 @@ public sealed class TreeView : Element, ITreeView
     internal TreeDropPosition DropPosition => _dropPosition;
     internal string? DropParent => _dropParent;
     internal string? DropAnchor => _dropAnchor;
+
+    private const float DetailGap = 6;
+    internal float DetailExtent(in Row row, float contentWidth) =>
+        row.DetailText != null && contentWidth >= row.DetailWidth + DetailGap + FontSize ? row.DetailWidth + DetailGap : 0;
 
     internal string FitLabel(in Row row, float width)
     {
@@ -361,6 +400,7 @@ public sealed class TreeView : Element, ITreeView
     internal record struct Row(TreeItem Item, int Depth)
     {
         internal bool HasChildren, Expanded;
-        internal float TextWidth;
+        internal string? DetailText;
+        internal float TextWidth, DetailWidth;
     }
 }

@@ -1,18 +1,78 @@
+using System.Globalization;
+using System.Runtime.InteropServices;
 using TrueMoon.Argentis.Painting;
 
 namespace TrueMoon.Argentis;
 
-/// <summary>A single line of display text.</summary>
+/// <summary>Display text with optional wrapping at Unicode text element boundaries.</summary>
 public class Text : Element, ITextElement
 {
+    private const string Ellipsis = "…";
+    // Ordinary labels never allocate a cache. The bound keeps unusually long values cheap to retain.
+    private const int MaxCachedValueLength = 256;
+    private FitCache? _fit;
+    private List<string>? _lines;
+
     /// <summary>The text content property.</summary>
     public static readonly UiProperty<string> ValueProperty = new("Text", "", Invalidation.Layout, v => v != null);
+    /// <summary>Enables explicit line breaks and wrapping to the available width.</summary>
+    public static readonly UiProperty<bool> WrapProperty = new("Wrap", false, Invalidation.Layout);
+    /// <summary>Extra logical spacing in each wrapped line box.</summary>
+    public static readonly UiProperty<float> LineSpacingProperty = new("LineSpacing", 0, Invalidation.Layout, v => float.IsFinite(v) && v >= 0);
     /// <summary>Creates a label.</summary>
     public Text(string value = "") => Value = value;
     /// <summary>The displayed string.</summary>
     public string Value { get => Get(ValueProperty); set => Set(ValueProperty, value); }
+    /// <summary>Whether this label uses wrapped layout.</summary>
+    public bool Wrap { get => Get(WrapProperty); set => Set(WrapProperty, value); }
+    /// <summary>Extra logical spacing per wrapped line.</summary>
+    public float LineSpacing { get => Get(LineSpacingProperty); set => Set(LineSpacingProperty, value); }
+    /// <summary>Lines from the most recent wrapped measure pass, valid until the next measure.</summary>
+    public ReadOnlySpan<string> WrappedLines => CollectionsMarshal.AsSpan(_lines);
+    /// <summary>The height of each line box in the latest wrapped layout.</summary>
+    public float WrappedLineHeight { get; private set; }
     /// <inheritdoc />
-    protected override Size MeasureCore(Size available, ITextLayoutService text) => text.Measure(Value, FontSize, FontFamily, FontWeight, FontItalic);
+    protected override Size MeasureCore(Size available, ITextLayoutService text)
+    {
+        if (Wrap) return MeasureWrapped(available.Width, text);
+        _lines = null;
+        WrappedLineHeight = 0;
+        return text.Measure(Value, FontSize, FontFamily, FontWeight, FontItalic);
+    }
+
+    private Size MeasureWrapped(float width, ITextLayoutService text)
+    {
+        var font = new FitFont(FontSize, FontFamily, FontWeight, FontItalic);
+        WrappedLineHeight = Math.Max(font.Size, text.Measure("Mg", font.Size, font.Family, font.Weight, font.Italic).Height) + LineSpacing;
+        var lines = _lines ??= [];
+        lines.Clear();
+        var widest = 0f;
+        // CRLF and LF have the same layout, including empty paragraphs.
+        var value = Value.Replace("\r", "");
+        foreach (var paragraphRange in value.AsSpan().Split('\n'))
+        {
+            var paragraph = value.AsSpan(paragraphRange);
+            var lineStart = 0;
+            var measuredWidth = 0f;
+            for (var offset = 0; offset < paragraph.Length;)
+            {
+                var next = offset + StringInfo.GetNextTextElementLength(paragraph[offset..]);
+                var candidateWidth = font.Width(text, paragraph[lineStart..next]);
+                if (offset > lineStart && candidateWidth > width)
+                {
+                    lines.Add(paragraph[lineStart..offset].ToString());
+                    widest = Math.Max(widest, measuredWidth);
+                    lineStart = offset;
+                    candidateWidth = font.Width(text, paragraph[lineStart..next]);
+                }
+                measuredWidth = candidateWidth;
+                offset = next;
+            }
+            lines.Add(paragraph[lineStart..].ToString());
+            widest = Math.Max(widest, measuredWidth);
+        }
+        return new(Math.Min(width, widest), lines.Count * WrappedLineHeight);
+    }
 
     /// <summary>Fits the current value to a single line using the element's current font.</summary>
     /// <param name="text">Measurement service, or <see langword="null"/> if layout has not been measured.</param>
@@ -24,21 +84,67 @@ public class Text : Element, ITextElement
         if (text is null || value.Length == 0) return value;
         if (width <= 0) return "";
 
-        var size = FontSize;
-        var family = FontFamily;
-        var weight = FontWeight;
-        var italic = FontItalic;
-        if (text.Measure(value, size, family, weight, italic).Width <= width) return value;
+        var font = new FitFont(FontSize, FontFamily, FontWeight, FontItalic);
+        var cache = _fit;
+        if (cache is null || !ReferenceEquals(cache.Text, text) || cache.Value != value || cache.Font != font)
+        {
+            _fit = cache = null;
+            var natural = font.Width(text, value);
+            if (natural <= width) return value;
+            if (value.Length <= MaxCachedValueLength)
+                _fit = cache = new(text, value, font, natural);
+        }
+        if (cache?.Natural <= width) return value;
 
-        const string ellipsis = "…";
-        if (text.Measure(ellipsis, size, family, weight, italic).Width > width) return "";
+        if ((cache?.EllipsisWidth ?? font.Width(text, Ellipsis)) > width) return "";
 
         for (var length = value.Length - 1; length > 0; length--)
         {
             if (char.IsSurrogatePair(value[length - 1], value[length])) continue;
-            var candidate = string.Concat(value.AsSpan(0, length), ellipsis);
-            if (text.Measure(candidate, size, family, weight, italic).Width <= width) return candidate;
+            string? candidate = null;
+            var measured = cache?.Widths[length] ?? float.NaN;
+            if (float.IsNaN(measured))
+            {
+                candidate = string.Concat(value.AsSpan(0, length), Ellipsis);
+                measured = font.Width(text, candidate);
+                if (cache is not null) cache.Widths[length] = measured;
+            }
+            if (!(measured <= width)) continue;
+            if (cache is null) return candidate!;
+            if (cache.LastLength == length) return cache.LastValue;
+            cache.LastValue = candidate ?? string.Concat(value.AsSpan(0, length), Ellipsis);
+            cache.LastLength = length;
+            return cache.LastValue;
         }
-        return ellipsis;
+        return Ellipsis;
+    }
+
+    private readonly record struct FitFont(float Size, string Family, int Weight, bool Italic)
+    {
+        public float Width(ITextLayoutService text, string value) => text.Measure(value, Size, Family, Weight, Italic).Width;
+        public float Width(ITextLayoutService text, ReadOnlySpan<char> value) => text.Measure(value, Size, Family, Weight, Italic).Width;
+    }
+
+    private sealed class FitCache
+    {
+        public FitCache(ITextLayoutService text, string value, FitFont font, float natural)
+        {
+            Text = text;
+            Value = value;
+            Font = font;
+            Natural = natural;
+            EllipsisWidth = font.Width(text, Ellipsis);
+            Widths = new float[value.Length];
+            Array.Fill(Widths, float.NaN);
+        }
+
+        public ITextLayoutService Text { get; }
+        public string Value { get; }
+        public FitFont Font { get; }
+        public float Natural { get; }
+        public float EllipsisWidth { get; }
+        public float[] Widths { get; }
+        public int LastLength { get; set; }
+        public string LastValue { get; set; } = "";
     }
 }

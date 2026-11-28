@@ -122,20 +122,58 @@ public sealed class TreeViewTests
     }
 
     [Fact]
-    public void SetItems_ExactCapacityAcceptedAndOverflowOrEnumerationFailurePreservesPreviousSnapshot()
+    public void SetItems_HandlesLargeSnapshotsAndEnumerationFailurePreservesPreviousSnapshot()
     {
         using var tree = new TreeView();
-        tree.SetItems(Enumerable.Range(0, 4096).Select(index => new TreeItem(index.ToString(), null, "Item " + index)));
-        tree.Select("4095"); var before = tree.Items.ToArray();
-        Assert.Equal(4096, tree.Items.Count); Assert.Equal(4096, tree.VisibleItems.Count);
-        Assert.ThrowsAny<ArgumentException>(() => tree.SetItems(Enumerable.Range(0, 4097).Select(index => new TreeItem(index.ToString(), null, "Item"))));
+        tree.SetItems(Enumerable.Range(0, 8192), index => new TreeItem(index.ToString(), null, "Item " + index));
+        tree.Select("8191"); var before = tree.Items.ToArray();
+        Assert.Equal(8192, tree.Items.Count); Assert.Equal(8192, tree.VisibleItems.Count);
+        Assert.Throws<ArgumentException>(() => tree.SetItems([new("negative", null, "Invalid") { Detail = new(-1) }]));
         var failure = new IOException("item source failed");
         Assert.Same(failure, Assert.Throws<IOException>(() => tree.SetItems(Broken())));
-        Assert.Equal(before, tree.Items); Assert.Equal("4095", tree.SelectedId);
+        Assert.Equal(before, tree.Items); Assert.Equal("8191", tree.SelectedId);
         tree.SetItems([]); Assert.Empty(tree.Items); Assert.Empty(tree.VisibleItems); Assert.Null(tree.SelectedId);
-        Assert.Null(tree.GetItemBounds("4095"));
+        Assert.Null(tree.GetItemBounds("8191"));
 
         IEnumerable<TreeItem> Broken() { yield return new("new", null, "New"); throw failure; }
+    }
+
+    [Fact]
+    public void SetItems_ValidatesAndExpandsADeepForestWithoutRecursion()
+    {
+        using var tree = new TreeView();
+        tree.SetItems(Enumerable.Range(0, 6000).Reverse(),
+            index => new TreeItem(index.ToString(), index == 0 ? null : (index - 1).ToString(), $"Item {index}"));
+        Assert.Equal("0", Assert.Single(tree.VisibleItems).Id);
+        tree.Select("5999");
+        Assert.Equal(6000, tree.VisibleItems.Count);
+        Assert.Equal("5999", tree.VisibleItems[^1].Id);
+        Assert.Equal("5999", tree.SelectedId);
+    }
+
+    [Fact]
+    public void DetailCount_IsPaintedOutsideTheLabelSlotAndUsesTheSameInputRow()
+    {
+        var tree = new TreeView();
+        tree.SetItems([new("root", null, "A wide node") { Detail = new(23) }, new("child", "root", "Child")]);
+        using var ui = Create(tree);
+        ui.Update();
+        var drawing = new Drawing();
+        UiTreeRenderer.Draw(tree, drawing);
+        var count = Assert.Single(drawing.TextPositions, entry => entry.Value == "23");
+        var label = tree.GetItemLabelBounds("root")!.Value;
+        Assert.Equal(drawing.TextPositions[0].X, label.X);
+        Assert.True(label.X + label.Width < count.X);
+        Click(ui, count.X + 1, count.Y + 1);
+        Assert.Equal("root", tree.SelectedId);
+        Assert.Same(tree, ui.FocusedElement);
+
+        ui.Resize(new(50, 240));
+        ui.Update();
+        drawing = new Drawing();
+        UiTreeRenderer.Draw(tree, drawing);
+        Assert.DoesNotContain("23", drawing.Texts);
+        Assert.Equal("root", tree.SelectedId);
     }
 
     [Fact]
@@ -438,6 +476,7 @@ public sealed class TreeViewTests
     {
         public int Saves, Restores;
         public List<string> Texts { get; } = [];
+        public List<(string Value, float X, float Y)> TextPositions { get; } = [];
         public List<Rect> Clips { get; } = [];
         public List<string> Shapes { get; } = [];
         public void Save() => Saves++;
@@ -446,7 +485,11 @@ public sealed class TreeViewTests
         public void Translate(float x, float y) { }
         public void Fill(Rect rectangle, Color color, float radius = 0) => Shapes.Add("fill:" + rectangle);
         public void Stroke(Rect rectangle, Color color, float width = 1, float radius = 0) => Shapes.Add("stroke:" + rectangle);
-        public void Text(string text, float x, float y, Color color, float fontSize, string fontFamily) => Texts.Add(text);
+        public void Text(string text, float x, float y, Color color, float fontSize, string fontFamily)
+        {
+            Texts.Add(text);
+            TextPositions.Add((text, x, y));
+        }
         public void Image(IImageSource source, Rect destination) { }
     }
 }

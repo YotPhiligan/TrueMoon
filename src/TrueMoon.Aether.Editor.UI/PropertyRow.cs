@@ -9,13 +9,23 @@ namespace TrueMoon.Aether.Editor.UI;
 /// <summary>A clipped two-column inspector row; values are selectable read-only fields.</summary>
 public sealed class PropertyRow : ElementList
 {
+    private readonly Grid _layout = new();
+
     public PropertyRow(string name, string value)
     {
-        Add(new Text(name).WithRole(EditorView.PropertyNameRole));
-        Add(new TextBox { Value = value, IsReadOnly = true, MinWidth = 0, AccessibleName = name });
+        _layout.AddRow(GridLength.Star());
+        _layout.AddColumn(GridLength.Star(45), maximum: 116);
+        _layout.AddColumn(GridLength.Star(55));
+        _layout.Cell(0, 0, new Text(name).WithRole(EditorView.PropertyNameRole))
+            .Cell(0, 1, new TextBox { Value = value, IsReadOnly = true, MinWidth = 0, AccessibleName = name });
+        Add(_layout);
     }
+
     protected override Size MeasureCore(Size available, ITextLayoutService text)
-    { foreach (var child in Children) child.Measure(available, text); return new(260, 36); }
-    protected override void ArrangeCore(Rect area)
-    { var label = Math.Min(116, area.Width * .45f); Children[0].Arrange(new(area.X, area.Y, label, area.Height)); Children[1].Arrange(new(area.X + label, area.Y, Math.Max(0, area.Width - label), area.Height)); }
+    {
+        _layout.Measure(available, text);
+        return new(260, 36);
+    }
+
+    protected override void ArrangeCore(Rect area) => _layout.Arrange(area);
 }

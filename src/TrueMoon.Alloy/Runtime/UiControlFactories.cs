@@ -61,6 +61,7 @@ public sealed class UiControlFactories : IUiControlFactories
         factories.Register(new Factory<VStack>(() => new VStack()));
         factories.Register(new Factory<Panel>(() => new Panel()));
         factories.Register(new Factory<Grid>(() => new Grid()));
+        factories.Register(new Factory<SharedSizeScope>(() => new SharedSizeScope()));
         factories.Register(new Factory<ContentControl>(() => new ContentControl()));
         factories.Register(new Factory<Border>(() => new Border()));
         factories.Register(new Factory<ScrollViewer>(() => new ScrollViewer()));

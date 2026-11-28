@@ -21,6 +21,8 @@ public static class UiProperties
     public static readonly UiProperty<EditorColorRole> ColorRole = new("ColorRole", EditorColorRole.Neutral, validate: Enum.IsDefined);
     /// <summary>Accessible semantic name; no operating-system accessibility bridge is implied.</summary>
     public static readonly UiProperty<string> AccessibleName = new("AccessibleName", "", validate: value => value != null);
+    /// <summary>Optional pointer hint content, independent of the accessible name.</summary>
+    public static readonly UiProperty<string> TooltipText = new("TooltipText", "", validate: value => value != null);
     /// <summary>Optional session-unique semantic target ID. Use a stable key without display text or user data.</summary>
     public static readonly UiProperty<string?> SemanticId = new("SemanticId", null, Invalidation.Tree,
         value => value == null || value.Length is > 0 and <= 128 &&

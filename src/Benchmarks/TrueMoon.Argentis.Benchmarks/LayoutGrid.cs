@@ -101,6 +101,38 @@ internal sealed class ManualMeasureRepeat(int cells) : LayoutGridCase
     }
 }
 
+internal sealed class SharedGroupResolve(int cells, bool grouped) : LayoutGridCase
+{
+    protected override Element Create()
+    {
+        var rows = new VStack();
+        for (var index = 0; index < GridScene.Rows(cells); index++)
+        {
+            var row = new Grid();
+            row.AddRow(GridLength.Auto);
+            var labels = row.AddColumn(GridLength.Auto, minimum: grouped ? 0 : 48);
+            if (grouped) labels.SharedSizeGroup = "Label";
+            row.AddColumn(GridLength.Star());
+            row.AddColumn(GridLength.Pixel(96));
+            row.AddColumn(GridLength.Pixel(48));
+            row.Cell(0, 0, new SizedElement { Width = index % 2 == 0 ? 48 : 32 });
+            for (var column = 1; column < GridScene.CellsPerRow; column++)
+                row.Cell(0, column, new SizedElement());
+            rows.Add(row);
+        }
+
+        var scope = new SharedSizeScope();
+        scope.SetContent(rows);
+        return scope;
+    }
+
+    protected override void Reflow()
+    {
+        Root.Invalidate(Invalidation.Layout);
+        Root.Measure(Scene.Available with { Width = Width }, Text);
+    }
+}
+
 internal sealed class GridArrangeAfterLeafEdit(int cells) : LayoutGridCase
 {
     private bool _alternate;

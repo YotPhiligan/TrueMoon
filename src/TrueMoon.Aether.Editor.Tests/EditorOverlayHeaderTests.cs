@@ -87,7 +87,8 @@ public sealed class EditorOverlayHeaderTests
         using var ui = test.Ui(); ui.Update(); ui.Focus(test.Header.Menu.MoreButton);
         var fullText = test.Header.Caption.Value + "\r\nC:\\Scenes\\" +
             string.Concat(Enumerable.Repeat("Мир/🛰️/e\u0301/👩‍💻/", 20)) + "scene.aetherscene";
-        test.Header.Caption.AccessibleName = fullText; ui.Update();
+        Assert.NotEqual(fullText, test.Header.Caption.AccessibleName);
+        test.Header.Caption.TooltipText = fullText; ui.Update();
         var body = test.Frame.Content.Bounds; var caption = test.Header.Caption.Bounds;
         ui.HandleInput(new(InputKind.PointerMove, caption.X + caption.Width / 2, caption.Y + caption.Height / 2));
         test.Clock.Advance(500); ui.Update();

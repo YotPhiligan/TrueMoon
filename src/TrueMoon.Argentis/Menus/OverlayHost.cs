@@ -27,11 +27,13 @@ public sealed partial class OverlayHost : ElementList, IUiInputObserver, IUiFram
     /// <summary>Gets the borrowed owner of the active popup.</summary>
     public Element? PopupOwner => _owner;
     /// <inheritdoc />
-    public bool NeedsFrame => NeedsValidationFrame || _popup != null && (_owner is not { IsDisposed: false, IsAttached: true, IsVisible: true, IsEffectivelyEnabled: true } || Hidden(_owner));
+    public bool NeedsFrame => NeedsValidationFrame || NeedsTooltipFrame ||
+        _popup != null && (_owner is not { IsDisposed: false, IsAttached: true, IsVisible: true, IsEffectivelyEnabled: true } || Hidden(_owner));
     /// <inheritdoc />
     public void AdvanceFrame(TimeSpan elapsed, IInputContext context)
     {
         AdvanceValidationHint(elapsed, context);
+        AdvanceTooltip(elapsed, context);
         if (_popup != null && (_owner is not { IsDisposed: false, IsAttached: true, IsVisible: true, IsEffectivelyEnabled: true } || Hidden(_owner))) Close(false);
     }
     /// <summary>Raised after a popup is removed, before its owner may open another.</summary>
@@ -50,6 +52,7 @@ public sealed partial class OverlayHost : ElementList, IUiInputObserver, IUiFram
             throw new ArgumentOutOfRangeException(nameof(anchor));
         ValidateChildChange(popup, _popup);
         if (!ReferenceEquals(popup, _validationPopup)) CancelValidationHint();
+        if (!ReferenceEquals(popup, _tooltipPopup)) CancelTooltip();
         Close(false);
         _owner = owner; _anchor = anchor; _context = context; _returnFocus = returnFocus; _tooltip = tooltip;
         _popup = popup;
@@ -62,6 +65,7 @@ public sealed partial class OverlayHost : ElementList, IUiInputObserver, IUiFram
     {
         VerifyAccess(); var popup = _popup; if (popup == null) return;
         if (ReferenceEquals(popup, _validationPopup)) ForgetValidationHint();
+        if (ReferenceEquals(popup, _tooltipPopup)) ForgetTooltip();
         var context = _context; var target = _returnFocus;
         _popup = _owner = _returnFocus = null; _context = null;
         List<Exception> errors = [];
@@ -80,12 +84,14 @@ public sealed partial class OverlayHost : ElementList, IUiInputObserver, IUiFram
         // dispose the retained popup on reattachment/Close or parent disposal.
         _owner = _returnFocus = null; _context = null;
         ForgetValidationHint();
+        ForgetTooltip();
         if (_popup is { IsDisposed: false }) _popup.IsVisible = false;
     }
     /// <inheritdoc />
     public bool PreviewInput(UiInput input, IInputContext context)
     {
         ObserveValidationHint(input);
+        ObserveTooltip(input);
         if (_popup == null || !_popup.IsVisible) return false;
         if (_owner is not { IsDisposed: false, IsAttached: true, IsVisible: true, IsEffectivelyEnabled: true } || Hidden(_owner)) { Close(false); return false; }
         if (input.Kind == InputKind.FocusLost) { Close(false); return false; }
@@ -121,6 +127,18 @@ public sealed partial class OverlayHost : ElementList, IUiInputObserver, IUiFram
     public override void Dispose()
     {
         try { base.Dispose(); }
-        finally { if (IsDisposed) { ForgetValidationHint(); _popup = _owner = _returnFocus = null; _context = null; Closed = null; AttachmentChanged -= Attachment; } }
+        finally
+        {
+            if (IsDisposed)
+            {
+                ForgetValidationHint();
+                ForgetTooltip();
+                _tooltipScopes.Clear();
+                _popup = _owner = _returnFocus = null;
+                _context = null;
+                Closed = null;
+                AttachmentChanged -= Attachment;
+            }
+        }
     }
 }

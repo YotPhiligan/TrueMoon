@@ -17,15 +17,6 @@ public static class EditorPresenters
         ArgumentNullException.ThrowIfNull(presenters);
         presenters.Register<EditorViewport>(DrawViewport);
         presenters.Register<EditorIsland>(DrawIsland);
-        presenters.Register<EditorHeaderView.HeaderHintText>(static (hint, context) =>
-        {
-            var y = hint.Bounds.Y;
-            foreach (var line in hint.Lines)
-            {
-                context.Text(line, hint.Bounds.X, y, hint.Foreground, hint.FontSize, hint.FontFamily, hint.FontWeight, hint.FontItalic);
-                y += hint.LineHeight;
-            }
-        });
         presenters.Register<EditorHeaderView.BrandMark>(static (mark, context) =>
         {
             var bounds = mark.Bounds;

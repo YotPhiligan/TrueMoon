@@ -38,6 +38,8 @@ public sealed class Grid : ElementList
     private float[] _desiredWidth = [], _desiredHeight = [], _cellWidth = [], _cellHeight = [];
     private float[] _rowSize = [], _columnSize = [], _rowOffset = [], _columnOffset = [];
     private int _cellCount;
+    internal bool HasSharedTracks { get; private set; }
+    private bool _hasNaturalExtents;
 
     private static bool SpacingValue(float v) => float.IsFinite(v) && v >= 0;
 
@@ -100,6 +102,9 @@ public sealed class Grid : ElementList
     /// <inheritdoc />
     protected override Size MeasureCore(Size available, ITextLayoutService text)
     {
+        var scope = FindSharedScope();
+        if (scope is { ApplyingSizes: false, CapturingSizes: false })
+            throw new InvalidOperationException("Measure shared grid tracks through their SharedSizeScope.");
         var count = Collect();
         EnsureTracks();
         // Automatic tracks size to unconstrained content first, so text does not wrap into a column that has not
@@ -108,7 +113,7 @@ public sealed class Grid : ElementList
         for (var index = 0; index < count; index++)
             _cells[index].Measure(new Size(float.PositiveInfinity, float.PositiveInfinity), text);
         for (var index = 0; index < count; index++) _desiredWidth[index] = _cells[index].DesiredSize.Width;
-        Resolve(_columns, _columnSize, _column, _columnSpan, _desiredWidth, available.Width, ColumnSpacing);
+        Resolve(_columns, _columnSize, _column, _columnSpan, _desiredWidth, available.Width, ColumnSpacing, scope);
         for (var index = 0; index < count; index++)
         {
             _cellWidth[index] = Extent(_columnSize, _column[index], _columnSpan[index], ColumnSpacing);
@@ -116,7 +121,7 @@ public sealed class Grid : ElementList
             _desiredHeight[index] = _cells[index].DesiredSize.Height;
         }
 
-        Resolve(_rows, _rowSize, _row, _rowSpan, _desiredHeight, available.Height, RowSpacing);
+        Resolve(_rows, _rowSize, _row, _rowSpan, _desiredHeight, available.Height, RowSpacing, scope);
         for (var index = 0; index < count; index++)
         {
             _cellHeight[index] = Extent(_rowSize, _row[index], _rowSpan[index], RowSpacing);
@@ -126,12 +131,20 @@ public sealed class Grid : ElementList
                 _cells[index].Measure(new Size(_cellWidth[index], _cellHeight[index]), text);
         }
 
+        if (scope is { CapturingSizes: true })
+        {
+            CaptureNaturalExtents(_columns, _columnSize);
+            CaptureNaturalExtents(_rows, _rowSize);
+            _hasNaturalExtents = true;
+        }
         return new Size(Total(_columns, _columnSize, ColumnSpacing), Total(_rows, _rowSize, RowSpacing));
     }
 
     /// <inheritdoc />
     protected override void ArrangeCore(Rect area)
     {
+        var scope = FindSharedScope();
+        if (scope is { ApplyingSizes: false }) throw new InvalidOperationException("Measure the SharedSizeScope before arranging its grid.");
         var count = Collect();
         EnsureTracks();
         for (var index = 0; index < count; index++)
@@ -142,8 +155,8 @@ public sealed class Grid : ElementList
 
         // The slot can be wider or taller than the measure constraint, so the tracks resolve again against the
         // real area: a star track follows the stretch and no child is measured a second time here.
-        Resolve(_columns, _columnSize, _column, _columnSpan, _desiredWidth, area.Width, ColumnSpacing);
-        Resolve(_rows, _rowSize, _row, _rowSpan, _desiredHeight, area.Height, RowSpacing);
+        Resolve(_columns, _columnSize, _column, _columnSpan, _desiredWidth, area.Width, ColumnSpacing, scope);
+        Resolve(_rows, _rowSize, _row, _rowSpan, _desiredHeight, area.Height, RowSpacing, scope);
         Offsets(_rows, _rowSize, _rowOffset, RowSpacing);
         Offsets(_columns, _columnSize, _columnOffset, ColumnSpacing);
         for (var index = 0; index < count; index++)
@@ -173,6 +186,36 @@ public sealed class Grid : ElementList
 
     /// <summary>A track edit is a layout change for the grid that owns the track.</summary>
     internal void InvalidateForTrack() => Invalidate(Invalidation.Layout);
+
+    internal void RefreshSharedTracks()
+    {
+        HasSharedTracks = _rows.Exists(static track => track.SharedSizeGroup != null) ||
+                          _columns.Exists(static track => track.SharedSizeGroup != null);
+        Invalidate(Invalidation.Layout);
+    }
+
+    internal void ResetNaturalExtents() => _hasNaturalExtents = false;
+
+    internal void CollectNaturalExtents(SharedSizeScope scope)
+    {
+        if (!_hasNaturalExtents) return;
+        scope.Observe(_columns, isColumn: true);
+        scope.Observe(_rows, isColumn: false);
+    }
+
+    private static void CaptureNaturalExtents(List<GridTrack> tracks, float[] sizes)
+    {
+        for (var index = 0; index < tracks.Count; index++)
+            if (tracks[index].SharedSizeGroup != null) tracks[index].NaturalExtent = sizes[index];
+    }
+
+    private SharedSizeScope? FindSharedScope()
+    {
+        if (!HasSharedTracks) return null;
+        for (var node = Parent; node != null; node = node.Parent)
+            if (node is SharedSizeScope scope) return scope;
+        throw new InvalidOperationException("Grid tracks with a SharedSizeGroup require a SharedSizeScope ancestor.");
+    }
 
     private static GridTrack[] Build(GridLength[] lengths)
     {
@@ -205,7 +248,7 @@ public sealed class Grid : ElementList
             tracks.Add(replacement[index]);
         }
 
-        Invalidate(Invalidation.Layout);
+        RefreshSharedTracks();
     }
 
     private void ValidatePlacement(int row, int column, int rowSpan, int columnSpan)
@@ -287,7 +330,8 @@ public sealed class Grid : ElementList
     /// because the fixed part may have grown. Every pass is bounded by the track count, and none iterates to a
     /// visual convergence.
     /// </summary>
-    private void Resolve(List<GridTrack> tracks, float[] size, int[] index, int[] span, float[] desired, float limit, float spacing)
+    private void Resolve(List<GridTrack> tracks, float[] size, int[] index, int[] span, float[] desired, float limit, float spacing,
+        SharedSizeScope? scope)
     {
         var count = tracks.Count;
         for (var track = 0; track < count; track++)
@@ -301,12 +345,17 @@ public sealed class Grid : ElementList
         for (var track = 0; track < count; track++)
             if (tracks[track].Length.Kind != GridLengthKind.Star) size[track] = tracks[track].Clamp(size[track]);
 
+        var shared = scope is { ApplyingSizes: true };
+        if (shared)
+            for (var track = 0; track < count; track++)
+                if (tracks[track].SharedSizeGroup is { } group) size[track] = scope!.Extent(group);
+
         Share(tracks, size, limit, spacing);
         for (var cell = 0; cell < _cellCount; cell++)
         {
             if (span[cell] < 2) continue;
             var deficit = desired[cell] - Extent(size, index[cell], span[cell], spacing);
-            if (deficit > 0) GrowAutomatic(tracks, size, index[cell], span[cell], deficit);
+            if (deficit > 0) GrowAutomatic(tracks, size, index[cell], span[cell], deficit, shared);
         }
 
         Share(tracks, size, limit, spacing);
@@ -351,22 +400,22 @@ public sealed class Grid : ElementList
     }
 
     /// <summary>Adds a span deficit to the automatic tracks inside that span, split equally and bounded by their maximum.</summary>
-    private static void GrowAutomatic(List<GridTrack> tracks, float[] size, int start, int length, float deficit)
+    private static void GrowAutomatic(List<GridTrack> tracks, float[] size, int start, int length, float deficit, bool shared)
     {
         var automatic = 0;
         for (var track = start; track < start + length; track++)
-            if (tracks[track].Length.Kind == GridLengthKind.Auto) automatic++;
+            if (CanGrow(tracks[track], shared)) automatic++;
         for (var guard = automatic; deficit > 1e-4f && guard > 0; guard--)
         {
             var roomy = 0;
             for (var track = start; track < start + length; track++)
-                if (tracks[track].Length.Kind == GridLengthKind.Auto && !AtMaximum(tracks[track], size[track])) roomy++;
+                if (CanGrow(tracks[track], shared) && !AtMaximum(tracks[track], size[track])) roomy++;
             if (roomy == 0) break;
 
             var given = 0f;
             for (var track = start; track < start + length; track++)
             {
-                if (tracks[track].Length.Kind != GridLengthKind.Auto) continue;
+                if (!CanGrow(tracks[track], shared)) continue;
                 var room = tracks[track].Clamp(size[track] + deficit / roomy) - size[track];
                 size[track] += room;
                 given += room;
@@ -376,6 +425,9 @@ public sealed class Grid : ElementList
             if (given <= 0) break;
         }
     }
+
+    private static bool CanGrow(GridTrack track, bool shared) =>
+        track.Length.Kind == GridLengthKind.Auto && (!shared || track.SharedSizeGroup == null);
 
     private static bool AtMaximum(GridTrack track, float size) => !float.IsNaN(track.Maximum) && size >= track.Maximum;
 

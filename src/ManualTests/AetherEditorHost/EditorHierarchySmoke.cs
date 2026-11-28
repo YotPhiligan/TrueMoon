@@ -77,7 +77,10 @@ internal static class EditorHierarchySmoke
             Require(ids.Length == 3, "Hierarchy fixture must initially contain three roots.");
             var child = ids[0]; var parent = ids[1]; var childKey = child.Value.ToString("D"); var parentKey = parent.Value.ToString("D");
             var before = initial.Document.Entities.Single(entity => entity.Id == child);
-            var tree = panel.Tree; var inspector = view.Inspector!.Properties.Values.Single(p => p.Property.Key == "x").Input;
+            (TreeView Tree, Element Inspector) retained = default;
+            await ui.InvokeAsync(() => retained = (panel.Tree,
+                view.Inspector!.Properties.Values.Single(p => p.Property.Key == "x").Input)).WaitAsync(token);
+            var tree = retained.Tree!;
             await ui.InvokeAsync(() =>
             {
                 ClickItem(ui, view, childKey);
@@ -89,6 +92,8 @@ internal static class EditorHierarchySmoke
                 ui.HandleInput(new(InputKind.PointerUp, x, target.Y + target.Height / 2));
             }).WaitAsync(token);
             await Until(() => Parent() == parent && tree.IsExpanded(parentKey) && !ui.NeedsUpdate);
+            await ui.InvokeAsync(() => Require(tree.Items.Single(item => item.Id == parentKey).Detail == new TreeRowDetail(1),
+                "Reparent did not refresh the parent row's child count.")).WaitAsync(token);
             Require(document.Read().Content!.UndoCount == 1 && document.Read().IsDirty && workspace.SelectedId == childKey,
                 "Drag did not create exactly one shared history transaction.");
             var moved = document.Read().Content!.Document.Entities.Single(entity => entity.Id == child);
@@ -109,12 +114,16 @@ internal static class EditorHierarchySmoke
                 ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.Z, Control: true));
             }).WaitAsync(token);
             await Until(() => Parent() == null && !document.Read().IsDirty);
+            await ui.InvokeAsync(() => Require(tree.Items.Single(item => item.Id == parentKey).Detail == null,
+                "Undo left a stale child count on the parent row.")).WaitAsync(token);
             await ui.InvokeAsync(() => ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.Y, Control: true))).WaitAsync(token);
             await Until(() => Parent() == parent && document.Read().Content!.RedoCount == 0);
             await ui.InvokeAsync(() => ui.SetTheme(Theme.Light with { FontFamily = panel.Theme.FontFamily })).WaitAsync(token);
             await Until(() => !ui.NeedsUpdate);
-            Require(ReferenceEquals(tree, panel.Tree) && ReferenceEquals(inspector, view.Inspector.Properties.Values.Single(p => p.Property.Key == "x").Input) && tree.SelectedId == childKey,
-                "Theme/history rebuilt hierarchy or inspector.");
+            await ui.InvokeAsync(() => Require(ReferenceEquals(tree, panel.Tree) &&
+                ReferenceEquals(retained.Inspector, view.Inspector!.Properties.Values.Single(p => p.Property.Key == "x").Input) &&
+                tree.SelectedId == childKey && tree.Items.Single(item => item.Id == parentKey).Detail == new TreeRowDetail(1),
+                "Theme/history rebuilt hierarchy or inspector, or Redo lost the child count.")).WaitAsync(token);
             await Capture("hierarchy-redo-light.png");
             await Doc(DocumentCommand.SaveAs, "Hierarchy-edited.aetherscene");
             await Doc(DocumentCommand.Close);
@@ -151,7 +160,7 @@ internal static class EditorHierarchySmoke
             File.WriteAllText(Path.Combine(directory, "hierarchy.json"), JsonSerializer.Serialize(new
             {
                 Passed = true, Captures = captures, ParentMove = true, LocalTransformPreserved = true, SharedHistory = true,
-                SaveReopen = true, RootAction = true, SelectionAndExpansion = true, ThemeRetention = true,
+                SaveReopen = true, RootAction = true, SelectionAndExpansion = true, ThemeRetention = true, TypedRowCount = true,
                 Children = runtime.Leases.Count, CompilerStarted = false, SourceUnchanged = true,
                 OwnerThread = owner, NotificationThreads = owners.ToArray()
             }, new JsonSerializerOptions { WriteIndented = true }));

@@ -348,7 +348,7 @@ public sealed partial class EditorInspectorView : View<IEditorInspectorViewModel
         var model = DataContext ?? throw new InvalidOperationException("A property row requires a presented inspector model.");
         var parts = InspectorPropertyEditorFactory.Create(model, property, section.Component.Title,
             _details.Contains(section.Address),
-            (host, choicesSlot) => ToggleRenderChoices(property, host, choicesSlot, null),
+            (host, choicesSlot, id) => ToggleRenderChoices(property, host, choicesSlot, id),
             () =>
             {
                 if (DataContext is { } current && current.RenderAssets is { CanRestoreMeshMaterial: true } selection &&
@@ -519,38 +519,17 @@ public sealed partial class EditorInspectorView : View<IEditorInspectorViewModel
     {
         var controls = row.Controls;
         var property = controls.Property;
-        if (controls.SlotPickers is not { } pickers || controls.RenderChoices is not { } choices) return;
+        if (controls.SlotPickers is not { } pickers) return;
         var selection = _shownRenderAssets;
         var slots = selection?.Component == property.ComponentId ? selection.Slots : [];
         controls.Input.SemanticId = slots.Count == 0 && selection?.Component == property.ComponentId &&
             selection.SingleSlotId is { } id ? $"editor.inspector.material.slot.{id:N}" : null;
         row.Editor.IsVisible = slots.Count == 0;
         pickers.Panel.IsVisible = slots.Count != 0;
-        foreach (var stale in pickers.Buttons.Keys.Where(id => slots.All(slot => slot.Id != id)).ToArray())
-        {
-            var button = pickers.Buttons[stale];
-            pickers.Panel.Items.Remove(button);
-            button.Dispose();
-            pickers.Buttons.Remove(stale);
-        }
-        for (var i = 0; i < slots.Count; i++)
-        {
-            var slot = slots[i];
-            if (!pickers.Buttons.TryGetValue(slot.Id, out var button))
-            {
-                button = new Button().WithRole(ActionRole)
-                    .OnClick(() => ToggleRenderChoices(property, choices.Host, choices.Slot, slot.Id));
-                button.SemanticId = $"editor.inspector.material.slot.{slot.Id:N}";
-                pickers.Buttons.Add(slot.Id, button);
-                pickers.Panel.Add(button);
-            }
-            var materials = slot.Materials ?? selection!.Materials;
-            var material = materials.FirstOrDefault(item => item.Id == slot.Material);
-            button.Value = slot.Name + " · " + (material?.Name ?? "Выбрать");
-            button.AccessibleName = "Материал слота " + slot.Name;
-            button.IsEnabled = slot.CanSelect && materials.Count != 0;
-            Reorder(pickers.Panel, button, i);
-        }
+        pickers.Items.Clear();
+        foreach (var slot in slots)
+            pickers.Items.Add(new(slot, slot.Materials ?? selection!.Materials));
+        pickers.Panel.RefreshItems();
     }
 
     private void ToggleRenderChoices(InspectorProperty property, ScrollViewer host, ConditionalContent<RenderChoicesState?> slot, Guid? slotId)
@@ -661,12 +640,6 @@ public sealed partial class EditorInspectorView : View<IEditorInspectorViewModel
             controls.Source.Parent!.IsVisible = visible;
         }
     }
-    private static void Reorder(VStack parent, Element child, int index)
-    {
-        var items = parent.Items;
-        if (!ReferenceEquals(items[index], child)) items.Move(items.IndexOf(child), index);
-    }
-
     /// <summary>Routes shared actions while leaving text-edit undo to the focused scalar editor.</summary>
     /// <param name="input">Normalized input.</param><returns>Whether consumed.</returns>
     public bool HandleShortcut(UiInput input)
@@ -875,8 +848,9 @@ public sealed partial class EditorInspectorView : View<IEditorInspectorViewModel
                 FieldContainer = new VStack().WithRole(StackRole);
                 Body.Add(FieldContainer);
             }
-            this.WithRole(SectionRole).Content(new VStack().WithRole(StackRole).WithChildren(
-                new ComponentLine(Header, Details, Remove), Metadata, Body));
+            Header.Set(StackBase.FillProperty, true);
+            var heading = new HStack { Spacing = 3 }.WithChildren(Header, Details, Remove);
+            this.WithRole(SectionRole).Content(new VStack().WithRole(StackRole).WithChildren(heading, Metadata, Body));
             Controls = new InspectorComponentControls(this, Header, Body, Remove, Metadata);
         }
 
@@ -930,23 +904,6 @@ public sealed partial class EditorInspectorView : View<IEditorInspectorViewModel
     internal sealed record RenderChoicesState(ComponentId Component, string PropertyKey, Guid? SlotId, int SnapshotVersion);
 
 
-    private sealed class ComponentLine : HStack
-    {
-        public ComponentLine(Element header, Element details, Element remove) { Add(header); Add(details); Add(remove); }
-        protected override Size MeasureCore(Size available, ITextLayoutService text)
-        {
-            foreach (var child in Children) child.Measure(available, text);
-            return new(Math.Min(available.Width, Children.Sum(child => child.DesiredSize.Width) + 6), Children.Max(child => child.DesiredSize.Height));
-        }
-        protected override void ArrangeCore(Rect area)
-        {
-            var actionWidth = Math.Min(area.Width / 2, Math.Max(Children[1].DesiredSize.Width, Children[2].DesiredSize.Width));
-            var headerWidth = Math.Max(0, area.Width - actionWidth * 2 - 6);
-            Children[0].Arrange(new(area.X, area.Y, headerWidth, area.Height));
-            Children[1].Arrange(new(area.X + headerWidth + 3, area.Y, actionWidth, area.Height));
-            Children[2].Arrange(new(area.X + area.Width - actionWidth, area.Y, actionWidth, area.Height));
-        }
-    }
 
     private sealed class HintSurface : Border
     {

@@ -298,6 +298,33 @@ Custom single-line text controls can call `Text.FitSingleLine` from
 `ArrangeCore`. It uses the selected font, keeps a complete UTF-16 surrogate
 pair, and returns just the ellipsis when it fits but no prefix does.
 
+Use `ui.Text(value).Wrap().LineSpacing(2)` for a label that measures and paints
+the same line breaks. Wrapping is opt-in, preserves empty lines and breaks at
+Unicode text element boundaries. Width limits such as `MaxWidth` are applied
+before wrapping. A single text element wider than the available space remains
+whole. Custom presenters can read `WrappedLines` and `WrappedLineHeight` from
+the last measure pass. The styled `ITextLayoutService.Measure(ReadOnlySpan<char>, …)`
+overload forwards to the existing string overload by default. Skia measures the
+range directly.
+
+Set `TooltipText` to opt a control into pointer hints within a scope registered
+through `OverlayHost.RegisterTooltips`. Supply a fresh popup factory and keep
+its registration owned by the scope. Tooltip text is independent of
+`AccessibleName` and may describe a disabled control. `Theme.TooltipDelay` is
+sampled on pointer entry. A tooltip does not take focus. Existing menus take
+priority, and invalidated anchors or detach discard pending hints.
+
+`UiKeyGesture` matches normalized key-down input by key, Control and Shift
+and formats the same declaration for display.
+
+`TreeView.SetItems(source, describe)` projects typed data into immutable
+`TreeItem` rows. An optional `TreeRowDetail` supplies a nonnegative count
+that the stock presenter draws in its own trailing slot when it fits.
+Selection, expansion, reordering and label bounds use the stable row ID.
+Snapshots no longer have a fixed item-count limit. The control retains the
+whole snapshot and measures expanded rows, so a very large expanded tree
+still needs a caller-appropriate workload budget.
+
 Use `this.ObserveState(refresh, model, otherModel)` to read the latest state of
 stable borrowed models. It synchronizes on each attachment and merges bursts
 into one pending owner-thread callback per subscription. Work from an ended
@@ -433,8 +460,13 @@ one axis is too small, starred tracks fall back to their minimum first and `Auto
 shrink: content overflows the grid instead of being clipped. Overlapping cells are allowed and paint in
 child order, like `Panel`.
 
-`SharedSizeGroup` and `SharedSizeScope` are not part of this stage and are not shipped: grids do not
-share sizes. Until stage D, an equal label width across grids uses an explicit `Pixel` track. The
-measured pair against the manual nested-stack shape is in
-`docs/alloy/PERFORMANCE_BASELINE.md` (`layout-grid`); the grid adds no allocations to a steady layout
-pass, and adopting it in a screen is decided from those numbers.
+`GridTrack.SharedSizeGroup` opts an `Auto` track into a case-sensitive group in the nearest
+`SharedSizeScope`. Use `ui.SharedSizeScope(child)` for a Fluent subtree. Each group uses the
+largest natural extent in the scope, with one bounded repeat measure when sizes disagree.
+Nested scopes are independent. Group names stay on one axis per scope. Missing scopes, mixed axes
+and conflicting track bounds are reported during layout. Group choices require Auto tracks.
+The grouped pass freezes natural group sizes for both axes before remeasuring. In a wrapping row,
+a shared column may change its natural height during that repeat, while the shared row keeps the
+agreed size. Prefer small independently measured forms for shared groups. Large or virtualized
+forms can use explicit track widths to keep their layout to one pass. The 512-cell comparison is
+in [PERFORMANCE_BASELINE](../docs/alloy/PERFORMANCE_BASELINE.md#uia412d-shared-size-2026-11-28).

@@ -105,8 +105,13 @@ internal static partial class StockPresenters
             if (row.HasChildren)
                 UiSymbols.Draw(context, row.Expanded ? UiSymbol.ChevronDown : UiSymbol.ChevronRight, new(x, y, 14, 14), color);
             UiSymbols.Draw(context, row.Item.Icon, new(x + 16, y, 14, 14), color);
-            context.Text(tree.FitLabel(in row, contentWidth - indent), x + 34,
-                bounds.Y + (bounds.Height - tree.FontSize) / 2, color, tree.FontSize, tree.FontFamily, tree.FontWeight, tree.FontItalic);
+            var labelY = bounds.Y + (bounds.Height - tree.FontSize) / 2;
+            var detailExtent = tree.DetailExtent(in row, contentWidth - indent);
+            context.Text(tree.FitLabel(in row, contentWidth - indent - detailExtent), x + 34,
+                labelY, color, tree.FontSize, tree.FontFamily, tree.FontWeight, tree.FontItalic);
+            if (detailExtent > 0 && row.DetailText is { } detail)
+                context.Text(detail, bounds.X + bounds.Width - row.DetailWidth - 2,
+                    labelY, color, tree.FontSize, tree.FontFamily, tree.FontWeight, tree.FontItalic);
             if (tree.HasDropTarget)
             {
                 if (tree.DropPosition == TreeDropPosition.Into && tree.DropParent == row.Item.Id) context.Stroke(bounds.Deflate(new Thickness(1)), theme.Focus, 2);

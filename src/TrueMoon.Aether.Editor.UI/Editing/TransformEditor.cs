@@ -31,29 +31,14 @@ public sealed class TransformEditor : VStack
     public TransformEditor()
     {
         Rotation.First.Prefix.Value = "P"; Rotation.Second.Prefix.Value = "Y"; Rotation.Third.Prefix.Value = "R";
-        Add(new GroupRow(Position, ResetPosition)); Add(new GroupRow(Rotation, ResetRotation)); Add(Degrees);
-        Add(new GroupRow(Scale, ResetScale)); Add(LinkScale);
+        Add(Group(Position, ResetPosition)); Add(Group(Rotation, ResetRotation)); Add(Degrees);
+        Add(Group(Scale, ResetScale)); Add(LinkScale);
     }
 
-    // Reserve the action's width before measuring the responsive vector, including in narrow panes.
-    private sealed class GroupRow : HStack
+    private static HStack Group(Vector3Editor vector, IconButton reset)
     {
-        public GroupRow(Vector3Editor vector, IconButton reset)
-        { this.WithRole(EditorInspectorView.TransformGroupRole); Add(vector); Add(reset); }
-        protected override Size MeasureCore(Size available, ITextLayoutService text)
-        {
-            Children[1].Measure(available, text);
-            Children[0].Measure(new(Math.Max(0, available.Width - Children[1].DesiredSize.Width - Spacing), available.Height), text);
-            return new(Children[0].DesiredSize.Width + Spacing + Children[1].DesiredSize.Width,
-                Math.Max(Children[0].DesiredSize.Height, Children[1].DesiredSize.Height));
-        }
-        protected override void ArrangeCore(Rect area)
-        {
-            var actionWidth = Math.Min(area.Width, Children[1].DesiredSize.Width);
-            var vectorWidth = Math.Max(0, area.Width - actionWidth - Spacing);
-            Children[0].Arrange(new(area.X, area.Y, vectorWidth, area.Height));
-            var actionHeight = Math.Min(area.Height, Children[1].DesiredSize.Height);
-            Children[1].Arrange(new(area.X + area.Width - actionWidth, area.Y, actionWidth, actionHeight));
-        }
+        vector.Set(StackBase.FillProperty, true);
+        reset.VerticalAlignment = LayoutAlignment.Start;
+        return new HStack().WithRole(EditorInspectorView.TransformGroupRole).WithChildren(vector, reset);
     }
 }

@@ -25,6 +25,7 @@ public sealed class EditorStatusBarView : View<IEditorStatusBarViewModel>, IUiIn
     private readonly IEditorStatusBarViewModel _model;
     private readonly OverlayHost _overlays;
     private readonly IFactory<EditorStatusPopupView, EditorStatusPopupArguments> _popups;
+    private readonly EditorUiAction _cancel;
     private (Element Popup, Element Trigger)? _pendingOverflow;
     /// <inheritdoc />
     public bool NeedsFrame => IsAttached && (_pendingOverflow != null || this.Bar.KeepBackdropVisible != KeepsBackdropVisible);
@@ -57,16 +58,17 @@ public sealed class EditorStatusBarView : View<IEditorStatusBarViewModel>, IUiIn
         ArgumentNullException.ThrowIfNull(model); ArgumentNullException.ThrowIfNull(style); ArgumentNullException.ThrowIfNull(popups);
         ArgumentNullException.ThrowIfNull(arguments); ArgumentNullException.ThrowIfNull(arguments.Overlays);
         _model = model; _overlays = arguments.Overlays; _popups = popups;
+        _cancel = new("Отмена", UiSymbol.Close, new(() => { _ = Observe(model.CancelAsync()); }, () => model.CanCancel),
+            Description: "Отменить текущую операцию");
         Content(model, ui =>
         {
             var summary = ui.Create(Segments, (UiSymbol.Check, "Состояние редактора · открыть сведения"))
                 .Named("SummaryButton").Bind(Text.ValueProperty, model, x => x.Summary)
                 .Bind(SegmentButton.KindProperty, model, x => x.Kind)
                 .OnActivated((button, input) => Open(input, button, preview: false));
-            var cancel = ui.Create(Segments, (UiSymbol.Close, "Отменить текущую операцию"))
-                .Named("CancelButton").Value("Отмена")
-                .Bind(UiProperties.Visible, model, x => x.CanCancel).Bind(UiProperties.Enabled, model, x => x.CanCancel)
-                .OnClick(() => { _ = Observe(model.CancelAsync()); });
+            var cancel = ui.Create(Segments, (_cancel.Icon, _cancel.AccessibleLabel))
+                .Named("CancelButton").Value(_cancel.Label).TooltipText(_cancel.Hint)
+                .Bind(UiProperties.Visible, model, x => x.CanCancel).WithCommand(_cancel.Command);
             var entities = ui.Create(Labels, UiSymbol.Objects).Named("Entities").Bind(Text.ValueProperty, model, x => x.EntityText);
             var preview = ui.Create(Segments, (UiSymbol.Preview, "Управление Edit Preview"))
                 .Named("PreviewButton").Bind(Text.ValueProperty, model, x => x.PreviewSummary)
@@ -99,6 +101,8 @@ public sealed class EditorStatusBarView : View<IEditorStatusBarViewModel>, IUiIn
         AttachmentChanged += Attachment;
         Own(new Release(() => { bar.OverflowChanged -= OverflowChanged; AttachmentChanged -= Attachment; }));
         this.ObservePropertyChanged(_model, Changed, UpdateBackdrop);
+        this.ObserveState(_cancel.Command.Refresh, _model);
+        Own(_overlays.RegisterTooltips(this, EditorHeaderHintView.Factory));
     }
     private void Changed(object? sender, PropertyChangedEventArgs args)
     {

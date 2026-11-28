@@ -153,6 +153,8 @@ internal static class Cases
         yield return new("layout-grid", "ManualArrangeAfterLeafEdit", size => new ManualArrangeAfterLeafEdit(size));
         yield return new("layout-grid", "GridStarRemeasure", size => new GridStarRemeasure(size));
         yield return new("layout-grid", "ManualStarRemeasure", size => new ManualStarRemeasure(size));
+        yield return new("layout-grid", "SharedGroupResolve", size => new SharedGroupResolve(size, grouped: true));
+        yield return new("layout-grid", "SharedGroupBaseline", size => new SharedGroupResolve(size, grouped: false));
     }
 }
 

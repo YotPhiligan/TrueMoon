@@ -5,7 +5,6 @@ using TrueMoon.Argentis.Painting;
 using TrueMoon.Argentis.Styling;
 using TrueMoon.Argentis.Views;
 using TrueMoon.Argentis.Windows;
-using System.Globalization;
 using TrueMoon.Alloy.Runtime;
 using TrueMoon.Aether.Editor.UI.Documents;
 using TrueMoon.Argentis;
@@ -53,21 +52,21 @@ public sealed class EditorHeaderView : View<IEditorViewModel>, IUiFrameParticipa
     private readonly OverlayHost _overlays;
     private readonly IEditorDocumentViewModel _documentModel;
     private readonly IEditorInspectorViewModel _transformModel;
-    private readonly IUiCommand _undo, _redo;
+    private readonly EditorUiAction _run, _undo, _redo;
+    private static readonly UiKeyGesture ApplyGesture = new(UiKey.Enter, Control: true);
+    private static readonly UiKeyGesture RedoAlternateGesture = new(UiKey.Z, Control: true, Shift: true);
     private readonly string _baseTitle;
     private readonly List<DelegateUiCommand> _commands = [];
-    private DelayedHoverHint _hint;
-    private readonly Dictionary<EditorCommand, IUiCommand> _runtime = [];
-    private readonly Dictionary<DocumentCommand, IUiCommand> _documents = [];
+    private readonly Dictionary<EditorCommand, EditorUiAction> _runtime = [];
+    private readonly Dictionary<DocumentCommand, EditorUiAction> _documents = [];
     /// <summary>Gets the command shared by the Run icon and simulation menu.</summary>
-    public IUiCommand RunCommand { get; }
+    public IUiCommand RunCommand => _run.Command;
     /// <summary>Gets shared runtime commands by existing action identity.</summary>
-    public IReadOnlyDictionary<EditorCommand, IUiCommand> RuntimeCommands => _runtime;
+    public IReadOnlyDictionary<EditorCommand, IUiCommand> RuntimeCommands { get; }
     /// <summary>Gets shared document commands by existing action identity.</summary>
-    public IReadOnlyDictionary<DocumentCommand, IUiCommand> DocumentCommands => _documents;
+    public IReadOnlyDictionary<DocumentCommand, IUiCommand> DocumentCommands { get; }
     /// <inheritdoc />
-    public bool NeedsFrame => _widthPending || _hint.IsPending ||
-        _hint.Target != null && ReferenceEquals(_overlays.PopupOwner, this) && !HintIsCurrent();
+    public bool NeedsFrame => _widthPending;
     /// <inheritdoc />
     public bool KeepsTitleBarActive => IsAttached &&
         (this.Menu.IsExpanded || this.Menu.IsMenuOpen || ReferenceEquals(_overlays.PopupOwner, this));
@@ -92,32 +91,29 @@ public sealed class EditorHeaderView : View<IEditorViewModel>, IUiFrameParticipa
         _baseTitle = arguments.Title;
         _model = model;
         _documentModel = documents; _transformModel = transform;
-        foreach (var command in Enum.GetValues<EditorCommand>())
-        {
-            var value = command;
-            _runtime.Add(value, Command(() => model.Execute(value), () => value switch
-            {
-                EditorCommand.Build => model.CanBuild, EditorCommand.Start => model.CanStart,
-                EditorCommand.Play => model.CanPlay, EditorCommand.Pause => model.CanPause,
-                EditorCommand.Stop => model.CanStop, EditorCommand.Step => model.CanStep,
-                EditorCommand.Replace => model.CanReplace, EditorCommand.Cancel => model.CanCancel, _ => false
-            }));
-        }
-        foreach (var command in new[] { DocumentCommand.New, DocumentCommand.Open, DocumentCommand.Save, DocumentCommand.SaveAs, DocumentCommand.Close, DocumentCommand.OpenProject, DocumentCommand.CloseProject, DocumentCommand.OpenBuild, DocumentCommand.ImportModel })
-        {
-            var value = command;
-            _documents.Add(value, Command(() => documents.Request(value), () => value switch
-            {
-                DocumentCommand.New => documents.CanNew, DocumentCommand.Open => documents.CanOpen,
-                DocumentCommand.Save => documents.CanSave, DocumentCommand.SaveAs => documents.CanSaveAs,
-                DocumentCommand.Close => documents.CanClose, DocumentCommand.OpenProject => documents.CanOpenProject,
-                DocumentCommand.CloseProject => documents.CanCloseProject, DocumentCommand.OpenBuild => documents.CanOpenBuild,
-                DocumentCommand.ImportModel => documents.CanImportModel, _ => false
-            }));
-        }
-        RunCommand = Command(model.RunSimulation, () => model.CanRun);
-        _undo = Command(transform.Undo, () => transform.CanUndo);
-        _redo = Command(transform.Redo, () => transform.CanRedo);
+        Runtime(EditorCommand.Build, "Собрать проект", UiSymbol.Build, () => model.CanBuild);
+        Runtime(EditorCommand.Start, "Запустить на паузе", UiSymbol.Pause, () => model.CanStart);
+        Runtime(EditorCommand.Play, "Продолжить симуляцию", UiSymbol.Play, () => model.CanPlay);
+        Runtime(EditorCommand.Pause, "Пауза симуляции", UiSymbol.Pause, () => model.CanPause);
+        Runtime(EditorCommand.Stop, "Остановить симуляцию", UiSymbol.Stop, () => model.CanStop);
+        Runtime(EditorCommand.Step, "Шаг", UiSymbol.Step, () => model.CanStep);
+        Runtime(EditorCommand.Replace, "Применить сборку", UiSymbol.Build, () => model.CanReplace);
+        Runtime(EditorCommand.Cancel, "Отменить операцию", UiSymbol.Close, () => model.CanCancel);
+        Document(DocumentCommand.New, "Новая сцена", UiSymbol.File, () => documents.CanNew);
+        Document(DocumentCommand.Open, "Открыть сцену по пути", UiSymbol.Folder, () => documents.CanOpen);
+        Document(DocumentCommand.Save, "Сохранить сцену", UiSymbol.Save, () => documents.CanSave, EditorDocumentShortcuts.Save);
+        Document(DocumentCommand.SaveAs, "Сохранить сцену как", UiSymbol.Save, () => documents.CanSaveAs, EditorDocumentShortcuts.SaveAs);
+        Document(DocumentCommand.Close, "Закрыть сцену", UiSymbol.Close, () => documents.CanClose, EditorDocumentShortcuts.Close);
+        Document(DocumentCommand.OpenProject, "Открыть проект по пути", UiSymbol.Folder, () => documents.CanOpenProject);
+        Document(DocumentCommand.CloseProject, "Закрыть проект", UiSymbol.Close, () => documents.CanCloseProject);
+        Document(DocumentCommand.OpenBuild, "Выбрать опубликованную сборку", UiSymbol.Folder, () => documents.CanOpenBuild);
+        Document(DocumentCommand.ImportModel, "Импортировать модель", UiSymbol.File, () => documents.CanImportModel);
+        _run = new("Запустить / продолжить", UiSymbol.Play, Command(model.RunSimulation, () => model.CanRun),
+            Description: "Запустить / продолжить симуляцию");
+        _undo = new("Отменить изменение", UiSymbol.Undo, Command(transform.Undo, () => transform.CanUndo), new(UiKey.Z, Control: true));
+        _redo = new("Повторить изменение", UiSymbol.Redo, Command(transform.Redo, () => transform.CanRedo), new(UiKey.Y, Control: true));
+        RuntimeCommands = _runtime.ToDictionary(x => x.Key, x => (IUiCommand)x.Value.Command);
+        DocumentCommands = _documents.ToDictionary(x => x.Key, x => (IUiCommand)x.Value.Command);
 
         Content(model, ui => ui.Grid()
             .Configure(grid =>
@@ -140,11 +136,16 @@ public sealed class EditorHeaderView : View<IEditorViewModel>, IUiFrameParticipa
                 ui.Create(Captions, _baseTitle).Named("Caption").Fill()))
             .Cell(0, 1, ui.Adopt(CreateFileGroup()))
             .Cell(0, 2, ui.HStack(
-                Action(ui, UiSymbol.Play, "Запустить / продолжить симуляцию", RunCommand).Named("RunButton"),
-                Action(ui, UiSymbol.Pause, "Пауза симуляции", _runtime[EditorCommand.Pause]).Named("PauseButton"),
-                Action(ui, UiSymbol.Stop, "Остановить симуляцию", _runtime[EditorCommand.Stop]).Named("StopButton")))
+                Action(ui, _run).Named("RunButton"),
+                Action(ui, _runtime[EditorCommand.Pause]).Named("PauseButton"),
+                Action(ui, _runtime[EditorCommand.Stop]).Named("StopButton")))
             .Element);
         this.WithViewStyle(style);
+
+        void Runtime(EditorCommand code, string label, UiSymbol icon, Func<bool> available) =>
+            _runtime.Add(code, new(label, icon, Command(() => model.Execute(code), available)));
+        void Document(DocumentCommand code, string label, UiSymbol icon, Func<bool> available, UiKeyGesture gesture = default) =>
+            _documents.Add(code, new(label, icon, Command(() => documents.Request(code), available), gesture));
     }
 
     private MenuGroup[] CreateGroups(Action requestClose, IEditorDiagnosticsViewModel? diagnostics)
@@ -153,18 +154,18 @@ public sealed class EditorHeaderView : View<IEditorViewModel>, IUiFrameParticipa
         [
             new("file", "Файл",
             [
-                File(DocumentCommand.New, "Новая сцена", UiSymbol.File),
-                File(DocumentCommand.Open, "Открыть сцену по пути", UiSymbol.Folder),
-                File(DocumentCommand.Save, "Сохранить сцену", UiSymbol.Save, "Ctrl+S"),
-                File(DocumentCommand.SaveAs, "Сохранить сцену как", UiSymbol.Save, "Ctrl+Shift+S"),
-                File(DocumentCommand.Close, "Закрыть сцену", UiSymbol.Close, "Ctrl+W"),
+                File(DocumentCommand.New),
+                File(DocumentCommand.Open),
+                File(DocumentCommand.Save),
+                File(DocumentCommand.SaveAs),
+                File(DocumentCommand.Close),
                 new("file.cancel", "Отменить операцию", Command(_documentModel.Cancel, () => _documentModel.CanCancel)),
                 new("file.exit", "Выход", Command(requestClose), UiSymbol.Close)
             ]),
             new("edit", "Правка",
             [
-                new("edit.undo", "Отменить изменение", _undo, UiSymbol.Undo, "Ctrl+Z"),
-                new("edit.redo", "Повторить изменение", _redo, UiSymbol.Redo, "Ctrl+Y")
+                _undo.Menu("edit.undo"),
+                _redo.Menu("edit.redo")
             ]),
             new("view", "Вид", diagnostics == null
                 ? [new("view.theme", "Сменить тему", Command(ToggleTheme), UiSymbol.Theme)]
@@ -172,28 +173,26 @@ public sealed class EditorHeaderView : View<IEditorViewModel>, IUiFrameParticipa
                     new("view.diagnostics", "Диагностика", Command(diagnostics.Toggle), UiSymbol.Info)]),
             new("project", "Проект",
             [
-                File(DocumentCommand.OpenProject, "Открыть проект по пути", UiSymbol.Folder),
-                File(DocumentCommand.CloseProject, "Закрыть проект", UiSymbol.Close),
-                File(DocumentCommand.ImportModel, "Импортировать модель", UiSymbol.File),
-                Runtime(EditorCommand.Build, "Собрать проект", UiSymbol.Build),
-                ..(_documentModel.SupportsPublishedBuilds ? new[] { File(DocumentCommand.OpenBuild, "Выбрать опубликованную сборку", UiSymbol.Folder) } : []),
-                Runtime(EditorCommand.Replace, "Применить сборку", UiSymbol.Build),
-                Runtime(EditorCommand.Cancel, "Отменить операцию", UiSymbol.Close)
+                File(DocumentCommand.OpenProject),
+                File(DocumentCommand.CloseProject),
+                File(DocumentCommand.ImportModel),
+                Runtime(EditorCommand.Build),
+                ..(_documentModel.SupportsPublishedBuilds ? new[] { File(DocumentCommand.OpenBuild) } : []),
+                Runtime(EditorCommand.Replace),
+                Runtime(EditorCommand.Cancel)
             ]),
             new("simulation", "Симуляция",
             [
-                new("simulation.run", "Запустить / продолжить", RunCommand, UiSymbol.Play),
-                Runtime(EditorCommand.Start, "Запустить на паузе", UiSymbol.Pause),
-                Runtime(EditorCommand.Pause, "Пауза симуляции", UiSymbol.Pause),
-                Runtime(EditorCommand.Step, "Шаг", UiSymbol.Step),
-                Runtime(EditorCommand.Stop, "Остановить симуляцию", UiSymbol.Stop)
+                _run.Menu("simulation.run"),
+                Runtime(EditorCommand.Start),
+                Runtime(EditorCommand.Pause),
+                Runtime(EditorCommand.Step),
+                Runtime(EditorCommand.Stop)
             ])
         ];
 
-        MenuAction Runtime(EditorCommand command, string label, UiSymbol icon) =>
-            new("runtime." + command, label, _runtime[command], icon);
-        MenuAction File(DocumentCommand command, string label, UiSymbol icon, string shortcut = "") =>
-            new("document." + command, label, _documents[command], icon, shortcut);
+        MenuAction Runtime(EditorCommand command) => _runtime[command].Menu("runtime." + command);
+        MenuAction File(DocumentCommand command) => _documents[command].Menu("document." + command);
     }
 
     private DelegateUiCommand Command(Action action, Func<bool>? available = null)
@@ -202,8 +201,9 @@ public sealed class EditorHeaderView : View<IEditorViewModel>, IUiFrameParticipa
     }
 
     private static UiControl<IconButton, IEditorViewModel> Action(IUiBuildContext<IEditorViewModel> ui,
-        UiSymbol symbol, string name, IUiCommand command) =>
-        ui.IconButton(symbol, name).Height(float.NaN).WithRole(EditorHeaderViewStyle.EditorHeaderAction).WithCommand(command);
+        EditorUiAction action) =>
+        ui.IconButton(action.Icon, action.AccessibleLabel).Height(float.NaN).WithRole(EditorHeaderViewStyle.EditorHeaderAction)
+            .TooltipText(action.Hint).WithCommand(action.Command);
 
     /// <summary>Opens the slot that owns the file actions, so a width change swaps one branch for the next.</summary>
     private ConditionalContent<HeaderWidth> CreateFileGroup() =>
@@ -216,12 +216,12 @@ public sealed class EditorHeaderView : View<IEditorViewModel>, IUiFrameParticipa
     /// </remarks>
     private Element? CreateFileActions(HeaderWidth width) => width == HeaderWidth.Narrow ? null :
         BuildSubtree(ui => ui.HStack(
-                Action(ui, UiSymbol.Folder, "Открыть сцену по пути", _documents[DocumentCommand.Open])
+                Action(ui, _documents[DocumentCommand.Open])
                     .SemanticId("editor.header.open-scene").NamedOptional("OpenButton"),
-                Action(ui, UiSymbol.Save, "Сохранить сцену · Ctrl+S", _documents[DocumentCommand.Save])
+                Action(ui, _documents[DocumentCommand.Save])
                     .SemanticId("editor.header.save-scene").NamedOptional("SaveButton"),
-                Action(ui, UiSymbol.Undo, "Отменить изменение · Ctrl+Z", _undo).NamedOptional("UndoButton"),
-                Action(ui, UiSymbol.Redo, "Повторить изменение · Ctrl+Y", _redo).NamedOptional("RedoButton"))
+                Action(ui, _undo).NamedOptional("UndoButton"),
+                Action(ui, _redo).NamedOptional("RedoButton"))
             .NamedOptional("FileActions")
             .Configure(actions => actions.Margin = new Thickness(CaptionGap, 0, SimulationGap, 0))
             .Element);
@@ -231,13 +231,8 @@ public sealed class EditorHeaderView : View<IEditorViewModel>, IUiFrameParticipa
     {
         UpdateCaption();
         this.ObserveState(Refresh, _model, _documentModel, _transformModel);
-        AttachmentChanged += ResetDetachedHint;
-        Own(new Subscription(() => AttachmentChanged -= ResetDetachedHint));
-    }
-
-    private void ResetDetachedHint()
-    {
-        if (!IsAttached) _hint.Reset();
+        Own(_overlays.RegisterTooltips(this, EditorHeaderHintView.Factory, static target =>
+            target.TooltipText + (target.IsEffectivelyEnabled ? "" : " · сейчас недоступно")));
     }
 
     /// <inheritdoc />
@@ -258,6 +253,7 @@ public sealed class EditorHeaderView : View<IEditorViewModel>, IUiFrameParticipa
         var caption = this.Caption;
         caption.Value = _documentModel.GetWindowCaption(_baseTitle);
         caption.AccessibleName = _documentModel.GetWindowCaptionDescription(_baseTitle);
+        caption.TooltipText = caption.AccessibleName;
     }
     private void ToggleTheme()
     {
@@ -274,52 +270,29 @@ public sealed class EditorHeaderView : View<IEditorViewModel>, IUiFrameParticipa
             if (_documentModel.AwaitingDecision) { _documentModel.Choose(EditorDocumentCloseChoice.Cancel); return true; }
             if (_transformModel.CanCancel) { _transformModel.Cancel(); return true; }
         }
-        if (!input.Control) return false;
-        if (input.Key == UiKey.S)
-        {
-            if (_documentModel.AwaitingDecision) _documentModel.Choose(EditorDocumentCloseChoice.Save);
-            else _documents[input.Shift ? DocumentCommand.SaveAs : DocumentCommand.Save].Execute();
-            return true;
-        }
-        if (input.Key == UiKey.W) { if (!_documentModel.AwaitingDecision) _documents[DocumentCommand.Close].Execute(); return true; }
-        if (input.Key == UiKey.Enter) { _transformModel.Apply(); return true; }
-        if (input.Key == UiKey.Z) { (input.Shift ? _redo : _undo).Execute(); return true; }
-        if (input.Key == UiKey.Y) { _redo.Execute(); return true; }
+        if (EditorDocumentShortcuts.Find(input) is { } document)
+            return DispatchDocumentShortcut(document);
+        if (ApplyGesture.Matches(input with { Shift = false })) { _transformModel.Apply(); return true; }
+        if (_undo.Shortcut.Matches(input)) { _undo.Command.Execute(); return true; }
+        if (_redo.Shortcut.Matches(input with { Shift = false }) || RedoAlternateGesture.Matches(input))
+        { _redo.Command.Execute(); return true; }
         return false;
     }
+
+    internal bool DispatchDocumentShortcut(DocumentCommand command) =>
+        EditorDocumentShortcuts.Dispatch(command, _documentModel, code => _documents[code].Command.Execute());
     /// <inheritdoc />
     public bool PreviewInput(UiInput input, IInputContext context)
     {
-        if (input.Kind == InputKind.PointerMove)
-        {
-            var hint = HintAt(input.X, input.Y);
-            if (!ReferenceEquals(hint, _hint.Target))
-            {
-                CloseHint();
-                if (hint != null) _hint.Start(hint, input.X, input.Y,
-                    this.Menu.IsMenuOpen ? TimeSpan.Zero : TimeSpan.FromMilliseconds(500));
-            }
-        }
-        else if (input.Kind is InputKind.PointerDown or InputKind.KeyDown or InputKind.FocusLost) CloseHint();
         // Modified Enter is an application action, before title buttons interpret ordinary Enter.
-        if (input.Kind == InputKind.KeyDown && input.Control && input.Key == UiKey.Enter && FocusWithin(this))
+        if (ApplyGesture.Matches(input with { Shift = false }) && Within(this, context.FocusedElement))
         { _transformModel.Apply(); return true; }
         return false;
     }
-    private static bool FocusWithin(Element element) => element.IsFocused || element.Children.Any(FocusWithin);
     /// <inheritdoc />
     public void AdvanceFrame(TimeSpan elapsed, IInputContext context)
     {
         if (_widthPending) ObserveWidth(context);
-        if (_hint.Target is not { } target) return;
-        var layoutPending = context.HasPendingLayout;
-        if (!layoutPending && !HintIsCurrent()) { CloseHint(); return; }
-        if (!_hint.Advance(elapsed, layoutPending) || this.Menu.IsMenuOpen ||
-            !_overlays.IsAttached || _overlays.Popup != null) return;
-        var text = target.AccessibleName + (target.IsEnabled ? "" : " · сейчас недоступно");
-        var popup = new HeaderHintSurface().Content(new HeaderHintText(text));
-        try { _overlays.Open(this, popup, target.Bounds, context, tooltip: true); }
-        catch { if (popup.Parent == null && !popup.IsDisposed) popup.Dispose(); throw; }
     }
     /// <summary>Chooses the action group the laid-out header can show; the caption column absorbs the rest.</summary>
     /// <remarks>
@@ -340,13 +313,8 @@ public sealed class EditorHeaderView : View<IEditorViewModel>, IUiFrameParticipa
         if (next == _width) return;
         if (_fileGroup is { } group)
         {
-            // The branch is the only place these actions live, so focus and hints leave with it.
-            if (this.FileActions is { } branch)
-            {
-                if (context.FocusedElement is { } focus && Within(branch, focus))
-                    context.TryFocus(this.Menu.MoreButton);
-                if (_hint.Target is { } hint && Within(branch, hint)) CloseHint();
-            }
+            if (this.FileActions is { } branch && Within(branch, context.FocusedElement))
+                context.TryFocus(this.Menu.MoreButton);
             group.State = next;
         }
         _width = next;
@@ -360,73 +328,6 @@ public sealed class EditorHeaderView : View<IEditorViewModel>, IUiFrameParticipa
         for (; node is not null; node = node.Parent)
             if (ReferenceEquals(node, branch)) return true;
         return false;
-    }
-
-    /// <summary>Finds the header action or caption under the pointer, using the bounds the last layout produced.</summary>
-    /// <remarks>
-    /// A branch that left the tree is no longer a part of this view, so a hidden file action cannot be hinted after
-    /// the header narrows. Each ancestor clip is checked here, so an action outside the visible strip loses its hint.
-    /// </remarks>
-    private Element? HintAt(float x, float y)
-    {
-        if (this.OpenButton is { } open && Reaches(open, x, y)) return open;
-        if (this.SaveButton is { } save && Reaches(save, x, y)) return save;
-        if (this.UndoButton is { } undo && Reaches(undo, x, y)) return undo;
-        if (this.RedoButton is { } redo && Reaches(redo, x, y)) return redo;
-        if (this.RunButton is { } run && Reaches(run, x, y)) return run;
-        if (this.PauseButton is { } pause && Reaches(pause, x, y)) return pause;
-        if (this.StopButton is { } stop && Reaches(stop, x, y)) return stop;
-        return Reaches(this.Caption, x, y) ? this.Caption : null;
-    }
-
-    private bool Reaches(Element target, float x, float y)
-    {
-        if (!target.IsVisible || !target.Bounds.Contains(x, y)) return false;
-        // An action the parent chain clips away is not reachable, even while its own bounds still match the pointer.
-        for (Element? node = target.Parent; node is not null; node = node.Parent)
-            if (!node.IsVisible || !node.ChildClipBounds.Contains(x, y)) return false;
-        return true;
-    }
-
-    private bool HintIsCurrent() => _hint.IsCurrent(HintAt(_hint.X, _hint.Y));
-    private void CloseHint()
-    {
-        _hint.Reset();
-        if (ReferenceEquals(_overlays.PopupOwner, this)) _overlays.Close(false);
-    }
-    private sealed class Subscription(Action release) : IDisposable { public void Dispose() => release(); }
-
-    private sealed class HeaderHintSurface : Border
-    {
-        public HeaderHintSurface() { Padding = new(7); BorderWidth = 1; CornerRadius = 4; }
-        protected override Color ThemeBackground => Theme.MenuBackdrop == null ? Theme.Surface : Color.Transparent;
-        protected override BackdropMaterial? ThemeBackdrop => Theme.MenuBackdrop;
-    }
-    internal sealed class HeaderHintText(string value) : Text(value)
-    {
-        private readonly List<string> _lines = [];
-        private float _lineHeight;
-        protected override Size MeasureCore(Size available, ITextLayoutService text)
-        {
-            var width = Math.Min(560, available.Width); var widest = 0f;
-            _lineHeight = Math.Max(FontSize, text.Measure("Mg", FontSize, FontFamily, FontWeight, FontItalic).Height) + 2;
-            _lines.Clear();
-            foreach (var paragraph in Value.Replace("\r", "").Split('\n'))
-            {
-                var line = ""; var elements = StringInfo.GetTextElementEnumerator(paragraph);
-                while (elements.MoveNext())
-                {
-                    var next = elements.GetTextElement();
-                    if (line.Length != 0 && text.Measure(line + next, FontSize, FontFamily, FontWeight, FontItalic).Width > width)
-                    { _lines.Add(line); widest = Math.Max(widest, text.Measure(line, FontSize, FontFamily, FontWeight, FontItalic).Width); line = next; }
-                    else line += next;
-                }
-                _lines.Add(line); widest = Math.Max(widest, text.Measure(line, FontSize, FontFamily, FontWeight, FontItalic).Width);
-            }
-            return new(Math.Min(width, widest), _lines.Count * _lineHeight);
-        }
-        internal ReadOnlySpan<string> Lines => System.Runtime.InteropServices.CollectionsMarshal.AsSpan(_lines);
-        internal float LineHeight => _lineHeight;
     }
 
     internal sealed class BrandMark : Element

@@ -106,17 +106,15 @@ public sealed class EditorDocumentView : View<IEditorDocumentViewModel>, IUiInpu
             if (_model.AwaitingDecision) { _model.Choose(EditorDocumentCloseChoice.Cancel); return true; }
             if (CompactHeader && _model.IsToolsVisible) { _model.CancelPath(); return true; }
         }
-        if (!input.Control) return false;
-        if (input.Key == UiKey.S)
-        {
-            if (_model.AwaitingDecision) _model.Choose(EditorDocumentCloseChoice.Save);
-            else if (CompactHeader) _model.Request(input.Shift ? DocumentCommand.SaveAs : DocumentCommand.Save);
-            else _model.Execute(input.Shift ? DocumentCommand.SaveAs : DocumentCommand.Save);
-            return true;
-        }
-        if (input.Key == UiKey.W) { if (!_model.AwaitingDecision) _model.Execute(DocumentCommand.Close); return true; }
-        return false;
+        return EditorDocumentShortcuts.Find(input) is { } command && DispatchShortcut(command);
     }
+
+    internal bool DispatchShortcut(DocumentCommand command) =>
+        EditorDocumentShortcuts.Dispatch(command, _model, code =>
+        {
+            if (CompactHeader && code != DocumentCommand.Close) _model.Request(code);
+            else _model.Execute(code);
+        });
 
     /// <inheritdoc />
     public override bool HandleInput(UiInput input, IInputContext context) => HandleShortcut(input);

@@ -128,6 +128,57 @@ public sealed class InspectorRenderChoicesWiringTests
         Assert.Null(model.Staged);
     }
 
+    [Fact]
+    public void NamedSlots_ReorderKeepFocusAndOpenTheCurrentMaterialChoices()
+    {
+        var firstId = DocumentData.Id(90);
+        var secondId = DocumentData.Id(91);
+        var oldMaterial = DocumentData.Id(92);
+        var currentMaterial = DocumentData.Id(93);
+        var first = new InspectorRenderSlot(firstId, "Первый", null, true) { Materials = [new(oldMaterial, "Старый")] };
+        var second = new InspectorRenderSlot(secondId, "Второй", null, true) { Materials = [new(oldMaterial, "Старый")] };
+        var (model, _) = Model("bindings");
+        model.Assets = model.Assets with { Slots = [first, second] };
+        using var view = new EditorInspectorView(model, new EditorInspectorViewStyle());
+        using var ui = InspectorFixture.Ui(view);
+        ui.Update();
+        var controls = view.Properties[(Renderer, "bindings")];
+        var slots = controls.SlotPickers!.Value.Panel;
+        var oldFirst = Assert.IsAssignableFrom<Button>(slots.Items[0]);
+        var target = Assert.IsAssignableFrom<Button>(slots.Items[1]);
+        ui.Focus(target);
+
+        var replacement = second with { Name = "Обновлённый", Materials = [new(currentMaterial, "Новый")] };
+        var latest = model.Assets with { Slots = [replacement, first] };
+        model.Assets = latest;
+        model.Raise(nameof(model.RenderAssets));
+        ui.Update();
+        Assert.Same(target, slots.Items[0]);
+        Assert.Same(oldFirst, slots.Items[1]);
+        Assert.Same(target, ui.FocusedElement);
+        Assert.Contains(replacement.Name, target.Value);
+        Activate(ui, target);
+        ui.Update();
+        var choices = Assert.IsType<VStack>(controls.RenderChoices!.Value.Slot.Child);
+        var choice = Assert.IsAssignableFrom<Button>(Assert.Single(choices.Items));
+        Assert.Equal("Новый", choice.Value);
+        Activate(ui, choice);
+        Assert.Equal((latest, secondId, currentMaterial), model.StagedSlot);
+
+        model.Assets = model.Assets with { Slots = [replacement] };
+        model.Raise(nameof(model.RenderAssets));
+        ui.Update();
+        Assert.True(oldFirst.IsDisposed);
+        Assert.Same(target, Assert.Single(slots.Items));
+        model.Assets = model.Assets with { Slots = [], SingleSlotId = secondId };
+        model.Raise(nameof(model.RenderAssets));
+        ui.Update();
+        Assert.True(target.IsDisposed);
+        Assert.Empty(slots.Items);
+        Assert.False(slots.IsVisible);
+        Assert.Equal($"editor.inspector.material.slot.{secondId:N}", controls.Input.SemanticId);
+    }
+
     private static (ScrollViewer Host, ConditionalContent<EditorInspectorView.RenderChoicesState?> Slot) Choices(
         EditorInspectorView view)
     {
@@ -145,9 +196,9 @@ public sealed class InspectorRenderChoicesWiringTests
         ui.HandleInput(new(InputKind.KeyUp, Key: UiKey.Enter));
     }
 
-    private static (ChoicesModel Model, InspectorProperty Property) Model()
+    private static (ChoicesModel Model, InspectorProperty Property) Model(string key = "mesh")
     {
-        var schema = new ComponentPropertySchema("mesh", PropertyValueKind.String, PropertyValue.From(""), isNullable: true);
+        var schema = new ComponentPropertySchema(key, PropertyValueKind.String, PropertyValue.From(""), isNullable: true);
         var property = new InspectorProperty(Renderer, schema, "Меш", static () => { }) { IsRenderReference = true };
         var component = new InspectorComponent(Renderer, RendererType, 1, "MeshRenderer", "Документ", [property]);
         return (new ChoicesModel(component), property);
@@ -159,6 +210,7 @@ public sealed class InspectorRenderChoicesWiringTests
         internal InspectorRenderAssetSelection Assets { get; set; } = new(Renderer,
             [new(MeshOne, "Один"), new(MeshTwo, "Два")], [], MeshOne, null, true);
         internal (InspectorRenderAssetSelection Selection, InspectorProperty Property, Guid Asset)? Staged { get; private set; }
+        internal (InspectorRenderAssetSelection Selection, Guid Slot, Guid Asset)? StagedSlot { get; private set; }
 
         public event PropertyChangedEventHandler? PropertyChanged;
         internal void Raise(string name) => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
@@ -167,6 +219,8 @@ public sealed class InspectorRenderChoicesWiringTests
 
         public void SelectRenderAsset(InspectorRenderAssetSelection selection, InspectorProperty property, Guid assetId)
             => Staged = (selection, property, assetId);
+        public void SelectRenderSlotMaterial(InspectorRenderAssetSelection selection, Guid slot, Guid material)
+            => StagedSlot = (selection, slot, material);
 
         public IReadOnlyList<InspectorComponent> Components => [component];
         public IReadOnlyList<InspectorComponentType> AddableTypes => [];

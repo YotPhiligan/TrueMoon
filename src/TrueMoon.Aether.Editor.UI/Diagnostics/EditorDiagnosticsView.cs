@@ -21,7 +21,6 @@ public sealed class EditorDiagnosticsView : View<IEditorDiagnosticsViewModel>, I
     public static ViewStyleRole<Text> LabelRole { get; } = new("DiagnosticLabel");
     public static ViewStyleRole<CheckBox> ExportChoiceRole { get; } = new("DiagnosticExportChoice");
 
-    private static readonly IFactory<ConsoleLayout> Layouts = new Factory<ConsoleLayout>(static () => new());
 
     private readonly DelegateUiCommand _clear;
     private readonly DelegateUiCommand _refreshDetails;
@@ -43,75 +42,69 @@ public sealed class EditorDiagnosticsView : View<IEditorDiagnosticsViewModel>, I
         ArgumentNullException.ThrowIfNull(style);
         _clear = new(() => DataContext?.Clear(), () => DataContext?.CanClear == true);
         _refreshDetails = new(() => DataContext?.RefreshDetails(), () => DataContext?.CanRefreshDetails == true);
-        Content(model, ui =>
-        {
-            var layout = ui.Create(Layouts);
-            layout.Element.SetSections(
-                [
-                    Row(ui,
-                        ui.Text("ДИАГНОСТИКА"),
-                        ui.Button().Named("Mode").OnClick(AdvanceMode),
-                        ui.Button().Named("Level").Bind(UiProperties.Enabled, data => data.CanClear).OnClick(AdvanceLevel),
-                        ui.Button().Named("Follow").OnClick(() =>
-                        {
-                            if (DataContext is { } data) data.FollowTail = !data.FollowTail;
-                        }),
-                        ui.Button().Named("Group").Bind(UiProperties.Enabled, data => data.CanClear).OnClick(() =>
-                        {
-                            if (DataContext is { } data) data.GroupRepeats = !data.GroupRepeats;
-                        }),
-                        ui.Button("Очистить вид").Named("ClearButton").WithCommand(_clear),
-                        ui.Button("Обновить детали").Named("RefreshDetails").WithCommand(_refreshDetails),
-                        ui.Button("Закрыть").Named("Close").OnClick(() =>
-                        {
-                            if (DataContext is { } data) data.IsOpen = false;
-                        })).Named("Actions"),
-                    Row(ui,
-                        ui.Text("Поиск"), Filter(ui, "Поиск по событию", data => data.Search).Named("Search"),
-                        ui.Text("Source"), Filter(ui, "Source", data => data.Source).Named("Source"),
-                        ui.Text("Event"), Filter(ui, "EventName", data => data.EventName, data => data.CanClear).Named("EventName")),
-                    Row(ui,
-                        ui.Text("Session"), Filter(ui, "SessionId (точно)", data => data.Session).Named("Session"),
-                        ui.Text("Generation"), Filter(ui, "Generation (точно)", data => data.Generation).Named("Generation"),
-                        ui.Text("Role"), Filter(ui, "RuntimeRole (точно)", data => data.RuntimeRole).Named("RuntimeRole")),
-                    ui.Text().Named("Summary").BindText(data => data.Summary)
-                ],
-                ui.HStack(
-                    ui.ScrollViewer().Named("Scroll").Fill().Content(
-                        ui.TreeView().Named("Events").AccessibleName("Диагностические события").OnSelectionChanged(Selected)),
-                    ui.RichTextEditor(new() { IsReadOnly = true, WordWrap = true })
-                        .Named("Details")
-                        .AccessibleName("Детали события · выделение и Ctrl+C")
-                        .Bind(RichTextEditor.TextProperty, data => data.Details)
-                        .Fill())
-                    .SetValue(UiProperties.Spacing, 8f),
-                ui.VStack(
-                    Row(ui,
-                        ui.CheckBox("Включить текст").Named("IncludeText")
-                            .BindTwoWay(CheckBox.IsCheckedProperty, data => data.ExportIncludesText)
-                            .Bind(UiProperties.Enabled, data => data.CanChangeExportOptions),
-                        ui.CheckBox("История запусков").Named("IncludeHistory")
-                            .BindTwoWay(CheckBox.IsCheckedProperty, data => data.ExportIncludesHistory)
-                            .Bind(UiProperties.Enabled, data => data.CanChangeExportOptions),
-                        ui.Button("Отменить экспорт").Named("CancelExport")
-                            .Bind(UiProperties.Enabled, data => data.CanCancelExport)
-                            .OnClick(() => DataContext?.CancelExport()),
-                        ui.Text().Named("ExportPrivacy").BindText(data => data.ExportPrivacyNotice)),
-                    Row(ui,
-                        ui.Button("Открыть исходник").Named("OpenSource")
-                            .Bind(UiProperties.Enabled, data => data.CanOpenSource)
-                            .OnClick(() => DataContext?.OpenSource()),
-                        ui.TextBox().Named("ExportPath").AccessibleName("Путь нового отчёта JSON").Fill().MinWidth(0)
-                            .BindValueTwoWay(data => data.ExportPath)
-                            .Bind(UiProperties.Enabled, data => data.CanChangeExportOptions),
-                        ui.Button("Экспорт без текста").Named("Export")
-                            .Bind(UiProperties.Enabled, data => data.CanExport)
-                            .OnClick(ExportReport))),
-                ui.VStack(
-                    ui.Text().Named("NavigationStatus").WithRole(LabelRole).BindText(data => data.NavigationStatus),
-                    ui.Text().Named("ExportStatus").WithRole(LabelRole).BindText(data => data.ExportStatus)));
-            return layout;
-        });
+        Content(model, ui => ui.VStack(
+                Row(ui,
+                    ui.Text("ДИАГНОСТИКА"),
+                    ui.Button().Named("Mode").OnClick(AdvanceMode),
+                    ui.Button().Named("Level").Bind(UiProperties.Enabled, data => data.CanClear).OnClick(AdvanceLevel),
+                    ui.Button().Named("Follow").OnClick(() =>
+                    {
+                        if (DataContext is { } data) data.FollowTail = !data.FollowTail;
+                    }),
+                    ui.Button().Named("Group").Bind(UiProperties.Enabled, data => data.CanClear).OnClick(() =>
+                    {
+                        if (DataContext is { } data) data.GroupRepeats = !data.GroupRepeats;
+                    }),
+                    ui.Button("Очистить вид").Named("ClearButton").WithCommand(_clear),
+                    ui.Button("Обновить детали").Named("RefreshDetails").WithCommand(_refreshDetails),
+                    ui.Button("Закрыть").Named("Close").OnClick(() =>
+                    {
+                        if (DataContext is { } data) data.IsOpen = false;
+                    })).Named("Actions").Configure(AddFooterSpace),
+                Row(ui,
+                    ui.Text("Поиск"), Filter(ui, "Поиск по событию", data => data.Search).Named("Search"),
+                    ui.Text("Source"), Filter(ui, "Source", data => data.Source).Named("Source"),
+                    ui.Text("Event"), Filter(ui, "EventName", data => data.EventName, data => data.CanClear).Named("EventName")).Configure(AddFooterSpace),
+                Row(ui,
+                    ui.Text("Session"), Filter(ui, "SessionId (точно)", data => data.Session).Named("Session"),
+                    ui.Text("Generation"), Filter(ui, "Generation (точно)", data => data.Generation).Named("Generation"),
+                    ui.Text("Role"), Filter(ui, "RuntimeRole (точно)", data => data.RuntimeRole).Named("RuntimeRole")).Configure(AddFooterSpace),
+                ui.Text().Named("Summary").BindText(data => data.Summary).Configure(AddFooterSpace),
+            ui.HStack(
+                ui.ScrollViewer().Named("Scroll").Fill().Content(
+                    ui.TreeView().Named("Events").AccessibleName("Диагностические события").OnSelectionChanged(Selected)),
+                ui.RichTextEditor(new() { IsReadOnly = true, WordWrap = true })
+                    .Named("Details")
+                    .AccessibleName("Детали события · выделение и Ctrl+C")
+                    .Bind(RichTextEditor.TextProperty, data => data.Details)
+                    .Fill())
+                .SetValue(UiProperties.Spacing, 8f).Fill(),
+            ui.VStack(
+                Row(ui,
+                    ui.CheckBox("Включить текст").Named("IncludeText")
+                        .BindTwoWay(CheckBox.IsCheckedProperty, data => data.ExportIncludesText)
+                        .Bind(UiProperties.Enabled, data => data.CanChangeExportOptions),
+                    ui.CheckBox("История запусков").Named("IncludeHistory")
+                        .BindTwoWay(CheckBox.IsCheckedProperty, data => data.ExportIncludesHistory)
+                        .Bind(UiProperties.Enabled, data => data.CanChangeExportOptions),
+                    ui.Button("Отменить экспорт").Named("CancelExport")
+                        .Bind(UiProperties.Enabled, data => data.CanCancelExport)
+                        .OnClick(() => DataContext?.CancelExport()),
+                    ui.Text().Named("ExportPrivacy").BindText(data => data.ExportPrivacyNotice)),
+                Row(ui,
+                    ui.Button("Открыть исходник").Named("OpenSource")
+                        .Bind(UiProperties.Enabled, data => data.CanOpenSource)
+                        .OnClick(() => DataContext?.OpenSource()),
+                    ui.TextBox().Named("ExportPath").AccessibleName("Путь нового отчёта JSON").Fill().MinWidth(0)
+                        .BindValueTwoWay(data => data.ExportPath)
+                        .Bind(UiProperties.Enabled, data => data.CanChangeExportOptions),
+                    ui.Button("Экспорт без текста").Named("Export")
+                        .Bind(UiProperties.Enabled, data => data.CanExport)
+                        .OnClick(ExportReport))).Configure(AddFooterSpace),
+            ui.VStack(
+                ui.Text().Named("NavigationStatus").WithRole(LabelRole).BindText(data => data.NavigationStatus),
+                ui.Text().Named("ExportStatus").WithRole(LabelRole).BindText(data => data.ExportStatus)).Configure(AddFooterSpace))
+        .Height(360).Element);
         ViewCreation.Prepare(this, style);
     }
 
@@ -309,36 +302,5 @@ public sealed class EditorDiagnosticsView : View<IEditorDiagnosticsViewModel>, I
         return false;
     }
 
-    private sealed class ConsoleLayout : ElementList
-    {
-        private int _headers;
-        public void SetSections(Element[] headers, HStack columns, Element export, Element status)
-        {
-            _headers = headers.Length;
-            foreach (var child in headers) Add(child);
-            Add(columns); Add(export); Add(status);
-        }
-        protected override Size MeasureCore(Size available, ITextLayoutService text)
-        {
-            for (var i = 0; i < Children.Count; i++) Children[i].Measure(i == _headers
-                ? new(available.Width, Math.Max(0, available.Height - 170)) : available, text);
-            return new(available.Width, Math.Min(360, available.Height));
-        }
-        protected override void ArrangeCore(Rect area)
-        {
-            var y = area.Y; var remaining = area.Height;
-            for (var i = 0; i < _headers; i++)
-            {
-                var height = Math.Min(remaining, Children[i].DesiredSize.Height + 4);
-                Children[i].Arrange(new(area.X, y, area.Width, height)); y += height; remaining -= height;
-            }
-            var exportHeight = Math.Min(remaining, Children[^2].DesiredSize.Height + Children[^1].DesiredSize.Height + 8);
-            var middle = Math.Max(0, remaining - exportHeight);
-            Children[_headers].Arrange(new(area.X, y, area.Width, middle));
-            y += middle;
-            var row = Math.Min(exportHeight, Children[^2].DesiredSize.Height + 4);
-            Children[^2].Arrange(new(area.X, y, area.Width, row));
-            Children[^1].Arrange(new(area.X, y + row, area.Width, Math.Max(0, exportHeight - row)));
-        }
-    }
+    private static void AddFooterSpace(Element element) => element.Padding = new Thickness(0, 0, 0, 4);
 }

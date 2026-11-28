@@ -11,8 +11,10 @@ namespace TrueMoon.Aether.Editor.UI.Editing;
 public sealed record InspectorPropertyControls(InspectorProperty Property, VStack Row, Element Input,
     CheckBox? Null, Button Reset, Text Source)
 {
-    internal (VStack Panel, Dictionary<Guid, Button> Buttons)? SlotPickers { get; init; }
+    internal (VStack Panel, List<SlotPickerItem> Items)? SlotPickers { get; init; }
     internal (ScrollViewer Host, ConditionalContent<RenderChoicesState?> Slot)? RenderChoices { get; init; }
+
+    internal sealed record SlotPickerItem(InspectorRenderSlot Slot, IReadOnlyList<InspectorRenderAssetChoice> Materials);
 }
 
 /// <summary>Typed parts of one component section.</summary>

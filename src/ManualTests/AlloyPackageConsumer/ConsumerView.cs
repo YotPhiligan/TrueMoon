@@ -1,4 +1,5 @@
 using TrueMoon.Argentis.Editors;
+using TrueMoon.Argentis.Input;
 using TrueMoon.Argentis.Layout;
 using TrueMoon.Argentis.Painting;
 using TrueMoon.Argentis.Styling;
@@ -95,6 +96,10 @@ internal sealed class ConsumerView : View<ConsumerModel>
         _child = child;
         Content(model, ui => ui.VStack(
             ui.Text("TrueMoon from NuGet").Named("Heading"),
+            ui.Text("First line\nSecond line").Wrap().LineSpacing(2).Named("WrappedLabel"),
+            ui.TreeView().Named("TypedTree").Height(24).Configure(tree =>
+                tree.SetItems(new[] { ("root", "Root", 1) }, item => new TreeItem(item.Item1, null, item.Item2)
+                    { Detail = new TreeRowDetail(item.Item3) })),
             _editor = ui.TextBox().BindValueTwoWay(state => state.Name),
             _richEditor = ui.RichTextEditor().Height(80).Configure(editor => editor.Text = "Rich text from NuGet"),
             child,
@@ -108,7 +113,14 @@ internal sealed class ConsumerView : View<ConsumerModel>
                 .Cell(0, 1, ui.Text("Grid value"))
                 .Cell(0, 2, ui.Text("mm"))
                 .Cell(1, 0, 1, 2, ui.Text("Grid span across two columns")).Element),
-            ui.Button("Rename").WithRole(ConsumerViewRoles.PrimaryAction).Named("RenameButton")
+            ui.SharedSizeScope(ui.VStack(
+                ui.Grid().Named("FirstSharedGrid").WithRows("Auto").WithColumns("Auto, *")
+                    .Configure(grid => grid.Columns[0].SharedSizeGroup = "Label")
+                    .Cell(0, 0, ui.Text("A")).Cell(0, 1, ui.Text("First")),
+                ui.Grid().Named("SecondSharedGrid").WithRows("Auto").WithColumns("Auto, *")
+                    .Configure(grid => grid.Columns[0].SharedSizeGroup = "Label")
+                    .Cell(0, 0, ui.Text("Wider label")).Cell(0, 1, ui.Text("Second")))),
+            ui.Button("Rename").WithRole(ConsumerViewRoles.PrimaryAction).Named("RenameButton").TooltipText("Rename the item")
                 .OnClick(() => model.Name = "Button update"))
             .Padding(16));
     }
@@ -121,6 +133,14 @@ internal sealed class ConsumerView : View<ConsumerModel>
         {
             case 1:
                 Require(_editor.Value == "Package consumer", "Initial binding failed.");
+                Require(this.WrappedLabel.WrappedLines.SequenceEqual(["First line", "Second line"]) &&
+                    this.WrappedLabel.DesiredSize.Height == 2 * this.WrappedLabel.WrappedLineHeight,
+                    "Packaged text did not use the measured wrapped lines.");
+                Require(this.TypedTree.Items.Count == 1 && this.TypedTree.Items[0].Detail == new TreeRowDetail(1),
+                    "Packaged tree row projection did not preserve its typed count.");
+                Require(this.RenameButton.TooltipText == "Rename the item" &&
+                    new UiKeyGesture(UiKey.S, Control: true).Matches(new(InputKind.KeyDown, Key: UiKey.S, Control: true)),
+                    "Packaged tooltip or key gesture contract is missing.");
                 Require(_editor.Bounds.Width > 0 && _editor.Bounds.Height > 0, "Editor was not laid out.");
                 Require(_model.SubscriptionCount > 0, "Binding did not subscribe to the model.");
                 Require(this.Heading.FontSize == 18 && this.RenameButton.Tone == ControlTone.Accent, "Generated parts or role styles were not applied.");
@@ -130,6 +150,9 @@ internal sealed class ConsumerView : View<ConsumerModel>
                     "Direct child creation, style or binding failed.");
                 Require(_rows.Items.Count == 2, "The collection did not create its initial rows.");
                 var tracks = this.TrackGrid;
+                Require(this.FirstSharedGrid.Items[0].Bounds.Width > 0 &&
+                    this.FirstSharedGrid.Items[0].Bounds.Width == this.SecondSharedGrid.Items[0].Bounds.Width,
+                    "The packaged scope did not agree on a shared label width.");
                 Require(tracks.Rows.Count == 2 && tracks.Columns.Count == 3,
                     "The packaged track specification did not build rows and columns.");
                 Require(tracks.Rows[0].Length.Kind == GridLengthKind.Auto && tracks.Columns[1].Length.Kind == GridLengthKind.Star &&

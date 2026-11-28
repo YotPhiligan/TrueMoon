@@ -17,8 +17,8 @@ public sealed record EditorStatusPopupArguments(bool Preview);
 public sealed class EditorStatusPopupView : View<IEditorStatusBarViewModel>
 {
     private readonly IEditorStatusBarViewModel _model;
-    private readonly Dictionary<(Guid Opening, Guid Source, string Name), (Button Button, EditorModelReimportAction Target)> _reimportButtons = [];
-    private readonly Dictionary<(Guid Opening, Guid Source), (HStack Layout, CheckBox Check, Button Place, EditorProjectModelRow Row)> _catalogRows = [];
+    private readonly List<EditorModelReimportAction> _reimports = [];
+    private readonly List<EditorProjectModelRow> _catalog = [];
 
     /// <summary>Creates a transient view. OverlayHost owns it; the model/style stay App-owned.</summary>
     public EditorStatusPopupView(IEditorStatusBarViewModel model, IViewStyle<EditorStatusPopupView> style, EditorStatusPopupArguments arguments)
@@ -32,12 +32,17 @@ public sealed class EditorStatusPopupView : View<IEditorStatusBarViewModel>
                 .Bind(UiProperties.Visible, model, x => x.HasModelCatalog)
                 .Bind(UiProperties.Enabled, model, x => x.CanReadModelCatalog).OnClick(model.ReadModelCatalog),
             Row(ui, x => x.ModelCatalogMessage).Named("ModelCatalogMessage"),
-            ui.ScrollViewer(ui.VStack().Named("ModelCatalogRows")).Named("ModelCatalogList")
+            ui.ScrollViewer(ui.VStack().Named("ModelCatalogRows")
+                .BindItems(_catalog, row => new CatalogRow(model, row), row => (row.OpeningId, row.SourceId),
+                    static (element, row) => ((CatalogRow)element).Update(row))).Named("ModelCatalogList")
                 .Configure(list => list.MaxHeight = 150),
             Row(ui, x => x.Summary), Row(ui, x => x.RuntimeDetails), Row(ui, x => x.OperationDetails),
             Row(ui, x => x.SourceSummary), Row(ui, x => x.SourceDetails),
             Row(ui, x => x.ModelImportDetails).Named("ModelImportDetails").Bind(UiProperties.Visible, model, x => x.HasModelImports),
-            ui.VStack().Named("ReimportActions"),
+            ui.VStack().Named("ReimportActions")
+                .BindItems(_reimports, action => new ReimportButton(model, action),
+                    action => (action.OpeningId, action.SourceId, action.Name),
+                    static (element, action) => ((ReimportButton)element).Update(action)),
             Row(ui, x => x.EntityText), Row(ui, x => x.PreviewSummary), Row(ui, x => x.PreviewDetails),
             ui.HStack(
                 ui.Button("Запустить / обновить Preview").Named("StartPreview")
@@ -75,80 +80,18 @@ public sealed class EditorStatusPopupView : View<IEditorStatusBarViewModel>
 
     private void SynchronizeCatalog()
     {
-        var catalog = this.ModelCatalogRows;
-        var rows = _model.ProjectModels;
-        var active = rows.Select(row => (row.OpeningId, row.SourceId)).ToHashSet();
-        foreach (var key in _catalogRows.Keys.Where(key => !active.Contains(key)).ToArray())
-        {
-            var layout = _catalogRows[key].Layout;
-            catalog.Items.Remove(layout);
-            _catalogRows.Remove(key);
-            layout.Dispose();
-        }
-        for (var index = 0; index < rows.Count; index++)
-        {
-            var row = rows[index];
-            var key = (row.OpeningId, row.SourceId);
-            if (!_catalogRows.TryGetValue(key, out var entry))
-            {
-                var check = new CheckBox().WithRole(EditorStatusPopupViewStyle.CatalogChoice);
-                check.OnClick(() =>
-                {
-                    if (!_catalogRows.TryGetValue(key, out var target)) return;
-                    check.IsChecked = target.Row.Selected;
-                    _model.SelectModel(target.Row);
-                });
-                var place = new Button("Добавить в сцену").WithRole(EditorStatusPopupViewStyle.CatalogPlace);
-                place.OnClick(() =>
-                {
-                    if (_catalogRows.TryGetValue(key, out var target)) _model.PlaceModel(target.Row);
-                });
-                var layout = new HStack().WithRole(EditorStatusPopupViewStyle.CatalogRow).WithChildren(place, check);
-                entry = (layout, check, place, row);
-                catalog.Items.Insert(index, layout);
-            }
-            else if (!ReferenceEquals(catalog.Children[index], entry.Layout))
-                catalog.Items.Move(catalog.Items.IndexOf(entry.Layout), index);
-            _catalogRows[key] = (entry.Layout, entry.Check, entry.Place, row);
-            entry.Check.Value = row.SourcePath.Length == 0 ? row.Name : row.Name + " · " + row.SourcePath;
-            entry.Check.AccessibleName = entry.Check.Value;
-            entry.Check.IsChecked = row.Selected;
-            entry.Check.IsEnabled = row.CanChange;
-            entry.Place.AccessibleName = $"Добавить «{row.Name}» в сцену";
-            entry.Place.IsEnabled = row.CanChange && row.SelectedGeneration.HasValue;
-        }
-        this.ModelCatalogList.IsVisible = rows.Count > 0;
+        _catalog.Clear();
+        _catalog.AddRange(_model.ProjectModels);
+        this.ModelCatalogRows.RefreshItems();
+        this.ModelCatalogList.IsVisible = _catalog.Count > 0;
         this.ModelCatalogMessage.IsVisible = _model.ModelCatalogMessage.Length > 0;
     }
 
     private void SynchronizeReimport()
     {
-        var actions = this.ReimportActions;
-        var targets = _model.ModelReimports;
-        foreach (var key in _reimportButtons.Keys.Where(key => !targets.Any(action => Key(action) == key)).ToArray())
-        {
-            var button = _reimportButtons[key].Button;
-            actions.Items.Remove(button);
-            _reimportButtons.Remove(key);
-            button.Dispose();
-        }
-        foreach (var target in targets)
-        {
-            var key = Key(target);
-            if (!_reimportButtons.TryGetValue(key, out var entry))
-            {
-                var button = new Button($"Переимпортировать «{target.Name}»").WithRole(EditorStatusPopupViewStyle.Reimport);
-                button.OnClick(() => _model.ReimportModel(_reimportButtons[key].Target));
-                actions.Items.Add(button);
-                entry = (button, target);
-            }
-            _reimportButtons[key] = (entry.Button, target);
-            entry.Button.IsEnabled = target.Enabled;
-        }
-        actions.IsVisible = targets.Count > 0;
-
-        static (Guid Opening, Guid Source, string Name) Key(EditorModelReimportAction action) =>
-            (action.OpeningId, action.SourceId, action.Name);
+        _reimports.Clear();
+        _reimports.AddRange(_model.ModelReimports);
+        this.ReimportActions.RefreshItems().IsVisible = _reimports.Count > 0;
     }
 
     /// <summary>Focuses a safe initial target without executing an action.</summary>
@@ -162,4 +105,54 @@ public sealed class EditorStatusPopupView : View<IEditorStatusBarViewModel>
     /// <inheritdoc />
     protected override Color ThemeBackground => Backdrop == null ? Theme.Surface : Color.Transparent;
     private static async Task Observe(Task pending) { try { await pending.ConfigureAwait(false); } catch { /* The coordinator retains the diagnostic. */ } }
+
+    private sealed class CatalogRow : HStack
+    {
+        private readonly CheckBox _check = new CheckBox().WithRole(EditorStatusPopupViewStyle.CatalogChoice);
+        private readonly Button _place = new Button("Добавить в сцену").WithRole(EditorStatusPopupViewStyle.CatalogPlace);
+        private EditorProjectModelRow _row;
+
+        internal CatalogRow(IEditorStatusBarViewModel model, EditorProjectModelRow row)
+        {
+            _row = row;
+            _check.OnClick(() =>
+            {
+                _check.IsChecked = _row.Selected;
+                model.SelectModel(_row);
+            });
+            _place.OnClick(() => model.PlaceModel(_row));
+            this.WithRole(EditorStatusPopupViewStyle.CatalogRow).WithChildren(_place, _check);
+            Update(row);
+        }
+
+        internal void Update(EditorProjectModelRow row)
+        {
+            _row = row;
+            _check.Value = row.SourcePath.Length == 0 ? row.Name : row.Name + " · " + row.SourcePath;
+            _check.AccessibleName = _check.Value;
+            _check.IsChecked = row.Selected;
+            _check.IsEnabled = row.CanChange;
+            _place.AccessibleName = $"Добавить «{row.Name}» в сцену";
+            _place.IsEnabled = row.CanChange && row.SelectedGeneration.HasValue;
+        }
+    }
+
+    private sealed class ReimportButton : Button
+    {
+        private EditorModelReimportAction _action;
+
+        internal ReimportButton(IEditorStatusBarViewModel model, EditorModelReimportAction action)
+            : base($"Переимпортировать «{action.Name}»")
+        {
+            _action = action;
+            this.WithRole(EditorStatusPopupViewStyle.Reimport).OnClick(() => model.ReimportModel(_action));
+            Update(action);
+        }
+
+        internal void Update(EditorModelReimportAction action)
+        {
+            _action = action;
+            IsEnabled = action.Enabled;
+        }
+    }
 }

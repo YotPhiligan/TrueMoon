@@ -11,7 +11,7 @@ namespace TrueMoon.Aether.Editor.UI.Editing;
 internal static class InspectorPropertyEditorFactory
 {
     internal static Parts Create(IEditorInspectorViewModel model, InspectorProperty property, string component,
-        bool showDetails, Action<ScrollViewer, ConditionalContent<RenderChoicesState?>> toggleRenderChoices,
+        bool showDetails, Action<ScrollViewer, ConditionalContent<RenderChoicesState?>, Guid?> toggleRenderChoices,
         Action restoreMeshMaterial, Func<RenderChoicesState?, ScrollViewer, Element?> renderChoices)
     {
         Element input;
@@ -26,7 +26,7 @@ internal static class InspectorPropertyEditorFactory
             // The rows live in the slot: clearing the request releases them, a new asset snapshot rebuilds them.
             slot = new ConditionalContent<RenderChoicesState?>(null, state => renderChoices(state, choices));
             choices.SetContent(slot);
-            content = input = new Button("Выбрать").WithRole(ActionRole).OnClick(() => toggleRenderChoices(choices, slot));
+            content = input = new Button("Выбрать").WithRole(ActionRole).OnClick(() => toggleRenderChoices(choices, slot, null));
             if (property.Key == "mesh") input.SemanticId = $"editor.inspector.mesh.{property.ComponentId.Value:N}";
         }
         else if (property.Kind == PropertyValueKind.Boolean)
@@ -69,13 +69,21 @@ internal static class InspectorPropertyEditorFactory
         details.IsVisible = showDetails;
         row.Add(line);
         var slotPanel = restoreMaterial ? new VStack().WithRole(StackRole) : null;
-        if (slotPanel != null) row.Add(slotPanel);
+        List<InspectorPropertyControls.SlotPickerItem>? slotItems = null;
+        if (slotPanel != null)
+        {
+            slotItems = [];
+            slotPanel.BindItems(slotItems, item => new SlotPickerButton(item,
+                id => toggleRenderChoices(choices!, slot!, id)), item => item.Slot.Id,
+                static (element, item) => ((SlotPickerButton)element).Update(item));
+            row.Add(slotPanel);
+        }
         if (choices != null) row.Add(choices);
         if (restoreMaterial) row.Add(reset);
         row.Add(details);
         var controls = new InspectorPropertyControls(property, row, input, nullable, reset, source)
         {
-            SlotPickers = slotPanel == null ? null : (slotPanel, new()),
+            SlotPickers = slotPanel == null ? null : (slotPanel, slotItems!),
             RenderChoices = choices == null || slot == null ? null : (choices, slot)
         };
         row.Initialize(controls, line, number, choices);
@@ -105,4 +113,26 @@ internal static class InspectorPropertyEditorFactory
     }
 
     internal sealed record Parts(InspectorPropertyControls Controls, FieldRow Row);
+
+    private sealed class SlotPickerButton : Button
+    {
+        private InspectorRenderSlot _slot;
+
+        internal SlotPickerButton(InspectorPropertyControls.SlotPickerItem item, Action<Guid> open)
+        {
+            _slot = item.Slot;
+            this.WithRole(ActionRole).OnClick(() => open(_slot.Id));
+            SemanticId = $"editor.inspector.material.slot.{_slot.Id:N}";
+            Update(item);
+        }
+
+        internal void Update(InspectorPropertyControls.SlotPickerItem item)
+        {
+            _slot = item.Slot;
+            var material = item.Materials.FirstOrDefault(choice => choice.Id == _slot.Material);
+            Value = _slot.Name + " · " + (material?.Name ?? "Выбрать");
+            AccessibleName = "Материал слота " + _slot.Name;
+            IsEnabled = _slot.CanSelect && item.Materials.Count != 0;
+        }
+    }
 }

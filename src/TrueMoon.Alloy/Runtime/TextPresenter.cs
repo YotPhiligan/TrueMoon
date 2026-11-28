@@ -13,7 +13,17 @@ public sealed class TextPresenter : IElementPresenter<Text>
     public static void DrawLabel(Text state, IDrawingContext context)
     {
         var area = state.Bounds.Deflate(state.Padding);
-        context.Text(state.Value, area.X, area.Y, state.IsEffectivelyEnabled ? state.Foreground : state.Theme.Disabled,
-            state.FontSize, state.FontFamily, state.FontWeight, state.FontItalic);
+        var color = state.IsEffectivelyEnabled ? state.Foreground : state.Theme.Disabled;
+        if (!state.Wrap)
+        {
+            context.Text(state.Value, area.X, area.Y, color, state.FontSize, state.FontFamily, state.FontWeight, state.FontItalic);
+            return;
+        }
+        var y = area.Y;
+        foreach (var line in state.WrappedLines)
+        {
+            context.Text(line, area.X, y, color, state.FontSize, state.FontFamily, state.FontWeight, state.FontItalic);
+            y += state.WrappedLineHeight;
+        }
     }
 }

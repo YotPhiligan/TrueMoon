@@ -15,6 +15,13 @@ public sealed record Theme(Color Surface, Color Control, Color Accent, Color For
     }
     /// <summary>Whether default text uses an italic face.</summary>
     public bool FontItalic { get; init; }
+    private TimeSpan _tooltipDelay = TimeSpan.FromMilliseconds(500);
+    /// <summary>Time a pointer must remain over a tooltip target. Zero shows the hint on the next available frame.</summary>
+    public TimeSpan TooltipDelay
+    {
+        get => _tooltipDelay;
+        init => _tooltipDelay = value >= TimeSpan.Zero ? value : throw new ArgumentOutOfRangeException(nameof(value));
+    }
     private Thickness _buttonPadding = new(12, 8, 12, 8), _editorPadding = new(8);
     private float _stackSpacing;
     private float? _cornerRadius, _buttonCornerRadius;

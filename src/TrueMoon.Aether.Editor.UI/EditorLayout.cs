@@ -47,48 +47,59 @@ public sealed class EditorLayout : ElementList
         try { foreach (var child in children) Add(child); } catch { Dispose(); throw; }
     }
     private float Top(float height) => Math.Min(OverlayChrome ? ChromeInset : Math.Max(52, Toolbar!.DesiredSize.Height), height);
+
+    // These constraints express the shell's anchored islands and the console's fraction of the client area.
+    private Regions ResolveRegions(Size available)
+    {
+        var top = Top(available.Height);
+        var footer = Math.Min(28, Math.Max(0, available.Height - top));
+        var body = Math.Max(0, available.Height - top - footer);
+        var console = ConsoleHeight(body);
+        body -= console;
+        var inset = Math.Min(8, Math.Min(available.Width, body) / 2);
+        var width = Math.Max(0, available.Width - inset * 2);
+        var budget = Inspector.IsVisible && Hierarchy.IsVisible ? Math.Max(0, width - 12) : width;
+        var left = Hierarchy.IsVisible ? Math.Min(264, Inspector.IsVisible ? budget / 2 : budget) : 0;
+        var right = Inspector.IsVisible ? Math.Min(336, budget - left) : 0;
+        return new(top, footer, body, console, inset, Math.Max(0, body - inset * 2), left, right);
+    }
+
+    private readonly record struct Regions(float Top, float Footer, float Body, float Console, float Inset,
+        float PanelHeight, float Left, float Right);
+
     /// <inheritdoc />
     protected override Size MeasureCore(Size available, ITextLayoutService text)
     {
         Toolbar?.Measure(OverlayChrome ? new(Math.Min(640, available.Width), Math.Max(0, available.Height - ChromeInset - 44)) : available, text);
         Status.Measure(available, text);
-        var top = Top(available.Height); var footer = Math.Min(28, Math.Max(0, available.Height - top));
-        var height = Math.Max(0, available.Height - top - footer);
-        Diagnostics?.Measure(new(available.Width, ConsoleHeight(height)), text);
-        height -= ConsoleHeight(height);
-        Viewport.Measure(OverlayChrome ? available : new(available.Width, height), text);
-        var inset = Math.Min(8, Math.Min(available.Width, height) / 2);
-        var width = Math.Max(0, available.Width - inset * 2); var panelHeight = Math.Max(0, height - inset * 2);
-        var gap = Math.Min(12, width); var budget = Math.Max(0, width - (Inspector.IsVisible && Hierarchy.IsVisible ? gap : 0));
-        var left = Hierarchy.IsVisible ? Math.Min(264, Inspector.IsVisible ? budget / 2 : budget) : 0;
-        var right = Inspector.IsVisible ? Math.Min(336, budget - left) : 0;
-        Hierarchy.Measure(new(left, panelHeight), text); Inspector.Measure(new(right, panelHeight), text);
+        var regions = ResolveRegions(available);
+        Diagnostics?.Measure(new(available.Width, regions.Console), text);
+        Viewport.Measure(OverlayChrome ? available : new(available.Width, regions.Body), text);
+        Hierarchy.Measure(new(regions.Left, regions.PanelHeight), text);
+        Inspector.Measure(new(regions.Right, regions.PanelHeight), text);
         return new(1100, 680);
     }
     /// <inheritdoc />
     protected override void ArrangeCore(Rect area)
     {
-        var top = Top(area.Height); var footer = Math.Min(28, Math.Max(0, area.Height - top));
-        Status.Arrange(new(area.X, area.Y + area.Height - footer, area.Width, footer));
-        var height = Math.Max(0, area.Height - top - footer); var y = area.Y + top;
-        var console = ConsoleHeight(height);
-        Diagnostics?.Arrange(new(area.X, area.Y + area.Height - footer - console, area.Width, console));
-        height -= console;
-        Viewport.Arrange(OverlayChrome ? area : new(area.X, y, area.Width, height));
-        var inset = Math.Min(8, Math.Min(area.Width, height) / 2);
-        var width = Math.Max(0, area.Width - inset * 2); var panelHeight = Math.Max(0, height - inset * 2);
-        var gap = Math.Min(12, width); var budget = Math.Max(0, width - (Inspector.IsVisible && Hierarchy.IsVisible ? gap : 0));
-        var left = Hierarchy.IsVisible ? Math.Min(264, Inspector.IsVisible ? budget / 2 : budget) : 0;
-        var right = Inspector.IsVisible ? Math.Min(336, budget - left) : 0;
-        Hierarchy.Arrange(new(area.X + inset, y + inset, left, Math.Min(panelHeight, Hierarchy.DesiredSize.Height)));
-        Inspector.Arrange(new(area.X + area.Width - inset - right, y + inset, right, Math.Min(panelHeight, Inspector.DesiredSize.Height)));
+        var regions = ResolveRegions(new(area.Width, area.Height));
+        var footerY = area.Y + area.Height - regions.Footer;
+        var y = area.Y + regions.Top;
+        var panelY = y + regions.Inset;
+        Status.Arrange(new(area.X, footerY, area.Width, regions.Footer));
+        Diagnostics?.Arrange(new(area.X, footerY - regions.Console, area.Width, regions.Console));
+        Viewport.Arrange(OverlayChrome ? area : new(area.X, y, area.Width, regions.Body));
+        Hierarchy.Arrange(new(area.X + regions.Inset, panelY, regions.Left, Math.Min(regions.PanelHeight, Hierarchy.DesiredSize.Height)));
+        Inspector.Arrange(new(area.X + area.Width - regions.Inset - regions.Right, panelY, regions.Right,
+            Math.Min(regions.PanelHeight, Inspector.DesiredSize.Height)));
         if (Toolbar is not { } toolbar) return;
         if (OverlayChrome)
         {
-            var toolsWidth = Math.Min(640, Math.Max(0, area.Width - inset * 2));
-            toolbar.Arrange(new(area.X + (area.Width - toolsWidth) / 2, y + inset, toolsWidth, Math.Min(panelHeight, toolbar.DesiredSize.Height)));
+            var toolsWidth = Math.Min(640, Math.Max(0, area.Width - regions.Inset * 2));
+            toolbar.Arrange(new(area.X + (area.Width - toolsWidth) / 2, panelY, toolsWidth,
+                Math.Min(regions.PanelHeight, toolbar.DesiredSize.Height)));
         }
-        else toolbar.Arrange(new(area.X, area.Y, area.Width, top));
+        else toolbar.Arrange(new(area.X, area.Y, area.Width, regions.Top));
     }
     /// <inheritdoc />
     protected override Color ThemeBackground => Theme.Surface;

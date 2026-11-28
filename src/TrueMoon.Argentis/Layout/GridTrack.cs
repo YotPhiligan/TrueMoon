@@ -11,6 +11,8 @@ public sealed class GridTrack(GridLength length)
     private Grid? _owner;
     private GridLength _length = length;
     private float _minimum, _maximum = float.NaN;
+    private string? _sharedSizeGroup;
+    internal float NaturalExtent { get; set; }
 
     /// <summary>Creates an automatic track.</summary>
     public GridTrack() : this(GridLength.Auto) { }
@@ -19,7 +21,13 @@ public sealed class GridTrack(GridLength length)
     public GridLength Length
     {
         get => _length;
-        set { _length = value; Changed(); }
+        set
+        {
+            if (_sharedSizeGroup != null && value.Kind != GridLengthKind.Auto)
+                throw new InvalidOperationException("A shared size group requires an Auto track.");
+            _length = value;
+            Changed();
+        }
     }
     /// <summary>Smallest extent in logical pixels; zero by default. A star track uses it when there is nothing to share.</summary>
     public float Minimum
@@ -47,6 +55,21 @@ public sealed class GridTrack(GridLength length)
             if (_maximum == value) return;
             _maximum = value;
             Changed();
+        }
+    }
+
+    /// <summary>Optional case-sensitive Auto track group in the nearest <see cref="SharedSizeScope"/>.</summary>
+    public string? SharedSizeGroup
+    {
+        get => _sharedSizeGroup;
+        set
+        {
+            _owner?.VerifyAccess();
+            if (value != null && (string.IsNullOrWhiteSpace(value) || _length.Kind != GridLengthKind.Auto))
+                throw new ArgumentException("A shared size group needs a name and an Auto track.", nameof(value));
+            if (value == _sharedSizeGroup) return;
+            _sharedSizeGroup = value;
+            _owner?.RefreshSharedTracks();
         }
     }
 

@@ -165,6 +165,8 @@ public abstract class Element : PropertiesBase, IElement, IDisposable
     /// <summary>Semantic name for icon-only controls and future accessibility adapters.</summary>
     [FluentSetter]
     public string AccessibleName { get => Get(UiProperties.AccessibleName); set => Set(UiProperties.AccessibleName, value); }
+    /// <summary>Pointer hint text for an overlay's registered tooltip scope.</summary>
+    public string TooltipText { get => Get(UiProperties.TooltipText); set => Set(UiProperties.TooltipText, value); }
     /// <summary>Explicit stable target identity for semantic snapshots in the owning UI session.</summary>
     public string? SemanticId { get => Get(UiProperties.SemanticId); set => Set(UiProperties.SemanticId, value); }
     /// <summary>Effective corner radius.</summary>
@@ -665,6 +667,16 @@ public abstract class Element : PropertiesBase, IElement, IDisposable
         _arrangedFor = slot; _arrangeValid = true;
     }
     private static float Align(float extra, LayoutAlignment alignment) => alignment switch { LayoutAlignment.Center => extra / 2, LayoutAlignment.End => extra, _ => 0 };
+    // A bounded layout pass can remeasure its descendants without scheduling another UI frame.
+    internal void ResetLayoutBelow(Element boundary)
+    {
+        for (Element? node = this; node != null && !ReferenceEquals(node, boundary); node = node.Parent)
+        {
+            node._measureValid = false;
+            node._arrangeValid = false;
+        }
+    }
+
     /// <summary>Measures custom content excluding margins and padding.</summary>
     protected virtual Size MeasureCore(Size available, ITextLayoutService text) => default;
     /// <summary>Arranges custom content inside the padded bounds.</summary>

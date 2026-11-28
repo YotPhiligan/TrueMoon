@@ -550,13 +550,43 @@ public sealed class EditorHeaderViewTests
         using var test = new HeaderFixture(false); using var ui = test.Ui(); ui.Update();
         ui.Focus(test.Header.Menu.MoreButton); var button = test.Header.RunButton.Bounds;
         ui.HandleInput(new(InputKind.PointerMove, button.X + 3, button.Y + 3)); test.Clock.Advance(499); ui.Update();
-        Assert.Null(test.Overlays.Popup); Assert.True(test.Header.NeedsFrame); Assert.True(test.Header.Menu.MoreButton.IsFocused);
+        Assert.Null(test.Overlays.Popup); Assert.True(test.Overlays.NeedsFrame); Assert.True(test.Header.Menu.MoreButton.IsFocused);
         test.Clock.Advance(1); ui.Update();
         var popup = Assert.IsAssignableFrom<Element>(test.Overlays.Popup);
         Assert.Contains(DocumentUiFixture.Tree(popup).OfType<Text>(), text => text.Value.Contains("сейчас недоступно", StringComparison.Ordinal));
-        Assert.Same(test.Header, test.Overlays.PopupOwner); Assert.True(test.Header.Menu.MoreButton.IsFocused); Assert.False(test.Header.NeedsFrame);
+        Assert.Same(test.Header, test.Overlays.PopupOwner); Assert.True(test.Header.Menu.MoreButton.IsFocused); Assert.False(test.Overlays.NeedsFrame);
         ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.Escape)); ui.Update();
         Assert.Null(test.Overlays.Popup); Assert.True(popup.IsDisposed); Assert.True(test.Header.Menu.MoreButton.IsFocused);
+    }
+
+    [Fact]
+    public void SaveCommand_HasOneShortcutAndAnIndependentPointerHintWithThemeDelay()
+    {
+        using var test = new HeaderFixture();
+        using var ui = test.Ui();
+        ui.SetTheme(Theme.Dark with { TooltipDelay = TimeSpan.FromMilliseconds(125) });
+        Settle(ui);
+        var button = Assert.IsType<IconButton>(test.Header.SaveButton);
+        var save = test.Header.Menu.Groups.Single(group => group.Id == "file").Actions.Single(action => action.Id == "document.Save");
+        Assert.Same(test.Header.DocumentCommands[DocumentCommand.Save], save.Command);
+        Assert.Equal(button.IsEnabled, save.Command.CanExecute);
+        Assert.Equal(save.Text, button.AccessibleName);
+        Assert.Equal("Ctrl+S", save.Shortcut);
+        Assert.Equal($"{save.Text} · {save.Shortcut}", button.TooltipText);
+
+        ui.Focus(test.Header.Menu.MoreButton);
+        test.Clock.Advance(125);
+        ui.Update();
+        Assert.Null(test.Overlays.Popup);
+        ui.HandleInput(new(InputKind.PointerMove, button.Bounds.X + 3, button.Bounds.Y + 3));
+        test.Clock.Advance(124);
+        ui.Update();
+        Assert.Null(test.Overlays.Popup);
+        test.Clock.Advance(1);
+        Settle(ui);
+        var popup = Assert.IsAssignableFrom<Element>(test.Overlays.Popup);
+        Assert.StartsWith(button.TooltipText, Assert.Single(DocumentUiFixture.Tree(popup).OfType<Text>()).Value);
+        Assert.Same(test.Header.Menu.MoreButton, ui.FocusedElement);
     }
 
     [Theory]
@@ -568,7 +598,7 @@ public sealed class EditorHeaderViewTests
         var opening = test.Header.OpenButton!;
         var bounds = opening.Bounds;
         ui.HandleInput(new(InputKind.PointerMove, bounds.X + 4, bounds.Y + 4));
-        Assert.True(test.Header.NeedsFrame);
+        Assert.True(test.Overlays.NeedsFrame);
         Assert.Null(test.Overlays.Popup);
 
         ui.Resize(new(420, 800));
