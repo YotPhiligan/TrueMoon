@@ -79,6 +79,13 @@ to the child process tree through its environment. Missing tooling yields
 `ErrorLayerNotPresent`; an ordinary functional run without this flag proves no
 Vulkan validation acceptance. No driver or machine configuration is changed.
 
+The document smoke (`--project fixture.aetherproj --smoke fresh-directory --smoke-documents`)
+also resizes its native window to a 350-unit header. It verifies that revealing the menu keeps
+simulation button bounds fixed, the File menu opens by pointer, the Simulation menu opens by
+keyboard, and Escape returns focus to the disclosure.
+The profile lowers its own minimum window width for the resize, then restores the original window
+size before document checks. `header.json` and `header-narrow-*.png` record the result.
+
 ED5a.2 camera API proof: `--project fixture.aetherproj --smoke fresh-directory --smoke-camera --validation`.
 Use a disposable Transform fixture with Transform.aetherscene containing one inherited
 opaque cube, default rotation and Appearance. The profile opens it without Build/game

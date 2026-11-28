@@ -4,6 +4,7 @@ using TrueMoon.Argentis.Layout;
 using TrueMoon.Argentis.Menus;
 using TrueMoon.Argentis.Painting;
 using TrueMoon.Argentis.Styling;
+using TrueMoon.Argentis.Views;
 using TrueMoon.Argentis.Windows;
 using System.Collections.Concurrent;
 using TrueMoon.Aether.Editor.Tests.Documents;
@@ -101,6 +102,113 @@ public sealed class EditorHeaderViewTests
 
     /// <summary>What the header always keeps: the brand, the collapsed menu with its gap and the simulation group.</summary>
     private const float MinimumHeaderTracks = 28 + 32 + 10 + 96;
+
+    [Theory]
+    [InlineData(367)]
+    [InlineData(368)]
+    [InlineData(480)]
+    public void NarrowExpandedMenu_KeepsSimulationButtonsInPlaceAndStopReachable(int width)
+    {
+        using var test = new HeaderFixture();
+        using var ui = test.Ui();
+        Settle(ui);
+        var chrome = (int)(ui.Viewport.Width - test.Header.Bounds.Width);
+        ui.Resize(new(chrome + width, 800));
+        test.Refresh(SessionState.Playing, candidate: true);
+        Settle(ui);
+        var buttons = new[] { test.Header.RunButton, test.Header.PauseButton, test.Header.StopButton };
+        var collapsed = buttons.Select(button => button.Bounds).ToArray();
+        Assert.True(test.Header.StopButton.IsEnabled);
+
+        ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.F10));
+        Settle(ui);
+
+        Assert.Equal(1, test.Header.Menu.RevealProgress);
+        Assert.Equal(collapsed, buttons.Select(button => button.Bounds).ToArray());
+        Assert.InRange(test.Header.StopButton.Bounds.X + test.Header.StopButton.Bounds.Width,
+            test.Header.Bounds.X, test.Header.Bounds.X + test.Header.Bounds.Width);
+        DocumentUiFixture.Click(ui, test.Header.StopButton);
+        DocumentUiFixture.Wait(test.Commands.Pending);
+        Assert.Equal(new[] { EditorCommand.Stop }, test.RuntimeCalls.ToArray());
+    }
+
+    [Fact]
+    public void TitleBarReflowWithoutViewportChange_UpdatesFileGroupAndHandsOffFocus()
+    {
+        using var test = new HeaderFixture(openDocument: true);
+        using var ui = test.Ui();
+        Settle(ui);
+        var chrome = (int)(ui.Viewport.Width - test.Header.Bounds.Width);
+        var viewport = new UiViewport(chrome + 373, 800);
+        ui.Resize(viewport);
+        Settle(ui);
+        var save = Assert.IsType<IconButton>(test.Header.SaveButton);
+        ui.Focus(save);
+        Assert.True(save.IsFocused);
+
+        test.Frame.TitleBarOverContent = true;
+        ui.Update();
+        test.Clock.Advance(200);
+        Settle(ui);
+
+        Assert.Equal(viewport, ui.Viewport);
+        Assert.Equal(361, test.Header.Bounds.Width);
+        Assert.Null(test.Header.FileActions);
+        Assert.True(save.IsDisposed);
+        Assert.Same(test.Header.Menu.MoreButton, ui.FocusedElement);
+
+        test.Frame.TitleBarOverContent = false;
+        Settle(ui);
+        Assert.Equal(viewport, ui.Viewport);
+        Assert.Equal(373, test.Header.Bounds.Width);
+        Assert.NotNull(test.Header.SaveButton);
+        Assert.Same(test.Header.Menu.MoreButton, ui.FocusedElement);
+    }
+
+    [Fact]
+    public void FileBranch_UsesSessionFactoriesOnAttachAndEveryRecreation()
+    {
+        using var test = new HeaderFixture();
+        var registry = new UiControlFactories();
+        var buttons = new List<IconButton>();
+        var stacks = new List<HStack>();
+        registry.Register(new Factory<IconButton, (UiSymbol Symbol, string Name)>(args =>
+        {
+            var button = new IconButton(args.Symbol, args.Name);
+            buttons.Add(button);
+            return button;
+        }));
+        registry.Register(new Factory<HStack>(() =>
+        {
+            var stack = new HStack();
+            stacks.Add(stack);
+            return stack;
+        }));
+        using var ui = test.Ui(controlFactories: registry);
+        Settle(ui);
+        var first = CheckBranch();
+        var firstButtons = first.Children.ToArray();
+        Assert.Contains(test.Header.RunButton, buttons);
+
+        ui.Resize(new(420, 800));
+        Settle(ui);
+        Assert.Null(test.Header.FileActions);
+        Assert.True(first.IsDisposed);
+        Assert.All(firstButtons, button => Assert.True(button.IsDisposed));
+
+        ui.Resize(new(1280, 800));
+        Settle(ui);
+        Assert.NotSame(first, CheckBranch());
+
+        HStack CheckBranch()
+        {
+            var group = Assert.IsType<HStack>(test.Header.FileActions);
+            Assert.Contains(group, stacks);
+            Assert.Equal(4, group.Children.Count);
+            Assert.All(group.Children, button => Assert.Contains(Assert.IsType<IconButton>(button), buttons));
+            return group;
+        }
+    }
 
     [Theory]
     [InlineData(1280, 800)]
@@ -623,7 +731,8 @@ internal sealed class HeaderFixture : IDisposable
     }
     public void Refresh(SessionState state, bool candidate = false) => Model.Refresh(new(state), EditorWorkspaceTests.Status(GameEditorOperation.Idle, candidate));
     public MenuItem Row(string id) => DocumentUiFixture.Tree(Overlays.Popup!).OfType<MenuItem>().Single(row => row.ActionId == id);
-    public UiSession Ui(int width = 1280, int height = 800) => new(Frame, new HeaderSurface(), new(width, height), null, new UiDispatchOptions(), Clock);
+    public UiSession Ui(int width = 1280, int height = 800, IUiControlFactories? controlFactories = null) =>
+        new(Frame, new HeaderSurface(), new(width, height), null, new UiDispatchOptions(), Clock, controlFactories);
     public void Dispose() { Frame.Dispose(); Model.Dispose(); Transform.Dispose(); Documents.Dispose(); Preview.Dispose(); Owner.Dispose(); }
     private sealed class HeaderSurface : IUiRenderSurface
     {

@@ -92,7 +92,7 @@ public sealed partial class ViewPartsGenerator : IIncrementalGenerator
 
     // Recognized content positions: an inline lambda, a method of this view, SetContent arguments in this
     // view's code, one step into calls of this view's methods made from those positions, and the factory
-    // callback of a conditional slot built in one of those positions.
+    // callback of a conditional slot or a typed view subtree built in one of those positions.
     private static (ImmutableArray<SyntaxNode> Roots, ImmutableArray<Diagnostic> Diagnostics) ReadContentFactories(
         Compilation compilation, INamedTypeSymbol view, INamedTypeSymbol owner,
         IReadOnlyList<TypeDeclarationSyntax> declarations, CancellationToken cancellation)
@@ -157,10 +157,17 @@ public sealed partial class ViewPartsGenerator : IIncrementalGenerator
         {
             var root = roots[index];
             var model = compilation.GetSemanticModel(root.SyntaxTree);
-            if (index < declaredCount)
-                foreach (var call in Calls(root))
-                    if (OwnerMethod(model, call.Expression, owner, cancellation) is { } callee)
-                        AddRoot(MethodBody(callee, cancellation));
+            foreach (var call in Calls(root))
+            {
+                if (index < declaredCount && OwnerMethod(model, call.Expression, owner, cancellation) is { } callee)
+                    AddRoot(MethodBody(callee, cancellation));
+                if (call.Expression is (IdentifierNameSyntax { Identifier.ValueText: "BuildSubtree" } or
+                    MemberAccessExpressionSyntax { Name.Identifier.ValueText: "BuildSubtree" }) &&
+                    call.ArgumentList.Arguments is [{ Expression: var subtreeFactory }] &&
+                    model.GetSymbolInfo(call, cancellation).Symbol is IMethodSymbol { Name: "BuildSubtree" } build &&
+                    SymbolEqualityComparer.Default.Equals(build.ContainingType.OriginalDefinition, typedView))
+                    AddRoot(FactoryBody(subtreeFactory, model, owner, cancellation));
+            }
             // A conditional slot builds its branch from a callback, so the callback body is content of this view
             // even though the branch only enters the tree after a later state change.
             if (conditionalSlot is not null)
@@ -179,28 +186,34 @@ public sealed partial class ViewPartsGenerator : IIncrementalGenerator
         }
     }
 
-    private static IEnumerable<ObjectCreationExpressionSyntax> ConditionalSlots(SyntaxNode root, SemanticModel model,
+    private static IEnumerable<BaseObjectCreationExpressionSyntax> ConditionalSlots(SyntaxNode root, SemanticModel model,
         INamedTypeSymbol slot, CancellationToken cancellation)
     {
         // The root itself can be the slot, as in an expression-bodied helper that only builds it.
         foreach (var node in root.DescendantNodesAndSelf())
         {
             cancellation.ThrowIfCancellationRequested();
-            if (node is not ObjectCreationExpressionSyntax creation) continue;
-            if (model.GetTypeInfo(creation, cancellation).Type?.OriginalDefinition is INamedTypeSymbol created &&
+            if (node is not BaseObjectCreationExpressionSyntax creation) continue;
+            var type = model.GetTypeInfo(creation, cancellation);
+            if ((type.Type ?? type.ConvertedType)?.OriginalDefinition is INamedTypeSymbol created &&
                 SymbolEqualityComparer.Default.Equals(created, slot))
                 yield return creation;
         }
     }
 
-    private static SyntaxNode? ConditionalFactoryBody(ObjectCreationExpressionSyntax creation, SemanticModel model,
+    private static SyntaxNode? ConditionalFactoryBody(BaseObjectCreationExpressionSyntax creation, SemanticModel model,
         INamedTypeSymbol owner, CancellationToken cancellation)
     {
         if (creation.ArgumentList is not { Arguments: { Count: > 0 } } list) return null;
         var arguments = list.Arguments;
         var argument = arguments.FirstOrDefault(static item => item.NameColon?.Name.Identifier.ValueText == "factory")
             ?? arguments[arguments.Count - 1];
-        var expression = argument.Expression;
+        return FactoryBody(argument.Expression, model, owner, cancellation);
+    }
+
+    private static SyntaxNode? FactoryBody(ExpressionSyntax expression, SemanticModel model, INamedTypeSymbol owner,
+        CancellationToken cancellation)
+    {
         while (expression is ParenthesizedExpressionSyntax grouping) expression = grouping.Expression;
         // The callback may build the branch inline or name a method of this view that builds it.
         if (expression is AnonymousFunctionExpressionSyntax factory) return factory.Body;

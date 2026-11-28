@@ -34,6 +34,7 @@ public sealed class EditorHeaderView : View<IEditorViewModel>, IUiFrameParticipa
     private const float SimulationGap = 8;
     /// <summary>Room the caption keeps on each side, so a revealed menu never touches its text.</summary>
     private const float CaptionGap = 10;
+    private const float BrandWidth = 28;
 
     /// <summary>Which action group the laid-out header can show.</summary>
     private enum HeaderWidth
@@ -47,8 +48,6 @@ public sealed class EditorHeaderView : View<IEditorViewModel>, IUiFrameParticipa
     private ConditionalContent<HeaderWidth>? _fileGroup;
     private HeaderWidth _width = HeaderWidth.Wide;
     private bool _widthPending;
-    private UiSession? _widthSession;
-    private Action<UiViewport>? _viewportChanged;
 
     private readonly IEditorViewModel _model;
     private readonly OverlayHost _overlays;
@@ -124,24 +123,23 @@ public sealed class EditorHeaderView : View<IEditorViewModel>, IUiFrameParticipa
             .Configure(grid =>
             {
                 grid.AddRow(GridLength.Auto, minimum: HeaderStripHeight);
-                // The caption column absorbs every width change: the menu grows when revealed and the file group
-                // enters or leaves its own column, while the brand and the simulation group stay at the edges.
-                grid.SetColumns([GridLength.Auto, GridLength.Auto, GridLength.Star(), GridLength.Auto,
-                    GridLength.Pixel(SimulationWidth)]);
+                // The left band receives the remainder after the file and simulation controls.
+                grid.AddColumn(GridLength.Star(), minimum: BrandWidth + MenuStripHeight + CaptionGap);
+                grid.AddColumn(GridLength.Auto);
+                grid.AddColumn(GridLength.Pixel(SimulationWidth));
             })
-            .Cell(0, 0, ui.Create(Brands).Named("BrandIcon"))
-            .Cell(0, 1, ui.Create(Menus, (_overlays, CreateGroups(arguments.RequestClose, diagnostics)))
-                .Named("Menu").Height(MenuStripHeight)
-                // The menu owns the room before the caption, so its reveal widens the column and moves the text
-                // instead of overlapping it.
-                .Configure(menu =>
-                {
-                    menu.VerticalAlignment = LayoutAlignment.Center;
-                    menu.Margin = new Thickness(0, 0, CaptionGap, 0);
-                }))
-            .Cell(0, 2, ui.Create(Captions, _baseTitle).Named("Caption"))
-            .Cell(0, 3, CreateFileGroup())
-            .Cell(0, 4, ui.HStack(
+            .Cell(0, 0, ui.HStack(
+                ui.Create(Brands).Named("BrandIcon"),
+                ui.Create(Menus, (_overlays, CreateGroups(arguments.RequestClose, diagnostics)))
+                    .Named("Menu").Height(MenuStripHeight)
+                    .Configure(menu =>
+                    {
+                        menu.VerticalAlignment = LayoutAlignment.Center;
+                        menu.Margin = new Thickness(0, 0, CaptionGap, 0);
+                    }),
+                ui.Create(Captions, _baseTitle).Named("Caption").Fill()))
+            .Cell(0, 1, ui.Adopt(CreateFileGroup()))
+            .Cell(0, 2, ui.HStack(
                 Action(ui, UiSymbol.Play, "Запустить / продолжить симуляцию", RunCommand).Named("RunButton"),
                 Action(ui, UiSymbol.Pause, "Пауза симуляции", _runtime[EditorCommand.Pause]).Named("PauseButton"),
                 Action(ui, UiSymbol.Stop, "Остановить симуляцию", _runtime[EditorCommand.Stop]).Named("StopButton")))
@@ -209,52 +207,45 @@ public sealed class EditorHeaderView : View<IEditorViewModel>, IUiFrameParticipa
 
     /// <summary>Opens the slot that owns the file actions, so a width change swaps one branch for the next.</summary>
     private ConditionalContent<HeaderWidth> CreateFileGroup() =>
-        _fileGroup = new ConditionalContent<HeaderWidth>(_width, CreateFileActions);
+        _fileGroup = new(_width, CreateFileActions);
 
     /// <summary>Builds the file group for a wide header, or leaves the slot empty when the header is narrow.</summary>
     /// <remarks>
     /// The menu offers these commands at every width, so a narrow header repeats nothing instead of squeezing the
     /// caption. The branch is built fresh on every state change and disposed by the slot when it is replaced.
     /// </remarks>
-    private HStack? CreateFileActions(HeaderWidth width)
-    {
-        if (width == HeaderWidth.Narrow) return null;
-        return new HStack().NamedOptional("FileActions")
-            .Configure(actions => actions.Margin = new Thickness(CaptionGap, 0, SimulationGap, 0))
-            .WithChildren(
-                FileAction(UiSymbol.Folder, "Открыть сцену по пути", _documents[DocumentCommand.Open])
+    private Element? CreateFileActions(HeaderWidth width) => width == HeaderWidth.Narrow ? null :
+        BuildSubtree(ui => ui.HStack(
+                Action(ui, UiSymbol.Folder, "Открыть сцену по пути", _documents[DocumentCommand.Open])
                     .SemanticId("editor.header.open-scene").NamedOptional("OpenButton"),
-                FileAction(UiSymbol.Save, "Сохранить сцену · Ctrl+S", _documents[DocumentCommand.Save])
+                Action(ui, UiSymbol.Save, "Сохранить сцену · Ctrl+S", _documents[DocumentCommand.Save])
                     .SemanticId("editor.header.save-scene").NamedOptional("SaveButton"),
-                FileAction(UiSymbol.Undo, "Отменить изменение · Ctrl+Z", _undo).NamedOptional("UndoButton"),
-                FileAction(UiSymbol.Redo, "Повторить изменение · Ctrl+Y", _redo).NamedOptional("RedoButton"));
-    }
-
-    /// <summary>Creates one file action with the shared icon-action appearance and command admission.</summary>
-    private static IconButton FileAction(UiSymbol symbol, string name, IUiCommand command) =>
-        new IconButton(symbol, name).Height(float.NaN)
-            .WithRole(EditorHeaderViewStyle.EditorHeaderAction).WithCommand(command);
+                Action(ui, UiSymbol.Undo, "Отменить изменение · Ctrl+Z", _undo).NamedOptional("UndoButton"),
+                Action(ui, UiSymbol.Redo, "Повторить изменение · Ctrl+Y", _redo).NamedOptional("RedoButton"))
+            .NamedOptional("FileActions")
+            .Configure(actions => actions.Margin = new Thickness(CaptionGap, 0, SimulationGap, 0))
+            .Element);
 
     /// <inheritdoc />
     protected override void OnContentPrepared()
     {
         UpdateCaption();
         this.ObserveState(Refresh, _model, _documentModel, _transformModel);
-        AttachmentChanged += ResetDetachedState;
-        Own(new Subscription(() =>
-        {
-            AttachmentChanged -= ResetDetachedState;
-            if (_widthSession is { } session) session.ViewportChanged -= _viewportChanged;
-            _widthSession = null;
-        }));
+        AttachmentChanged += ResetDetachedHint;
+        Own(new Subscription(() => AttachmentChanged -= ResetDetachedHint));
     }
 
-    private void ResetDetachedState()
+    private void ResetDetachedHint()
     {
-        if (IsAttached) { _widthPending = true; return; }
-        _hint.Reset();
-        if (_widthSession is { } session) session.ViewportChanged -= _viewportChanged;
-        _widthSession = null;
+        if (!IsAttached) _hint.Reset();
+    }
+
+    /// <inheritdoc />
+    protected override void ArrangeCore(Rect area)
+    {
+        base.ArrangeCore(area);
+        // Only mark the decision here; changing the branch or handing off focus waits for AdvanceFrame.
+        _widthPending = LayoutWidth != _width;
     }
 
     private void Refresh()
@@ -337,20 +328,15 @@ public sealed class EditorHeaderView : View<IEditorViewModel>, IUiFrameParticipa
     /// </remarks>
     private void ObserveWidth(IInputContext context)
     {
-        if (context is UiSession session && !ReferenceEquals(_widthSession, session))
+        if (context is UiSession { Viewport.IsEmpty: true })
         {
-            if (_widthSession is { } previous) previous.ViewportChanged -= _viewportChanged;
-            _widthSession = session;
-            session.ViewportChanged += _viewportChanged ??= OnViewportChanged;
+            _widthPending = false;
+            Invalidate(Invalidation.Layout);
+            return;
         }
-        // A session without a viewport lays nothing out; its next viewport change arms the observation again, so
-        // this participant does not ask for frames forever.
-        if (context is UiSession { Viewport.IsEmpty: true }) { _widthPending = false; return; }
         if (context.HasPendingLayout) return;
-        // One observation per viewport change. An area with no width at all is a header nothing can reach, so it
-        // takes the narrow branch instead of laying out actions that the strip would clip away.
         _widthPending = false;
-        var next = Bounds.Width >= WideHeaderWidth ? HeaderWidth.Wide : HeaderWidth.Narrow;
+        var next = LayoutWidth;
         if (next == _width) return;
         if (_fileGroup is { } group)
         {
@@ -366,6 +352,8 @@ public sealed class EditorHeaderView : View<IEditorViewModel>, IUiFrameParticipa
         _width = next;
     }
 
+    private HeaderWidth LayoutWidth => Bounds.Width >= WideHeaderWidth ? HeaderWidth.Wide : HeaderWidth.Narrow;
+
     /// <summary>Whether a live element still hangs under this branch, so a part released with it is not reached.</summary>
     private static bool Within(Element branch, Element? node)
     {
@@ -373,8 +361,6 @@ public sealed class EditorHeaderView : View<IEditorViewModel>, IUiFrameParticipa
             if (ReferenceEquals(node, branch)) return true;
         return false;
     }
-
-    private void OnViewportChanged(UiViewport _) => _widthPending = true;
 
     /// <summary>Finds the header action or caption under the pointer, using the bounds the last layout produced.</summary>
     /// <remarks>
@@ -446,7 +432,7 @@ public sealed class EditorHeaderView : View<IEditorViewModel>, IUiFrameParticipa
     internal sealed class BrandMark : Element
     {
         public BrandMark() { AccessibleName = "TrueMoon"; WindowRegion = WindowRegionRole.Caption; }
-        protected override Size MeasureCore(Size available, ITextLayoutService text) => new(28, 32);
+        protected override Size MeasureCore(Size available, ITextLayoutService text) => new(BrandWidth, 32);
     }
 
     internal sealed class CaptionText(string value) : Text(value)

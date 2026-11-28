@@ -107,10 +107,13 @@ public class ConditionalSlotTests
         Assert.Empty(run.Diagnostics);
     }
 
-    [Fact]
-    public void ConditionalSlotBuiltByViewMethodExpandsItsFactory()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ConditionalSlotBuiltByViewMethodExpandsItsFactory(bool implicitCreation)
     {
-        var run = TestHelper.Verify("""
+        var creation = implicitCreation ? "new" : "new ConditionalContent<bool>";
+        var run = TestHelper.Verify($$"""
             namespace App;
 
             using TrueMoon.Argentis;
@@ -125,14 +128,42 @@ public class ConditionalSlotTests
                     .Cell(0, 0, CreateSlot())
                     .Element);
 
-                private ConditionalContent<bool> CreateSlot() => new ConditionalContent<bool>(true, BuildBranch);
+                private ConditionalContent<bool> CreateSlot() => {{creation}}(true, BuildBranch);
 
-                private static Element? BuildBranch(bool wide) => wide ? new Text("title").Named("Title") : null;
+                private static Element? BuildBranch(bool wide) => wide ? new Text("title").NamedOptional("Title") : null;
             }
             """);
         var source = TestHelper.GeneratedFile(run, "FormView.ViewParts.g.cs")!;
 
-        Assert.Contains("Text Title", source);
+        Assert.Contains("Text? Title", source);
+        Assert.Empty(run.Diagnostics);
+    }
+
+    [Fact]
+    public void TypedSubtreeInsideConditionalSlot_GeneratesItsOptionalParts()
+    {
+        var run = TestHelper.Verify("""
+            namespace App;
+
+            using TrueMoon.Argentis;
+            using TrueMoon.Argentis.Layout;
+            using TrueMoon.Argentis.Views;
+
+            public sealed class FormView : View<object>
+            {
+                public FormView() => Content(null, ui => ui.VStack(CreateSlot()).Element);
+
+                private ConditionalContent<bool> CreateSlot() => new(true, BuildBranch);
+
+                private Element? BuildBranch(bool wide) => wide
+                    ? BuildSubtree(ui => ui.Text("title").NamedOptional("Title").Element)
+                    : null;
+            }
+            """);
+
+        var source = TestHelper.GeneratedFile(run, "FormView.ViewParts.g.cs");
+        Assert.NotNull(source);
+        Assert.Contains("Text? Title", source);
         Assert.Empty(run.Diagnostics);
     }
 

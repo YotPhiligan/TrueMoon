@@ -20,7 +20,8 @@ namespace TrueMoon.ManualTests.AetherEditorHost;
 // Directed input and framebuffer readback affect only this application's UI session.
 internal static partial class EditorHeaderSmoke
 {
-    internal static async Task VerifyAsync(string directory, HostedUiWindow window, UiSession ui, EditorView view, CancellationToken token)
+    internal static async Task VerifyAsync(string directory, HostedUiWindow window, UiSession ui, EditorView view, CancellationToken token,
+        bool verifyNarrow = false)
     {
         var header = view.Header ?? throw new InvalidOperationException("Compact header was not composed.");
         var documents = view.Documents ?? throw new InvalidOperationException("Document tools were not composed.");
@@ -142,13 +143,84 @@ internal static partial class EditorHeaderSmoke
         await NativeCaptionMoveAsync(window, ui, header, token);
         await NativeCaptionLeaveAsync(window, token);
         await UntilAsync(ui, () => ((WindowFrame)ui.Root).DefaultTitleBar!.OverlayReveal == 0 && !ui.NeedsUpdate, token);
+        var narrow = verifyNarrow ? await VerifyNarrowAsync() : null;
         File.WriteAllText(Path.Combine(directory, "header.json"), JsonSerializer.Serialize(new
         {
             Passed = true, Hover = true, CaptionShift = true, FixedSimulationButtons = true, Keyboard = true,
             ThemeRetention = true, Tooltip = true, FocusLost = true, BrandMark = true, DisclosureOpensFirst = true,
             DisclosureToggle = true, FullAreaViewport = true, HoverBackdrop = true, NativeCaptionHover = true, IdleDocumentToolsHidden = true,
-            BrandBounds = brand, DisclosureBounds = disclosure, ButtonStates = true, Captures = captures, Typography = typography
+            BrandBounds = brand, DisclosureBounds = disclosure, ButtonStates = true, Captures = captures, Typography = typography,
+            Narrow = narrow
         }, new JsonSerializerOptions { WriteIndented = true }));
+
+        async Task<object> VerifyNarrowAsync()
+        {
+            const int targetHeaderWidth = 350;
+            UiViewport original = default, resized = default;
+            var windowWidth = 0; var height = 0; var width = 0;
+            Rect strip = default;
+            Rect[] simulation = [];
+            await ui.InvokeAsync(() =>
+            {
+                original = ui.Viewport;
+                windowWidth = (int)MathF.Round(original.Width / original.Scale);
+                height = (int)MathF.Round(original.Height / original.Scale);
+                width = windowWidth - (int)MathF.Round(header.Bounds.Width) + targetHeaderWidth;
+                Require(header.FileActions is not null, "Wide header must start with file actions.");
+            }).WaitAsync(token);
+
+            window.Resize(width, height);
+            await UntilAsync(ui, () => ui.Viewport.Width != original.Width && !ui.NeedsUpdate &&
+                MathF.Abs(header.Bounds.Width - targetHeaderWidth) <= 2 && header.FileActions == null, token);
+            await ui.InvokeAsync(() =>
+            {
+                resized = ui.Viewport;
+                strip = header.Bounds;
+                simulation = SimulationBounds();
+                ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.F10));
+            }).WaitAsync(token);
+            await UntilAsync(ui, () => header.Menu.RevealProgress == 1 && !ui.NeedsUpdate, token);
+            await ui.InvokeAsync(() =>
+            {
+                Require(simulation.SequenceEqual(SimulationBounds()) && simulation.All(button =>
+                    button.Width > 0 && button.X >= strip.X && button.X + button.Width <= strip.X + strip.Width),
+                    "The expanded menu moved the simulation controls outside the narrow header.");
+                var regions = WindowRegionMap.Create(ui.Root);
+                Require(simulation.All(button => regions.HitTest(button.X + button.Width / 2, button.Y + button.Height / 2) ==
+                    WindowRegionRole.Client), "Narrow simulation controls must remain in the client region.");
+            }).WaitAsync(token);
+            await Capture("header-narrow-expanded.png");
+
+            await ui.InvokeAsync(() => Click(ui, header.Menu.Headings["file"])).WaitAsync(token);
+            await UntilAsync(ui, () => header.Menu.IsMenuOpen && view.Overlays.Popup!.Children.OfType<MenuItem>()
+                .Any(item => item.ActionId == "document.Open") && !ui.NeedsUpdate, token);
+            await Capture("header-narrow-file-menu.png");
+            await ui.InvokeAsync(() =>
+            {
+                ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.Escape));
+                Require(header.Menu.MoreButton.IsFocused && view.Overlays.Popup == null,
+                    "Closing the narrow File menu did not return focus to the disclosure.");
+                ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.F10));
+                ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.Left));
+                Require(header.Menu.Headings["simulation"].IsFocused, "Keyboard navigation lost the last menu group.");
+                ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.Down));
+            }).WaitAsync(token);
+            await UntilAsync(ui, () => header.Menu.IsMenuOpen && view.Overlays.Popup!.Children.OfType<MenuItem>()
+                .Any(item => item.ActionId == "runtime.Stop") && !ui.NeedsUpdate, token);
+            await Capture("header-narrow-simulation-menu.png");
+            await ui.InvokeAsync(() =>
+            {
+                ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.Escape));
+                Move(ui, view.Canvas);
+            }).WaitAsync(token);
+            window.Resize(windowWidth, height);
+            await UntilAsync(ui, () => ui.Viewport.Width == original.Width && header.FileActions != null &&
+                header.Menu.RevealProgress == 0 && !ui.NeedsUpdate, token);
+            return new { Viewport = resized, Header = strip, Simulation = simulation, FileMenuOpened = true,
+                SimulationMenuOpenedByKeyboard = true, FocusRestored = true };
+
+            Rect[] SimulationBounds() => [header.RunButton.Bounds, header.PauseButton.Bounds, header.StopButton.Bounds];
+        }
 
         async Task Capture(string name)
         {

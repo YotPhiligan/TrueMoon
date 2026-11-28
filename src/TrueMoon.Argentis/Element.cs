@@ -377,6 +377,7 @@ public abstract class Element : PropertiesBase, IElement, IDisposable
     }
 
     internal virtual View? OwnedScope => null;
+    internal IUiControlFactories? AttachedControlFactories => _controlFactories;
     internal ViewDependencyOwnership? DependencyOwnership { get; set; }
     internal string? PartName { get; private set; }
 

@@ -97,13 +97,19 @@ present in every composition. `Named("Part")` still requires the named part.
 Named parts come from every recognized content declaration: an inline `Content(...)` tree in a
 constructor, `DeclareContent(...)`, an owner method that returns the content in one step,
 `SetContent(...)` inside `OnContentPrepared`, and the `factory` callback of
-`ConditionalContent<TState>` — including the owner method used as that factory. A branch part
+`ConditionalContent<TState>`. The generator recognizes explicit construction and target-typed
+`new(...)`, along with the `BuildSubtree` callback in those content locations. A branch part
 named with `NamedOptional` is optional by composition, so its generated property is nullable;
 `Named` inside a branch stays required. A `Content`-shaped call the generator cannot read is
 reported as ARG022 instead of silently yielding no parts. A part whose type derives from `View`
 gets a generated typed property too; within that child subtree the child view's own scope keeps
 name lookup. Reading a generated part through `GetRequiredPart`/`TryGetPart` warns as ARG023 —
 screens use the generated properties.
+
+Within a typed view, use the protected `BuildSubtree(ui => ...)` to compose a dynamic branch
+with the current session factories and the view's data context. Call it during initial content
+preparation or while attached. The callback has its own build context. The caller transfers the
+returned detached tree to its container, such as `ConditionalContent<TState>`.
 
 **Migrating view content (`1.2611.27.12-alpha`, breaking).** `View` no longer derives from
 `ContentControl`. It declares its own single content slot — `Child`, `Children`, `SetContent` — with the same

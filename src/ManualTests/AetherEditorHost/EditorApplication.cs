@@ -34,6 +34,7 @@ internal static class EditorApplication
             RuntimeStartupSettings.LegacyValidationKey, RuntimeStartupSettings.ValidationKey));
         options = options with { Validation = runtimeSettings.GpuValidation };
         var smoke = options.SmokeDirectory;
+        var narrowHeaderSmoke = options.DocumentSmoke && !visualStates;
         if (options.LegacyProject && !File.Exists(options.ProjectPath)) throw new FileNotFoundException("Game project not found.", options.ProjectPath);
         if (smoke != null && Directory.Exists(smoke)) throw new IOException("Use a new smoke directory.");
         var directory = Path.GetFullPath(smoke ?? Path.Combine(Path.GetTempPath(), "TrueMoon", "Editor", Guid.NewGuid().ToString("N")));
@@ -71,7 +72,15 @@ internal static class EditorApplication
                 HostContractId = BuildIdentity.HostId, GameBuildId = new('0', 64),
                 RuntimeLaunch = NativeRuntimeLaunch.CurrentProcess("--runtime")
             }, configureEditor: editor => editor.InitialScenePath = sandbox?.ScenePath);
-            context.UseConfiguredAetherEditorWindow(fonts);
+            if (narrowHeaderSmoke)
+                ConfigurationModuleBinding.Configure(context, EditorConfigurationSchemas.Window, (app, settings) =>
+                    app.UseAetherEditorWindow(fonts, window =>
+                    {
+                        settings.ApplyTo(window);
+                        window.Chrome = window.Chrome! with { MinimumSize = new Size(400, 700) };
+                    }));
+            else
+                context.UseConfiguredAetherEditorWindow(fonts);
         });
         if (sandbox != null)
             await sandbox.PrepareAsync(app.Services.Resolve<IProjectStore>()!, app.Services.Resolve<ISceneDocumentStore>()!);
@@ -105,7 +114,7 @@ internal static class EditorApplication
             else if (smoke != null)
             {
                 using var headerDeadline = new CancellationTokenSource(TimeSpan.FromSeconds(30));
-                await EditorHeaderSmoke.VerifyAsync(directory, window, ui, view!, headerDeadline.Token);
+                await EditorHeaderSmoke.VerifyAsync(directory, window, ui, view!, headerDeadline.Token, narrowHeaderSmoke);
                 using var borderDeadline = new CancellationTokenSource(TimeSpan.FromSeconds(30));
                 await EditorBorderSmoke.VerifyAsync(directory, window, ui, view!, borderDeadline.Token);
                 using var statusDeadline = new CancellationTokenSource(TimeSpan.FromSeconds(30));

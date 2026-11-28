@@ -1,5 +1,27 @@
 # Alloy / Argentis: история работ и проверок
 
+<a id="uia413b-header-fixes-2026-11-28"></a>
+## 28.11.2026 — UIA4.13 B. Регрессии хедера Editor
+
+`1.2611.28.6-alpha`, Release/net11.0. `NarrowExpandedMenu_KeepsSimulationButtonsInPlaceAndStopReachable`
+проверяет ширины 367, 368 и 480, включая маршрутизацию клика Stop в режиме Playing.
+`TitleBarReflowWithoutViewportChange_UpdatesFileGroupAndHandsOffFocus` проверяет переход
+373 → 361 → 373 с постоянным viewport, освобождение файловой кнопки и фокус меню.
+`FileBranch_UsesSessionFactoriesOnAttachAndEveryRecreation` проверяет фабрики стека
+и кнопок до сужения и после расширения. Тесты генератора сравнивают явное и сокращённое
+создание слота и проверяют `NamedOptional` внутри `BuildSubtree`.
+
+TRX: Editor — 1666, Argentis Generator — 46, Alloy — 1359, Hosting — 225.
+Во всех четырёх наборах 0 failed и 0 skipped.
+
+`AetherEditorHost --smoke-documents` прошёл в Windows x64/OpenGL при масштабе 1,5.
+Тестовое окно уменьшено до framebuffer 708×1200, ширина хедера 350 логических единиц.
+Кнопки симуляции сохранили позиции 261, 293 и 325 и ширину 32. Файловое меню открыто
+мышью, группа «Симуляция» — с клавиатуры, Escape вернул фокус кнопке раскрытия.
+После восстановления исходного размера вернулась файловая ветвь. Закрытие
+освободило сессию и все заявленные ресурсы. Отчёт и PNG находятся в
+`TestResults/EditorHeaderFix-20261128/native-final`.
+
 <a id="closed-plan-items"></a>
 ## Закрытые пункты плана
 

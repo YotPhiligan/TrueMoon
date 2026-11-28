@@ -19,6 +19,7 @@ public abstract class View : Element, IView
     private ViewStyleScope? _viewStyleScope;
     private ViewDependencyOwnership? _ownedDrafts;
     private Func<IUiControlFactories, Element>? _deferredContent;
+    private IUiControlFactories? _preparingFactories;
     private Action? _deferredStyle;
     private bool _contentPreparationStarted;
 
@@ -95,6 +96,17 @@ public abstract class View : Element, IView
 
     internal void DeferStyle(Action applyStyle) => _deferredStyle = applyStyle;
 
+    internal Element BuildSubtree<TData>(IDataContext<TData> context, Func<IUiBuildContext<TData>, Element> factory)
+    {
+        ArgumentNullException.ThrowIfNull(factory);
+        VerifyAccess();
+        var factories = _preparingFactories ?? AttachedControlFactories
+            ?? throw new InvalidOperationException("A view subtree requires content preparation or a current UI attachment.");
+        // The initial Content callback already holds the tree guard.
+        using var guard = _preparingFactories == null ? TreeChange.Acquire(this) : null;
+        return new UiBuildContext<TData>(this, factories, context).Build(factory);
+    }
+
     private protected sealed override void PrepareForAttach(IUiControlFactories? factories, Element? attachedParent)
     {
         if (_deferredContent is not { } factory) return;
@@ -110,7 +122,12 @@ public abstract class View : Element, IView
         {
             if (Child == null)
             {
-                using (TreeChange.Acquire(this)) draft = factory(factories);
+                using (TreeChange.Acquire(this))
+                {
+                    _preparingFactories = factories;
+                    try { draft = factory(factories); }
+                    finally { _preparingFactories = null; }
+                }
                 SetContent(draft);
                 OnContentPrepared();
             }
@@ -263,6 +280,13 @@ public abstract class View<TData> : View, IView<TData>
     public TData? DataContext { get => _data.Value; set => _data.Set(this, value); }
     /// <inheritdoc />
     public event Action? DataContextChanged { add => _data.Changed += value; remove => _data.Changed -= value; }
+
+    /// <summary>Builds a detached subtree using this view's data context and current session factories.</summary>
+    /// <remarks>Use during the initial content callback or while attached. The caller owns the resulting subtree
+    /// until it is transferred to a container. A failed build releases its drafts.</remarks>
+    /// <param name="factory">Scoped composition callback, invoked on the UI owner thread.</param>
+    /// <returns>A live, unparented subtree.</returns>
+    protected Element BuildSubtree(Func<IUiBuildContext<TData>, Element> factory) => base.BuildSubtree(this, factory);
 
     /// <inheritdoc />
     public void Content(TData? data, Func<IUiBuildContext<TData>, Element> factory)
