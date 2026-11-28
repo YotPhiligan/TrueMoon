@@ -128,7 +128,8 @@ internal static class RasterProbe
             HorizontalAlignment = LayoutAlignment.Start, VerticalAlignment = LayoutAlignment.Start };
         internal Text Title { get; } = new("Raster HUD") { FontSize = 12 };
         internal Text Metrics { get; } = new("Actions: 0") { FontSize = 12 };
-        internal Button Action { get; } = new("Change scene") { Height = 28, FontSize = 12 };
+        // This fixture compares the opaque control against the translucent panel and transparent root.
+        internal Button Action { get; } = new("Change scene") { Height = 28, FontSize = 12, Backdrop = null };
         internal BackendHudView()
         {
             var stack = new VStack { Spacing = 5 }; stack.Add(Title).Add(Metrics).Add(Action);

@@ -1,13 +1,13 @@
 # Нативная Skia для TrueMoon.Alloy.Rendering.Skia
 
-**Обновление 2026-11-18:** managed/native пара **4.157.0 / Skia M157**.
+**Обновление 2026-11-28:** managed/native пара **4.158.0 / Skia M158**.
 DLL пересобрана из commit официального пакета
-`2a53a3c8641073bc914c63ee158bbf62b8a0bb92` и Skia gitlink
-`51cb594d773b5383a45065ea3c8cbec398ad2c36` с Vulkan GENERAL/HOST patch.
+`c332e46b6d5e127cc78a03807bd96300c3b6344e` и Skia gitlink
+`b4574ecb9b4292951c64ddce5619628fdaf0451d` с Vulkan GENERAL/HOST patch.
 ABI v1, дескриптор 48 байт, MSVC 14.52.37025 и Windows SDK 10.0.26100.0.
 Исходные ревизии и SHA256 записаны в build.json.
-[Приёмка 4.157.0](../docs/alloy/HISTORY.md#skiasharp-41570-2026-11-18),
-[предыдущая приёмка 4.156.1](../docs/core/HISTORY.md#dep1-2026-11-15).
+[Результаты 4.158.0](../docs/alloy/HISTORY.md#skiasharp-41580-2026-11-28),
+[предыдущая приёмка 4.157.0](../docs/alloy/HISTORY.md#skiasharp-41570-2026-11-18).
 
 **Обновление2026-11-08:** исправлен Vulkan frosted backdrop VUID02819: в pinned
 GrVkImage GENERAL source stage добавлен HOST к ALL_COMMANDS для существующего
@@ -20,7 +20,7 @@ fresh5package Vulkan consumer прошли с validation0/0 и actual blur witne
 
 Проект хранит проверенную Windows x64 библиотеку с Vulkan interop extension:
 
-- `NativeAssets/win-x64/libSkiaSharp.dll` — SkiaSharp 4.157.0, ABI v1, около 9 MB.
+- `NativeAssets/win-x64/libSkiaSharp.dll` — SkiaSharp 4.158.0, ABI v1, около 9 MB.
 - `NativeAssets/win-x64/libSkiaSharp.build.json` — точные revisions и SHA-256 артефакта.
 - Исходники extension и инструменты: [NativeInterop](../ManualTests/AlloyVulkanTest/NativeInterop/README.md).
 
@@ -82,7 +82,7 @@ Platform.Silk не зависит от Skia. Опциональный Hosting с
 
 `SkiaOpenGLRenderBackend`/`OpenGLUiTarget` работают через общие UiSession и Skia drawing/text adapter. Target заимствует существующий desktop GL context через resolver/current-context guard; Skia owns offscreen RGBA/Premul GPU surface. `PresentOpenGL` композитит кадр в host-owned RGBA8 framebuffer без CPU copy/swap; `clear: false` сохраняет scene. `ReadbackOpenGLImage` возвращает независимую CPU копию для assertions/export. Thread affinity, pending frame guard, zero-size suspend/restore и draw retry сохраняются.
 
-Хост owns context/FBO/attachments, обеспечивает current context и заново binds своё GL state после Skia. UI закрывают до уничтожения context. Standalone доступен через `UsePresentation(...UseSkiaOpenGL().UseSilkWindow())`; explicit swap и Closing disposal выполняет hosting. Версия текущей DLL и результаты сравнения raster/OpenGL/Vulkan приведены в [приёмке](../docs/alloy/HISTORY.md#skiasharp-41570-2026-11-18). Прежний App/standalone GL proof сохраняет собственную дату; legacy manual GL hosting probes ещё требуют устранить downcast borrowed DI alias. [Подключение и границы](../TrueMoon.Alloy.Hosting/README.md#opengl-hud-и-окно), [probes](../ManualTests/AlloyVulkanTest/README.md). Windows x64 desktop OpenGL; GLES/ANGLE и cross-context texture handoff не подтверждены.
+Хост owns context/FBO/attachments, обеспечивает current context и заново binds своё GL state после Skia. UI закрывают до уничтожения context. Standalone доступен через `UsePresentation(...UseSkiaOpenGL().UseSilkWindow())`; explicit swap и Closing disposal выполняет hosting. Версия текущей DLL и результаты сравнения raster/OpenGL/Vulkan приведены в [приёмке](../docs/alloy/HISTORY.md#skiasharp-41580-2026-11-28). Прежний App/standalone GL proof сохраняет собственную дату; legacy manual GL hosting probes ещё требуют устранить downcast borrowed DI alias. [Подключение и границы](../TrueMoon.Alloy.Hosting/README.md#opengl-hud-и-окно), [probes](../ManualTests/AlloyVulkanTest/README.md). Windows x64 desktop OpenGL; GLES/ANGLE и cross-context texture handoff не подтверждены.
 
 ## CPU raster backend
 
@@ -107,8 +107,8 @@ Platform.Silk не зависит от Skia. Опциональный Hosting с
 При первом запуске:
 
 ```powershell
-git -c core.longpaths=true clone --depth 1 --branch v4.157.0 https://github.com/mono/SkiaSharp.git TestResults/SkiaSharp41570/SkiaSharp
-git -c core.longpaths=true -C TestResults/SkiaSharp41570/SkiaSharp checkout --detach 2a53a3c8641073bc914c63ee158bbf62b8a0bb92
+git -c core.longpaths=true clone --depth 1 --branch v4.158.0 https://github.com/mono/SkiaSharp.git TestResults/SkiaSharp41580-20261128/SkiaSharp
+git -c core.longpaths=true -C TestResults/SkiaSharp41580-20261128/SkiaSharp checkout --detach c332e46b6d5e127cc78a03807bd96300c3b6344e
 ```
 
 Повторная сборка с используемыми в этой машине инструментами:
@@ -117,10 +117,10 @@ git -c core.longpaths=true -C TestResults/SkiaSharp41570/SkiaSharp checkout --de
 $env:PYTHONHOME = 'C:/Program Files/LibreOffice/program/python-core-3.13.18'
 $env:PATH = 'C:/Program Files/LibreOffice/program;' + $env:PATH
 pwsh -NoProfile -File ManualTests/AlloyVulkanTest/NativeInterop/BuildNativeInterop.ps1 `
-  -SkiaSharpSourcePath TestResults/SkiaSharp41570/SkiaSharp `
+  -SkiaSharpSourcePath TestResults/SkiaSharp41580-20261128/SkiaSharp `
   -VisualStudioPath 'C:/Program Files (x86)/Microsoft Visual Studio/18/BuildTools' `
   -PythonPath 'C:/Program Files/LibreOffice/program/python-core-3.13.18/bin/python.exe' `
-  -NinjaPath TestResults/SkiaSharp41550-20261107/tools/ninja/ninja.exe `
+  -NinjaPath TestResults/SkiaSharp41580-20261128/ninja/ninja.exe `
   -WindowsSdkVersion 10.0.26100.0 -InstallToRenderer
 ```
 

@@ -1,5 +1,57 @@
 # Alloy / Argentis: история работ и проверок
 
+<a id="skiasharp-41580-2026-11-28"></a>
+## 28.11.2026 — SkiaSharp 4.158.0 и расширенная Windows x64 DLL
+
+Версия TrueMoon — `1.2611.28.15-alpha`. NuGet-подпись официального пакета
+SkiaSharp проверена. Commit из nuspec совпал с тегом
+`c332e46b6d5e127cc78a03807bd96300c3b6344e`, Skia gitlink —
+`b4574ecb9b4292951c64ddce5619628fdaf0451d`. SHA-256 пакета —
+`ED624B090FC072E019B21AB96B8160F20F87BF9C4C0C873FF24A7A1FEEC7B2B4`.
+[Релиз SkiaSharp](https://github.com/mono/SkiaSharp/releases/tag/v4.158.0).
+
+`BuildNativeInterop.ps1` собрал 1479 целей с MSVC 14.52.37025, SDK
+10.0.26100.0, Ninja 1.13.2 и Vulkan GENERAL/HOST patch. Итоговая DLL —
+9 228 800 байт, ABI v1 с дескриптором 48 байт. SHA-256 —
+`7314B70A78FC532BC99416CF3A881CACFBA3856A90463A49FD50D044ACC487A3`.
+Официальная Windows native-зависимость разрешается в `4.158.0`.
+[Манифест DLL](../../TrueMoon.Alloy.Rendering.Skia/NativeAssets/win-x64/libSkiaSharp.build.json).
+
+- Debug из исходников и опубликованный Release подтвердили ABI,
+  18 внешних чтений Vulkan, 36 GPU-композиций и совпадение контрольных
+  точек Raster/OpenGL/Vulkan на трёх viewport. Vulkan validation — 0/0,
+  включая teardown. M157 отклонена по версии, штатная M158 — по отсутствию
+  экспортов TrueMoon. Оба ожидаемых отказа вернули код 2.
+- Первое сравнение Raster остановилось на той же проверке в M157 и M158.
+  Тема по умолчанию сделала кнопку полупрозрачной. `RasterProbe` теперь явно
+  задаёт непрозрачную кнопку и сохраняет проверку альфа-каналов 0, 128 и 255.
+- Строгий `--validation-shadows` на первой сцене в обеих версиях дал
+  одинаковые 7 пикселей за допуском в OpenGL, первая точка (495, 93).
+  PNG этой сцены для Raster и OpenGL совпали между версиями по SHA-256.
+  Профиль `--control-glass` выполнил проверки реального
+  размытия, геометрии, ввода и освобождения ресурсов. Каждый прогон сохранил
+  18 кадров и 12 сравнений с отмеченными пиксельными отличиями и Vulkan 0/0.
+- Из девяти свежих локальных пакетов прошли 36 запусков hosted-потребителей
+  и четыре запуска прямого потребителя. Матрица охватывает Raster, OpenGL,
+  Vulkan, Cobalt и Microsoft DI, build и publish. SHA-256 DLL внутри
+  `.nupkg` совпал с DLL в репозитории.
+- `AetherEditorHost --smoke-documents` прошёл в Windows/OpenGL на чистой
+  копии проекта, включая узкое меню, сохранение, повторное открытие и
+  завершение с нулём активных сессий, дочерних процессов и GPU-ресурсов.
+- Сборки `TrueMoon.slnx` Debug и Release прошли. В каждой конфигурации
+  прошли 3353 теста по пяти наборам: Alloy 1374, Alloy.Hosting 225,
+  Argentis.Generator 46, Editor 1675 и Player 33. Первый Debug-прогон
+  Editor дал таймаут сценария повторного открытия сцены. Повтор всего
+  набора Editor Debug прошёл.
+- Дополнительный Aether Release завершил 3760 тестов, два сценария
+  `RepositoryGameProject_FreezesAncestorPropsAndContractReferences` не нашли
+  `ManualTests/Game.Logic` из-за фиксированного относительного пути в тесте.
+  Повтор этих двух сценариев из каталога стандартной глубины прошёл
+  на тех же собранных файлах. Первичный и повторный TRX сохранены.
+
+Нативные журналы и PNG сохранены в `TestResults/SkiaSharp41580-20261128`,
+пакеты и сводка — в `TestResults/AlloyPackages/SkiaSharp41580-20261128`.
+
 <a id="uia411-typed-tree-2026-11-28"></a>
 ## 28.11.2026 — UIA4.11. Типизированные строки дерева
 

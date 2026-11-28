@@ -1,5 +1,10 @@
 # Эксперимент внешнего Vulkan handoff
 
+**2026-11-28 — SkiaSharp/native 4.158.0.** Подпись NuGet-пакета проверена,
+его commit совпадает с тегом `v4.158.0`. DLL собрана с Vulkan GENERAL/HOST
+и ABI v1 с дескриптором 48 байт.
+[Результаты](../../../docs/alloy/HISTORY.md#skiasharp-41580-2026-11-28).
+
 **2026-11-18 — SkiaSharp/native 4.157.0.** Официальный тег и NuGet указывают
 на commit `2a53a3c8641073bc914c63ee158bbf62b8a0bb92` с Skia gitlink
 `51cb594d773b5383a45065ea3c8cbec398ad2c36`. DLL собрана с Vulkan GENERAL/HOST
@@ -56,6 +61,7 @@ DLL теперь хранится в `TrueMoon.Alloy.Rendering.Skia/NativeAssets
 | 4.156.0 | c4ef20229bd56e41731aa94eebe8b082b8ef886c | d1717dc22ef2203b7fc9bf0e01078b37b1a4af6b |
 | 4.156.1 | c8c35b59e8de5efbc2abf52fc26202ae1731e593 | 712ea097151d4951652dee046a8944376fd8df1b |
 | 4.157.0 | 2a53a3c8641073bc914c63ee158bbf62b8a0bb92 | 51cb594d773b5383a45065ea3c8cbec398ad2c36 |
+| 4.158.0 | c332e46b6d5e127cc78a03807bd96300c3b6344e | b4574ecb9b4292951c64ddce5619628fdaf0451d |
 
 Предыдущий4.155.0 source commit взят из repository metadata официального NuGet;
 проверен gitlink Skia. Release branch используется только для получения sources,
@@ -104,24 +110,24 @@ WindowsSdkVersion можно задать явно; иначе выбирает�
 Пример использует реальный Python из LibreOffice; WindowsApps alias и launcher LibreOffice не подходят для дочерних процессов. При другом Python пути/переменные надо заменить.
 
 ```powershell
-git -c core.longpaths=true clone --depth 1 --branch v4.157.0 https://github.com/mono/SkiaSharp.git TestResults/SkiaSharp41570/SkiaSharp
-git -c core.longpaths=true -C TestResults/SkiaSharp41570/SkiaSharp checkout --detach 2a53a3c8641073bc914c63ee158bbf62b8a0bb92
+git -c core.longpaths=true clone --depth 1 --branch v4.158.0 https://github.com/mono/SkiaSharp.git TestResults/SkiaSharp41580-20261128/SkiaSharp
+git -c core.longpaths=true -C TestResults/SkiaSharp41580-20261128/SkiaSharp checkout --detach c332e46b6d5e127cc78a03807bd96300c3b6344e
 $env:PYTHONHOME = 'C:/Program Files/LibreOffice/program/python-core-3.13.18'
 $env:PATH = 'C:/Program Files/LibreOffice/program;' + $env:PATH
 pwsh -NoProfile -File ManualTests/AlloyVulkanTest/NativeInterop/BuildNativeInterop.ps1 `
-  -SkiaSharpSourcePath TestResults/SkiaSharp41570/SkiaSharp `
+  -SkiaSharpSourcePath TestResults/SkiaSharp41580-20261128/SkiaSharp `
   -VisualStudioPath 'C:/Program Files (x86)/Microsoft Visual Studio/18/BuildTools' `
   -PythonPath 'C:/Program Files/LibreOffice/program/python-core-3.13.18/bin/python.exe' `
-  -NinjaPath TestResults/SkiaSharp41550-20261107/tools/ninja/ninja.exe `
+  -NinjaPath TestResults/SkiaSharp41580-20261128/ninja/ninja.exe `
   -WindowsSdkVersion 10.0.26100.0 -CheckOnly
 # Повторить без -CheckOnly для source build.
 ```
 
-BuildNativeInterop.ps1 инициализирует shallow pinned Skia submodule и depot_tools только при его наличии в .gitmodules, проверяет gitlink, применяет extension и запускает upstream Cake libSkiaSharp с Vulkan, без Direct3D. Git core.longpaths и PATH настраиваются только для процесса и восстанавливаются; глобальные Git/Windows настройки не меняются. Legacy pins используют MSVC family prefix. Для M156 и M157 проверяется VS default toolset/Spectre. ApplyNativeInterop.ps1 создаёт feature branch при detached HEAD/защищённой ветке и допускает повторное применение идентичного extension; отличающиеся файлы не перезаписывает. externals-download не вызывается.
+BuildNativeInterop.ps1 инициализирует shallow pinned Skia submodule и depot_tools только при его наличии в .gitmodules, проверяет gitlink, применяет extension и запускает upstream Cake libSkiaSharp с Vulkan, без Direct3D. Git core.longpaths и PATH настраиваются только для процесса и восстанавливаются; глобальные Git/Windows настройки не меняются. Legacy pins используют MSVC family prefix. Для M156–M158 проверяется VS default toolset/Spectre. ApplyNativeInterop.ps1 создаёт feature branch при detached HEAD/защищённой ветке и допускает повторное применение идентичного extension; отличающиеся файлы не перезаписывает. externals-download не вызывается.
 
 Готовая DLL: TrueMoon.Alloy.Rendering.Skia/NativeAssets/win-x64/libSkiaSharp.dll.
 
-SHA-256 текущего артефакта:7CAD4A4AA72DFEC19F05C686088BCF38D6585C984E19C4884985FF4C03CA8FCE.
+SHA-256 текущего артефакта — `7314B70A78FC532BC99416CF3A881CACFBA3856A90463A49FD50D044ACC487A3`.
 
 ## Запуск
 
