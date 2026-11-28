@@ -48,7 +48,7 @@ public sealed class MeshDefinition : RenderAssetDefinition
 
     /// <summary>Creates a triangle mesh with one UV0 coordinate per position.</summary>
     /// <param name="vertices">Finite positions within the profile coordinate range.</param>
-    /// <param name="uv0">Normalized sampler coordinates. Finite values outside the unit square use edge clamping.</param>
+    /// <param name="uv0">Normalized sampler coordinates. The bound material defines addressing outside the unit square.</param>
     /// <param name="indices">Indices into both vertex streams.</param>
     /// <param name="slots">Distinct ordered ranges covering all indices.</param>
     /// <param name="bounds">Inclusive local bounds covering all positions.</param>

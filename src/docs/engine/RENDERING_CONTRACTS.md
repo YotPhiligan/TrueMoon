@@ -501,9 +501,14 @@ RGBA8 sRGB, с alpha 255 и первой строкой при V=0. В TMRA эт
 `MeshDefinition` с layout 2 (`PositionFloat3Uv0Float2`) добавляет по одному
 конечному float2 на вершину. В TMRA поток UV0 расположен между позициями и
 индексами. `OpaqueUnlitMaterialDefinition` layout 2 добавляет к цвету точный ключ
-base-color texture и `RenderTextureSampler.NearestClamp` (nearest для min/mag,
-clamp-to-edge, нормализованные UV, один mip level). Layout 1 и его canonical
-bytes сохраняются. Манифест проверяет полное совпадение ключа текстуры и наличие
+base-color texture и UInt32-политику `RenderTextureSampler`. Поддержаны
+`NearestClamp = 1` (значение по умолчанию), `LinearClamp = 2` и
+`NearestRepeat = 3`. Для обеих осей используются нормализованные UV,
+а выборка ограничена уровнем 0. `LinearClamp` фильтрует линейно в linear RGB
+и прижимает UV к краю. `NearestRepeat` выбирает ближайший texel и повторяет
+текстуру по U и V. Текстурный материал остаётся в layout 2 с payload
+132 байта. Layout 1 и ранее записанные материалы `NearestClamp` читаются
+по прежнему формату. Манифест проверяет полное совпадение ключа текстуры и наличие
 UV0 у каждого меша, у которого есть привязка к текстурному материалу.
 
 `GameBuildRequest.RenderContent` замораживает эту цепочку зависимостей в
@@ -514,13 +519,16 @@ UV0 у каждого меша, у которого есть привязка к
 
 В Vulkan текстура загружается как optimal RGBA8 sRGB. Аппаратное декодирование
 даёт linear RGB, который умножается на linear base color и instance tint.
-Шейдер кодирует результат в sRGB один раз для RGBA8 UNORM surface. Image,
-sampler и descriptor принадлежат точной ревизии на устройстве. Snapshot leases
-удерживают их до подтверждённого завершения кадра. Запись команд находит ключ
-текстуры через материал в удерживаемом манифесте этого кадра. Размер draw range
+Шейдер кодирует результат в sRGB один раз для RGBA8 UNORM surface. Один image
+на ревизию текстуры используется всеми её материалами на устройстве.
+Запрошенные sampler/descriptor-пары готовятся до публикации привязки
+и удерживаются вместе с image до завершения использующих их кадров.
+Запись команд выбирает пару по политике материала из манифеста кадра.
+Размер draw range
 и лимит 4096 записей сохраняются. Загрузка использует общий
 Vulkan queue gate и учитывает фактические image/staging allocations в существующих
 device/staging ceilings. Backend без texture upload или Vulkan без необходимой
-поддержки формата отклоняет подготовку.
+поддержки формата отклоняет подготовку. Для `LinearClamp` дополнительно
+проверяется поддержка линейной фильтрации RGBA8 sRGB.
 
 [Vulkan-проверка и команда запуска](RENDER_SURFACE.md#base-color-texture).

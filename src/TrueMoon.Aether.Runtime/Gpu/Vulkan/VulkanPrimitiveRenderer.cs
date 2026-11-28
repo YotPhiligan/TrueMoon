@@ -196,7 +196,7 @@ internal sealed unsafe class VulkanPrimitiveRenderer(Vk vk, PhysicalDevice physi
         foreach (var draw in snapshot.Draws)
         {
             var mesh = ResolveMesh(draw);
-            if (ResolveTexture(draw) != null)
+            if (ResolveTexture(draw).Handle != 0)
             {
                 if (mesh.IndexOffset == mesh.Uv0Offset)
                     throw new InvalidDataException("Textured mesh has no UV0 stream.");
@@ -218,7 +218,7 @@ internal sealed unsafe class VulkanPrimitiveRenderer(Vk vk, PhysicalDevice physi
         {
             var upload = ResolveMesh(draw);
             var texture = ResolveTexture(draw);
-            var textured = texture != null;
+            var textured = texture.Handle != 0;
             var pipeline = textured ? _texturedPipeline : _pipeline;
             var layout = textured ? _texturedLayout : _layout;
             if (pipeline.Handle != boundPipeline.Handle)
@@ -227,11 +227,11 @@ internal sealed unsafe class VulkanPrimitiveRenderer(Vk vk, PhysicalDevice physi
                 boundPipeline = pipeline;
             }
             buffers[0] = upload.Geometry;
-            if (texture != null)
+            if (textured)
             {
                 buffers[1] = upload.Geometry;
                 offsets[1] = upload.Uv0Offset;
-                var descriptor = texture.Descriptor;
+                var descriptor = texture;
                 vk.CmdBindDescriptorSets(command, PipelineBindPoint.Graphics, layout, 0, 1, &descriptor, 0, null);
             }
             vk.CmdBindVertexBuffers(command, 0, textured ? 2u : 1u, buffers, offsets);
@@ -251,15 +251,16 @@ internal sealed unsafe class VulkanPrimitiveRenderer(Vk vk, PhysicalDevice physi
             return upload;
         }
 
-        VulkanTextureUpload? ResolveTexture(RenderDrawRange draw)
+        DescriptorSet ResolveTexture(RenderDrawRange draw)
         {
             if (!resources.HasBaseColorTextures ||
-                ((OpaqueUnlitMaterialDefinition)resources.Manifest.Resolve(draw.Material).Definition).BaseColorTexture is not { } key)
-                return null;
+                resources.Manifest.Resolve(draw.Material).Definition is not OpaqueUnlitMaterialDefinition
+                    { BaseColorTexture: { } key, Sampler: { } sampler })
+                return default;
             if (owner.BorrowTextureUpload(resources.Handle(key)) is not VulkanTextureUpload upload ||
                 upload.Backend.Device.Handle != device.Handle || !ReferenceEquals(upload.Backend.Api, vk))
                 throw new InvalidDataException("Texture is not retained on this surface device.");
-            return upload;
+            return upload.Descriptor(sampler);
         }
     }
 

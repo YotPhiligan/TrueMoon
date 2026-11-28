@@ -17,19 +17,47 @@ internal sealed class VulkanTextureUpload(VulkanRenderResourceBackend backend, R
     private Fence _fence;
     private bool _submitted;
     private ImageView _view;
-    private Sampler _sampler;
+    private const int SamplerCount = 3;
+    private readonly Sampler[] _samplers = new Sampler[SamplerCount];
+    private readonly DescriptorSet[] _descriptors = new DescriptorSet[SamplerCount];
+    private bool _linearFilterSupported;
     private DescriptorSetLayout _setLayout;
     private DescriptorPool _descriptorPool;
-    private DescriptorSet _descriptor;
     private RenderAllocationReservation? _imageReservation, _stagingReservation;
     public bool IsReady { get; private set; }
     public bool IsReleased { get; private set; }
     internal VulkanRenderResourceBackend Backend => backend;
-    internal DescriptorSet Descriptor => IsReady && !IsReleased ? _descriptor : throw new InvalidOperationException("Texture upload is not live.");
+    internal DescriptorSet Descriptor(RenderTextureSampler sampler)
+    {
+        var index = SamplerIndex(sampler);
+        return IsReady && !IsReleased && _descriptors[index].Handle != 0
+            ? _descriptors[index]
+            : throw new InvalidOperationException("The texture sampler binding is not live.");
+    }
+
+    private static int SamplerIndex(RenderTextureSampler sampler) => sampler switch
+    {
+        RenderTextureSampler.NearestClamp => 0,
+        RenderTextureSampler.LinearClamp => 1,
+        RenderTextureSampler.NearestRepeat => 2,
+        _ => throw new ArgumentOutOfRangeException(nameof(sampler))
+    };
 
     public Task PrepareAsync(CancellationToken cancellationToken)
     {
         lock (_gate) return _job ??= PrepareCoreAsync(cancellationToken);
+    }
+
+    public async Task PrepareSamplerAsync(RenderTextureSampler sampler, CancellationToken cancellationToken)
+    {
+        var index = SamplerIndex(sampler);
+        await backend.NativeGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            if (!IsReady || IsReleased) throw new InvalidOperationException("Texture upload is not live.");
+            if (_descriptors[index].Handle == 0) CreateSamplerBinding(sampler, index);
+        }
+        finally { backend.NativeGate.Release(); }
     }
 
     private async Task PrepareCoreAsync(CancellationToken token)
@@ -57,6 +85,7 @@ internal sealed class VulkanTextureUpload(VulkanRenderResourceBackend backend, R
         const FormatFeatureFlags required = FormatFeatureFlags.SampledImageBit | FormatFeatureFlags.TransferDstBit;
         if ((properties.OptimalTilingFeatures & required) != required)
             throw new NotSupportedException("Vulkan optimal RGBA8 sRGB sampling and transfer destination support is required.");
+        _linearFilterSupported = (properties.OptimalTilingFeatures & FormatFeatureFlags.SampledImageFilterLinearBit) != 0;
 
         var extent = new Extent3D((uint)texture.Width, (uint)texture.Height, 1);
         var image = new ImageCreateInfo
@@ -100,7 +129,7 @@ internal sealed class VulkanTextureUpload(VulkanRenderResourceBackend backend, R
         CopyToImage(extent);
         ReleaseStaging();
         token.ThrowIfCancellationRequested();
-        CreateBinding(format);
+        CreateBindingPool(format);
         token.ThrowIfCancellationRequested();
         backend.TextureUploaded(request.Texture.Key);
         IsReady = true;
@@ -153,34 +182,52 @@ internal sealed class VulkanTextureUpload(VulkanRenderResourceBackend backend, R
         return result;
     }
 
-    private unsafe void CreateBinding(Format format)
+    private unsafe void CreateBindingPool(Format format)
     {
         var vk = backend.Api!;
         var device = backend.Device;
         var view = new ImageViewCreateInfo { SType = StructureType.ImageViewCreateInfo, Image = _image, Format = format,
             ViewType = ImageViewType.Type2D, SubresourceRange = new(ImageAspectFlags.ColorBit, 0, 1, 0, 1) };
         VulkanRenderResourceBackend.Check(vk.CreateImageView(device, in view, null, out _view), "CreateBaseColorView");
-        var sampler = new SamplerCreateInfo
-        {
-            SType = StructureType.SamplerCreateInfo, MinFilter = Filter.Nearest, MagFilter = Filter.Nearest,
-            MipmapMode = SamplerMipmapMode.Nearest, AddressModeU = SamplerAddressMode.ClampToEdge,
-            AddressModeV = SamplerAddressMode.ClampToEdge, AddressModeW = SamplerAddressMode.ClampToEdge
-        };
-        VulkanRenderResourceBackend.Check(vk.CreateSampler(device, in sampler, null, out _sampler), "CreateBaseColorSampler");
-        Interlocked.Increment(ref backend.TextureSamplersCreated);
         _setLayout = CreateLayout(vk, device);
-        var size = new DescriptorPoolSize(DescriptorType.CombinedImageSampler, 1);
-        var pool = new DescriptorPoolCreateInfo { SType = StructureType.DescriptorPoolCreateInfo, MaxSets = 1, PoolSizeCount = 1, PPoolSizes = &size };
+        var size = new DescriptorPoolSize(DescriptorType.CombinedImageSampler, SamplerCount);
+        var pool = new DescriptorPoolCreateInfo { SType = StructureType.DescriptorPoolCreateInfo, MaxSets = SamplerCount, PoolSizeCount = 1, PPoolSizes = &size };
         VulkanRenderResourceBackend.Check(vk.CreateDescriptorPool(device, in pool, null, out _descriptorPool), "CreateBaseColorDescriptorPool");
+    }
+
+    private unsafe void CreateSamplerBinding(RenderTextureSampler policy, int index)
+    {
+        var vk = backend.Api!;
+        var device = backend.Device;
+        var filter = policy == RenderTextureSampler.LinearClamp ? Filter.Linear : Filter.Nearest;
+        if (filter == Filter.Linear && !_linearFilterSupported)
+            throw new NotSupportedException("Vulkan RGBA8 sRGB linear filtering is required for LinearClamp.");
+        var address = policy == RenderTextureSampler.NearestRepeat ? SamplerAddressMode.Repeat : SamplerAddressMode.ClampToEdge;
+        var samplerInfo = new SamplerCreateInfo
+        {
+            SType = StructureType.SamplerCreateInfo, MinFilter = filter, MagFilter = filter,
+            MipmapMode = SamplerMipmapMode.Nearest, AddressModeU = address,
+            AddressModeV = address, AddressModeW = address, MinLod = 0, MaxLod = 0
+        };
+        VulkanRenderResourceBackend.Check(vk.CreateSampler(device, in samplerInfo, null, out var sampler), "CreateBaseColorSampler");
+        Interlocked.Increment(ref backend.TextureSamplersCreated);
         var setLayout = _setLayout;
         var set = new DescriptorSetAllocateInfo { SType = StructureType.DescriptorSetAllocateInfo, DescriptorPool = _descriptorPool,
             DescriptorSetCount = 1, PSetLayouts = &setLayout };
-        fixed (DescriptorSet* result = &_descriptor)
-            VulkanRenderResourceBackend.Check(vk.AllocateDescriptorSets(device, in set, result), "AllocateBaseColorDescriptor");
-        var image = new DescriptorImageInfo(_sampler, _view, ImageLayout.ShaderReadOnlyOptimal);
-        var write = new WriteDescriptorSet { SType = StructureType.WriteDescriptorSet, DstSet = _descriptor, DstBinding = 0,
+        DescriptorSet descriptor;
+        try { VulkanRenderResourceBackend.Check(vk.AllocateDescriptorSets(device, in set, &descriptor), "AllocateBaseColorDescriptor"); }
+        catch
+        {
+            vk.DestroySampler(device, sampler, null);
+            Interlocked.Increment(ref backend.TextureSamplersReleased);
+            throw;
+        }
+        var image = new DescriptorImageInfo(sampler, _view, ImageLayout.ShaderReadOnlyOptimal);
+        var write = new WriteDescriptorSet { SType = StructureType.WriteDescriptorSet, DstSet = descriptor, DstBinding = 0,
             DescriptorCount = 1, DescriptorType = DescriptorType.CombinedImageSampler, PImageInfo = &image };
         vk.UpdateDescriptorSets(device, 1, &write, 0, null);
+        _samplers[index] = sampler;
+        _descriptors[index] = descriptor;
     }
 
     public async ValueTask DisposeAsync()
@@ -219,7 +266,8 @@ internal sealed class VulkanTextureUpload(VulkanRenderResourceBackend backend, R
             ReleaseStaging();
             if (_descriptorPool.Handle != 0) vk.DestroyDescriptorPool(device, _descriptorPool, null);
             if (_setLayout.Handle != 0) vk.DestroyDescriptorSetLayout(device, _setLayout, null);
-            if (_sampler.Handle != 0) { vk.DestroySampler(device, _sampler, null); Interlocked.Increment(ref backend.TextureSamplersReleased); }
+            foreach (var sampler in _samplers)
+                if (sampler.Handle != 0) { vk.DestroySampler(device, sampler, null); Interlocked.Increment(ref backend.TextureSamplersReleased); }
             if (_view.Handle != 0) vk.DestroyImageView(device, _view, null);
             if (_image.Handle != 0) { vk.DestroyImage(device, _image, null); Interlocked.Increment(ref backend.TextureImagesReleased); }
             if (_imageMemory.Handle != 0) { vk.FreeMemory(device, _imageMemory, null); Interlocked.Increment(ref backend.AllocationsReleased); }

@@ -140,6 +140,35 @@ Runner покрывает source Debug, published Release и изолирова�
 свежих пакетов. Контракт доступен в [RENDERING_CONTRACTS](RENDERING_CONTRACTS.md#base-color-texture).
 Доставка этого сценария начинается с типизированных RGBA8-данных и UV0.
 
+<a id="base-color-samplers"></a>
+## ARCH1f.5. LinearClamp и NearestRepeat на одном меше
+
+`EngineSessionProbe --sampler-surface-proof` выполняет Build A → B → A,
+оставляя один индексированный меш и одну sRGB RGBA8 текстуру 2×2. В A все
+слоты используют `NearestClamp`. В B три слота одновременно используют
+`NearestClamp`, `LinearClamp` и `NearestRepeat`. Девять точек кадра
+проверяют смесь двух texels в linear RGB и обращение за границу по U и V.
+
+Aether Runtime рисует этот меш через Vulkan. Проба также рисует ту же
+геометрию и текстуру своим OpenGL-шейдером в отдельном FBO и сравнивает точки
+readback. Штатная интеграция OpenGL принимает готовый кадр Aether. OpenGL
+рисование меша в этом профиле принадлежит проверочной программе.
+Проверяются Vulkan validation, завершение показа и освобождение ресурсов
+во всех трёх поколениях.
+
+```powershell
+$env:TRUEMOON_GPU_VALIDATION = '1'
+$env:VK_LAYER_PATH = '<каталог Vulkan validation layer>'
+dotnet $probe --sampler-surface-proof $runtime $textureProject $output
+```
+
+`$probe` и `$runtime` — DLL из одной сборки. `$textureProject` — проект
+`TextureGame.csproj` для `TexturedMeshGame` с ссылками через свойства
+`AetherAbstractionsPath`, `AetherRuntimePath` и `TrueMoonContractsPath`, как
+в `Verify.ps1` профиля базовой текстуры. `$output` — новый каталог отчёта.
+В него записываются PNG Vulkan и OpenGL и `verification.json`.
+[Результаты первого прогона](HISTORY.md#arch1f5-base-color-samplers-2026-11-28).
+
 <a id="imported-base-color-texture"></a>
 ## ARCH1f.5. Внешняя PNG из glTF
 

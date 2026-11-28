@@ -50,12 +50,22 @@ public sealed class RenderPreparation : IAsyncDisposable
         try
         {
             Token.ThrowIfCancellationRequested();
+            var samplerUses = Manifest.Entries
+                .Select(entry => entry.Definition)
+                .OfType<OpaqueUnlitMaterialDefinition>()
+                .Where(material => material.BaseColorTexture.HasValue)
+                .Select(material => (Texture: material.BaseColorTexture!.Value, Sampler: material.Sampler!.Value))
+                .Distinct()
+                .ToLookup(use => use.Texture, use => use.Sampler);
             foreach (var entry in Manifest.Entries)
             {
                 if (entry.Definition is not (MeshDefinition or BaseColorTextureDefinition)) continue;
                 Token.ThrowIfCancellationRequested();
                 var lease = _owner.Acquire(entry); _entries.Add(lease);
                 await lease.Value.Completion.Task.WaitAsync(Token).ConfigureAwait(false);
+                if (lease.Value.TextureUpload is { } texture)
+                    foreach (var sampler in samplerUses[entry.Key])
+                        await texture.PrepareSamplerAsync(sampler, Token).ConfigureAwait(false);
             }
             _owner.PublishReady(this);
         }

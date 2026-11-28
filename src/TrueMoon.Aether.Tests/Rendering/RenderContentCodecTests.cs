@@ -8,6 +8,39 @@ namespace TrueMoon.Aether.Tests.Rendering;
 
 public sealed class RenderContentCodecTests
 {
+    [Theory]
+    [InlineData(RenderTextureSampler.NearestClamp, 1u)]
+    [InlineData(RenderTextureSampler.LinearClamp, 2u)]
+    [InlineData(RenderTextureSampler.NearestRepeat, 3u)]
+    public void TexturedMaterial_RoundTripsSamplerInExistingLayout(RenderTextureSampler sampler, uint wireValue)
+    {
+        var texture = new BaseColorTextureDefinition(1, 1, [255, 255, 255, 255]);
+        var key = texture.CreateKey(Guid.NewGuid(), Guid.NewGuid());
+        var material = new OpaqueUnlitMaterialDefinition(Vector3.One, key, sampler);
+        var encoded = RenderContentCodec.Encode(material);
+
+        Assert.Equal(132, encoded.Length);
+        Assert.Equal(wireValue, BinaryPrimitives.ReadUInt32LittleEndian(encoded.AsSpan()[^sizeof(uint)..]));
+        var decoded = Assert.IsType<OpaqueUnlitMaterialDefinition>(RenderContentCodec.Decode(encoded));
+        Assert.Equal(2, decoded.LayoutVersion);
+        Assert.Equal(key, decoded.BaseColorTexture);
+        Assert.Equal(sampler, decoded.Sampler);
+        Assert.Equal(material.Revision, decoded.Revision);
+        Assert.Equal(RenderTextureSampler.NearestClamp, new OpaqueUnlitMaterialDefinition(Vector3.One, key).Sampler);
+    }
+
+    [Fact]
+    public void TexturedMaterial_RejectsUnassignedSamplerValueOnDecode()
+    {
+        var texture = new BaseColorTextureDefinition(1, 1, [255, 255, 255, 255]);
+        var key = texture.CreateKey(Guid.NewGuid(), Guid.NewGuid());
+        var encoded = RenderContentCodec.Encode(new OpaqueUnlitMaterialDefinition(Vector3.One, key));
+        BinaryPrimitives.WriteUInt32LittleEndian(encoded.AsSpan()[^sizeof(uint)..], 4);
+
+        Assert.Equal(RenderContentError.UnsupportedLayout,
+            Assert.Throws<RenderContentException>(() => RenderContentCodec.Decode(encoded)).Error);
+    }
+
     [Fact]
     public void EncodeDecode_MaterialMatchesIndependentFortyFourByteGoldenPayloadAndRevision()
     {

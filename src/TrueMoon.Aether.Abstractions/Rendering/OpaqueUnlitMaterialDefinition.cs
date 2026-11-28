@@ -27,7 +27,9 @@ public sealed class OpaqueUnlitMaterialDefinition : RenderAssetDefinition
         : base(RenderContentProfile.MaterialKindId, schemaVersion)
     {
         ContentValidation.Require(shaderFamilyId == RenderContentProfile.UnlitFamilyId &&
-            (baseColorTexture.HasValue ? layoutVersion == 2 && sampler == RenderTextureSampler.NearestClamp : layoutVersion == 1),
+            (baseColorTexture.HasValue
+                ? layoutVersion == 2 && sampler is (RenderTextureSampler.NearestClamp or RenderTextureSampler.LinearClamp or RenderTextureSampler.NearestRepeat)
+                : layoutVersion == 1),
             RenderContentError.UnsupportedLayout, "Unsupported opaque material family/layout.");
         baseColorTexture?.Validate(RenderContentProfile.BaseColorTextureKindId);
         BaseColorTexture = baseColorTexture; Sampler = sampler;

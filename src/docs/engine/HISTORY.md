@@ -1,3 +1,41 @@
+<a id="arch1f5-base-color-samplers-2026-11-28"></a>
+## 2026-11-28 — ARCH1f.5. LinearClamp и NearestRepeat
+
+`1.2611.28.2-alpha`, Windows x64, SDK 11.0.100, Release/net11.0,
+NVIDIA GeForce RTX 5070 Ti. В одном меше три материала используют
+одну текстуру и разные сэмплеры. Vulkan выделил 1 image и 3 sampler
+в B, освободил их после Stop. A → B → A вернул исходный хеш. В Vulkan
+core и sync validation 0 ошибок и предупреждений. Ресурсы, дескрипторы
+ОС и UI-сессии освобождены.
+
+Девять точек каждого прохода совпали с ожиданиями. Для `LinearClamp`
+смесь красного и зелёного в linear RGB дала `CFA500FF`. `NearestRepeat`
+на U=1,25 выбрал красный и на V=−0,25 синий. OpenGL FBO и штатный
+Vulkan Runtime дали одинаковые SHA-256 всех трёх RGBA-кадров. Повтор
+прежнего `--mesh-surface-proof` для `NearestClamp` и двух ревизий
+прошёл с тремя показами и исходным хешем после возврата к A.
+
+`TrueMoon.Aether.Tests` с фильтром `FullyQualifiedName~TrueMoon.Aether.Tests.Rendering`
+прошёл в Release. TRX содержит 542 passed, 0 failed, 0 skipped.
+`TexturedMaterial_RoundTripsSamplerInExistingLayout` проверяет все три
+значения в 132 байтах layout 2, `TexturedMaterial_RejectsUnassignedSamplerValueOnDecode`
+проверяет отказ для неподдерживаемого значения 4.
+
+Перед отдельным коммитом проверки повторены на `1.2611.28.3-alpha` после
+параллельного повышения общей версии в UI. Release: 542 passed, 0 failed,
+0 skipped. Native A → B → A завершился успешно, Vulkan validation 0/0.
+
+```powershell
+$e = (Resolve-Path TestResults/SamplerModes-20261128).Path
+dotnet test TrueMoon.Aether.Tests/TrueMoon.Aether.Tests.csproj --no-restore -c Release --artifacts-path (Join-Path $e 'build') --filter 'FullyQualifiedName~TrueMoon.Aether.Tests.Rendering' --logger 'trx;LogFileName=rendering.trx' --results-directory $e
+```
+
+Доказательства в `TestResults/SamplerModes-20261128`: `rendering.trx`,
+`sampler-source-release/verification.json`, `nearest-clamp-regression/verification.json`
+и PNG. [Команда GPU-прогона](RENDER_SURFACE.md#base-color-samplers).
+Проход OpenGL проверяет рисование тестовым шейдером. Приёмка игры и
+поставка пакетов остаются отдельными, mip-цепочка относится к следующему срезу.
+
 <a id="ed4i-orthographic-inspector-2026-11-27"></a>
 ## 2026-11-27 — ED4i: переключение игровой проекции
 
