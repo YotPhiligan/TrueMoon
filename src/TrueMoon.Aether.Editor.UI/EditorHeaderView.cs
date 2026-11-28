@@ -6,6 +6,7 @@ using TrueMoon.Argentis.Styling;
 using TrueMoon.Argentis.Views;
 using TrueMoon.Argentis.Windows;
 using System.Globalization;
+using TrueMoon.Alloy.Runtime;
 using TrueMoon.Aether.Editor.UI.Documents;
 using TrueMoon.Argentis;
 
@@ -21,8 +22,33 @@ public sealed class EditorHeaderView : View<IEditorViewModel>, IUiFrameParticipa
     private static readonly IFactory<Text, string> Captions = new Factory<Text, string>(static title => new CaptionText(title));
     private static readonly IFactory<MenuBar, (OverlayHost Host, MenuGroup[] Groups)> Menus =
         new Factory<MenuBar, (OverlayHost Host, MenuGroup[] Groups)>(static args => new MenuBar(args.Host, args.Groups));
-    private static readonly IFactory<HeaderLayout> Layouts = new Factory<HeaderLayout>(static () => new HeaderLayout());
-    private static readonly IFactory<FileActions> Files = new Factory<FileActions>(static () => new FileActions());
+    /// <summary>Smallest laid-out header that shows the file group beside the caption; a narrower header keeps those commands in the menu.</summary>
+    private const float WideHeaderWidth = 368;
+    /// <summary>Height of the caption band this header fills, matching the title bar that hosts it.</summary>
+    private const float HeaderStripHeight = 36;
+    /// <summary>Height of the collapsed menu, centered in the band instead of stretching to it.</summary>
+    private const float MenuStripHeight = 32;
+    /// <summary>Room the three simulation actions keep at the right edge at every width.</summary>
+    private const float SimulationWidth = 96;
+    /// <summary>Gap between the file group and the simulation group.</summary>
+    private const float SimulationGap = 8;
+    /// <summary>Room the caption keeps on each side, so a revealed menu never touches its text.</summary>
+    private const float CaptionGap = 10;
+
+    /// <summary>Which action group the laid-out header can show.</summary>
+    private enum HeaderWidth
+    {
+        /// <summary>Only the menu and the simulation actions fit.</summary>
+        Narrow,
+        /// <summary>The file group fits between the caption and the simulation actions.</summary>
+        Wide,
+    }
+
+    private ConditionalContent<HeaderWidth>? _fileGroup;
+    private HeaderWidth _width = HeaderWidth.Wide;
+    private bool _widthPending;
+    private UiSession? _widthSession;
+    private Action<UiViewport>? _viewportChanged;
 
     private readonly IEditorViewModel _model;
     private readonly OverlayHost _overlays;
@@ -41,7 +67,7 @@ public sealed class EditorHeaderView : View<IEditorViewModel>, IUiFrameParticipa
     /// <summary>Gets shared document commands by existing action identity.</summary>
     public IReadOnlyDictionary<DocumentCommand, IUiCommand> DocumentCommands => _documents;
     /// <inheritdoc />
-    public bool NeedsFrame => _hint.IsPending ||
+    public bool NeedsFrame => _widthPending || _hint.IsPending ||
         _hint.Target != null && ReferenceEquals(_overlays.PopupOwner, this) && !HintIsCurrent();
     /// <inheritdoc />
     public bool KeepsTitleBarActive => IsAttached &&
@@ -94,21 +120,32 @@ public sealed class EditorHeaderView : View<IEditorViewModel>, IUiFrameParticipa
         _undo = Command(transform.Undo, () => transform.CanUndo);
         _redo = Command(transform.Redo, () => transform.CanRedo);
 
-        Content(model, ui => ui.Create(Layouts).WithChildren(
-            ui.Create(Brands).Named("BrandIcon"),
-            ui.Create(Menus, (_overlays, CreateGroups(arguments.RequestClose, diagnostics))).Named("Menu"),
-            ui.Create(Captions, _baseTitle).Named("Caption"),
-            ui.Create(Files).WithChildren(
-                Action(ui, UiSymbol.Folder, "Открыть сцену по пути", _documents[DocumentCommand.Open])
-                    .SemanticId("editor.header.open-scene").Named("OpenButton"),
-                Action(ui, UiSymbol.Save, "Сохранить сцену · Ctrl+S", _documents[DocumentCommand.Save])
-                    .SemanticId("editor.header.save-scene").Named("SaveButton"),
-                Action(ui, UiSymbol.Undo, "Отменить изменение · Ctrl+Z", _undo).Named("UndoButton"),
-                Action(ui, UiSymbol.Redo, "Повторить изменение · Ctrl+Y", _redo).Named("RedoButton")),
-            Action(ui, UiSymbol.Play, "Запустить / продолжить симуляцию", RunCommand).Named("RunButton"),
-            Action(ui, UiSymbol.Pause, "Пауза симуляции", _runtime[EditorCommand.Pause]).Named("PauseButton"),
-            Action(ui, UiSymbol.Stop, "Остановить симуляцию", _runtime[EditorCommand.Stop]).Named("StopButton"))
-            .Named("Layout"));
+        Content(model, ui => ui.Grid()
+            .Configure(grid =>
+            {
+                grid.AddRow(GridLength.Auto, minimum: HeaderStripHeight);
+                // The caption column absorbs every width change: the menu grows when revealed and the file group
+                // enters or leaves its own column, while the brand and the simulation group stay at the edges.
+                grid.SetColumns([GridLength.Auto, GridLength.Auto, GridLength.Star(), GridLength.Auto,
+                    GridLength.Pixel(SimulationWidth)]);
+            })
+            .Cell(0, 0, ui.Create(Brands).Named("BrandIcon"))
+            .Cell(0, 1, ui.Create(Menus, (_overlays, CreateGroups(arguments.RequestClose, diagnostics)))
+                .Named("Menu").Height(MenuStripHeight)
+                // The menu owns the room before the caption, so its reveal widens the column and moves the text
+                // instead of overlapping it.
+                .Configure(menu =>
+                {
+                    menu.VerticalAlignment = LayoutAlignment.Center;
+                    menu.Margin = new Thickness(0, 0, CaptionGap, 0);
+                }))
+            .Cell(0, 2, ui.Create(Captions, _baseTitle).Named("Caption"))
+            .Cell(0, 3, CreateFileGroup())
+            .Cell(0, 4, ui.HStack(
+                Action(ui, UiSymbol.Play, "Запустить / продолжить симуляцию", RunCommand).Named("RunButton"),
+                Action(ui, UiSymbol.Pause, "Пауза симуляции", _runtime[EditorCommand.Pause]).Named("PauseButton"),
+                Action(ui, UiSymbol.Stop, "Остановить симуляцию", _runtime[EditorCommand.Stop]).Named("StopButton")))
+            .Element);
         this.WithViewStyle(style);
     }
 
@@ -170,18 +207,54 @@ public sealed class EditorHeaderView : View<IEditorViewModel>, IUiFrameParticipa
         UiSymbol symbol, string name, IUiCommand command) =>
         ui.IconButton(symbol, name).Height(float.NaN).WithRole(EditorHeaderViewStyle.EditorHeaderAction).WithCommand(command);
 
+    /// <summary>Opens the slot that owns the file actions, so a width change swaps one branch for the next.</summary>
+    private ConditionalContent<HeaderWidth> CreateFileGroup() =>
+        _fileGroup = new ConditionalContent<HeaderWidth>(_width, CreateFileActions);
+
+    /// <summary>Builds the file group for a wide header, or leaves the slot empty when the header is narrow.</summary>
+    /// <remarks>
+    /// The menu offers these commands at every width, so a narrow header repeats nothing instead of squeezing the
+    /// caption. The branch is built fresh on every state change and disposed by the slot when it is replaced.
+    /// </remarks>
+    private HStack? CreateFileActions(HeaderWidth width)
+    {
+        if (width == HeaderWidth.Narrow) return null;
+        return new HStack().NamedOptional("FileActions")
+            .Configure(actions => actions.Margin = new Thickness(CaptionGap, 0, SimulationGap, 0))
+            .WithChildren(
+                FileAction(UiSymbol.Folder, "Открыть сцену по пути", _documents[DocumentCommand.Open])
+                    .SemanticId("editor.header.open-scene").NamedOptional("OpenButton"),
+                FileAction(UiSymbol.Save, "Сохранить сцену · Ctrl+S", _documents[DocumentCommand.Save])
+                    .SemanticId("editor.header.save-scene").NamedOptional("SaveButton"),
+                FileAction(UiSymbol.Undo, "Отменить изменение · Ctrl+Z", _undo).NamedOptional("UndoButton"),
+                FileAction(UiSymbol.Redo, "Повторить изменение · Ctrl+Y", _redo).NamedOptional("RedoButton"));
+    }
+
+    /// <summary>Creates one file action with the shared icon-action appearance and command admission.</summary>
+    private static IconButton FileAction(UiSymbol symbol, string name, IUiCommand command) =>
+        new IconButton(symbol, name).Height(float.NaN)
+            .WithRole(EditorHeaderViewStyle.EditorHeaderAction).WithCommand(command);
+
     /// <inheritdoc />
     protected override void OnContentPrepared()
     {
         UpdateCaption();
         this.ObserveState(Refresh, _model, _documentModel, _transformModel);
-        AttachmentChanged += ResetDetachedHint;
-        Own(new Subscription(() => AttachmentChanged -= ResetDetachedHint));
+        AttachmentChanged += ResetDetachedState;
+        Own(new Subscription(() =>
+        {
+            AttachmentChanged -= ResetDetachedState;
+            if (_widthSession is { } session) session.ViewportChanged -= _viewportChanged;
+            _widthSession = null;
+        }));
     }
 
-    private void ResetDetachedHint()
+    private void ResetDetachedState()
     {
-        if (!IsAttached) _hint.Reset();
+        if (IsAttached) { _widthPending = true; return; }
+        _hint.Reset();
+        if (_widthSession is { } session) session.ViewportChanged -= _viewportChanged;
+        _widthSession = null;
     }
 
     private void Refresh()
@@ -228,7 +301,7 @@ public sealed class EditorHeaderView : View<IEditorViewModel>, IUiFrameParticipa
     {
         if (input.Kind == InputKind.PointerMove)
         {
-            var hint = this.Layout.HintAt(input.X, input.Y);
+            var hint = HintAt(input.X, input.Y);
             if (!ReferenceEquals(hint, _hint.Target))
             {
                 CloseHint();
@@ -246,6 +319,7 @@ public sealed class EditorHeaderView : View<IEditorViewModel>, IUiFrameParticipa
     /// <inheritdoc />
     public void AdvanceFrame(TimeSpan elapsed, IInputContext context)
     {
+        if (_widthPending) ObserveWidth(context);
         if (_hint.Target is not { } target) return;
         var layoutPending = context.HasPendingLayout;
         if (!layoutPending && !HintIsCurrent()) { CloseHint(); return; }
@@ -256,7 +330,79 @@ public sealed class EditorHeaderView : View<IEditorViewModel>, IUiFrameParticipa
         try { _overlays.Open(this, popup, target.Bounds, context, tooltip: true); }
         catch { if (popup.Parent == null && !popup.IsDisposed) popup.Dispose(); throw; }
     }
-    private bool HintIsCurrent() => _hint.IsCurrent(this.Layout.HintAt(_hint.X, _hint.Y));
+    /// <summary>Chooses the action group the laid-out header can show; the caption column absorbs the rest.</summary>
+    /// <remarks>
+    /// The width is read from live bounds only after a completed layout, so a resize never compares the previous frame.
+    /// A branch that is leaving hands its focus to the menu, which kept the same commands at every width.
+    /// </remarks>
+    private void ObserveWidth(IInputContext context)
+    {
+        if (context is UiSession session && !ReferenceEquals(_widthSession, session))
+        {
+            if (_widthSession is { } previous) previous.ViewportChanged -= _viewportChanged;
+            _widthSession = session;
+            session.ViewportChanged += _viewportChanged ??= OnViewportChanged;
+        }
+        // A session without a viewport lays nothing out; its next viewport change arms the observation again, so
+        // this participant does not ask for frames forever.
+        if (context is UiSession { Viewport.IsEmpty: true }) { _widthPending = false; return; }
+        if (context.HasPendingLayout) return;
+        // One observation per viewport change. An area with no width at all is a header nothing can reach, so it
+        // takes the narrow branch instead of laying out actions that the strip would clip away.
+        _widthPending = false;
+        var next = Bounds.Width >= WideHeaderWidth ? HeaderWidth.Wide : HeaderWidth.Narrow;
+        if (next == _width) return;
+        if (_fileGroup is { } group)
+        {
+            // The branch is the only place these actions live, so focus and hints leave with it.
+            if (this.FileActions is { } branch)
+            {
+                if (context.FocusedElement is { } focus && Within(branch, focus))
+                    context.TryFocus(this.Menu.MoreButton);
+                if (_hint.Target is { } hint && Within(branch, hint)) CloseHint();
+            }
+            group.State = next;
+        }
+        _width = next;
+    }
+
+    /// <summary>Whether a live element still hangs under this branch, so a part released with it is not reached.</summary>
+    private static bool Within(Element branch, Element? node)
+    {
+        for (; node is not null; node = node.Parent)
+            if (ReferenceEquals(node, branch)) return true;
+        return false;
+    }
+
+    private void OnViewportChanged(UiViewport _) => _widthPending = true;
+
+    /// <summary>Finds the header action or caption under the pointer, using the bounds the last layout produced.</summary>
+    /// <remarks>
+    /// A branch that left the tree is no longer a part of this view, so a hidden file action cannot be hinted after
+    /// the header narrows. Each ancestor clip is checked here, so an action outside the visible strip loses its hint.
+    /// </remarks>
+    private Element? HintAt(float x, float y)
+    {
+        if (this.OpenButton is { } open && Reaches(open, x, y)) return open;
+        if (this.SaveButton is { } save && Reaches(save, x, y)) return save;
+        if (this.UndoButton is { } undo && Reaches(undo, x, y)) return undo;
+        if (this.RedoButton is { } redo && Reaches(redo, x, y)) return redo;
+        if (this.RunButton is { } run && Reaches(run, x, y)) return run;
+        if (this.PauseButton is { } pause && Reaches(pause, x, y)) return pause;
+        if (this.StopButton is { } stop && Reaches(stop, x, y)) return stop;
+        return Reaches(this.Caption, x, y) ? this.Caption : null;
+    }
+
+    private bool Reaches(Element target, float x, float y)
+    {
+        if (!target.IsVisible || !target.Bounds.Contains(x, y)) return false;
+        // An action the parent chain clips away is not reachable, even while its own bounds still match the pointer.
+        for (Element? node = target.Parent; node is not null; node = node.Parent)
+            if (!node.IsVisible || !node.ChildClipBounds.Contains(x, y)) return false;
+        return true;
+    }
+
+    private bool HintIsCurrent() => _hint.IsCurrent(HintAt(_hint.X, _hint.Y));
     private void CloseHint()
     {
         _hint.Reset();
@@ -303,54 +449,6 @@ public sealed class EditorHeaderView : View<IEditorViewModel>, IUiFrameParticipa
         protected override Size MeasureCore(Size available, ITextLayoutService text) => new(28, 32);
     }
 
-    internal sealed class HeaderLayout : ElementList
-    {
-        public HeaderLayout() => WindowRegion = WindowRegionRole.Caption;
-
-        internal Element? HintAt(float x, float y)
-        {
-            var files = Children[3];
-            if (files.IsVisible)
-                for (var i = 0; i < files.Children.Count; i++)
-                    if (files.Children[i].Bounds.Contains(x, y)) return files.Children[i];
-            for (var i = 4; i < Children.Count; i++)
-                if (Children[i].Bounds.Contains(x, y)) return Children[i];
-            var caption = Children[2];
-            return caption.Bounds.Contains(x, y) ? caption : null;
-        }
-        protected override Size MeasureCore(Size available, ITextLayoutService text)
-        { foreach (var child in Children) child.Measure(available, text); return new(500, 36); }
-        protected override void ArrangeCore(Rect area)
-        {
-            var controls = Math.Min(96, area.Width);
-            var simulationStart = area.Width - controls;
-            var files = Children[3];
-            // Keep room for the collapsed menu and caption. Narrow headers keep the same commands in the menu.
-            files.IsVisible = area.Width >= 368;
-            var left = simulationStart - (files.IsVisible ? FileActions.WidthWithGap : 0);
-            var brandWidth = Math.Min(Children[0].DesiredSize.Width, left);
-            var menuWidth = Math.Min(Children[1].DesiredSize.Width, left - brandWidth);
-            Children[0].Arrange(new(area.X, area.Y, brandWidth, area.Height));
-            Children[1].Arrange(new(area.X + brandWidth, area.Y + (area.Height - 32) / 2, menuWidth, Math.Min(32, area.Height)));
-            Children[2].Arrange(new(area.X + brandWidth + menuWidth + 10, area.Y, Math.Max(0, left - brandWidth - menuWidth - 20), area.Height));
-            files.Arrange(new(area.X + left, area.Y, FileActions.WidthWithGap, area.Height));
-            var buttonWidth = controls / 3;
-            for (var i = 0; i < 3; i++)
-                Children[i + 4].Arrange(new(area.X + simulationStart + buttonWidth * i, area.Y, buttonWidth, area.Height));
-        }
-    }
-
-    private sealed class FileActions : ElementList
-    {
-        internal const float WidthWithGap = 136;
-        protected override Size MeasureCore(Size available, ITextLayoutService text)
-        { foreach (var button in Children) button.Measure(available, text); return new(WidthWithGap, 32); }
-        protected override void ArrangeCore(Rect area)
-        {
-            for (var i = 0; i < Children.Count; i++)
-                Children[i].Arrange(new(area.X + i * 32, area.Y, 32, area.Height));
-        }
-    }
     internal sealed class CaptionText(string value) : Text(value)
     {
         private ITextLayoutService? _text;

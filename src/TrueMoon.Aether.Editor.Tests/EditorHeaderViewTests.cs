@@ -99,31 +99,89 @@ public sealed class EditorHeaderViewTests
         Assert.Equal(0, test.Header.Menu.RevealProgress); Assert.Equal(title, test.Header.Caption.Bounds); Assert.False(ui.NeedsUpdate);
     }
 
+    /// <summary>What the header always keeps: the brand, the collapsed menu with its gap and the simulation group.</summary>
+    private const float MinimumHeaderTracks = 28 + 32 + 10 + 96;
+
     [Theory]
     [InlineData(1280, 800)]
     [InlineData(420, 260)]
+    [InlineData(200, 120)]
     [InlineData(90, 60)]
     [InlineData(3, 3)]
     [InlineData(0, 0)]
-    public void NarrowWindows_KeepHeaderGeometryFiniteAndSimulationButtonsInsideHeader(int width, int height)
+    public void NarrowWindows_KeepHeaderGeometryFiniteAndClipWhatDoesNotFit(int width, int height)
     {
-        using var test = new HeaderFixture(); using var ui = test.Ui(width, height); ui.Update();
+        using var test = new HeaderFixture(); using var ui = test.Ui(width, height);
         if (width == 0 || height == 0)
         {
+            ui.Update();
             Assert.True(ui.Viewport.IsEmpty); Assert.Equal(default, test.Header.Bounds);
             Assert.All(new[] { test.Header.RunButton, test.Header.PauseButton, test.Header.StopButton }, button => Assert.Equal(default, button.Bounds));
             return;
         }
+        Settle(ui);
         var header = test.Header.Bounds;
         foreach (var button in new[] { test.Header.RunButton, test.Header.PauseButton, test.Header.StopButton })
         {
             Assert.True(float.IsFinite(button.Bounds.X + button.Bounds.Y + button.Bounds.Width + button.Bounds.Height));
             Assert.True(button.Bounds.Width >= 0); Assert.True(button.Bounds.Height >= 0);
-            Assert.InRange(button.Bounds.X, header.X, header.X + header.Width);
-            Assert.InRange(button.Bounds.X + button.Bounds.Width, header.X, header.X + header.Width);
+            // The fixed tracks are the honest minimum of the strip. Below it the last column runs past the area and
+            // the header clips the overflow, instead of squeezing the actions into whatever the caption left over.
+            Assert.True(button.Bounds.X >= header.X);
+            Assert.True(button.Bounds.X + button.Bounds.Width <= header.X + Math.Max(header.Width, MinimumHeaderTracks));
+            if (header.Width >= MinimumHeaderTracks)
+                Assert.True(button.Bounds.X + button.Bounds.Width <= header.X + header.Width);
         }
         Assert.True(test.Header.Caption.Bounds.Width >= 0);
         Assert.True(test.Header.Caption.Bounds.Height >= 0);
+        if (header.Width >= MinimumHeaderTracks) return;
+        // Clipped away is also out of reach: the pointer no longer belongs to the action it cannot see.
+        var stop = test.Header.StopButton;
+        ui.HandleInput(new(InputKind.PointerMove, stop.Bounds.X + 3, stop.Bounds.Y + stop.Bounds.Height / 2));
+        Settle(ui);
+        Assert.False(stop.IsHovered);
+    }
+
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(0)]
+    [InlineData(1)]
+    public void FileGroupBoundary_FollowsTheLaidOutHeaderWidth(int offset)
+    {
+        using var test = new HeaderFixture(); using var ui = test.Ui(); ui.Update();
+        // The window is resized by the room the frame keeps for itself, so the header lands on the boundary itself.
+        var chrome = (int)(ui.Viewport.Width - test.Header.Bounds.Width);
+        ui.Resize(new(chrome + (int)(HeaderFixture.WideHeaderWidth + offset), 800));
+        Settle(ui);
+        Assert.Equal(HeaderFixture.WideHeaderWidth + offset, test.Header.Bounds.Width);
+        var actions = new[] { test.Header.OpenButton, test.Header.SaveButton, test.Header.UndoButton, test.Header.RedoButton };
+        Assert.Equal(offset >= 0, test.Header.FileActions is not null);
+        Assert.Equal(offset >= 0, actions.All(button => button is not null));
+        Assert.Equal(offset >= 0, test.Header.FileActions?.Children.Count == 4);
+        if (offset >= 0)
+            foreach (var button in actions)
+                Assert.True(button!.Bounds.X + button.Bounds.Width <= test.Header.RunButton.Bounds.X);
+    }
+
+    [Fact]
+    public void NarrowHeader_ReleasesFocusedFileActionToTheMenuThatKeepsTheCommand()
+    {
+        using var test = new HeaderFixture(openDocument: true); using var ui = test.Ui(); ui.Update();
+        var saved = test.Header.SaveButton!;
+        ui.Focus(saved);
+        Assert.True(saved.IsFocused);
+        ui.Resize(new(420, 800));
+        Settle(ui);
+        Assert.Null(test.Header.FileActions);
+        Assert.False(saved.IsFocused);
+        Assert.True(test.Header.Menu.MoreButton.IsFocused);
+    }
+
+    /// <summary>Runs the frames a width change needs: the laid-out area decides the group, and the slot applies it.</summary>
+    private static void Settle(UiSession ui)
+    {
+        for (var pass = 0; pass < 8 && ui.NeedsUpdate; pass++) ui.Update();
+        Assert.False(ui.NeedsUpdate);
     }
 
     [Fact]
@@ -399,7 +457,7 @@ public sealed class EditorHeaderViewTests
     public void FileTooltip_ResizeHidingItsButtonCancelsThePendingHint(bool delayExpiresWithResize)
     {
         using var test = new HeaderFixture(); using var ui = test.Ui(); ui.Update();
-        var opening = test.Header.OpenButton;
+        var opening = test.Header.OpenButton!;
         var bounds = opening.Bounds;
         ui.HandleInput(new(InputKind.PointerMove, bounds.X + 4, bounds.Y + 4));
         Assert.True(test.Header.NeedsFrame);
@@ -408,23 +466,24 @@ public sealed class EditorHeaderViewTests
         ui.Resize(new(420, 800));
         if (!delayExpiresWithResize) ui.Update();
         test.Clock.Advance(500);
-        ui.Update();
-        Assert.False(opening.Parent!.IsVisible);
-        Assert.Null(test.Overlays.Popup);
-        // Collapsing the file group during arrange can request another layout pass.
-        for (var pass = 0; pass < 4 && ui.NeedsUpdate; pass++)
-        {
-            ui.Update();
-            Assert.Null(test.Overlays.Popup);
-        }
+        // The narrow header releases the whole file branch: the hovered button leaves the tree with it, so neither
+        // the pending delay nor an open hint can survive on a control that is gone.
+        Settle(ui);
+        Assert.Null(test.Header.FileActions);
+        Assert.Null(test.Header.OpenButton);
+        // The slot owns the branch it replaces, so the hovered action is released with it and cannot be reused.
+        Assert.True(opening.IsDisposed);
         Assert.False(test.Header.NeedsFrame);
         Assert.Null(test.Overlays.Popup);
+        Assert.False(ui.NeedsUpdate);
 
-        ui.Resize(new(1280, 800)); ui.Update();
-        ui.HandleInput(new(InputKind.PointerMove, opening.Bounds.X + 4, opening.Bounds.Y + 4));
+        ui.Resize(new(1280, 800)); Settle(ui);
+        var reopened = test.Header.OpenButton!;
+        Assert.NotSame(opening, reopened);
+        ui.HandleInput(new(InputKind.PointerMove, reopened.Bounds.X + 4, reopened.Bounds.Y + 4));
         test.Clock.Advance(500); ui.Update();
         var popup = Assert.IsAssignableFrom<Element>(test.Overlays.Popup);
-        Assert.StartsWith(opening.AccessibleName, Assert.Single(DocumentUiFixture.Tree(popup).OfType<Text>()).Value);
+        Assert.StartsWith(reopened.AccessibleName, Assert.Single(DocumentUiFixture.Tree(popup).OfType<Text>()).Value);
     }
 
     [Fact]
@@ -532,6 +591,8 @@ public sealed class EditorHeaderViewTests
 
 internal sealed class HeaderFixture : IDisposable
 {
+    /// <summary>The laid-out header width from which the file group joins the strip; the view owns this boundary.</summary>
+    internal const float WideHeaderWidth = 368;
     public DocumentUiFixture Owner { get; }
     public EditorDocumentViewModel Documents { get; }
     public EditorTransformViewModel Transform { get; }

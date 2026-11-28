@@ -95,8 +95,11 @@ instead of NuGet still attach the generator as a project analyzer.
 present in every composition. `Named("Part")` still requires the named part.
 
 Named parts come from every recognized content declaration: an inline `Content(...)` tree in a
-constructor, `DeclareContent(...)`, an owner method that returns the content in one step, and
-`SetContent(...)` inside `OnContentPrepared`. A `Content`-shaped call the generator cannot read is
+constructor, `DeclareContent(...)`, an owner method that returns the content in one step,
+`SetContent(...)` inside `OnContentPrepared`, and the `factory` callback of
+`ConditionalContent<TState>` — including the owner method used as that factory. A branch part
+named with `NamedOptional` is optional by composition, so its generated property is nullable;
+`Named` inside a branch stays required. A `Content`-shaped call the generator cannot read is
 reported as ARG022 instead of silently yielding no parts. A part whose type derives from `View`
 gets a generated typed property too; within that child subtree the child view's own scope keeps
 name lookup. Reading a generated part through `GetRequiredPart`/`TryGetPart` warns as ARG023 —
