@@ -1,5 +1,3 @@
-using System.Security.Cryptography;
-using System.Text.Json;
 using SkiaSharp;
 using TrueMoon.Aether.Editor.UI;
 using TrueMoon.Aether.Editor.UI.Editing;
@@ -11,6 +9,7 @@ using TrueMoon.Argentis;
 using TrueMoon.Argentis.Editors;
 using TrueMoon.Argentis.Input;
 using TrueMoon.Argentis.Styling;
+using static TrueMoon.ManualTests.AetherEditorHost.UiQaProbe;
 
 namespace TrueMoon.ManualTests.AetherEditorHost;
 
@@ -21,7 +20,6 @@ internal static class EditorVisualStatesSmoke
     private const string Create = "editor.hierarchy.create";
     private const string Invalid = "Введите конечное число с точкой";
     private static readonly string LongDraft = new string('0', 80) + "12.5";
-    private static readonly JsonSerializerOptions ReportJson = new(JsonSerializerDefaults.Web) { WriteIndented = true };
 
     internal static async Task RunNativeAsync(string directory, HostedUiWindow window, UiSession ui, EditorView view,
         Func<int> undoCount, CancellationToken token)
@@ -110,7 +108,7 @@ internal static class EditorVisualStatesSmoke
                 component = inspector.TransformEditors.Keys.Single();
                 x = $"editor.inspector.transform.{component.Value:N}.x";
                 y = $"editor.inspector.transform.{component.Value:N}.y";
-                RejectApply(ui);
+                RejectApply(ui, Apply);
                 Require(!inspector.ErrorPart.IsVisible, "A clean inspector exposed an error.");
             });
             await Step("focused-x", () => { Click(ui, x); Type(ui, x, "7"); }, pixels =>
@@ -141,7 +139,7 @@ internal static class EditorVisualStatesSmoke
             {
                 var node = Target(ui, y).Node!;
                 Require(node.IsFocused && node.HasError && Y().Value == "-", "The invalid Y draft lost focus or validation state.");
-                RejectApply(ui);
+                RejectApply(ui, Apply);
                 var diagnostic = inspector.ErrorPart;
                 Require(diagnostic.IsVisible && diagnostic.Text.Contains(Invalid, StringComparison.Ordinal) && !diagnostic.Text.Contains('\n'),
                     "The inspector did not present the expected single-paragraph error.");
@@ -159,17 +157,14 @@ internal static class EditorVisualStatesSmoke
             await Step("canceled", () => Click(ui, Cancel), _ =>
             {
                 Require(!Y().HasError && !inspector.ErrorPart.IsVisible && !inspector.DataContext!.HasDraft, "Cancel did not clear the invalid draft.");
-                RejectApply(ui);
+                RejectApply(ui, Apply);
             });
         }
         catch (Exception failure) { error = failure.Message; throw; }
         finally
         {
             shortText?.Dispose();
-            File.WriteAllText(Path.Combine(directory, "report.json"), JsonSerializer.Serialize(new
-            {
-                Passed = error == null, Error = error, Backend = backend, Theme = themeName, Checkpoints = checkpoints
-            }, ReportJson));
+            WriteReport(directory, backend, themeName, error, checkpoints);
         }
 
         int FocusInk(SKBitmap pixels, TextBox editor)
@@ -180,94 +175,7 @@ internal static class EditorVisualStatesSmoke
         }
 
         Task Step(string id, Action act, Action<SKBitmap> check) => frame(act, image =>
-        {
-            var path = Path.Combine(directory, id + ".png");
-            using var png = image.Encode(SKEncodedImageFormat.Png, 100);
-            using (var output = File.Open(path, FileMode.CreateNew)) png.SaveTo(output);
-            using var pixels = SKBitmap.FromImage(image);
-            check(pixels);
-            using var input = File.OpenRead(path);
-            var snapshot = ui.CaptureSemantics(includeAccessibleNames: true);
-            checkpoints.Add(new(id, Path.GetFileName(path), Convert.ToHexString(SHA256.HashData(input)), snapshot.Viewport,
-                snapshot.Nodes.SingleOrDefault(node => node.IsFocused)?.Id,
-                snapshot.Nodes.Where(node => node.Id == x || node.Id == y || node.Id is Apply or Cancel).ToArray(),
-                inspector.ErrorPart.IsVisible ? inspector.ErrorPart.Text : null));
-        });
+            Snapshot(directory, ui, image, id, [x, y, Apply, Cancel],
+                inspector.ErrorPart.IsVisible ? inspector.ErrorPart.Text : null, check, checkpoints));
     }
-
-    private static UiSemanticTargetResult Target(UiSession ui, string id) => ui.FindSemanticTarget(ui.CaptureSemantics(), id);
-    private static string? Focused(UiSession ui) => ui.CaptureSemantics().Nodes.SingleOrDefault(node => node.IsFocused)?.Id;
-
-    private static void Click(UiSession ui, string id)
-    {
-        var target = Target(ui, id);
-        Require(target.Status == UiSemanticTargetStatus.Ready, $"{id}: {target.Status}.");
-        var b = target.Node!.VisibleBounds;
-        Route(ui, id, Pointer(InputKind.PointerDown, b));
-        // TextBox focuses on the down event; only command buttons consume the release.
-        Route(ui, id, Pointer(InputKind.PointerUp, b), requireHandled: target.Node.Role != UiSemanticRole.TextInput);
-    }
-
-    private static void Type(UiSession ui, string id, string value)
-    {
-        Route(ui, id, new(InputKind.KeyDown, Key: UiKey.A, Control: true));
-        Route(ui, id, new(InputKind.Text, Text: value));
-    }
-
-    private static void Route(UiSession ui, string id, UiInput input, bool requireHandled = true)
-    {
-        var result = ui.HandleSemanticInput(ui.CaptureSemantics(), id, input);
-        Require(result.Status == UiSemanticTargetStatus.Routed && (!requireHandled || result.Input.Handled),
-            $"{id} {input.Kind}/{input.Key}: {result.Status}, handled={result.Input.Handled}, hit={result.HitTargetId}.");
-    }
-
-    private static void RejectApply(UiSession ui)
-    {
-        var snapshot = ui.CaptureSemantics();
-        var target = ui.FindSemanticTarget(snapshot, Apply);
-        Require(target.Status == UiSemanticTargetStatus.Disabled && target.Node is { IsVisible: true, IsEnabled: false },
-            $"Apply should be visible but disabled, not {target.Status}.");
-        var result = ui.HandleSemanticInput(snapshot, Apply, Pointer(InputKind.PointerDown, target.Node!.VisibleBounds));
-        Require(result.Status == UiSemanticTargetStatus.Disabled && !result.Input.Handled, "Disabled Apply accepted input.");
-    }
-
-    private static UiInput Pointer(InputKind kind, Rect b) => new(kind, b.X + b.Width / 2, b.Y + b.Height / 2);
-
-    private static SKRectI PixelArea(SKBitmap pixels, Rect area, float scale) => new(
-        Math.Clamp((int)MathF.Ceiling(area.X * scale), 0, pixels.Width),
-        Math.Clamp((int)MathF.Ceiling(area.Y * scale), 0, pixels.Height),
-        Math.Clamp((int)MathF.Floor((area.X + area.Width) * scale), 0, pixels.Width),
-        Math.Clamp((int)MathF.Floor((area.Y + area.Height) * scale), 0, pixels.Height));
-
-    private static bool Different(SKBitmap before, SKBitmap after, Rect area, float scale)
-    {
-        var rect = PixelArea(after, area, scale);
-        Require(rect.Width > 0 && rect.Height > 0, "Pixel comparison region is empty.");
-        for (var y = rect.Top; y < rect.Bottom; y++)
-            for (var x = rect.Left; x < rect.Right; x++)
-                if (before.GetPixel(x, y) != after.GetPixel(x, y)) return true;
-        return false;
-    }
-
-    private static (int Count, int Height) Ink(SKBitmap pixels, Rect area, float scale, Color color)
-    {
-        var rect = PixelArea(pixels, area, scale);
-        var first = rect.Bottom; var last = rect.Top - 1; var count = 0;
-        for (var y = rect.Top; y < rect.Bottom; y++)
-            for (var x = rect.Left; x < rect.Right; x++)
-            {
-                var pixel = pixels.GetPixel(x, y);
-                if (Math.Abs(pixel.Red - color.R) > 24 || Math.Abs(pixel.Green - color.G) > 24 || Math.Abs(pixel.Blue - color.B) > 24) continue;
-                first = Math.Min(first, y); last = y; count++;
-            }
-        return (count, count == 0 ? 0 : last - first + 1);
-    }
-
-    private static void Require(bool condition, string message)
-    {
-        if (!condition) throw new InvalidOperationException(message);
-    }
-
-    private sealed record Checkpoint(string Id, string Png, string Sha256, UiViewport Viewport, string? Focused,
-        UiSemanticNode[] Targets, string? Diagnostic);
 }

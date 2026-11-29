@@ -326,3 +326,25 @@ Raster проверяет Light/Dark при логических масштаб�
 Он не компилирует и не запускает игру. Каждый отчёт содержит тему, backend,
 масштаб, состояния именованных целей, имена и SHA-256 кадров. В `native`
 есть отдельные отчёты об освобождении сессии и проекта.
+
+<a id="editor-extreme-states"></a>
+### Экстремальные состояния инспектора камеры (UIQA.4)
+
+Из `src` в PowerShell:
+
+```powershell
+$run = Join-Path $PWD ('TestResults/UIQA4-' + [Guid]::NewGuid().ToString('N'))
+$env:TRUEMOON_UIQA_RESULTS = Join-Path $run 'raster'
+dotnet test TrueMoon.Aether.Editor.Tests/TrueMoon.Aether.Editor.Tests.csproj -p:NuGetAudit=false `
+  --filter 'FullyQualifiedName~EditorExtremeStatesTests' `
+  --results-directory $run --logger 'trx;LogFileName=extreme.trx' -v:q
+if ($LASTEXITCODE -ne 0) { throw 'UIQA extreme raster failed.' }
+```
+
+Профиль берёт тот же `EditorInspectorView`, ту же фабрику свойств и ту же модель,
+что и UIQA.3, но панель сужена до 168×620 логических единиц, где подпись свойства
+переходит над редактором. Значение адресуют ID
+`editor.inspector.field.<componentId:N>.<key>`, подтверждение — `editor.inspector`
+с Ctrl+Enter, отмена — `editor.inspector.cancel`. Отклонённое подтверждение не
+меняет документ и журнал отмены; исправленный черновик коммитится с клавиатуры.
+Нативного варианта у профиля нет: окно Editor повторяет UIQA.3.

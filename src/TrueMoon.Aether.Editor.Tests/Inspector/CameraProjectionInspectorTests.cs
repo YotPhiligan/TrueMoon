@@ -16,7 +16,7 @@ namespace TrueMoon.Aether.Editor.Tests.Inspector;
 
 public sealed class CameraProjectionInspectorTests
 {
-    private static readonly ComponentId Camera = new(DocumentData.Id(60));
+    internal static readonly ComponentId Camera = new(DocumentData.Id(60));
 
     [Fact]
     public void ProjectionInput_DisplaysDegreesAndCommitsRadiansWithPlanesInOneUndo()
@@ -520,7 +520,7 @@ public sealed class CameraProjectionInspectorTests
     private static ResolvedProperty Read(InspectorFixture fixture, string key) =>
         fixture.Owner.Document.Read().Content!.Resolved.Entities[DocumentData.Child].Components[Camera].Properties[key];
 
-    private static SceneDocument Scene(double far = 2, bool inheritsCamera = true, double transformX = 0)
+    internal static SceneDocument Scene(double far = 2, bool inheritsCamera = true, double transformX = 0)
     {
         var transform = new ComponentData(DocumentData.Transform, BuiltInComponents.TransformId, 1,
             [KeyValuePair.Create("x", PropertyValue.From(transformX))]);

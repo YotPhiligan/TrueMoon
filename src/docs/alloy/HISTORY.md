@@ -856,6 +856,59 @@ binlogs, вывод Roslyn и runtime JSON: `src/TestResults/AlloyFluentStudy`
 (локально, не в Git). **Новый генератор не включён в Argentis**; публичный API
 и версия не изменились, `EditorHierarchyView` не мигрировал.
 
+<a id="uiqa4-extreme-states-2026-11-29"></a>
+## UIQA.4 — экстремальные состояния в узкой панели инспектора, 29.11.2026
+
+База `8534579`, версия `1.2611.29.1-alpha`, исходники, Windows x64, SDK 11.0.100,
+`net11.0`, Debug. [Команды](../engine/SCENARIO_TESTING.md#editor-extreme-states).
+В `NarrowPanel_KeepsLongCyrillicDiagnosticReadableAndKeyboardApplyAddressable`
+проверены Light 1×, Light 1,25× и Dark 1× на 168×620 логических единицах — узкая
+панель, в которой подпись свойства стоит над редактором. Шесть контрольных точек
+на профиль: обычное значение, длинная кириллическая диагностика, отклонение
+Ctrl+Enter, выделение текста, исправленный черновик, подтверждение с клавиатуры.
+
+После layout семантический снимок даёт поле целиком внутри панели
+(`VisibleBounds` равно `Bounds`) и `Ready` у Apply только без ошибки. Диагностика
+«Расстояние выходит за пределы числового диапазона проекции» не шире панели и не
+перекрывает поле; её чернила выше одной строки измерения — перенос мягкий, а не
+обрезка. Подпись поля сохраняет чернила `Foreground` рядом с полем и при ошибке.
+Полоса фокуса содержит `Focus` и не содержит `Error`; маркер валидации содержит
+`Error` и не содержит `Focus`; выделение черновика добавляет `Accent` в теле поля
+и меняет пиксели поля. Отклонённый Ctrl+Enter не меняет снимок документа, не
+добавляет запись в журнал отмены, оставляет ошибку, диагностику и фокус на поле.
+После исправления черновика диагностика снимается, Apply становится `Ready`,
+Ctrl+Enter коммитит значение и увеличивает `UndoCount` на единицу.
+
+Весь ввод идёт по семантическим ID. Скалярные поля инспектора получают
+`editor.inspector.field.<componentId:N>.<key>` в `InspectorPropertyEditorFactory`;
+тестовая камера адресует `…far`. Инспектор перехватывает Ctrl+Enter в наблюдателе
+превью, поэтому `HandleSemanticInput` возвращает `Intercepted` при `Handled=true`
+для `editor.inspector` и для самого поля; пробник `UiQaProbe.Shortcut` требует
+именно этого, обычный `UiQaProbe.Route` остаётся строгим (`Routed`). Общие хелперы
+UIQA (`Target`, `Click`, `Type`, `SelectAll`, `Ink`, `BlendedInk`, `Different`,
+`Snapshot`, `WriteReport`) вынесены в `ManualTests/AetherEditorHost/UiQaProbe.cs`;
+профиль UIQA.3 переведён на них без изменения проверок.
+
+Прошли 4 теста `EditorExtremeStatesTests` (три профиля и геометрия стандартной
+ширины 224×480, где подпись стоит слева от редактора) и namespace
+`TrueMoon.Aether.Editor.Tests.Inspector`: 267 пройдено, 1 не пройдено, 0 пропущено.
+Не пройден `EditorInspectorShellTests.NullInspectorFactory_CleansPreviouslyCreatedDocumentViewWithoutTakingBorrowedOwners`
+— ожидание прежнего текста отказа фабрики (`The UI factory for … must return a live,
+unowned control.`), тогда как после UIA5 `EditorView` создаёт панель через
+`ui.AdoptView` (`EditorView.cs:161`) и отказ даёт `A view factory must return a View
+element…`. К UIQA.4 отношения не имеет: правка инспектора касается ID скалярных
+полей, а вывод следует из кода HEAD; на отдельной сборке HEAD не сверялось — сборка
+в отдельном checkout упала на копировании native DLL на тома O:.
+
+Локальные отчёты и PNG: `src/TestResults/UIQA4-20261129-172457` (не в Git), три
+профиля по шесть кадров, в каждом отчёте тема, backend, масштаб, состояния
+именованных целей и SHA-256 кадров.
+
+Это raster-профиль: нативные `AetherEditorHost` и `AetherPackageConsumer`
+повторяют UIQA.3, но не UIQA.4. Кадров новых ID в поставке нет — `1.2611.29.1-alpha`
+собран до правки, отдельная сборка alpha остаётся частью матрицы выпуска. OS
+accessibility, IME и физический ввод ведутся в PA7.
+
 <a id="uiqa3-visual-states-2026-11-26"></a>
 ## UIQA.3 — визуальные состояния инспектора Transform, 26.11.2026
 

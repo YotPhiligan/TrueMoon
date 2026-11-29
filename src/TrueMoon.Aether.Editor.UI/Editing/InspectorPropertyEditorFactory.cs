@@ -45,6 +45,9 @@ internal static class InspectorPropertyEditorFactory
         input.ColorRole = property.Kind == PropertyValueKind.Boolean ? EditorColorRole.Boolean :
             property.Kind == PropertyValueKind.String ? EditorColorRole.Text : EditorColorRole.Number;
         input.AccessibleName = component + " " + property.Label;
+        // Scalar fields keep one addressable ID per component occurrence and property, so routed input and
+        // automation reach them the same way they reach the specialized Transform editors.
+        if (!property.IsRenderReference) input.SemanticId = $"editor.inspector.field.{property.ComponentId.Value:N}.{property.Key}";
         var restoreMaterial = property.IsRenderReference && property.Key == "bindings";
         var reset = restoreMaterial
             ? new Button("Вернуть материал меша").WithRole(ActionRole).OnClick(restoreMeshMaterial)
