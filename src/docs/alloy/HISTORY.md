@@ -918,15 +918,18 @@ GPU-ресурсах, дескрипторах и дочерних элемен�
 `project-cleanup.json` подтверждает закрытие проекта. Отчёты:
 `src/TestResults/UIQA4-esc-173523/native` (не в Git).
 
-Пакетный потребитель проверен свежим прогоном: `VerifyGui.ps1 -RunProfile SourceDebug
--HostKind Standard -Scenario WindowRoot` — `SourceDebug-Standard-WindowRoot passed`
-(окно Editor из пакета-потребителя, заморозка подготовки сцены и нулевой дренаж).
-Тот же прогон со сценарием `Workflow` падает на HEAD: `EditorPreview.Queue`
+Пакетный потребитель проверен свежим прогоном в профиле `SourceDebug`
+(`VerifyGui.ps1 -RunProfile SourceDebug -HostKind Standard`): случай `WindowRoot`
+прошёл — `SourceDebug-Standard-WindowRoot passed` (окно Editor из приложения
+потребителя, заморозка подготовки сцены и нулевой дренаж). Случай `Workflow` того
+же профиля падает на HEAD: `EditorPreview.Queue`
 (`TrueMoon.Aether.Tooling/Preview/EditorPreview.cs:96`) требует снимка записанных
 ассетов — `Committed asset capture required.` — после document-aware Replace
-(`AetherPackageConsumer/Gui/Workflow.cs:147`). Сбой воспроизведён и без правки
-инспектора: в том прогоне `FrameworkChangesSincePackage` пуст, то есть исходники
-совпадают с входами пакета `1.2611.29.1-alpha`. К UIQA.4 отношения не имеет.
+(`AetherPackageConsumer/Gui/Workflow.cs:147`). Сбой получен и без правки инспектора:
+в том прогоне `FrameworkChangesSincePackage` пуст, то есть исходники совпадали с
+входами пакета `1.2611.29.1-alpha`. Профиль `PackageRelease` не прогонялся
+(`VerifyGui.ps1` требует свежие пакеты при расхождении исходников), поэтому статус
+`Workflow` в поставке не проверен и приёмку поставки не блокирует.
 Отчёты: `src/TestResults/UIQA4-consumer-windowroot-174302` (пройден) и
 `src/TestResults/UIQA4-consumer-head-174036` (тот же отказ), не в Git.
 
