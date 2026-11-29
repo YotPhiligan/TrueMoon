@@ -12,6 +12,11 @@ runtime bootstrap. [Ключи и границы](../core/CONFIGURATION_MODULES.
 <a id="текущая-очередь--актуализация-2026-11-21"></a>
 ## Текущая очередь — актуализация 2026-11-26
 
+[Aether UI](UI_PLAN.md) ведёт отдельную работу над архитектурой и композицией
+экранов Editor и Player. Обсуждение вариантов идёт перед визуальной
+переработкой. Общие контракты и миграция приложений связаны с
+[UIA5](../alloy/PLAN.md#uia5-view-composition).
+
 Автономный Player, [в том числе headless](SCENARIO_TESTING.md#headless-player-scenario),
 запускает готовый Build. [Захват графа библиотек](TOOLING.md#captured-graph-standalone-player)
 остаётся в Tooling. Смена сцены или Build на ходу остаётся отдельной задачей ENG7b.4.

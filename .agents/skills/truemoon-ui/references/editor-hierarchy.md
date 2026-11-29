@@ -8,6 +8,12 @@
 [команды и клавиатура](../../../../src/TrueMoon.Aether.Editor.UI/Hierarchy/EditorHierarchyView.Entities.cs),
 [оформление](../../../../src/TrueMoon.Aether.Editor.UI/Hierarchy/EditorHierarchyViewStyle.cs).
 
+Пример ниже использует текущий API. Целевой вариант для родителя —
+`ui.View<IEditorHierarchyView>()` с фабрикой из каталога сессии. В UIA5 на
+обозревателе планируется проверить альтернативный View на той же модели,
+фокус и независимое закрытие двух окон.
+[Контракт и миграция](../../../../src/docs/alloy/PLAN.md#uia5-view-composition).
+
 ## Короткий пример
 
 Это сокращённая композиция на том же интерфейсе модели. Она показывает
