@@ -863,9 +863,10 @@ binlogs, вывод Roslyn и runtime JSON: `src/TestResults/AlloyFluentStudy`
 `net11.0`, Debug. [Команды](../engine/SCENARIO_TESTING.md#editor-extreme-states).
 В `NarrowPanel_KeepsLongCyrillicDiagnosticReadableAndKeyboardApplyAddressable`
 проверены Light 1×, Light 1,25× и Dark 1× на 168×620 логических единицах — узкая
-панель, в которой подпись свойства стоит над редактором. Шесть контрольных точек
+панель, в которой подпись свойства стоит над редактором. Семь контрольных точек
 на профиль: обычное значение, длинная кириллическая диагностика, отклонение
-Ctrl+Enter, выделение текста, исправленный черновик, подтверждение с клавиатуры.
+Ctrl+Enter, выделение текста, отмена Esc, исправленный черновик, подтверждение с
+клавиатуры.
 
 После layout семантический снимок даёт поле целиком внутри панели
 (`VisibleBounds` равно `Bounds`) и `Ready` у Apply только без ошибки. Диагностика
@@ -876,22 +877,28 @@ Ctrl+Enter, выделение текста, исправленный черно
 `Error` и не содержит `Focus`; выделение черновика добавляет `Accent` в теле поля
 и меняет пиксели поля. Отклонённый Ctrl+Enter не меняет снимок документа, не
 добавляет запись в журнал отмены, оставляет ошибку, диагностику и фокус на поле.
-После исправления черновика диагностика снимается, Apply становится `Ready`,
-Ctrl+Enter коммитит значение и увеличивает `UndoCount` на единицу.
+Esc из того же поля снимает черновик: значение возвращается к записанному в
+документе, ошибка и диагностика исчезают, снимок документа и `UndoCount` не
+меняются, контур фокуса остаётся на поле. После исправления черновика диагностика
+снимается, Apply становится `Ready`, Ctrl+Enter коммитит значение и увеличивает
+`UndoCount` на единицу.
 
 Весь ввод идёт по семантическим ID. Скалярные поля инспектора получают
 `editor.inspector.field.<componentId:N>.<key>` в `InspectorPropertyEditorFactory`;
-тестовая камера адресует `…far`. Инспектор перехватывает Ctrl+Enter в наблюдателе
-превью, поэтому `HandleSemanticInput` возвращает `Intercepted` при `Handled=true`
-для `editor.inspector` и для самого поля; пробник `UiQaProbe.Shortcut` требует
+тестовая камера адресует `…far`. Инспектор перехватывает Ctrl+Enter и Esc в
+наблюдателе превью, поэтому `HandleSemanticInput` возвращает `Intercepted` при
+`Handled=true` для `editor.inspector` и для самого поля; пробник `UiQaProbe.Shortcut` требует
 именно этого, обычный `UiQaProbe.Route` остаётся строгим (`Routed`). Общие хелперы
 UIQA (`Target`, `Click`, `Type`, `SelectAll`, `Ink`, `BlendedInk`, `Different`,
 `Snapshot`, `WriteReport`) вынесены в `ManualTests/AetherEditorHost/UiQaProbe.cs`;
 профиль UIQA.3 переведён на них без изменения проверок.
 
-Прошли 4 теста `EditorExtremeStatesTests` (три профиля и геометрия стандартной
-ширины 224×480, где подпись стоит слева от редактора) и namespace
-`TrueMoon.Aether.Editor.Tests.Inspector`: 267 пройдено, 1 не пройдено, 0 пропущено.
+Прошли 10 тестов пары UIQA: `EditorExtremeStatesTests` (три профиля и геометрия
+стандартной ширины 224×480, где подпись стоит слева от редактора) и
+`EditorVisualStatesTests` — `Counters` в TRX: total 10, passed 10, failed 0; в
+трёх профилях экстремальных состояний по семь кадров, `Passed=true`. Отдельно
+namespace `TrueMoon.Aether.Editor.Tests.Inspector`: 267 пройдено, 1 не пройдено,
+0 пропущено.
 Не пройден `EditorInspectorShellTests.NullInspectorFactory_CleansPreviouslyCreatedDocumentViewWithoutTakingBorrowedOwners`
 — ожидание прежнего текста отказа фабрики (`The UI factory for … must return a live,
 unowned control.`), тогда как после UIA5 `EditorView` создаёт панель через
@@ -903,6 +910,25 @@ element…`. К UIQA.4 отношения не имеет: правка инсп
 Локальные отчёты и PNG: `src/TestResults/UIQA4-20261129-172457` (не в Git), три
 профиля по шесть кадров, в каждом отчёте тема, backend, масштаб, состояния
 именованных целей и SHA-256 кадров.
+
+После переноса probe-хелперов нативный `AetherEditorHost --uiqa-visual` повторён
+29.11.2026 в настоящем окне Editor/OpenGL: Light и Dark по пять кадров OpenGL,
+`report.json` с `Passed=true`, `Reaped=true`, нулями в UI-сессиях, отображениях,
+GPU-ресурсах, дескрипторах и дочерних элементах, `ViewDisposed=true`;
+`project-cleanup.json` подтверждает закрытие проекта. Отчёты:
+`src/TestResults/UIQA4-esc-173523/native` (не в Git).
+
+Пакетный потребитель проверен свежим прогоном: `VerifyGui.ps1 -RunProfile SourceDebug
+-HostKind Standard -Scenario WindowRoot` — `SourceDebug-Standard-WindowRoot passed`
+(окно Editor из пакета-потребителя, заморозка подготовки сцены и нулевой дренаж).
+Тот же прогон со сценарием `Workflow` падает на HEAD: `EditorPreview.Queue`
+(`TrueMoon.Aether.Tooling/Preview/EditorPreview.cs:96`) требует снимка записанных
+ассетов — `Committed asset capture required.` — после document-aware Replace
+(`AetherPackageConsumer/Gui/Workflow.cs:147`). Сбой воспроизведён и без правки
+инспектора: в том прогоне `FrameworkChangesSincePackage` пуст, то есть исходники
+совпадают с входами пакета `1.2611.29.1-alpha`. К UIQA.4 отношения не имеет.
+Отчёты: `src/TestResults/UIQA4-consumer-windowroot-174302` (пройден) и
+`src/TestResults/UIQA4-consumer-head-174036` (тот же отказ), не в Git.
 
 Это raster-профиль: нативные `AetherEditorHost` и `AetherPackageConsumer`
 повторяют UIQA.3, но не UIQA.4. Кадров новых ID в поставке нет — `1.2611.29.1-alpha`

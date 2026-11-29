@@ -43,6 +43,7 @@ internal static class EditorExtremeStatesSmoke
         SKBitmap? beforeError = null;
         SKBitmap? beforeSelection = null;
         string? error = null;
+        string committedValue = "";
 
         // The field subtree appears with the first layout, so every read goes through the live dictionary.
         TextBox Field() => (TextBox)inspector.Properties[(camera, Property)].Input;
@@ -64,6 +65,7 @@ internal static class EditorExtremeStatesSmoke
             {
                 original = readDocument();
                 originalUndo = original!.UndoCount;
+                committedValue = Field().Value;
                 Require(!inspector.ErrorPart.IsVisible, "A clean inspector exposed a diagnostic panel.");
                 var strip = LabelStrip();
                 Require(strip.Height >= 10, "The narrow panel did not place the field label above the editor.");
@@ -123,6 +125,16 @@ internal static class EditorExtremeStatesSmoke
                     "The focus outline strip also carries the error colour.");
                 Require(Ink(pixels, Field().ValidationIconBounds, scale, theme.Focus).Count == 0,
                     "The error marker strip also carries the focus colour.");
+            });
+            await Step("escape-cancels-draft-from-field", () => { Shortcut(ui, Panel, new(InputKind.KeyDown, Key: UiKey.Escape)); Settle(); }, pixels =>
+            {
+                var node = Target(ui, fieldId).Node!;
+                Require(node.IsFocused && !node.HasError, "Esc left the field unfocused or still in error.");
+                Require(!Field().HasError && !inspector.ErrorPart.IsVisible, "Esc kept the draft error or the diagnostic panel.");
+                Require(Field().Value == committedValue, $"Esc did not restore the committed value: \"{Field().Value}\".");
+                Require(ReferenceEquals(original, readDocument()), "Esc changed the document snapshot.");
+                Require(readDocument()!.UndoCount == originalUndo, "Esc changed the undo journal.");
+                Require(Ink(pixels, LabelStrip(), scale, theme.Foreground).Count > 0, "The field label lost its ink after Esc.");
             });
             await Step("corrected-draft-returns-to-field", () => { Type(ui, fieldId, ValidDraft); Settle(); Scroll(); Settle(); }, pixels =>
             {
