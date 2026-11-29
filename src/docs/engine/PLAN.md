@@ -1856,14 +1856,26 @@ Vulkan upload, пиксели, digest манифеста и освобожден
 <a id="arch1f5-base-color-samplers"></a>
 #### ARCH1f.5. Сэмплеры LinearClamp и NearestRepeat
 
-**Реализовано и проверено 28.11.2026 на `1.2611.28.2-alpha`.** На одном
+**Реализовано и проверено 28.11.2026.** Отдельный коммит `39b1cc4`
+проверен на `1.2611.28.3-alpha`. На одном
 индексированном меше одновременно проверены `NearestClamp`, `LinearClamp`
 и `NearestRepeat` с общей текстурой. Vulkan Runtime и отдельный нативный
-OpenGL-проход дали одинаковые пиксели. Mip-цепочка, её бюджет и приёмка
-на удалённой камере ведутся отдельным этапом.
+OpenGL-проход дали одинаковые пиксели.
 [Контракт](RENDERING_CONTRACTS.md#base-color-texture) ·
 [проверка](RENDER_SURFACE.md#base-color-samplers) ·
 [результаты](HISTORY.md#arch1f5-base-color-samplers-2026-11-28).
+
+<a id="arch1f5-base-color-mips"></a>
+#### ARCH1f.5. Mip-цепочка и бюджет базовой текстуры
+
+**Реализовано и проверено 28.11.2026 на `1.2611.28.4-alpha`.**
+`LinearClampMip` запрашивает цепочку до 1×1. Vulkan учитывает фактические
+выделения GPU и временные буферы. Один меш проверен на дистанциях 2 и 10
+в Vulkan Runtime и отдельном нативном OpenGL-проходе. Критерии включают
+различие с LOD 0 вдали, освобождение памяти и отказ при превышении бюджета.
+[Контракт](RENDERING_CONTRACTS.md#base-color-texture) ·
+[проверка](RENDER_SURFACE.md#base-color-mips) ·
+[результаты](HISTORY.md#arch1f5-base-color-mips-2026-11-28).
 
 <a id="arch1f5-imported-png"></a>
 #### ARCH1f.5. Внешняя PNG из glTF — 2026-11-20

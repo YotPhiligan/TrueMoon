@@ -12,6 +12,7 @@ public sealed class RenderContentCodecTests
     [InlineData(RenderTextureSampler.NearestClamp, 1u)]
     [InlineData(RenderTextureSampler.LinearClamp, 2u)]
     [InlineData(RenderTextureSampler.NearestRepeat, 3u)]
+    [InlineData(RenderTextureSampler.LinearClampMip, 4u)]
     public void TexturedMaterial_RoundTripsSamplerInExistingLayout(RenderTextureSampler sampler, uint wireValue)
     {
         var texture = new BaseColorTextureDefinition(1, 1, [255, 255, 255, 255]);
@@ -35,7 +36,7 @@ public sealed class RenderContentCodecTests
         var texture = new BaseColorTextureDefinition(1, 1, [255, 255, 255, 255]);
         var key = texture.CreateKey(Guid.NewGuid(), Guid.NewGuid());
         var encoded = RenderContentCodec.Encode(new OpaqueUnlitMaterialDefinition(Vector3.One, key));
-        BinaryPrimitives.WriteUInt32LittleEndian(encoded.AsSpan()[^sizeof(uint)..], 4);
+        BinaryPrimitives.WriteUInt32LittleEndian(encoded.AsSpan()[^sizeof(uint)..], 5);
 
         Assert.Equal(RenderContentError.UnsupportedLayout,
             Assert.Throws<RenderContentException>(() => RenderContentCodec.Decode(encoded)).Error);

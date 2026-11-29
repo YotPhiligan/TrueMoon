@@ -1,3 +1,31 @@
+<a id="arch1f5-base-color-mips-2026-11-28"></a>
+## 2026-11-28 — ARCH1f.5. Mip-цепочка базового цвета
+
+`1.2611.28.4-alpha`, Windows x64, SDK 11.0.100, Release/net11.0,
+NVIDIA GeForce RTX 5070 Ti. [Сценарий](RENDER_SURFACE.md#base-color-mips)
+рисовал по одному индексированному мешу с той же текстурой 64×64 в A → B → A.
+Штатный Vulkan Runtime и отдельный OpenGL FBO дали побайтно одинаковые
+кадры на дистанциях 2 и 10 во всех трёх поколениях. На дистанции 2
+кадр одинаков для обоих режимов. На дистанции 10 в B все 16 проверенных
+пикселей mip-полосы равны `BCBC00FF`. У контрольного `LinearClamp` красный
+канал меняется от 22 до 253. Возврат к A восстановил исходный дальний хеш.
+
+Драйвер выделил 16 384 байта для LOD 0 и 23 552 байта для image с семью
+уровнями. В B один image обслуживал обе политики. Все выделенные байты
+освобождены. Vulkan core/sync validation прошёл с 0 ошибок и предупреждений,
+слотов и открытых дескрипторов после Stop — 0. Отдельная Vulkan-проверка
+добавила mip при живом исходном image. Вместе с мешем это заняло 40 144
+байта против исходных 16 592. С лимитом 40 143 получен `LimitExceeded`,
+исходная подготовка осталась в состоянии Ready и сохранила свои 16 592 байта.
+После освобождения device, GPU staging и CPU staging счётчики равны нулю.
+
+Release TRX с фильтром `FullyQualifiedName~TrueMoon.Aether.Tests.Rendering`
+содержит 548 passed, 0 failed, 0 skipped. `RenderTextureMipsTests` проверяет
+упаковку уровней для нечётных размеров, случаи LOD 0 и 1×1, усреднение в
+linear RGB и alpha. `TexturedMaterial_RoundTripsSamplerInExistingLayout`
+проверяет новый wire ID 4 в layout 2, а тест отказа использует незанятый ID 5.
+Отдельный повтор `--sampler-surface-proof` подтвердил предыдущие три политики.
+
 <a id="arch1f5-base-color-samplers-2026-11-28"></a>
 ## 2026-11-28 — ARCH1f.5. LinearClamp и NearestRepeat
 

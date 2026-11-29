@@ -86,7 +86,7 @@ public static partial class MeshSurfaceProbe
         });
 
     public static async Task<int> RunAsync(string runtimePath, string gameDirectory, string reportDirectory,
-        string? textureGameProject = null, string? workerDirectory = null, bool samplerProof = false)
+        string? textureGameProject = null, string? workerDirectory = null, bool samplerProof = false, bool mipProof = false)
     {
         var textureProof = textureGameProject != null;
         Directory.CreateDirectory(reportDirectory);
@@ -147,7 +147,9 @@ public static partial class MeshSurfaceProbe
         Func<string, nint> resolveOpenGl = null!;
         TextureBuild[]? textureBuilds = null;
         object? importEvidence = null;
+        MipSurfaceProof.Budget? mipBudget = null;
         var textureFrames = new List<string>();
+        var farFrames = new List<string>();
         bool Complete() => failure == null && cleanups.Count == 3 && (textureProof ? textureFrames.Count == 3 : failedStartup && replaceRejected);
         try
         {
@@ -155,7 +157,7 @@ public static partial class MeshSurfaceProbe
             await app.StartAsync(token); await shown.Task.WaitAsync(token);
             if (textureGameProject != null)
             {
-                if (samplerProof) textureBuilds = await BuildSamplerCases(textureGameProject, host.Builds, token);
+                if (samplerProof || mipProof) textureBuilds = await BuildSamplerCases(textureGameProject, host.Builds, mipProof, token);
                 else if (workerDirectory == null) textureBuilds = await BuildTextureCases(textureGameProject, host.Builds, token);
                 else (textureBuilds, importEvidence) = await BuildImportedTextureCases(
                     textureGameProject, workerDirectory, reportDirectory, app.Services, host.Builds, token);
@@ -180,21 +182,33 @@ public static partial class MeshSurfaceProbe
             });
             await initialized.Task.WaitAsync(token);
             Guid? previousWorld = null;
+            long baselineTextureBytes = 0;
             for (var generation = 1; generation <= (textureProof ? 3 : 2); generation++)
             {
                 var textureCase = textureBuilds?[generation == 2 ? 1 : 0];
                 var activeBuild = textureCase?.Artifact ?? build;
-                await host.Supervisor.StartAsync(new SceneSnapshot("mesh-surface", 41, []), activeBuild, token: token);
+                await host.Supervisor.StartAsync(new SceneSnapshot(mipProof ? MipSurfaceProof.Scene : "mesh-surface", 41, []), activeBuild, token: token);
                 Check(host.Supervisor.RequiredRenderViewVersion == 1 && !(await host.Supervisor.GetStatusAsync(token)).RenderViewReady, "CPU activation claimed mesh readiness.");
                 var lease = factory.Leases[^1];
                 await using (var surface = await host.Gpu.ConnectSurfaceAsync(lease, adapter!, glContext, token))
                 {
                     await surface.ConfigureAsync(320, 180, token);
-                    var initial = await Capture(surface, "initial", 255, 255, true, token, textureCase: textureCase);
+                    var initial = await Capture(surface, mipProof ? "near" : "initial", 255, 255, true, token,
+                        textureCase: textureCase, distance: mipProof ? MipSurfaceProof.NearDistance : 4);
                     Check(initial.Stamp.WorldId != previousWorld, "New game generation reused World identity."); previousWorld = initial.Stamp.WorldId;
                     if (textureCase != null) textureFrames.Add(initial.FrameHash);
                     await host.Supervisor.SetPlayingAsync(true, token); Check(host.Supervisor.Status.State == SessionState.Playing, "Presented view did not admit Playing.");
                     await host.Supervisor.SetPlayingAsync(false, token);
+                    if (mipProof)
+                    {
+                        await Input(GameButtons.None);
+                        var far = await Capture(surface, "far", 0, 0, false, token,
+                            textureCase: textureCase, distance: MipSurfaceProof.FarDistance);
+                        Check(far.Stamp.Tick > initial.Stamp.Tick && far.Stamp.CameraRevision > initial.Stamp.CameraRevision &&
+                            far.Stamp.ManifestHash == initial.Stamp.ManifestHash &&
+                            far.Stamp.BindingRevision == initial.Stamp.BindingRevision, "Camera move changed the selected mesh binding or did not advance the tick.");
+                        farFrames.Add(far.FrameHash);
+                    }
                     if (!textureProof && generation == 1)
                     {
                         await Input(GameButtons.Forward); var tint = await Capture(surface, "tint", 188, 255, false, token, redFirst: true);
@@ -249,10 +263,28 @@ public static partial class MeshSurfaceProbe
                             resource.GetProperty("TextureSamplersCreated").GetInt32() == samplerCount &&
                             resource.GetProperty("TextureSamplersReleased").GetInt32() == samplerCount),
                         "Vulkan upload used the wrong texture revision or retained the image/sampler.");
+                    if (mipProof)
+                    {
+                        var texture = resources.Single(resource => resource.GetProperty("TextureUploads").GetInt32() != 0);
+                        var levels = texture.GetProperty("TextureMipLevelsUploaded").GetInt32();
+                        var bytes = texture.GetProperty("TextureDeviceBytesAllocated").GetInt64();
+                        Check(bytes >= MipSurfaceProof.TextureSize * MipSurfaceProof.TextureSize * 4 &&
+                            bytes == texture.GetProperty("TextureDeviceBytesFreed").GetInt64(), "Base-color GPU image bytes were not returned.");
+                        if (generation == 1) baselineTextureBytes = bytes;
+                        Check(generation == 2 ? levels == 7 && bytes > baselineTextureBytes : levels == 0 && bytes == baselineTextureBytes,
+                            "Mip levels or Vulkan allocation requirements did not follow the material sampler.");
+                    }
                 }
                 cleanups.Add(cleanup.Clone()); Check(!GameLoaded(), "Selected game leaked into parent CLR.");
             }
-            if (textureProof)
+            if (mipProof)
+            {
+                Check(textureFrames.Distinct().Count() == 1 && farFrames[0] == farFrames[2] && farFrames[0] != farFrames[1],
+                    "Mip selection changed magnification or failed to change minification in A/B/A.");
+                mipBudget = await MipSurfaceProof.CheckBudgetAsync(textureBuilds![0].Artifact.RenderContent!,
+                    textureBuilds[1].Artifact.RenderContent!, token);
+            }
+            else if (textureProof)
                 Check(textureFrames[0] == textureFrames[2] && textureFrames[0] != textureFrames[1], "A/B/A frame hashes did not follow the selected build.");
             else
                 await CheckFailedStartup();
@@ -267,8 +299,8 @@ public static partial class MeshSurfaceProbe
                 Check(ui.ActiveSessionCount == 0 && host.Gpu.ResourceCount == 0 && host.Gpu.OpenHandleCount == 0 && factory.Leases.All(lease => lease.Reaped && lease.ResourcesReleased), "Final App/native ownership retained.");
             }
             catch (Exception cleanup) { failure = failure == null ? cleanup : new AggregateException(failure, cleanup); }
-            var report = new { Completed = Complete(), Scenario = samplerProof ? "base-color-samplers" : workerDirectory != null ? "imported-base-color-texture" :
-                    textureProof ? "base-color-texture" : "mesh-surface-playing-fence", ValidationRequested = validation, Import = importEvidence,
+            var report = new { Completed = Complete(), Scenario = mipProof ? "base-color-mip-sampler" : samplerProof ? "base-color-samplers" : workerDirectory != null ? "imported-base-color-texture" :
+                    textureProof ? "base-color-texture" : "mesh-surface-playing-fence", ValidationRequested = validation, Import = importEvidence, MipBudget = mipBudget,
                 FailedStartupObserved = failedStartup, UnsupportedReplacePreservedGeneration = replaceRejected,
                 Adapter = adapter, Captures = captures, RuntimeCleanup = cleanups, GameLoadedInParent = GameLoaded(), Resources = host.Gpu.ResourceCount,
                 Handles = host.Gpu.OpenHandleCount, ActiveUiSessions = ui.ActiveSessionCount,
@@ -313,7 +345,7 @@ public static partial class MeshSurfaceProbe
             await host.Supervisor.StepAsync(token); await host.Supervisor.SendInputAsync(host.Supervisor.Status.Identity!, new(false), token);
         }
         async Task<(RenderSnapshotStamp Stamp, int RightPixels, string FrameHash)> Capture(GpuSurfaceSession surface, string phase, int leftValue, int rightValue,
-            bool requireFence, CancellationToken captureToken, bool redFirst = false, TextureBuild? textureCase = null)
+            bool requireFence, CancellationToken captureToken, bool redFirst = false, TextureBuild? textureCase = null, float distance = 4)
         {
             var produced = await surface.ProduceFrameAsync(captures.Count % 3, captureToken);
             var stamp = produced.Metadata?.RenderView ?? throw new InvalidDataException("Missing mesh-view/1 stamp."); stamp.Validate();
@@ -329,26 +361,49 @@ public static partial class MeshSurfaceProbe
                     "Presented frame did not use the selected build manifest.");
                 if (textureCase.Samplers is { } samplers)
                 {
-                    var native = SamplerSurfaceProof.CheckPixels(read.Pixels, width, height, samplers);
-                    var mesh = textureCase.Artifact.RenderContent.Entries.Select(entry => entry.Definition).OfType<MeshDefinition>().Single();
+                    var manifest = textureCase.Artifact.RenderContent;
+                    var mesh = manifest.Entries.Select(entry => entry.Definition).OfType<MeshDefinition>().Single();
+                    var texture = (BaseColorTextureDefinition)manifest.Resolve(textureCase.Key).Definition;
                     byte[] glPixels = [];
                     string? device = null;
                     await Owner(() =>
                     {
                         using var gl = Silk.NET.OpenGL.GL.GetApi(resolveOpenGl);
                         device = gl.GetStringS(Silk.NET.OpenGL.StringName.Renderer);
-                        glPixels = SamplerSurfaceProof.DrawOpenGl(gl, mesh, samplers, width, height);
+                        glPixels = SamplerSurfaceProof.DrawOpenGl(gl, mesh, texture, samplers, width, height,
+                            SamplerSurfaceProof.Projection(width, height, distance));
                     });
-                    var glSamples = SamplerSurfaceProof.CheckPixels(glPixels, width, height, samplers);
-                    for (var i = 0; i < native.Length; i++)
+                    object glSamples;
+                    if (mipProof)
                     {
-                        var vkRgba = Convert.FromHexString(native[i].ActualRgba);
-                        var glRgba = Convert.FromHexString(glSamples[i].ActualRgba);
-                        Check(vkRgba.Zip(glRgba).All(pair => Math.Abs(pair.First - pair.Second) <= 2),
-                            $"Vulkan/OpenGL sample mismatch at ({native[i].X},{native[i].Y}).");
+                        var nativeStrips = MipSurfaceProof.CheckPixels(read.Pixels, width, height, distance, samplers);
+                        var glStrips = MipSurfaceProof.CheckPixels(glPixels, width, height, distance, samplers);
+                        foreach (var strip in nativeStrips)
+                        for (var x = strip.FirstX; x <= strip.LastX; x++)
+                        for (var channel = 0; channel < 4; channel++)
+                        {
+                            var offset = (strip.Y * width + x) * 4 + channel;
+                            Check(Math.Abs(read.Pixels[offset] - glPixels[offset]) <= 4,
+                                $"Vulkan/OpenGL strip mismatch at ({x},{strip.Y}) and distance {distance}.");
+                        }
+                        samples = nativeStrips;
+                        glSamples = glStrips;
                     }
-                    SavePng(glPixels, $"sampler-opengl-{factory.Leases.Count}.png");
-                    samples = native;
+                    else
+                    {
+                        var native = SamplerSurfaceProof.CheckPixels(read.Pixels, width, height, samplers);
+                        var comparison = SamplerSurfaceProof.CheckPixels(glPixels, width, height, samplers);
+                        for (var i = 0; i < native.Length; i++)
+                        {
+                            var vkRgba = Convert.FromHexString(native[i].ActualRgba);
+                            var glRgba = Convert.FromHexString(comparison[i].ActualRgba);
+                            Check(vkRgba.Zip(glRgba).All(pair => Math.Abs(pair.First - pair.Second) <= 2),
+                                $"Vulkan/OpenGL sample mismatch at ({native[i].X},{native[i].Y}).");
+                        }
+                        samples = native;
+                        glSamples = comparison;
+                    }
+                    SavePng(glPixels, mipProof ? $"sampler-opengl-{factory.Leases.Count}-{phase}.png" : $"sampler-opengl-{factory.Leases.Count}.png");
                     openGl = new { Device = device, Samples = glSamples, Sha256 = Convert.ToHexString(SHA256.HashData(glPixels)) };
                 }
                 else samples = CheckTexturePixels(read.Pixels, width, height, textureCase.Pixels);
@@ -374,7 +429,8 @@ public static partial class MeshSurfaceProbe
             var hash = Convert.ToHexString(SHA256.HashData(read.Pixels));
             captures.Add(new { Generation = factory.Leases.Count, Phase = phase, Width = width, Height = height, produced.Metadata,
                 LeftPixels = left, RightPixels = right, RequireFence = requireFence, Presented = true, Sha256 = hash,
-                BuildId = textureCase?.Artifact.BuildId, TextureAssetId = textureCase?.Key.AssetId, TextureRevision = textureCase?.Key.Revision.ToString(), Samples = samples, OpenGl = openGl });
+                BuildId = textureCase?.Artifact.BuildId, TextureAssetId = textureCase?.Key.AssetId, TextureRevision = textureCase?.Key.Revision.ToString(),
+                CameraDistance = mipProof ? distance : (float?)null, Samples = samples, OpenGl = openGl });
             return (stamp, right, hash);
 
             void SavePng(byte[] pixels, string name)
@@ -431,15 +487,17 @@ public static partial class MeshSurfaceProbe
         }
     }
 
-    private static async Task<TextureBuild[]> BuildSamplerCases(string project, GameBuildCompiler compiler, CancellationToken token)
+    private static async Task<TextureBuild[]> BuildSamplerCases(string project, GameBuildCompiler compiler, bool mipProof, CancellationToken token)
     {
         var projectId = new Guid("4716d534-193a-4b12-a058-73a71d1fb342");
-        var mesh = SamplerSurfaceProof.CreateMesh();
+        var mesh = mipProof ? MipSurfaceProof.CreateMesh() : SamplerSurfaceProof.CreateMesh();
         var meshKey = mesh.CreateKey(projectId, RenderContentProfile.CubeAssetId);
-        var texture = new BaseColorTextureDefinition(2, 2, SamplerSurfaceProof.Pixels);
+        var texture = mipProof ? MipSurfaceProof.CreateTexture() : new BaseColorTextureDefinition(2, 2, SamplerSurfaceProof.Pixels);
         var textureKey = texture.CreateKey(projectId, new Guid("733e1928-391e-49f7-84cb-d39b96dc39ec"));
-        var baseline = await Build([RenderTextureSampler.NearestClamp, RenderTextureSampler.NearestClamp, RenderTextureSampler.NearestClamp]);
-        var modes = await Build([RenderTextureSampler.NearestClamp, RenderTextureSampler.LinearClamp, RenderTextureSampler.NearestRepeat]);
+        var baseline = await Build(mipProof ? [RenderTextureSampler.LinearClamp, RenderTextureSampler.LinearClamp] :
+            [RenderTextureSampler.NearestClamp, RenderTextureSampler.NearestClamp, RenderTextureSampler.NearestClamp]);
+        var modes = await Build(mipProof ? [RenderTextureSampler.LinearClamp, RenderTextureSampler.LinearClampMip] :
+            [RenderTextureSampler.NearestClamp, RenderTextureSampler.LinearClamp, RenderTextureSampler.NearestRepeat]);
         Check(baseline.Artifact.BuildId != modes.Artifact.BuildId, "Sampler-only material changes did not produce a distinct build.");
         return [baseline, modes];
 
@@ -463,7 +521,7 @@ public static partial class MeshSurfaceProbe
             Check(resolved.All(material => material.BaseColorTexture == textureKey) &&
                 resolved.Select(material => material.Sampler!.Value).SequenceEqual(samplers),
                 "Published build changed the texture key or sampler bindings.");
-            return new(result.Artifact, textureKey, SamplerSurfaceProof.Pixels, samplers);
+            return new(result.Artifact, textureKey, texture.Pixels.ToArray(), samplers);
         }
     }
 

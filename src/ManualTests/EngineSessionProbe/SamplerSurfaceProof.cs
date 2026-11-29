@@ -56,8 +56,8 @@ internal static class SamplerSurfaceProof
     }
 
     private static Vector3 Position(int column, int row) => new((column - 1) * .72f, (1 - row) * .64f, 0);
-    private static Matrix4x4 Projection(int width, int height) =>
-        PerspectiveCamera.Default.CreateViewProjection(Matrix4x4.CreateTranslation(0, 0, 4), width, height);
+    internal static Matrix4x4 Projection(int width, int height, float distance = 4) =>
+        PerspectiveCamera.Default.CreateViewProjection(Matrix4x4.CreateTranslation(0, 0, distance), width, height);
 
     private static byte[] Expected(RenderTextureSampler sampler, int row) => (sampler, row) switch
     {
@@ -70,7 +70,8 @@ internal static class SamplerSurfaceProof
 
     private static byte Encode(double value) => (byte)Math.Round(255 * (1.055 * Math.Pow(value, 1 / 2.4) - .055));
 
-    internal static unsafe byte[] DrawOpenGl(GL gl, MeshDefinition mesh, IReadOnlyList<RenderTextureSampler> policies, int width, int height)
+    internal static unsafe byte[] DrawOpenGl(GL gl, MeshDefinition mesh, BaseColorTextureDefinition texture,
+        IReadOnlyList<RenderTextureSampler> policies, int width, int height, Matrix4x4 transform)
     {
         var oldDrawFramebuffer = gl.GetInteger(GetPName.DrawFramebufferBinding);
         var oldReadFramebuffer = gl.GetInteger(GetPName.ReadFramebufferBinding);
@@ -146,10 +147,12 @@ internal static class SamplerSurfaceProof
             gl.ClearColor(.04f, .06f, .10f, 1);
             gl.Clear(ClearBufferMask.ColorBufferBit);
             gl.BindTexture(TextureTarget.Texture2D, source);
-            fixed (byte* data = Pixels)
-                gl.TexImage2D(TextureTarget.Texture2D, 0, InternalFormat.Srgb8Alpha8, 2, 2, 0, PixelFormat.Rgba, PixelType.UnsignedByte, data);
+            fixed (byte* data = texture.Pixels.AsSpan())
+                gl.TexImage2D(TextureTarget.Texture2D, 0, InternalFormat.Srgb8Alpha8, (uint)texture.Width, (uint)texture.Height,
+                    0, PixelFormat.Rgba, PixelType.UnsignedByte, data);
+            if (policies.Contains(RenderTextureSampler.LinearClampMip))
+                gl.GenerateMipmap(TextureTarget.Texture2D);
             gl.Uniform1(gl.GetUniformLocation(program, "baseColor"), 0);
-            var transform = Projection(width, height);
             gl.UniformMatrix4(gl.GetUniformLocation(program, "transform"), 1, false, &transform.M11);
             var vertices = new float[mesh.Vertices.Length * 5];
             for (var i = 0; i < mesh.Vertices.Length; i++)
@@ -176,9 +179,10 @@ internal static class SamplerSurfaceProof
             for (var i = 0; i < mesh.Slots.Length; i++)
             {
                 var mode = policies[i];
-                var filter = mode == RenderTextureSampler.LinearClamp ? GLEnum.Linear : GLEnum.Nearest;
+                var filter = mode is RenderTextureSampler.LinearClamp or RenderTextureSampler.LinearClampMip ? GLEnum.Linear : GLEnum.Nearest;
+                var minFilter = mode == RenderTextureSampler.LinearClampMip ? GLEnum.LinearMipmapLinear : filter;
                 var address = mode == RenderTextureSampler.NearestRepeat ? GLEnum.Repeat : GLEnum.ClampToEdge;
-                gl.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureMinFilter, (int)filter);
+                gl.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureMinFilter, (int)minFilter);
                 gl.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureMagFilter, (int)filter);
                 gl.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureWrapS, (int)address);
                 gl.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureWrapT, (int)address);

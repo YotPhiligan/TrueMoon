@@ -10,11 +10,12 @@ View и ViewModel ведётся по [UIA5](../alloy/PLAN.md#uia5-view-composit
 и маршрутизации игрового ввода.
 
 28.11.2026 — [сэмплеры базового цвета](PLAN.md#arch1f5-base-color-samplers).
-На `1.2611.28.2-alpha` добавлены `LinearClamp` и `NearestRepeat` для уровня 0.
-Один меш с тремя материалами проверен на штатном Vulkan Runtime и отдельным
-нативным рисованием в OpenGL. Все кадры совпали побайтно, ресурсы освобождены.
-Прежний сценарий `NearestClamp` с двумя ревизиями также прошёл.
-Дальнейший этап — mip-цепочка. [Результаты](HISTORY.md#arch1f5-base-color-samplers-2026-11-28).
+`LinearClamp` и `NearestRepeat` закреплены в `39b1cc4` для уровня 0.
+На `1.2611.28.4-alpha` добавлен [`LinearClampMip`](PLAN.md#arch1f5-base-color-mips).
+Один меш на дистанциях 2 и 10 проверен в Vulkan Runtime и отдельным
+нативным рисованием в OpenGL. Цепочка 64×64 заняла 23 552 байта памяти
+Vulkan, все байты освобождены. Release-проверка рендеринга Aether — 548 тестов.
+[Результаты](HISTORY.md#arch1f5-base-color-mips-2026-11-28).
 
 27.11.2026 — `1.2611.27.8-alpha`: [инспектор игровой камеры](EDITOR_PLAN.md#ed4i-camera-projection)
 переключает перспективу и ортографию одним Apply с Undo/Redo. После открытия

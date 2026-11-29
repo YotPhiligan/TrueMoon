@@ -10,4 +10,4 @@ internal interface IRenderTextureUpload : IAsyncDisposable
     Task PrepareSamplerAsync(RenderTextureSampler sampler, CancellationToken cancellationToken);
 }
 
-internal sealed record RenderTextureUploadRequest(RenderAssetEntry Texture, RenderAllocationBudget Budget);
+internal sealed record RenderTextureUploadRequest(RenderAssetEntry Texture, RenderAllocationBudget Budget, bool GenerateMips);

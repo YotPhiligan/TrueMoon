@@ -10,7 +10,9 @@ public enum RenderTextureSampler
     /// <summary>Linear texel filtering, clamp to edge, mip level zero and normalized coordinates.</summary>
     LinearClamp = 2,
     /// <summary>Nearest texel, repeat on both axes, mip level zero and normalized coordinates.</summary>
-    NearestRepeat = 3
+    NearestRepeat = 3,
+    /// <summary>Linear texel and mip filtering, clamp to edge and normalized coordinates.</summary>
+    LinearClampMip = 4
 }
 
 /// <summary>Immutable single-level opaque base-color texture in tightly packed sRGB RGBA8.</summary>

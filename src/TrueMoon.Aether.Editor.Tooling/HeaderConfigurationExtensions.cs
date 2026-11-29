@@ -10,7 +10,7 @@ namespace TrueMoon.Aether.Editor.Tooling;
 /// <summary>App composition for compact window-owned editor headers.</summary>
 public static class HeaderConfigurationExtensions
 {
-    /// <summary>Registers header style and a typed factory. Each view product belongs to its window, not the container.</summary>
+    /// <summary>Registers header style and typed factories for the window's header and its model.</summary>
     /// <param name="context">App composition after editor presentation and editing registration.</param>
     /// <returns>The same context.</returns>
     public static IAppConfigurationContext UseAetherEditorHeader(this IAppConfigurationContext context)
@@ -23,9 +23,28 @@ public static class HeaderConfigurationExtensions
             if (!services.Exist<EditorViewModel>() || !services.Exist<EditorDocumentViewModel>() || !services.Exist<EditorInspectorViewModel>())
                 throw new InvalidOperationException("Configure editor presentation and editing before the header.");
             if (!services.Exist<IViewStyle<EditorHeaderView>>()) services.Singleton<IViewStyle<EditorHeaderView>>(_ => new EditorHeaderViewStyle());
-            services.Singleton<IFactory<EditorHeaderView, EditorHeaderArguments>>(r => new Factory<EditorHeaderView, EditorHeaderArguments>(args =>
-                new(r.Resolve<EditorViewModel>()!, r.Resolve<EditorDocumentViewModel>()!, r.Resolve<EditorInspectorViewModel>()!,
-                    r.Resolve<IViewStyle<EditorHeaderView>>()!, args, r.TryResolve<EditorDiagnosticsViewModel>())));
+            if (!services.Exist<IFactory<EditorHeaderViewModel, EditorHeaderModelArguments>>())
+                services.Singleton<IFactory<EditorHeaderViewModel, EditorHeaderModelArguments>>(r =>
+                {
+                    var model = r.Resolve<EditorViewModel>()!;
+                    var documents = r.Resolve<EditorDocumentViewModel>()!;
+                    var inspector = r.Resolve<EditorInspectorViewModel>()!;
+                    var diagnostics = r.TryResolve<EditorDiagnosticsViewModel>();
+                    return new Factory<EditorHeaderViewModel, EditorHeaderModelArguments>(args =>
+                        new(model, documents, inspector, args, diagnostics));
+                });
+            services.Singleton<IFactory<EditorHeaderView, EditorHeaderArguments>>(r =>
+            {
+                var models = r.Resolve<IFactory<EditorHeaderViewModel, EditorHeaderModelArguments>>()!;
+                var style = r.Resolve<IViewStyle<EditorHeaderView>>()!;
+                return new Factory<EditorHeaderView, EditorHeaderArguments>(args =>
+                {
+                    ArgumentNullException.ThrowIfNull(args);
+                    ArgumentNullException.ThrowIfNull(args.Overlays);
+                    var model = models.Create(new(args.Title, args.RequestClose));
+                    return new(model, style, args.Overlays);
+                });
+            });
         });
         return context;
     }

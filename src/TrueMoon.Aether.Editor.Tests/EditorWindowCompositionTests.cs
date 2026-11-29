@@ -145,7 +145,7 @@ public sealed class EditorWindowCompositionTests
             Assert.Equal(expected, root.Title); Assert.Equal(expected, root.EditorView.Header!.Caption.Value);
             Assert.Equal(root.AccessibleName, root.EditorView.Header.Caption.AccessibleName);
             Assert.Same(root.EditorView, callbackContent); Assert.Equal(1, callbackCalls); Assert.Equal(1, rootFactoryCalls);
-            Assert.Same(root.DataContext, root.EditorView.Header.DataContext);
+            Assert.Same(root.DataContext, root.EditorView.Header.DataContext!.RuntimeModel);
             Assert.Same(root, frame.Content); Assert.Single(DocumentUiFixture.Tree(frame).OfType<WindowFrame>());
             root.EditorView.Header.Menu.OpenGroup("file", ui); ui.Update();
             Assert.NotNull(root.EditorView.Overlays.Popup); Assert.Same(root.EditorView.Header.Menu, root.EditorView.Overlays.PopupOwner);

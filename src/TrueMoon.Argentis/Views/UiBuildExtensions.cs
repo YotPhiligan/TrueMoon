@@ -59,6 +59,10 @@ public static class UiBuildExtensions
         /// <summary>Creates an overlay host owning its normal content.</summary>
         public UiControl<OverlayHost, TData> OverlayHost(Element child) => ui.Create<OverlayHost, Element>(child);
 
+        /// <summary>Creates a menu bar through the session's registered factory.</summary>
+        public UiControl<MenuBar, TData> MenuBar(OverlayHost overlays, IEnumerable<MenuGroup> groups) =>
+            ui.Create<MenuBar, MenuBarArguments>(new(overlays, groups));
+
         /// <summary>Creates an icon button with the supplied semantic name.</summary>
         public UiControl<IconButton, TData> IconButton(UiSymbol symbol, string name) =>
             ui.Create<IconButton, (UiSymbol Symbol, string Name)>((symbol, name));

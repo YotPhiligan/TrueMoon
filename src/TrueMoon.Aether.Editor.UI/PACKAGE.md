@@ -83,6 +83,15 @@ In `1.2611.26.11-alpha`, the header uses `ObserveState` for its borrowed
 models. The header and inspector share delayed hover validation. A pending
 hint waits for a resize to update layout before it can open.
 
+In `1.2611.28.16-alpha`, the header's `DataContext` is its window-specific
+`EditorHeaderViewModel`. It supplies the menu groups, shared commands, caption
+and accessible description. The standard Tooling registration constructs a
+fresh model per window through `IFactory<EditorHeaderViewModel, EditorHeaderModelArguments>`.
+Rebuild applications that consumed the former `View<IEditorViewModel>` base
+and use the header model for commands and caption data. The direct constructors
+and command accessors remain available. The menu and command identities belong
+to the model supplied at header creation.
+
 In `1.2611.26.12-alpha`, `EditorView` builds its layout and configured panels on
 first attachment. Only `Canvas`, `Overlays` and `DataContext` are prepared for
 host use before attach; the title bar still borrows that same overlay host.

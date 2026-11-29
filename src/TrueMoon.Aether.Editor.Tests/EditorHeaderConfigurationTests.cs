@@ -32,6 +32,7 @@ public sealed class EditorHeaderConfigurationTests
         }).Build();
         var factory = app.Services.Resolve<IFactory<EditorHeaderView, EditorHeaderArguments>>()!;
         Assert.Same(factory, app.Services.Resolve<IFactory<EditorHeaderView, EditorHeaderArguments>>());
+        Assert.NotNull(app.Services.Resolve<IFactory<EditorHeaderViewModel, EditorHeaderModelArguments>>());
         Assert.Same(style, app.Services.Resolve<IViewStyle<EditorHeaderView>>());
         var firstOverlays = new OverlayHost(new Panel()); var secondOverlays = new OverlayHost(new Panel());
         var first = factory.Create(new(firstOverlays, "First project", () => { }))!;
@@ -39,16 +40,32 @@ public sealed class EditorHeaderConfigurationTests
         var firstFrame = WindowFrame.CreateDefault("First", firstOverlays); firstFrame.DefaultTitleBar!.SetHeader(first);
         var secondFrame = WindowFrame.CreateDefault("Second", secondOverlays); secondFrame.DefaultTitleBar!.SetHeader(second);
         Assert.Equal(0, style.Configurations);
-        Assert.Same(source.Model, first.DataContext); Assert.Same(source.Model, second.DataContext);
+        var firstModel = Assert.IsType<EditorHeaderViewModel>(first.DataContext);
+        var secondModel = Assert.IsType<EditorHeaderViewModel>(second.DataContext);
+        Assert.NotSame(firstModel, secondModel);
+        Assert.Same(source.Model, firstModel.RuntimeModel);
+        Assert.Same(source.Model, secondModel.RuntimeModel);
         Assert.NotSame(first.RunCommand, second.RunCommand);
-        using var ui1 = new UiSession(firstFrame, new Surface(), new(1280, 800));
-        using var ui2 = new UiSession(secondFrame, new Surface(), new(1280, 800));
+        var requests = new List<MenuBarArguments>();
+        var controls = new UiControlFactories();
+        controls.Register(new Factory<MenuBar, MenuBarArguments>(args =>
+        {
+            requests.Add(args);
+            return new(args.Overlays, args.Groups);
+        }));
+        using var ui1 = new UiSession(firstFrame, new Surface(), new(1280, 800), null, new(), null, controls);
+        using var ui2 = new UiSession(secondFrame, new Surface(), new(1280, 800), null, new(), null, controls);
         ui1.Update(); ui2.Update();
+        Assert.Collection(requests,
+            args => { Assert.Same(firstOverlays, args.Overlays); Assert.Same(firstModel.MenuGroups, args.Groups); },
+            args => { Assert.Same(secondOverlays, args.Overlays); Assert.Same(secondModel.MenuGroups, args.Groups); });
         var firstMenu = first.Menu; var secondMenu = second.Menu;
         var firstRun = first.RunButton; var secondRun = second.RunButton;
         Assert.NotSame(first, second); Assert.NotSame(firstMenu, secondMenu); Assert.NotSame(firstRun, secondRun);
         Assert.Equal(2, style.Configurations);
         Assert.Equal("First project", first.Caption.Value); Assert.Equal("Second project", second.Caption.Value);
+        Assert.Equal(firstModel.CaptionDescription, first.Caption.TooltipText);
+        Assert.Same(firstModel.RunCommand, firstMenu.Groups.Single(group => group.Id == "simulation").Actions[0].Command);
         source.Refresh(SessionState.Stopped, candidate: true); ui1.Update(); ui2.Update();
         Assert.True(firstRun.IsEnabled); Assert.True(secondRun.IsEnabled);
         ui1.Dispose(); Assert.True(first.IsDisposed); Assert.False(second.IsDisposed);

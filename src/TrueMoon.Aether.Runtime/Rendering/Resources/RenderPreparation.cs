@@ -61,16 +61,18 @@ public sealed class RenderPreparation : IAsyncDisposable
             {
                 if (entry.Definition is not (MeshDefinition or BaseColorTextureDefinition)) continue;
                 Token.ThrowIfCancellationRequested();
-                var lease = _owner.Acquire(entry); _entries.Add(lease);
+                var samplers = samplerUses[entry.Key];
+                var lease = _owner.Acquire(entry, samplers.Contains(RenderTextureSampler.LinearClampMip)); _entries.Add(lease);
                 await lease.Value.Completion.Task.WaitAsync(Token).ConfigureAwait(false);
                 if (lease.Value.TextureUpload is { } texture)
-                    foreach (var sampler in samplerUses[entry.Key])
+                    foreach (var sampler in samplers)
                         await texture.PrepareSamplerAsync(sampler, Token).ConfigureAwait(false);
             }
             _owner.PublishReady(this);
         }
         catch (Exception error)
         {
+            _owner.ObservePreparationFailure(error);
             Error = error; Volatile.Write(ref _state, (int)(error is OperationCanceledException ? RenderPreparationState.Cancelled : RenderPreparationState.Failed));
             try { await CleanupAsync().ConfigureAwait(false); }
             catch (Exception cleanup) { Error = new AggregateException(error, cleanup); }

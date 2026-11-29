@@ -169,6 +169,33 @@ dotnet $probe --sampler-surface-proof $runtime $textureProject $output
 В него записываются PNG Vulkan и OpenGL и `verification.json`.
 [Результаты первого прогона](HISTORY.md#arch1f5-base-color-samplers-2026-11-28).
 
+<a id="base-color-mips"></a>
+## ARCH1f.5. Mip-цепочка на одном меше
+
+`EngineSessionProbe --mip-sampler-proof` использует один индексированный меш,
+одну текстуру 64×64 с красно-зелёными полосами и две дистанции 2 и 10.
+В A оба слота используют `LinearClamp`. В B один слот переключается
+на `LinearClampMip`. Рядом полосы видны в обоих слотах. Вдали сохраняется
+контраст по LOD 0, а mip-выборка даёт `BCBC00FF` по всей проверенной полосе.
+Возврат к A восстанавливает исходный кадр.
+
+Меш рисуется штатным Vulkan Runtime и отдельным OpenGL-проходом в FBO.
+OpenGL генерирует собственные уровни через `glGenerateMipmap`. Отчёт сравнивает
+цвета обоих API и показывает фактические байты выделения и освобождения в
+Vulkan. Отдельная Vulkan-проверка удерживает исходный image при добавлении
+mip и повторяет добавление с лимитом на байт ниже необходимого.
+
+```powershell
+$env:TRUEMOON_GPU_VALIDATION = '1'
+$env:VK_LAYER_PATH = '<каталог Vulkan validation layer>'
+dotnet $probe --mip-sampler-proof $runtime $textureProject $output
+```
+
+Аргументы такие же, как у профиля сэмплеров. Для `$textureProject` нужна
+текущая версия `TexturedMeshGame.cs` с переключением дистанции после шага.
+В отчёте `verification.json` сохраняются расстояния, выборки, статистика
+бюджета и очистки. PNG обоих API записываются для каждого прохода.
+
 <a id="imported-base-color-texture"></a>
 ## ARCH1f.5. Внешняя PNG из glTF
 

@@ -31,6 +31,12 @@ public sealed record VulkanResourceDiagnostics(bool ValidationEnabled, int Error
     public int TextureSamplersCreated { get; init; }
     /// <summary>Texture samplers destroyed by this context.</summary>
     public int TextureSamplersReleased { get; init; }
+    /// <summary>Total device bytes allocated for base-color images, including mip levels and driver padding.</summary>
+    public long TextureDeviceBytesAllocated { get; init; }
+    /// <summary>Total device bytes returned by freeing base-color images.</summary>
+    public long TextureDeviceBytesFreed { get; init; }
+    /// <summary>Total levels confirmed in images with more than one mip level.</summary>
+    public int TextureMipLevelsUploaded { get; init; }
 }
 
 /// <summary>Lazy standalone Vulkan geometry preparation context. It performs no shader, draw or surface work.</summary>
@@ -61,6 +67,8 @@ public sealed class VulkanRenderResourceBackend : IRenderResourceBackend, IFacto
     private int _errors, _warnings, _devicesCreated, _devicesReleased;
     internal int BuffersCreated, BuffersReleased, AllocationsCreated, AllocationsReleased, UploadsCompleted, UploadsVerified;
     internal int TextureImagesCreated, TextureImagesReleased, TextureSamplersCreated, TextureSamplersReleased;
+    internal long TextureDeviceBytesAllocated, TextureDeviceBytesFreed;
+    internal int TextureMipLevelsUploaded;
     private int _textureUploads;
     private string? _lastTextureRevision;
     /// <summary>Stores arguments without loading Vulkan or creating native objects.</summary><param name="request">Explicit context/validation settings.</param>
@@ -87,7 +95,10 @@ public sealed class VulkanRenderResourceBackend : IRenderResourceBackend, IFacto
             {
                 TextureUploads = _textureUploads, LastTextureRevision = _lastTextureRevision,
                 TextureImagesCreated = TextureImagesCreated, TextureImagesReleased = TextureImagesReleased,
-                TextureSamplersCreated = TextureSamplersCreated, TextureSamplersReleased = TextureSamplersReleased
+                TextureSamplersCreated = TextureSamplersCreated, TextureSamplersReleased = TextureSamplersReleased,
+                TextureDeviceBytesAllocated = Interlocked.Read(ref TextureDeviceBytesAllocated),
+                TextureDeviceBytesFreed = Interlocked.Read(ref TextureDeviceBytesFreed),
+                TextureMipLevelsUploaded = TextureMipLevelsUploaded
             };
         }
     }

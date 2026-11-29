@@ -1,5 +1,26 @@
 # Alloy / Argentis: история работ и проверок
 
+<a id="editor-header-model-2026-11-28"></a>
+## 28.11.2026 — модель хедера Editor и фабрика MenuBar
+
+В `1.2611.28.16-alpha` хедер получает свою `EditorHeaderViewModel` из фабрики
+App DI. Модель собирает заголовок, упорядоченные пункты меню и общие команды
+кнопок, меню и горячих клавиш. View управляет раскладкой, фокусом и привязками.
+`ui.MenuBar(overlays, groups)` разрешает типизированную фабрику через реестр
+контролов сессии. Переопределение фабрики проверено в двух окнах с Cobalt
+и Microsoft DI.
+
+В Release прошли 1675 тестов Editor, 1374 Alloy, 225 Alloy.Hosting и 46
+Argentis.Generator. Windows/OpenGL `--smoke-documents` проверил раскрытие
+меню при ширине хедера 350 логических пикселей, сохранение положения кнопок
+симуляции, открытие меню симуляции с клавиатуры, восстановление фокуса и
+сохранение по Ctrl+S. Отчёт закрытия зафиксировал нулевое число дочерних
+процессов, UI-сессий и GPU-ресурсов. Локальные JSON и PNG сохранены в
+`TestResults/EditorHeaderModel-20261128/native`.
+
+Пакетный профиль `view-composition` прошёл все шесть прогонов на Raster и
+OpenGL. Отчёт — `TestResults/AlloyPackages/EditorHeaderModel-20261128/summary.json`.
+
 <a id="skiasharp-41580-2026-11-28"></a>
 ## 28.11.2026 — SkiaSharp 4.158.0 и расширенная Windows x64 DLL
 

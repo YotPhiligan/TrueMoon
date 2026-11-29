@@ -39,6 +39,9 @@ try
     if (args is ["--sampler-surface-proof", var samplerRuntime, var samplerProject, var samplerReport])
         return await MeshSurfaceProbe.RunAsync(Path.GetFullPath(samplerRuntime), Path.GetDirectoryName(Path.GetFullPath(samplerProject))!,
             Path.GetFullPath(samplerReport), Path.GetFullPath(samplerProject), samplerProof: true);
+    if (args is ["--mip-sampler-proof", var mipRuntime, var mipProject, var mipReport])
+        return await MeshSurfaceProbe.RunAsync(Path.GetFullPath(mipRuntime), Path.GetDirectoryName(Path.GetFullPath(mipProject))!,
+            Path.GetFullPath(mipReport), Path.GetFullPath(mipProject), mipProof: true);
     if (args is ["--child-diagnostics-proof", var deliveryDirectory]) return await ChildDiagnosticDeliveryProbe.RunAsync(Path.GetFullPath(deliveryDirectory));
     if (args is ["--edit-preview-proof", var previewDirectory]) return await EditPreviewProbe.RunAsync(Path.GetFullPath(previewDirectory));
     if (args is ["--scene"]) return await SceneInputProbe.RunAsync(null);

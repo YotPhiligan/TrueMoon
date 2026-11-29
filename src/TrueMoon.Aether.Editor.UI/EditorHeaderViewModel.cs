@@ -1,0 +1,186 @@
+using System.ComponentModel;
+using TrueMoon.Aether.Editor.UI.Documents;
+using TrueMoon.Argentis.Bindings;
+using TrueMoon.Argentis.Input;
+using TrueMoon.Argentis.Menus;
+using TrueMoon.Argentis.Painting;
+
+namespace TrueMoon.Aether.Editor.UI;
+
+/// <summary>Caption and close request associated with one editor window.</summary>
+public sealed record EditorHeaderModelArguments(string Title, Action RequestClose);
+
+/// <summary>Owns the menu declarations, commands and caption of one editor window.</summary>
+public sealed class EditorHeaderViewModel : ViewModel
+{
+    private static readonly UiKeyGesture ApplyGesture = new(UiKey.Enter, Control: true);
+    private static readonly UiKeyGesture RedoAlternateGesture = new(UiKey.Z, Control: true, Shift: true);
+    private readonly IEditorDocumentViewModel _documentModel;
+    private readonly IEditorInspectorViewModel _transformModel;
+    private readonly string _baseTitle;
+    private readonly List<DelegateUiCommand> _commands = [];
+    private readonly Dictionary<EditorCommand, EditorUiAction> _runtime = [];
+    private readonly Dictionary<DocumentCommand, EditorUiAction> _documents = [];
+    private readonly EditorUiAction _run, _undo, _redo;
+    private string _caption, _captionDescription;
+
+    /// <summary>Creates a window model that borrows the Editor presentation services.</summary>
+    public EditorHeaderViewModel(IEditorViewModel model, IEditorDocumentViewModel documents,
+        IEditorInspectorViewModel transform, EditorHeaderModelArguments arguments, IEditorDiagnosticsViewModel? diagnostics = null)
+    {
+        ArgumentNullException.ThrowIfNull(model);
+        ArgumentNullException.ThrowIfNull(documents);
+        ArgumentNullException.ThrowIfNull(transform);
+        ArgumentNullException.ThrowIfNull(arguments);
+        ArgumentNullException.ThrowIfNull(arguments.Title);
+        ArgumentNullException.ThrowIfNull(arguments.RequestClose);
+        RuntimeModel = model;
+        _documentModel = documents;
+        _transformModel = transform;
+        _baseTitle = arguments.Title;
+        _caption = _documentModel.GetWindowCaption(_baseTitle);
+        _captionDescription = _documentModel.GetWindowCaptionDescription(_baseTitle);
+        Sources = [model, documents, transform];
+        Runtime(EditorCommand.Build, "Собрать проект", UiSymbol.Build, () => model.CanBuild);
+        Runtime(EditorCommand.Start, "Запустить на паузе", UiSymbol.Pause, () => model.CanStart);
+        Runtime(EditorCommand.Play, "Продолжить симуляцию", UiSymbol.Play, () => model.CanPlay);
+        Runtime(EditorCommand.Pause, "Пауза симуляции", UiSymbol.Pause, () => model.CanPause);
+        Runtime(EditorCommand.Stop, "Остановить симуляцию", UiSymbol.Stop, () => model.CanStop);
+        Runtime(EditorCommand.Step, "Шаг", UiSymbol.Step, () => model.CanStep);
+        Runtime(EditorCommand.Replace, "Применить сборку", UiSymbol.Build, () => model.CanReplace);
+        Runtime(EditorCommand.Cancel, "Отменить операцию", UiSymbol.Close, () => model.CanCancel);
+        Document(DocumentCommand.New, "Новая сцена", UiSymbol.File, () => documents.CanNew);
+        Document(DocumentCommand.Open, "Открыть сцену по пути", UiSymbol.Folder, () => documents.CanOpen);
+        Document(DocumentCommand.Save, "Сохранить сцену", UiSymbol.Save, () => documents.CanSave, EditorDocumentShortcuts.Save);
+        Document(DocumentCommand.SaveAs, "Сохранить сцену как", UiSymbol.Save, () => documents.CanSaveAs, EditorDocumentShortcuts.SaveAs);
+        Document(DocumentCommand.Close, "Закрыть сцену", UiSymbol.Close, () => documents.CanClose, EditorDocumentShortcuts.Close);
+        Document(DocumentCommand.OpenProject, "Открыть проект по пути", UiSymbol.Folder, () => documents.CanOpenProject);
+        Document(DocumentCommand.CloseProject, "Закрыть проект", UiSymbol.Close, () => documents.CanCloseProject);
+        Document(DocumentCommand.OpenBuild, "Выбрать опубликованную сборку", UiSymbol.Folder, () => documents.CanOpenBuild);
+        Document(DocumentCommand.ImportModel, "Импортировать модель", UiSymbol.File, () => documents.CanImportModel);
+        _run = new("Запустить / продолжить", UiSymbol.Play, Command(model.RunSimulation, () => model.CanRun),
+            Description: "Запустить / продолжить симуляцию");
+        _undo = new("Отменить изменение", UiSymbol.Undo, Command(transform.Undo, () => transform.CanUndo), new(UiKey.Z, Control: true));
+        _redo = new("Повторить изменение", UiSymbol.Redo, Command(transform.Redo, () => transform.CanRedo), new(UiKey.Y, Control: true));
+        RuntimeCommands = _runtime.ToDictionary(x => x.Key, x => (IUiCommand)x.Value.Command);
+        DocumentCommands = _documents.ToDictionary(x => x.Key, x => (IUiCommand)x.Value.Command);
+        MenuGroups = Array.AsReadOnly(CreateGroups(arguments.RequestClose, diagnostics));
+
+        void Runtime(EditorCommand code, string label, UiSymbol icon, Func<bool> available) =>
+            _runtime.Add(code, new(label, icon, Command(() => model.Execute(code), available)));
+        void Document(DocumentCommand code, string label, UiSymbol icon, Func<bool> available, UiKeyGesture gesture = default) =>
+            _documents.Add(code, new(label, icon, Command(() => documents.Request(code), available), gesture));
+    }
+
+    /// <summary>Current caption displayed in the window header.</summary>
+    public string Caption => _caption;
+    /// <summary>Full caption for accessibility and pointer hints.</summary>
+    public string CaptionDescription => _captionDescription;
+    /// <summary>Ordered menu declarations sharing commands with the header buttons.</summary>
+    public IReadOnlyList<MenuGroup> MenuGroups { get; }
+    /// <summary>Command shared by the Run button and the simulation menu.</summary>
+    public IUiCommand RunCommand => _run.Command;
+    /// <summary>Runtime commands keyed by action identity.</summary>
+    public IReadOnlyDictionary<EditorCommand, IUiCommand> RuntimeCommands { get; }
+    /// <summary>Document commands keyed by action identity.</summary>
+    public IReadOnlyDictionary<DocumentCommand, IUiCommand> DocumentCommands { get; }
+
+    internal IEditorViewModel RuntimeModel { get; }
+    internal INotifyPropertyChanged[] Sources { get; }
+    internal EditorUiAction Run => _run;
+    internal EditorUiAction Pause => _runtime[EditorCommand.Pause];
+    internal EditorUiAction Stop => _runtime[EditorCommand.Stop];
+    internal EditorUiAction Open => _documents[DocumentCommand.Open];
+    internal EditorUiAction Save => _documents[DocumentCommand.Save];
+    internal EditorUiAction Undo => _undo;
+    internal EditorUiAction Redo => _redo;
+
+    internal event Action? ThemeToggleRequested;
+    private void RequestThemeToggle() => ThemeToggleRequested?.Invoke();
+
+    internal void Refresh()
+    {
+        foreach (var command in _commands) command.Refresh();
+        SetProperty(ref _caption, _documentModel.GetWindowCaption(_baseTitle), nameof(Caption));
+        SetProperty(ref _captionDescription, _documentModel.GetWindowCaptionDescription(_baseTitle), nameof(CaptionDescription));
+    }
+
+    private MenuGroup[] CreateGroups(Action requestClose, IEditorDiagnosticsViewModel? diagnostics)
+    {
+        return
+        [
+            new("file", "Файл",
+            [
+                File(DocumentCommand.New),
+                File(DocumentCommand.Open),
+                File(DocumentCommand.Save),
+                File(DocumentCommand.SaveAs),
+                File(DocumentCommand.Close),
+                new("file.cancel", "Отменить операцию", Command(_documentModel.Cancel, () => _documentModel.CanCancel)),
+                new("file.exit", "Выход", Command(requestClose), UiSymbol.Close)
+            ]),
+            new("edit", "Правка",
+            [
+                _undo.Menu("edit.undo"),
+                _redo.Menu("edit.redo")
+            ]),
+            new("view", "Вид", diagnostics == null
+                ? [new("view.theme", "Сменить тему", Command(RequestThemeToggle), UiSymbol.Theme)]
+                : [new("view.theme", "Сменить тему", Command(RequestThemeToggle), UiSymbol.Theme),
+                    new("view.diagnostics", "Диагностика", Command(diagnostics.Toggle), UiSymbol.Info)]),
+            new("project", "Проект",
+            [
+                File(DocumentCommand.OpenProject),
+                File(DocumentCommand.CloseProject),
+                File(DocumentCommand.ImportModel),
+                Runtime(EditorCommand.Build),
+                ..(_documentModel.SupportsPublishedBuilds ? new[] { File(DocumentCommand.OpenBuild) } : []),
+                Runtime(EditorCommand.Replace),
+                Runtime(EditorCommand.Cancel)
+            ]),
+            new("simulation", "Симуляция",
+            [
+                _run.Menu("simulation.run"),
+                Runtime(EditorCommand.Start),
+                Runtime(EditorCommand.Pause),
+                Runtime(EditorCommand.Step),
+                Runtime(EditorCommand.Stop)
+            ])
+        ];
+
+        MenuAction Runtime(EditorCommand command) => _runtime[command].Menu("runtime." + command);
+        MenuAction File(DocumentCommand command) => _documents[command].Menu("document." + command);
+    }
+
+    private DelegateUiCommand Command(Action action, Func<bool>? available = null)
+    {
+        var command = new DelegateUiCommand(action, available); _commands.Add(command); return command;
+    }
+
+    internal bool TryExecuteShortcut(UiInput input)
+    {
+        if (input.Kind != InputKind.KeyDown) return false;
+        if (input.Key == UiKey.Escape)
+        {
+            if (_documentModel.AwaitingDecision) { _documentModel.Choose(EditorDocumentCloseChoice.Cancel); return true; }
+            if (_transformModel.CanCancel) { _transformModel.Cancel(); return true; }
+        }
+        if (EditorDocumentShortcuts.Find(input) is { } document)
+            return DispatchDocumentShortcut(document);
+        if (TryApplyShortcut(input)) return true;
+        if (_undo.Shortcut.Matches(input)) { _undo.Command.Execute(); return true; }
+        if (_redo.Shortcut.Matches(input with { Shift = false }) || RedoAlternateGesture.Matches(input))
+        { _redo.Command.Execute(); return true; }
+        return false;
+    }
+
+    internal bool DispatchDocumentShortcut(DocumentCommand command) =>
+        EditorDocumentShortcuts.Dispatch(command, _documentModel, code => DocumentCommands[code].Execute());
+
+    internal bool TryApplyShortcut(UiInput input)
+    {
+        if (!ApplyGesture.Matches(input with { Shift = false })) return false;
+        _transformModel.Apply();
+        return true;
+    }
+}

@@ -102,7 +102,7 @@ public sealed class RenderDeviceOwner : IAsyncDisposable, IFactory<RenderPrepara
             }
         }
     }
-    internal EntryLease Acquire(RenderAssetEntry asset)
+    internal EntryLease Acquire(RenderAssetEntry asset, bool generateMips = false)
     {
         lock (_gate)
         {
@@ -120,7 +120,8 @@ public sealed class RenderDeviceOwner : IAsyncDisposable, IFactory<RenderPrepara
                 slotIndex = _slots.Count; _slots.Add(new());
             }
             var slot = _slots[slotIndex];
-            var entry = new Entry(asset, new(Id, Generation, slotIndex, slot.Generation), CancellationTokenSource.CreateLinkedTokenSource(_end.Token));
+            var entry = new Entry(asset, new(Id, Generation, slotIndex, slot.Generation),
+                CancellationTokenSource.CreateLinkedTokenSource(_end.Token), generateMips);
             slot.Entry = entry; _entries.Add(asset.Key, entry); entry.References = 1;
             _ = Task.Run(() => UploadAsync(entry));
             return new(this, entry);
@@ -144,7 +145,7 @@ public sealed class RenderDeviceOwner : IAsyncDisposable, IFactory<RenderPrepara
                     {
                         if (_backend is not IFactory<IRenderTextureUpload, RenderTextureUploadRequest> textures)
                             throw new RenderResourceException(RenderResourceError.BackendFailure, "The render backend does not support base-color textures.");
-                        entry.Owner = entry.TextureUpload = textures.Create(new(entry.Value, AllocationBudget))
+                        entry.Owner = entry.TextureUpload = textures.Create(new(entry.Value, AllocationBudget, entry.GenerateMips))
                             ?? throw new RenderResourceException(RenderResourceError.BackendFailure, "Texture upload factory returned null.");
                     }
                     else
@@ -167,10 +168,15 @@ public sealed class RenderDeviceOwner : IAsyncDisposable, IFactory<RenderPrepara
             lock (_gate)
             {
                 entry.Error = error;
-                if (error is RenderResourceException { Error: RenderResourceError.UnknownOutcome }) { _closed = true; AllocationBudget.Close(); }
+                ObservePreparationFailure(error);
             }
             if (error is OperationCanceledException) entry.Completion.TrySetCanceled(entry.End.Token); else entry.Completion.TrySetException(error);
         }
+    }
+    internal void ObservePreparationFailure(Exception error)
+    {
+        if (error is not RenderResourceException { Error: RenderResourceError.UnknownOutcome }) return;
+        lock (_gate) { _closed = true; AllocationBudget.Close(); }
     }
     internal void Finished(RenderPreparation operation, bool wasActive)
     {
@@ -293,8 +299,9 @@ public sealed class RenderDeviceOwner : IAsyncDisposable, IFactory<RenderPrepara
         }
         finally { _disposeGate.Release(); }
     }
-    internal sealed class Entry(RenderAssetEntry value, RenderResourceHandle handle, CancellationTokenSource end)
+    internal sealed class Entry(RenderAssetEntry value, RenderResourceHandle handle, CancellationTokenSource end, bool generateMips)
     {
+        internal bool GenerateMips { get; } = generateMips;
         internal RenderAssetEntry Value { get; } = value; internal RenderResourceHandle Handle { get; } = handle;
         internal CancellationTokenSource End { get; } = end; internal SemaphoreSlim CleanupGate { get; } = new(1, 1);
         internal TaskCompletionSource Completion { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);

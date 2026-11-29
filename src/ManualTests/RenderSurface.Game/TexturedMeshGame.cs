@@ -21,6 +21,7 @@ public sealed class TexturedMeshGame(IFactory<World> worlds, RenderContentManife
 {
     private World? _world;
     private EntityHandle _entity;
+    private bool _mipDistanceProof;
     private static readonly SceneId Scene = new(new("448edc79-8803-4dc0-b24b-9445695d980b"));
 
     public static IGameSession Create(IServiceResolver? services, RenderContentManifest content) =>
@@ -34,6 +35,7 @@ public sealed class TexturedMeshGame(IFactory<World> worlds, RenderContentManife
     {
         if (_world != null) throw new InvalidOperationException("Use a fresh session for a new build.");
         Revision = scene.Revision;
+        _mipDistanceProof = scene.Id == "mip-sampler-surface";
         _world = worlds.Create();
         _entity = _world.CreateEntity();
         var bindings = content.Entries.Single(entry => entry.Key.KindId == RenderContentProfile.BindingSetKindId);
@@ -48,8 +50,13 @@ public sealed class TexturedMeshGame(IFactory<World> worlds, RenderContentManife
         world.SetComponent(_entity, new WorldTransform(Matrix4x4.Identity, ++TickNumber));
     }
 
-    public RenderSceneSource ReadRenderScene() => new(_world ?? throw new InvalidOperationException("Load first."),
-        content, Scene, Revision, RenderCameraSource.External(Matrix4x4.CreateTranslation(0, 0, 4), PerspectiveCamera.Default));
+    public RenderSceneSource ReadRenderScene()
+    {
+        var far = _mipDistanceProof && TickNumber != 0;
+        var distance = _mipDistanceProof ? (far ? 10 : 2) : 4;
+        return new(_world ?? throw new InvalidOperationException("Load first."), content, Scene, Revision,
+            RenderCameraSource.External(Matrix4x4.CreateTranslation(0, 0, distance), PerspectiveCamera.Default), far ? 2UL : 1UL);
+    }
 
     public void Dispose()
     {

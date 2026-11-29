@@ -317,6 +317,10 @@ priority, and invalidated anchors or detach discard pending hints.
 `UiKeyGesture` matches normalized key-down input by key, Control and Shift
 and formats the same declaration for display.
 
+Use `ui.MenuBar(overlays, groups)` to create a menu through the session's
+`IFactory<MenuBar, MenuBarArguments>`. It copies the ordered menu groups at
+creation and borrows the overlay host in the same UI tree.
+
 `TreeView.SetItems(source, describe)` projects typed data into immutable
 `TreeItem` rows. An optional `TreeRowDetail` supplies a nonnegative count
 that the stock presenter draws in its own trailing slot when it fits.
