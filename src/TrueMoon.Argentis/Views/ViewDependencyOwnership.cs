@@ -5,8 +5,7 @@ internal sealed class ViewDependencyOwnership(int capacity, View? draftOwner = n
 {
     private Element?[]? _children;
     private int _count;
-    private bool _constructionComplete;
-    internal View? DraftOwner => draftOwner;
+    internal View? DraftOwner { get; private set; } = draftOwner;
 
     internal TView Track<TView>(TView child) where TView : View
     {
@@ -35,12 +34,12 @@ internal sealed class ViewDependencyOwnership(int capacity, View? draftOwner = n
         if (remaining > 0) Array.Copy(children, index + 1, children, index, remaining);
         children[_count] = null;
         child.DependencyOwnership = null;
-        if (_count == 0 && (_constructionComplete || draftOwner != null)) _children = null;
+        if (_count == 0 && DraftOwner != null) _children = null;
     }
 
     internal void TransferTo(View owner)
     {
-        _constructionComplete = true;
+        DraftOwner = owner;
         if (_count == 0) _children = null;
         else owner.Own(this);
     }

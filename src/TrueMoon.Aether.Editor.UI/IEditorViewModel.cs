@@ -3,7 +3,7 @@ using TrueMoon.Aether.Scenes;
 
 namespace TrueMoon.Aether.Editor.UI;
 
-public interface IEditorViewModel : System.ComponentModel.INotifyPropertyChanged
+public interface IEditorViewModel : TrueMoon.Argentis.Bindings.IViewModel
 {
     SceneSnapshot Scene { get; }
     IReadOnlyList<string> EntityIds { get; }

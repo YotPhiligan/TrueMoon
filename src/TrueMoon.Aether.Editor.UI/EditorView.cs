@@ -16,8 +16,21 @@ using TrueMoon.Argentis;
 
 namespace TrueMoon.Aether.Editor.UI;
 
+/// <summary>Contract for the editor view.</summary>
+public interface IEditorView : IView<IEditorViewModel>
+{
+    EditorViewport Canvas { get; }
+    OverlayHost Overlays { get; }
+    void SetHeader(IEditorHeaderView header);
+    IEditorViewportController? ViewportController { get; }
+    void EnsureViewportController(IFactory<IEditorViewportController, EditorViewportArguments> factory);
+    bool AreDocumentToolsVisible { get; }
+    void SynchronizeDocumentFocus(IInputContext context);
+}
+
+
 /// <summary>Fluent editor composition borrowing its presentation model and style declaration.</summary>
-public sealed class EditorView : View<IEditorViewModel>, IUiInputObserver
+public sealed class EditorView : View<IEditorViewModel>, IEditorView, IUiInputObserver
 {
     private static readonly IFactory<EditorIsland, (Element Content, bool FromRight)> Islands =
         new Factory<EditorIsland, (Element Content, bool FromRight)>(static x => new(x.Content, x.FromRight));
@@ -25,7 +38,7 @@ public sealed class EditorView : View<IEditorViewModel>, IUiInputObserver
         new(x.Tools, x.Hierarchy, x.Viewport, x.Inspector, x.Footer, x.Diagnostics, overlayChrome: x.Compact));
 
     private readonly record struct ShellRegions(Element? Tools, EditorIsland Hierarchy, ContentControl Viewport,
-        EditorIsland Inspector, Element Footer, EditorDiagnosticsView? Diagnostics, bool Compact);
+        EditorIsland Inspector, Element Footer, Element? Diagnostics, bool Compact);
 
     public static ViewStyleRole<Border> PaneRole { get; } = new("Pane");
     /// <summary>Persistent floating panel surfaces; separate from ordinary content sections.</summary>
@@ -42,28 +55,33 @@ public sealed class EditorView : View<IEditorViewModel>, IUiInputObserver
     public static ViewStyleRole<Text> PropertyNameRole { get; } = new("PropertyName");
     public static ViewStyleRole<VStack> PropertyRowsRole { get; } = new("PropertyRows");
     private readonly IEditorViewModel _model;
+    private IEditorDocumentView? _documents;
+    private IEditorInspectorView? _inspector;
+    private IEditorTransformView? _transform;
+    private IEditorStatusBarView? _statusBar;
+    private IEditorHeaderView? _header;
     private readonly Dictionary<string, Button> _entities = new(StringComparer.Ordinal);
 
     /// <summary>The live summary in the prepared status bar or runtime footer.</summary>
-    public Text Status => StatusBar?.SummaryButton ?? this.FallbackStatus ?? throw new InvalidOperationException("Editor content is not prepared.");
+    public Text Status => _statusBar?.Summary ?? this.FallbackStatus ?? throw new InvalidOperationException("Editor content is not prepared.");
     /// <summary>The live scene caption in the prepared hierarchy or runtime explorer.</summary>
     public Text SceneTitle => Hierarchy?.Caption ?? this.FallbackSceneTitle ?? throw new InvalidOperationException("Editor content is not prepared.");
     /// <summary>The viewport borrowed by the host before attachment and retained by the editor tree.</summary>
     public EditorViewport Canvas { get; }
     /// <summary>Parent-owned exclusive viewport controller, created lazily through the App factory on first presentation.</summary>
     public IEditorViewportController? ViewportController { get; private set; }
-    internal void EnsureViewportController(IFactory<IEditorViewportController,EditorViewportArguments> factory)
+    void IEditorView.EnsureViewportController(IFactory<IEditorViewportController,EditorViewportArguments> factory)
     {
         if(ViewportController!=null)return;
         var controller=factory.Create(new(this))??throw new InvalidOperationException("Viewport controller factory returned null.");
         ViewportController=controller;Own(controller);
     }
     /// <summary>The project-document view, when configured and prepared.</summary>
-    public EditorDocumentView? Documents { get; private set; }
+    public EditorDocumentView? Documents => _documents as EditorDocumentView;
     /// <summary>The standalone Transform form, when configured and prepared.</summary>
-    public EditorTransformView? Transform { get; private set; }
+    public EditorTransformView? Transform => _transform as EditorTransformView;
     /// <summary>The schema-driven inspector, when configured and prepared.</summary>
-    public EditorInspectorView? Inspector { get; private set; }
+    public EditorInspectorView? Inspector => _inspector as EditorInspectorView;
     /// <summary>Retained inspector island above the full-area viewport, available after preparation.</summary>
     public Element InspectorPanel => this.InspectorIsland;
     /// <summary>Standalone toolbar buttons. Compact actions are provided by the window header.</summary>
@@ -72,42 +90,46 @@ public sealed class EditorView : View<IEditorViewModel>, IUiInputObserver
     /// <summary>Owns editor popups; the window title borrows it before the editor attaches.</summary>
     public OverlayHost Overlays { get; }
     /// <summary>Borrowed window-owned compact header, when configured by the application.</summary>
-    public EditorHeaderView? Header { get; internal set; }
+    public EditorHeaderView? Header { get => _header as EditorHeaderView; internal set => _header = value; }
+    void IEditorView.SetHeader(IEditorHeaderView header) => _header = header;
+    bool IEditorView.AreDocumentToolsVisible => _documents is Element { IsVisible: true };
+    void IEditorView.SynchronizeDocumentFocus(IInputContext context) => _documents?.SynchronizeFocus(context);
     /// <summary>The compact footer, when configured and prepared.</summary>
-    public EditorStatusBarView? StatusBar { get; private set; }
+    public EditorStatusBarView? StatusBar => _statusBar as EditorStatusBarView;
     /// <summary>The hierarchical explorer, when configured and prepared.</summary>
-    public EditorHierarchyView? Hierarchy { get; private set; }
+    public IEditorHierarchyView? Hierarchy { get; private set; }
     /// <summary>The diagnostics console, when configured and prepared; its model and collector remain App-owned.</summary>
     public EditorDiagnosticsView? Diagnostics { get; private set; }
 
-    public EditorView(IEditorViewModel model, IViewStyle<EditorView> style, IFactory<EditorDocumentView>? documents = null,
-        IFactory<EditorTransformView>? transform = null, bool compactHeader = false)
+    public EditorView(IEditorViewModel model, IViewStyle<EditorView> style, IFactory<IEditorDocumentView>? documents = null,
+        IFactory<IEditorTransformView>? transform = null, bool compactHeader = false)
         : this(model, style, documents, transform, compactHeader, null) { }
 
     /// <summary>Creates a retained editor and its optional factory-owned status footer.</summary>
-    public EditorView(IEditorViewModel model, IViewStyle<EditorView> style, IFactory<EditorDocumentView>? documents,
-        IFactory<EditorTransformView>? transform, bool compactHeader,
-        IFactory<EditorStatusBarView, EditorStatusBarArguments>? statusBar)
-        : this(model, style, documents, transform, compactHeader, statusBar, null) { }
+    public EditorView(IEditorViewModel model, IViewStyle<EditorView> style, IFactory<IEditorDocumentView>? documents,
+        IFactory<IEditorTransformView>? transform, bool compactHeader,
+        IFactory<IEditorStatusBarView, EditorStatusBarArguments>? statusBar)
+        : this(model, style, documents, transform, compactHeader, statusBar, useHierarchy: false) { }
 
     /// <summary>Creates an editor with an optional parent-owned hierarchical explorer.</summary>
-    public EditorView(IEditorViewModel model, IViewStyle<EditorView> style, IFactory<EditorDocumentView>? documents,
-        IFactory<EditorTransformView>? transform, bool compactHeader,
-        IFactory<EditorStatusBarView, EditorStatusBarArguments>? statusBar, IFactory<EditorHierarchyView>? hierarchy)
-        : this(model, style, documents, transform, compactHeader, statusBar, hierarchy, null) { }
+    public EditorView(IEditorViewModel model, IViewStyle<EditorView> style, IFactory<IEditorDocumentView>? documents,
+        IFactory<IEditorTransformView>? transform, bool compactHeader,
+        IFactory<IEditorStatusBarView, EditorStatusBarArguments>? statusBar, bool useHierarchy)
+        : this(model, style, documents, transform, compactHeader, statusBar, useHierarchy, null) { }
 
     /// <summary>Creates the editor with a schema-driven inspector instead of the original fixed form.</summary>
-    public EditorView(IEditorViewModel model, IViewStyle<EditorView> style, IFactory<EditorDocumentView>? documents,
-        IFactory<EditorTransformView>? transform, bool compactHeader,
-        IFactory<EditorStatusBarView, EditorStatusBarArguments>? statusBar, IFactory<EditorHierarchyView>? hierarchy,
-        IFactory<EditorInspectorView>? inspector)
-        : this(model, style, documents, transform, compactHeader, statusBar, hierarchy, inspector, null) { }
+    public EditorView(IEditorViewModel model, IViewStyle<EditorView> style, IFactory<IEditorDocumentView>? documents,
+        IFactory<IEditorTransformView>? transform, bool compactHeader,
+        IFactory<IEditorStatusBarView, EditorStatusBarArguments>? statusBar, bool useHierarchy,
+        IFactory<IEditorInspectorView>? inspector)
+        : this(model, style, documents, transform, compactHeader, statusBar, useHierarchy, inspector, null) { }
 
     /// <summary>Creates the editor with a parent-owned diagnostics console in addition to its authoring panels.</summary>
-    public EditorView(IEditorViewModel model, IViewStyle<EditorView> style, IFactory<EditorDocumentView>? documents,
-        IFactory<EditorTransformView>? transform, bool compactHeader,
-        IFactory<EditorStatusBarView, EditorStatusBarArguments>? statusBar, IFactory<EditorHierarchyView>? hierarchy,
-        IFactory<EditorInspectorView>? inspector, IFactory<EditorDiagnosticsView>? diagnostics)
+    public EditorView(IEditorViewModel model, IViewStyle<EditorView> style, IFactory<IEditorDocumentView>? documents,
+        IFactory<IEditorTransformView>? transform, bool compactHeader,
+        IFactory<IEditorStatusBarView, EditorStatusBarArguments>? statusBar, bool useHierarchy,
+        IFactory<IEditorInspectorView>? inspector, IFactory<IEditorDiagnosticsView>? diagnostics,
+        IEditorDiagnosticsViewModel? diagnosticsModel = null, bool useRegisteredPanels = false)
     {
         ArgumentNullException.ThrowIfNull(model);
         ArgumentNullException.ThrowIfNull(style);
@@ -122,15 +144,24 @@ public sealed class EditorView : View<IEditorViewModel>, IUiInputObserver
             var root = ui.Adopt(Overlays);
             var canvas = ui.Adopt(Canvas);
 
-            StatusBar = statusBar == null ? null : ui.Create(statusBar, new EditorStatusBarArguments(Overlays)).Element;
-            Documents = documents == null ? null : ui.Create(documents).Element;
-            Inspector = inspector == null ? null : ui.Create(inspector).Element;
-            Transform = Inspector != null || transform == null ? null : ui.Create(transform).Element;
-            Hierarchy = hierarchy == null ? null : ui.Create(hierarchy).Element;
-            Diagnostics = diagnostics == null ? null : ui.Create(diagnostics).Element;
+            UiView<IEditorStatusBarView>? status = statusBar == null ? null : ui.View(statusBar, new EditorStatusBarArguments(Overlays));
+            var document = Panel(documents, useRegisteredPanels);
+            var inspection = Panel(inspector, useRegisteredPanels);
+            var form = inspection == null ? Panel(transform, false) : null;
+            UiView<IEditorHierarchyView>? hierarchy = useHierarchy ? ui.View<IEditorHierarchyView>() : null;
+            var console = Panel(diagnostics, useRegisteredPanels && diagnosticsModel != null);
+            _statusBar = status?.Contract;
+            _documents = document?.Contract;
+            _inspector = inspection?.Contract;
+            _transform = form?.Contract;
+            Hierarchy = hierarchy?.Contract;
+            Diagnostics = console?.Contract as EditorDiagnosticsView;
+
+            UiView<TPanel>? Panel<TPanel>(IFactory<TPanel>? factory, bool registered) where TPanel : class, IView =>
+                registered ? ui.View<TPanel>() : factory == null ? null : ui.AdoptView(factory.Create()!);
 
             // Keep the contextual surface clipped to its slot, even without a toolbar.
-            Element? tools = compactHeader && Documents is { } compactTools ? ui.VStack(compactTools).Element : null;
+            Element? tools = compactHeader && document is { } compactTools ? ui.VStack(compactTools.Element).Element : null;
             if (!compactHeader)
             {
                 var commands = new Dictionary<EditorCommand, Button>();
@@ -144,9 +175,9 @@ public sealed class EditorView : View<IEditorViewModel>, IUiInputObserver
                     Command(EditorCommand.Replace, "Применить сборку", x => x.CanReplace),
                     Command(EditorCommand.Cancel, "Отмена", x => x.CanCancel),
                     ui.Button("Тема").OnClick(ToggleTheme)).NamedOptional("Toolbar").WithRole(EditorViewRoles.RuntimeToolbar);
-                if (Diagnostics is { } console)
-                    toolbar.WithChildren(ui.Button("Диагностика").OnClick(() => console.DataContext!.Toggle()));
-                tools = Documents is { } documentsView ? ui.VStack(toolbar, documentsView).Element : toolbar.Element;
+                if (console != null && diagnosticsModel is { } diagnosticsCommands)
+                    toolbar.WithChildren(ui.Button("Диагностика").OnClick(diagnosticsCommands.Toggle));
+                tools = document is { } documentsView ? ui.VStack(toolbar, documentsView.Element).Element : toolbar.Element;
                 Commands = commands;
 
                 UiControl<Button, IEditorViewModel> Command(EditorCommand command, string label, Expression<Func<IEditorViewModel, bool>> enabled)
@@ -157,11 +188,11 @@ public sealed class EditorView : View<IEditorViewModel>, IUiInputObserver
                 }
             }
 
-            Element footer = (Element?)StatusBar ?? ui.Text().NamedOptional("FallbackStatus").Bind(Text.ValueProperty, model, x => x.StatusText);
-            Element explorer = (Element?)Hierarchy ?? Pane(ui, "СЦЕНА",
+            Element footer = (Element?)status?.Element ?? ui.Text().NamedOptional("FallbackStatus").Bind(Text.ValueProperty, model, x => x.StatusText);
+            Element explorer = (Element?)hierarchy?.Element ?? Pane(ui, "СЦЕНА",
                 ui.Text(model.Scene.Id).NamedOptional("FallbackSceneTitle").WithRole(SceneCaptionRole),
                 ui.ScrollViewer(ui.VStack().NamedOptional("EntityList").WithRole(EntityListRole)))
-                .WithRole(IslandSurfaceRole);
+                .WithRole(IslandSurfaceRole).Element;
             var left = ui.Create(Islands, (explorer, false)).Named("HierarchyIsland").WithRole(IslandRole);
 
             var viewport = ui.Create<ContentControl>().Named("ViewportFrame").Content(
@@ -173,23 +204,23 @@ public sealed class EditorView : View<IEditorViewModel>, IUiInputObserver
             var selection = ui.Text().Named("Selection").Bind(Text.ValueProperty, model, x => x.SelectedName);
             var error = ui.Text().Named("Error").Bind(Text.ValueProperty, model, x => x.ErrorText);
             UiControl<Border, IEditorViewModel> inspectorSurface;
-            if (Inspector is { } inspectorView)
+            if (inspection is { } inspectorView)
             {
                 inspectorSurface = ui.Border(ui.VStack(
                     ui.Text("ИНСПЕКТОР").WithRole(PaneTitleRole).Configure(title => title.Margin = new(0, 0, 0, 6)),
                     selection.Configure(label => label.Margin = new(0, 0, 0, 6)),
-                    inspectorView.Configure(view => view.Set(StackBase.FillProperty, true)),
+                    inspectorView.Element.Configure(view => view.Set(StackBase.FillProperty, true)),
                     error.Configure(label => label.MaxHeight = 60)
                         .Bind(UiProperties.Visible, model, data => data.ErrorText, static value => value.Length != 0))).WithRole(PaneRole);
             }
             else
             {
-                var hint = ui.Text(Transform == null ? "Свойства сцены · только просмотр" : "Transform · Ctrl+Enter — применить")
+                var hint = ui.Text(form == null ? "Свойства сцены · только просмотр" : "Transform · Ctrl+Enter — применить")
                     .NamedOptional("InspectorHint").WithRole(EditorViewRoles.LegacyInspectorHint);
                 var properties = ui.Create<ContentControl>().NamedOptional("PropertiesPanel");
                 properties.Element.SetContent(_propertySlot = CreatePropertySlot());
-                inspectorSurface = Transform is { } form
-                    ? Pane(ui, "ИНСПЕКТОР", ui.ScrollViewer(ui.VStack(selection, hint, form, properties, error).WithRole(PaneItemsRole)))
+                inspectorSurface = form is { } transformView
+                    ? Pane(ui, "ИНСПЕКТОР", ui.ScrollViewer(ui.VStack(selection, hint, transformView.Element, properties, error).WithRole(PaneItemsRole)))
                     : Pane(ui, "ИНСПЕКТОР", selection, hint, properties, error);
             }
             var right = ui.Create(Islands, (inspectorSurface.WithRole(IslandSurfaceRole).Element, true))
@@ -197,7 +228,7 @@ public sealed class EditorView : View<IEditorViewModel>, IUiInputObserver
                 .SetValue(EditorIsland.IsOpenProperty, model.IsInspectorVisible)
                 .Bind(EditorIsland.IsOpenProperty, model, x => x.IsInspectorVisible);
 
-            shell.Add(ui.Create(Layouts, new ShellRegions(tools, left, viewport, right, footer, Diagnostics, compactHeader)));
+            shell.Add(ui.Create(Layouts, new ShellRegions(tools, left, viewport, right, footer, console?.Element, compactHeader)));
             return root;
         });
         this.WithViewStyle(style);
@@ -210,7 +241,7 @@ public sealed class EditorView : View<IEditorViewModel>, IUiInputObserver
     /// <inheritdoc />
     protected override void OnContentPrepared()
     {
-        if (Hierarchy != null && Inspector != null) return;
+        if (Hierarchy != null && _inspector != null) return;
         this.ObservePropertyChanged(_model, ModelChanged, SynchronizeLegacyParts, UiSynchronization.AfterTreeChange);
     }
 
@@ -221,7 +252,7 @@ public sealed class EditorView : View<IEditorViewModel>, IUiInputObserver
             title.Value = _model.Scene.Id;
             UpdateEntities();
         }
-        if (Inspector == null) UpdateProperties();
+        if (_inspector == null) UpdateProperties();
     }
 
     private void ModelChanged(object? sender, PropertyChangedEventArgs change)
@@ -232,25 +263,25 @@ public sealed class EditorView : View<IEditorViewModel>, IUiInputObserver
             case nameof(IEditorViewModel.Scene) when this.FallbackSceneTitle is { } title: title.Value = _model.Scene.Id; break;
             case nameof(IEditorViewModel.EntityIds) when Hierarchy == null: UpdateEntities(); break;
             case nameof(IEditorViewModel.SelectedId) when Hierarchy == null: UpdateSelection(); break;
-            case nameof(IEditorViewModel.Properties) when Inspector == null: UpdateProperties(); break;
+            case nameof(IEditorViewModel.Properties) when _inspector == null: UpdateProperties(); break;
         }
     }
 
     /// <inheritdoc />
-    public override bool HandleInput(UiInput input, IInputContext context) => Documents?.HandleShortcut(input) == true ||
-        Inspector?.HandleShortcut(input) == true || Transform?.HandleShortcut(input) == true;
+    public override bool HandleInput(UiInput input, IInputContext context) => _documents?.HandleShortcut(input) == true ||
+        _inspector?.HandleShortcut(input) == true || _transform?.HandleShortcut(input) == true;
     /// <summary>Routes document shortcuts even when an exposed scene has no focused UI element.</summary>
     public bool PreviewInput(UiInput input, IInputContext context)
     {
         if(ViewportController?.PreviewInput(input,context)==true)return true;
-        if (Hierarchy is { IsAttached: true } hierarchy && hierarchy.NameEditor.IsFocused) return false;
-        if (Documents == null || EditorDocumentShortcuts.Find(input) is not { } command) return false;
-        if (Header is { IsAttached: true } header)
+        if (Hierarchy?.IsInlineRenameFocused == true) return false;
+        if (_documents == null || EditorDocumentShortcuts.Find(input) is not { } command) return false;
+        if (_header is { } header && header is Element { IsAttached: true })
         {
-            header.Menu.CloseMenu();
+            header.CloseMenu();
             return header.DispatchDocumentShortcut(command);
         }
-        return Documents.DispatchShortcut(command);
+        return _documents.DispatchShortcut(command);
     }
 
     private void UpdateEntities()

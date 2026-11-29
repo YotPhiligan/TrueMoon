@@ -2383,7 +2383,7 @@ internal static class EditorModelBuildSmoke
                 async Task VerifyInspectorChoice(EntityId entity, ComponentId component, Guid mesh, Guid material)
                 {
                     var entityId = entity.Value.ToString("D");
-                    await EditorHeaderSmoke.UntilAsync(ui, () => view.Hierarchy!.Tree.Items.Any(item => item.Id == entityId) &&
+                    await EditorHeaderSmoke.UntilAsync(ui, () => ((EditorHierarchyView)view.Hierarchy!).Tree.Items.Any(item => item.Id == entityId) &&
                         !ui.NeedsUpdate, token);
                     await EditorHierarchySmoke.ClickItemAsync(ui, view, entityId, token);
                     await EditorHeaderSmoke.UntilAsync(ui, () => inspector.DataContext is { HasDraft: false, RenderAssets: { Enabled: true } selection } &&

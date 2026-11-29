@@ -33,16 +33,17 @@ using TrueMoon.Alloy.Hosting;
 using TrueMoon.Extensions.DependencyInjection;
 
 await App.Builder(builder => builder.UseDI()).RunAsync(context => context
-    .UsePresentation<View1>(options => options.UseSkiaOpenGL().UseSilkWindow(window =>
+    .UsePresentation<ISettingsView>(options => options.UseSkiaOpenGL().UseSilkWindow(window =>
     { window.Width = 900; window.Height = 960; window.Title = "TrueMoon Alloy — настройки"; }))
-    .Services(services => services.Singleton<SettingsModel>().View<View1>()));
+    .Services(services => services.View<ISettingsView, View1>(options => options.With<ISettingsModel, SettingsModel>())
+        .ViewFor<ISettingsView, ISettingsModel>()));
 ```
 
 Проект собирается из исходников, поэтому [AlloyTest.csproj](AlloyTest.csproj)
 явно подключает анализатор Argentis как `ProjectReference`. В NuGet-приложении
 тот же анализатор поставляется транзитивно через `TrueMoon.Alloy.Hosting`.
 
-`View1 : View<SettingsModel>` редактирует Name, Enabled и Volume через TextBox/CheckBox/Slider BindTwoWay. Односторонний BindText показывает Summary модели. «Загрузить пример» и «Сбросить» изменяют модель, а существующие контролы получают значения при следующем Update.
+`View1 : View<ISettingsModel>` реализует `ISettingsView` и редактирует Name, Enabled и Volume через TextBox/CheckBox/Slider BindTwoWay. Односторонний BindText показывает Summary модели. «Загрузить пример» и «Сбросить» изменяют модель, а существующие контролы получают значения при следующем Update.
 
 Попробуйте изменить имя, включая кириллицу и emoji, переключить уведомления и перетащить ползунок. Сводка показывает модель после изменения. Tab/Shift+Tab перемещает фокус; TextBox поддерживает выделение и Ctrl+A/C/X/V, CheckBox — Space/Enter, Slider — стрелки. Кнопки позволяют увидеть обратное обновление model → UI. Полные OS clipboard/font/input проверки остаются отдельным alpha проходом.
 

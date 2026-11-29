@@ -1,4 +1,5 @@
 using TrueMoon.Alloy.Hosting.Generation;
+using TrueMoon.Argentis.Bindings;
 using TrueMoon.Argentis.Styling;
 using TrueMoon.Argentis.Views;
 using TrueMoon.Services;
@@ -113,10 +114,94 @@ public static class ViewRegistrationExtensions
         }));
     }
 
-    private static IServicesRegistrationContext Register<TView>(IServicesRegistrationContext services, Func<IServiceResolver, TView> create)
-        where TView : View => services.Singleton<IFactory<TView>>(resolver => new Factory<TView>(() =>
+    /// <summary>Registers a generated factory for fresh Views under an exact View contract.</summary>
+    /// <typeparam name="TView">The contract exposed to the caller.</typeparam>
+    /// <typeparam name="TImplementation">The concrete View that implements the contract.</typeparam>
+    /// <param name="services">The application service registrations.</param>
+    /// <param name="configure">Configures the optional App-owned View style and default model.</param>
+    /// <returns>The same registration context.</returns>
+    /// <remarks>Requires the Argentis analyzer. The caller owns each View; no direct <typeparamref name="TView"/> service is registered.</remarks>
+    public static IServicesRegistrationContext View<TView, TImplementation>(this IServicesRegistrationContext services,
+        Action<ViewOptions<TImplementation>> configure) where TView : class, IView where TImplementation : View
     {
-        var style = resolver.TryResolve<IViewStyle<TView>>();
-        return ViewCreation.Prepare(create(resolver), style);
-    }));
+        ArgumentNullException.ThrowIfNull(services);
+        ArgumentNullException.ThrowIfNull(configure);
+        if (!typeof(TView).IsAssignableFrom(typeof(TImplementation)))
+            throw new ArgumentException($"View '{typeof(TImplementation)}' does not implement '{typeof(TView)}'.", nameof(TImplementation));
+
+        RequireNewFactory<TView>(services);
+        var create = ViewActivation<TImplementation>.Required();
+        var options = new ViewOptions<TImplementation>();
+        configure(options);
+        options.Register(services);
+        return RegisterFactory<TView>(services, resolver => new GeneratedViewFactory<TView, TImplementation>(resolver, create));
+    }
+
+    /// <summary>Registers an explicit caller-owned View factory and makes it discoverable to hosted sessions.</summary>
+    /// <typeparam name="TView">The exact View contract.</typeparam>
+    /// <param name="services">The application service registrations.</param>
+    /// <param name="factory">Creates the App-owned factory, which creates fresh, detached Views on the UI owner thread.</param>
+    /// <returns>The same registration context.</returns>
+    public static IServicesRegistrationContext ViewFactory<TView>(this IServicesRegistrationContext services,
+        Func<IServiceResolver, IFactory<TView>> factory) where TView : class, IView
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        ArgumentNullException.ThrowIfNull(factory);
+        RequireNewFactory<TView>(services);
+        return RegisterFactory(services, factory);
+    }
+
+    /// <summary>Maps an exact model contract to a View for hosted content creation.</summary>
+    /// <typeparam name="TView">The View contract for the model.</typeparam>
+    /// <typeparam name="TModel">The exact model contract declared by the content caller.</typeparam>
+    /// <param name="services">The application service registrations.</param>
+    /// <returns>The same registration context.</returns>
+    /// <remarks>Uses an explicit argument factory when registered; otherwise the generated View factory supplies it.
+    /// The supplied model is borrowed by the View, not resolved from DI.</remarks>
+    public static IServicesRegistrationContext ViewFor<TView, TModel>(this IServicesRegistrationContext services)
+        where TView : class, IView<TModel> where TModel : class, IViewModel
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        if (!services.Exist<IFactory<TView, TModel>>())
+            services.Singleton<IFactory<TView, TModel>>(static resolver =>
+                resolver.TryResolve<IFactory<TView>>() is IGeneratedViewFactory<TView> generated
+                    ? generated.ForModel<TModel>()
+                    : throw new InvalidOperationException(
+                        $"No generated or explicit View factory for '{typeof(TView)}' accepts the model contract '{typeof(TModel)}'."));
+        return services.Instance(HostedViewCatalog.ModelRegistration<TView, TModel>.Descriptor);
+    }
+
+    /// <summary>Registers a supplied View for one-time ownership transfer to a generated parent constructor.</summary>
+    /// <typeparam name="TView">The exact View contract requested by the constructor.</typeparam>
+    /// <param name="services">The application service registrations.</param>
+    /// <param name="instance">The View to transfer. Its provider retains ownership until a constructor takes it.</param>
+    /// <returns>The same registration context.</returns>
+    /// <remarks>The container borrows the instance and does not dispose it. Do not register the same View as a container-owned service.</remarks>
+    public static IServicesRegistrationContext InjectView<TView>(this IServicesRegistrationContext services, TView instance)
+        where TView : class, IView
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        ArgumentNullException.ThrowIfNull(instance);
+        var view = ViewCreation.RequireView(instance);
+        if (services.Exist<TView>() || services.Exist<InjectedViewRegistration<TView>>())
+            throw new InvalidOperationException($"A service for the injected View contract '{typeof(TView)}' is already registered.");
+        return services.Instance(instance).Instance(new InjectedViewRegistration<TView>(view));
+    }
+
+    private static void RequireNewFactory<TView>(IServicesRegistrationContext services) where TView : class, IView
+    {
+        if (services.Exist<IFactory<TView>>())
+            throw new InvalidOperationException($"A hosted View factory for the contract '{typeof(TView)}' is already registered.");
+    }
+
+    private static IServicesRegistrationContext RegisterFactory<TView>(IServicesRegistrationContext services,
+        Func<IServiceResolver, IFactory<TView>> factory) where TView : class, IView =>
+        services.Singleton(factory).Instance(HostedViewCatalog.ViewRegistration<TView>.Descriptor);
+
+    private static IServicesRegistrationContext Register<TView>(IServicesRegistrationContext services, Func<IServiceResolver, TView> create)
+        where TView : View => services.ViewFactory<TView>(resolver => new Factory<TView>(() =>
+        {
+            var style = resolver.TryResolve<IViewStyle<TView>>();
+            return ViewCreation.Prepare(create(resolver), style);
+        }));
 }

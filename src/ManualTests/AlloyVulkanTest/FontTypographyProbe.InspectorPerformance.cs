@@ -2,7 +2,6 @@ using TrueMoon.Argentis.Editors;
 using TrueMoon;
 using TrueMoon.Aether.Editor.Tooling;
 using TrueMoon.Aether.Editor.Tooling.Documents;
-using TrueMoon.Aether.Editor.Tooling.Editing;
 using TrueMoon.Aether.Editor.UI.Editing;
 using TrueMoon.Aether.Scenes;
 using TrueMoon.Aether.Tooling;
@@ -44,7 +43,7 @@ internal static partial class FontTypographyProbe
                     "Inspector performance", "Game.csproj", "Game.dll", "Game.Entry", "Scenes", "Content"), deadline.Token).GetAwaiter().GetResult();
             var (scene, entity) = CreateInspectorPerformanceDocument();
             Require(project.Documents!.NewAsync(scene, cancellationToken: deadline.Token).GetAwaiter().GetResult(), "Could not open the fixture document.");
-            var inspector = app.Services.Resolve<EditorInspectorViewModel>()!;
+            var inspector = app.Services.Resolve<IEditorInspectorViewModel>()!;
             inspector.Refresh(entity.Value.ToString("D"));
             Require(inspector.HasSelection && inspector.CanEditProperties && inspector.Components.Count == 4, "Fixture did not populate the editor inspector.");
             return app;

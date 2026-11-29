@@ -8,8 +8,59 @@ using TrueMoon.Argentis;
 
 namespace AlloyTest;
 
+/// <summary>Retained settings and actions used by the shared settings form.</summary>
+public interface ISettingsModel : IViewModel
+{
+    /// <inheritdoc cref="SettingsModel.UseSquareOpaqueAppearance"/>
+    bool UseSquareOpaqueAppearance { get; }
+    /// <inheritdoc cref="SettingsModel.IsLight"/>
+    bool IsLight { get; }
+    /// <inheritdoc cref="SettingsModel.IsCompact"/>
+    bool IsCompact { get; set; }
+    /// <inheritdoc cref="SettingsModel.ControlsEnabled"/>
+    bool ControlsEnabled { get; set; }
+    /// <inheritdoc cref="SettingsModel.Appearance"/>
+    Theme Appearance { get; }
+    /// <inheritdoc cref="SettingsModel.LoadStatus"/>
+    LoadStatus LoadStatus { get; }
+    /// <inheritdoc cref="SettingsModel.Rows"/>
+    ObservableCollection<SettingsRow> Rows { get; }
+    /// <inheritdoc cref="SettingsModel.Name"/>
+    string Name { get; set; }
+    /// <inheritdoc cref="SettingsModel.Enabled"/>
+    bool Enabled { get; set; }
+    /// <inheritdoc cref="SettingsModel.Volume"/>
+    float Volume { get; set; }
+    /// <inheritdoc cref="SettingsModel.Summary"/>
+    string Summary { get; }
+    /// <inheritdoc cref="SettingsModel.UseLight"/>
+    void UseLight();
+    /// <inheritdoc cref="SettingsModel.UseDark"/>
+    void UseDark();
+    /// <inheritdoc cref="SettingsModel.BeginLoading"/>
+    void BeginLoading();
+    /// <inheritdoc cref="SettingsModel.ShowLoadError"/>
+    void ShowLoadError();
+    /// <inheritdoc cref="SettingsModel.CompleteLoading"/>
+    void CompleteLoading();
+    /// <inheritdoc cref="SettingsModel.AddRow"/>
+    void AddRow();
+    /// <inheritdoc cref="SettingsModel.RemoveRow"/>
+    void RemoveRow(SettingsRow row);
+    /// <inheritdoc cref="SettingsModel.MoveRowUp"/>
+    void MoveRowUp(SettingsRow row);
+    /// <inheritdoc cref="SettingsModel.ReplaceRow"/>
+    void ReplaceRow(SettingsRow row);
+    /// <inheritdoc cref="SettingsModel.ResetRows"/>
+    void ResetRows();
+    /// <inheritdoc cref="SettingsModel.Reset"/>
+    void Reset();
+    /// <inheritdoc cref="SettingsModel.LoadExample"/>
+    void LoadExample();
+}
+
 /// <summary>The retained state edited by the settings form.</summary>
-public sealed class SettingsModel : ViewModel
+public sealed class SettingsModel : ViewModel, ISettingsModel
 {
     private string _name = "Алексей";
     private bool _enabled = true;
@@ -18,7 +69,8 @@ public sealed class SettingsModel : ViewModel
     private readonly RowCollection _rows = new() { new("Первое дело"), new("Проверить 🧑‍💻"), new("Третье дело") };
     private LoadStatus _loadStatus = LoadStatus.Ready;
     private bool _isLight, _isCompact, _controlsEnabled = true;
-    internal bool UseSquareOpaqueAppearance { get; init; }
+    /// <summary>Uses the square, opaque styling for the matching backend fixture.</summary>
+    public bool UseSquareOpaqueAppearance { get; init; }
 
     /// <summary>Whether the light palette is selected.</summary>
     public bool IsLight { get => _isLight; set { if (_isLight == value) return; _isLight = value; NotifyAppearance(nameof(IsLight)); } }

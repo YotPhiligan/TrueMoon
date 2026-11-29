@@ -1,3 +1,4 @@
+using TrueMoon.Alloy.Hosting;
 using TrueMoon.Argentis.Styling;
 using TrueMoon.Aether.Editor.Tooling.Documents;
 using TrueMoon.Aether.Editor.Tooling.Editing;
@@ -22,7 +23,7 @@ public static class EditingConfigurationExtensions
         ArgumentNullException.ThrowIfNull(context);
         context.Services(services =>
         {
-            if (services.Exist<EditorInspectorViewModel>() || services.Exist<IFactory<EditorInspectorView>>() || services.Exist<IFactory<EditorTransformView>>())
+            if (services.Exist<EditorInspectorViewModel>() || services.Exist<IFactory<IEditorInspectorView>>() || services.Exist<IFactory<IEditorTransformView>>())
                 throw new InvalidOperationException("Editor editing is already registered.");
             if (!services.Exist<EditorDocumentCommands>() || !services.Exist<EditorPreview>())
                 throw new InvalidOperationException("Configure document commands and preview before editor editing.");
@@ -30,11 +31,11 @@ public static class EditingConfigurationExtensions
             services.Singleton<EditorInspectorViewModel>(r => new(r.Resolve<EditorDocumentCommands>()!, r.Resolve<EditorPreview>()!,
                 workspace ? r.Resolve<EditorWorkspace>() : null));
             if (!services.Exist<IViewStyle<EditorInspectorView>>()) services.Singleton<IViewStyle<EditorInspectorView>>(_ => new EditorInspectorViewStyle());
-            services.Singleton<IFactory<EditorInspectorView>>(r => new Factory<EditorInspectorView>(() =>
+            services.ViewFactory<IEditorInspectorView>(r => new Factory<IEditorInspectorView>(() =>
                 EditorInspectorView.Create(r.Resolve<EditorInspectorViewModel>()!, r.Resolve<IViewStyle<EditorInspectorView>>()!)));
             if (!services.Exist<IViewStyle<EditorTransformView>>()) services.Singleton<IViewStyle<EditorTransformView>>(_ => new EditorTransformViewStyle());
-            services.Singleton<IFactory<EditorTransformView>>(r => new Factory<EditorTransformView>(() =>
-                new(r.Resolve<EditorInspectorViewModel>()!, r.Resolve<IViewStyle<EditorTransformView>>()!, !previewInStatusBar)));
+            services.ViewFactory<IEditorTransformView>(r => new Factory<IEditorTransformView>(() =>
+                new EditorTransformView(r.Resolve<EditorInspectorViewModel>()!, r.Resolve<IViewStyle<EditorTransformView>>()!, !previewInStatusBar)));
         });
         return context;
     }

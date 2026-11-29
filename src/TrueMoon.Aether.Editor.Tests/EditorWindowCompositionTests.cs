@@ -8,6 +8,10 @@ using TrueMoon.Aether.Runtime.Sessions;
 using TrueMoon.Aether.Editor.Tooling;
 using TrueMoon.Aether.Editor.Tooling.Documents;
 using TrueMoon.Aether.Editor.UI;
+using TrueMoon.Aether.Editor.UI.Diagnostics;
+using TrueMoon.Aether.Editor.UI.Documents;
+using TrueMoon.Aether.Editor.UI.Editing;
+using TrueMoon.Aether.Editor.UI.Hierarchy;
 using TrueMoon.Aether.Tooling.Hosting;
 using TrueMoon.Aether.Tooling.Projects;
 using TrueMoon.Aether.Tooling.Scenes;
@@ -31,15 +35,15 @@ public sealed class EditorWindowCompositionTests
         using var app = EditorWindowTestGraph.Build(files, runtime, microsoft, context =>
         {
             context.Services(services => services.Singleton<EditorViewModel>(_ => h.Model)
-                .Singleton<EditorDocumentViewModel>(_ => h.Documents).Singleton<IFactory<EditorView>>(_ => h.Views)
+                .Singleton<EditorDocumentViewModel>(_ => h.Documents).ViewFactory<IEditorView>(_ => h.Views)
                 .Singleton<IViewStyle<EditorMainWindow>>(_ => h.RootStyle));
         }, context => context.UseAetherEditorWindow(EditorWindowTestGraph.Fonts));
         Assert.Equal(0, h.ViewCreations); Assert.Equal(0, h.RootStyle.Configurations); Assert.Equal(0, runtime.Launches);
-        var factory = app.Services.Resolve<IFactory<EditorMainWindow, EditorMainWindowArguments>>()!;
-        Assert.Same(factory, app.Services.Resolve<IFactory<EditorMainWindow, EditorMainWindowArguments>>());
+        var factory = app.Services.Resolve<IFactory<IEditorMainWindow, EditorMainWindowArguments>>()!;
+        Assert.Same(factory, app.Services.Resolve<IFactory<IEditorMainWindow, EditorMainWindowArguments>>());
         Assert.Same(h.RootStyle, app.Services.Resolve<IViewStyle<EditorMainWindow>>());
-        var first = factory.Create(new("First", new(1280, 800)))!;
-        var second = factory.Create(new("Second", new(1500, 900)))!;
+        var first = (EditorMainWindow)factory.Create(new("First", new(1280, 800)))!;
+        var second = (EditorMainWindow)factory.Create(new("Second", new(1500, 900)))!;
         Assert.Same(h.Model, first.DataContext); Assert.Same(h.Model, second.EditorView.DataContext);
         Assert.NotSame(first.EditorView, second.EditorView); Assert.Equal(2, h.ViewCreations); Assert.Equal(0, h.RootStyle.Configurations);
         Assert.Equal(0, h.ViewStyle.Configurations);
@@ -58,16 +62,20 @@ public sealed class EditorWindowCompositionTests
     public void BothProviders_EmbeddedCompositionRetainsRawFactoryAndRegistersNoStandaloneRoot(bool microsoft)
     {
         using var files = new ProjectFixture(); var runtime = new EditorWindowNeverRuntime();
-        using var app = EditorWindowTestGraph.Build(files, runtime, microsoft, after: context => context.Services(services =>
+        using var app = EditorWindowTestGraph.Build(files, runtime, microsoft, after: context =>
         {
-            Assert.False(services.Exist<EditorWindow>());
-            Assert.False(services.Exist<IViewStyle<EditorMainWindow>>());
-            Assert.False(services.Exist<IFactory<EditorMainWindow, EditorMainWindowArguments>>());
-        }));
-        var view = app.Services.Resolve<IFactory<EditorView>>()!.Create()!;
+            context.Services(services =>
+            {
+                Assert.False(services.Exist<EditorWindow>());
+                Assert.False(services.Exist<IViewStyle<EditorMainWindow>>());
+                Assert.False(services.Exist<IFactory<IEditorMainWindow, EditorMainWindowArguments>>());
+            });
+            DocumentUiFixture.ConfigureHeadless(context);
+        });
+        var view = (EditorView)app.Services.Resolve<IFactory<IEditorView>>()!.Create()!;
         Assert.False((object)view is Window); Assert.Null(view.Parent); Assert.False(view.IsAttached);
         Assert.Null(view.Child);
-        using var ui = InspectorFixture.Ui(view); ui.Update();
+        using var ui = DocumentUiFixture.HostedUi(app, view); ui.Update();
         Assert.NotNull(view.Child);
         app.Services.Resolve<EditorSession>()!.Present(ui, view);
         Assert.Same(view, ui.Root); Assert.Same(app.Services.Resolve<EditorViewModel>(), view.DataContext);
@@ -85,10 +93,10 @@ public sealed class EditorWindowCompositionTests
     {
         using var files = new ProjectFixture(); var runtime = new EditorWindowNeverRuntime(); var calls = 0;
         EditorMainWindowArguments? seen = null; SilkUiWindowOptions configured = null!;
-        IFactory<EditorMainWindow, EditorMainWindowArguments> factory = new Factory<EditorMainWindow, EditorMainWindowArguments>(arguments =>
+        IFactory<IEditorMainWindow, EditorMainWindowArguments> factory = new Factory<IEditorMainWindow, EditorMainWindowArguments>(arguments =>
         { calls++; seen = arguments; return null!; });
         var app = EditorWindowTestGraph.Build(files, runtime, microsoft,
-            context => context.Services(services => services.Singleton<IFactory<EditorMainWindow, EditorMainWindowArguments>>(_ => factory)),
+            context => context.Services(services => services.Singleton<IFactory<IEditorMainWindow, EditorMainWindowArguments>>(_ => factory)),
             context => context.UseAetherEditorWindow(EditorWindowTestGraph.Fonts, options =>
             {
                 configured = options;
@@ -97,7 +105,7 @@ public sealed class EditorWindowCompositionTests
         Exception? startup = null;
         try
         {
-            Assert.Same(factory, app.Services.Resolve<IFactory<EditorMainWindow, EditorMainWindowArguments>>()); Assert.Equal(0, calls);
+            Assert.Same(factory, app.Services.Resolve<IFactory<IEditorMainWindow, EditorMainWindowArguments>>()); Assert.Equal(0, calls);
             configured.Title = "changed after setup"; configured.Width = 1; configured.Height = 2;
             var hosted = app.Services.Resolve<HostedUiWindow>()!;
             startup = Record.Exception(() => DocumentUiFixture.Wait(hosted.StartAsync()));
@@ -118,7 +126,7 @@ public sealed class EditorWindowCompositionTests
         SilkUiWindowOptions configured = null!; Element? callbackContent = null; var callbackCalls = 0;
         var rootFactoryCalls = 0;
         var app = EditorWindowTestGraph.Build(files, runtime, false, context => context.Services(services => services
-            .Singleton<IFactory<EditorMainWindow, EditorMainWindowArguments>>(_ => new Factory<EditorMainWindow, EditorMainWindowArguments>(_ => { rootFactoryCalls++; return null!; }))),
+            .Singleton<IFactory<IEditorMainWindow, EditorMainWindowArguments>>(_ => new Factory<IEditorMainWindow, EditorMainWindowArguments>(_ => { rootFactoryCalls++; return null!; }))),
             context => context.UseAetherEditorWindow(EditorWindowTestGraph.Fonts, options =>
             {
                 options.Title = "Custom Editor"; configured = options;
@@ -133,13 +141,23 @@ public sealed class EditorWindowCompositionTests
             var projects = app.Services.Resolve<EditorProjects>()!; DocumentUiFixture.Wait(projects.OpenAsync(files.Manifest));
             DocumentUiFixture.Wait(projects.Active!.Documents!.NewAsync(DocumentData.Scene()));
             var documents = app.Services.Resolve<EditorDocumentViewModel>()!; documents.Refresh();
-            var root = new EditorMainWindow(app.Services.Resolve<EditorViewModel>()!, documents, app.Services.Resolve<IFactory<EditorView>>()!,
+            var root = new EditorMainWindow(app.Services.Resolve<EditorViewModel>()!, documents, app.Services.Resolve<IFactory<IEditorView>>()!,
                 app.Services.Resolve<IViewStyle<EditorMainWindow>>()!, new("Custom Editor", new(1280, 800)));
             var close = 0; var frame = WindowFrame.CreateDefault(root.Title, root);
             Assert.Null(root.Child); Assert.Null(root.EditorView.Parent);
             var overlays = root.EditorView.Overlays;
             configured.ConfigureDefaultTitleBar!(frame.DefaultTitleBar!, root, () => close++);
-            using var ui = InspectorFixture.Ui(frame); ui.Update();
+            // Borrow the App's panel factories for a distinct CPU-only session.
+            using var rasterApp = App.Build(context =>
+            {
+                context.Services(services => services
+                    .ViewFactory<IEditorHierarchyView>(_ => app.Services.Resolve<IFactory<IEditorHierarchyView>>()!)
+                    .ViewFactory<IEditorDocumentView>(_ => app.Services.Resolve<IFactory<IEditorDocumentView>>()!)
+                    .ViewFactory<IEditorInspectorView>(_ => app.Services.Resolve<IFactory<IEditorInspectorView>>()!)
+                    .ViewFactory<IEditorDiagnosticsView>(_ => app.Services.Resolve<IFactory<IEditorDiagnosticsView>>()!));
+                DocumentUiFixture.ConfigureHeadless(context);
+            });
+            using var ui = InspectorFixture.HostedUi(rasterApp, frame); ui.Update();
             Assert.Same(root.EditorView, root.Child); Assert.Same(overlays, root.EditorView.Child);
             var expected = "Custom Editor · " + files.Resolved.Description.Name + " · Новая сцена *";
             Assert.Equal(expected, root.Title); Assert.Equal(expected, root.EditorView.Header!.Caption.Value);
@@ -166,8 +184,8 @@ public sealed class EditorWindowCompositionTests
     {
         using var files = new ProjectFixture(); var runtime = new EditorWindowNeverRuntime(); var roots = 0;
         var error = Record.Exception(() => EditorWindowTestGraph.Build(files, runtime, false,
-            context => context.Services(services => services.Singleton<IFactory<EditorMainWindow, EditorMainWindowArguments>>(_ =>
-                new Factory<EditorMainWindow, EditorMainWindowArguments>(_ => { roots++; return null!; }))),
+            context => context.Services(services => services.Singleton<IFactory<IEditorMainWindow, EditorMainWindowArguments>>(_ =>
+                new Factory<IEditorMainWindow, EditorMainWindowArguments>(_ => { roots++; return null!; }))),
             context => context.UseAetherEditorWindow(EditorWindowTestGraph.Fonts, window => { window.Width = width; window.Height = height; })));
         Assert.IsType<ArgumentOutOfRangeException>(error); Assert.Equal(0, roots); Assert.Equal(0, runtime.Launches);
         Assert.False(Directory.Exists(Path.Combine(files.Root, "reports")));

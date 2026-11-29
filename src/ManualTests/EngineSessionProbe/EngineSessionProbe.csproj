@@ -15,6 +15,8 @@
     <ProjectReference Include="../../TrueMoon.Mithril/TrueMoon.Mithril.csproj" />
     <ProjectReference Include="../../TrueMoon.Enerit/TrueMoon.Enerit.csproj" />
     <ProjectReference Include="../../TrueMoon.Alloy.Hosting/TrueMoon.Alloy.Hosting.csproj" />
+    <ProjectReference Include="../../TrueMoon.Argentis.Generator/TrueMoon.Argentis.Generator.csproj"
+                      ReferenceOutputAssembly="false" OutputItemType="Analyzer" PrivateAssets="all" />
     <ProjectReference Include="../../TrueMoon.Cobalt.Generator/TrueMoon.Cobalt.Generator.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
   </ItemGroup>
   <ItemGroup>

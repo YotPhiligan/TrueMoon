@@ -1,8 +1,8 @@
 using TrueMoon.Argentis.Styling;
+using TrueMoon.Argentis.Painting;
 using TrueMoon.Argentis.Views;
 using TrueMoon.Aether.Runtime;
 using System.Buffers.Binary;
-using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Reflection;
 using System.Security.Cryptography;
@@ -29,6 +29,7 @@ using TrueMoon.Dependencies;
 using TrueMoon.Diagnostics;
 using TrueMoon.Aether.Editor.UI.Diagnostics;
 using TrueMoon.Aether.Editor.Tooling.Diagnostics;
+using TrueMoon.Alloy.Hosting;
 using TrueMoon.Alloy.Runtime;
 using TrueMoon.Extensions.DependencyInjection;
 
@@ -75,57 +76,70 @@ internal static class Program
             {
                 o.HostContractId = new('0', 64); o.GameBuildId = BuildIdentity.PreviewId; o.ReportDirectory = directory;
             });
+            c.UseAlloy(options => options.UseRenderer(() => new HeadlessBackend()).UseExternalHost());
         }).Build();
         app.StartAsync().GetAwaiter().GetResult();
         var service = app.Services.Resolve<PackageService>()!;
         Check(ReferenceEquals(service.Dependency, app.Services.Resolve<PackageDependency>()), "Constructor DI changed.");
-        var factory = app.Services.Resolve<IFactory<EditorView>>()!;
-        var controls = new UiControlFactories();
-        var owner = Environment.CurrentManagedThreadId;
-        var posted = new ConcurrentQueue<Action>();
-        var first = factory.Create()!; var second = factory.Create()!;
-        try
-        {
-            Attach(first); Attach(second);
-            var firstInspector = first.Inspector ?? throw new InvalidOperationException("First attached View has no inspector.");
-            var secondInspector = second.Inspector ?? throw new InvalidOperationException("Second attached View has no inspector.");
-            Check(!ReferenceEquals(firstInspector, secondInspector), "View factory shared an owned inspector.");
-            Check(ReferenceEquals(first.DataContext, second.DataContext), "Views do not borrow the App model.");
-            first.Dispose();
-            Check(first.IsDisposed && firstInspector.IsDisposed && second.IsAttached && !secondInspector.IsDisposed, "View cleanup crossed ownership.");
-            using var third = factory.Create()!;
-            Attach(third);
-            Check(third.Inspector is { IsAttached: true } thirdInspector && !ReferenceEquals(thirdInspector, secondInspector) &&
-                ReferenceEquals(third.DataContext, second.DataContext), "Disposed View prevented a new tree over the borrowed model.");
-            var store = app.Services.Resolve<ISceneDocumentStore>()!;
-            var scene = new SceneDocument(new(Guid.NewGuid()), 17, [], [], []);
-            var path = Path.Combine(directory, "scene.aetherscene");
-            var stamp = store.WriteAsync(path, scene, null).GetAwaiter().GetResult();
-            var read = store.ReadAsync(path).GetAwaiter().GetResult();
-            Check(read.Document.Id == scene.Id && read.Document.Revision == 17 && read.Stamp == stamp, "Shared scene roundtrip changed.");
-            try { store.WriteAsync(path, scene, null).GetAwaiter().GetResult(); throw new InvalidOperationException("Create overwrote the scene."); }
-            catch (SceneFileConflictException) { }
-            app.StopAsync().GetAwaiter().GetResult();
-            Check(app.Services.Resolve<EditorProjects>()!.IsClosed && app.Services.Resolve<EditorDocumentCommands>()!.Read().Closed,
-                "Editor App did not close project/document owners.");
-            app.Dispose();
-            Check(!second.IsDisposed, "App disposed a parent-owned View.");
-            Check(typeof(EditorView).Assembly.EntryPoint == null, "Editor package contains an executable.");
-            var generated = Assembly.GetExecutingAssembly().GetTypes().Where(t => t.Namespace?.StartsWith("TrueMoon.Generated", StringComparison.Ordinal) == true)
-                .Select(t => t.FullName!).ToArray();
-            Check(generated.Any(n => n.Contains("PackageEchoInvocation", StringComparison.Ordinal)), "Consumer Enerit generation did not run.");
-            return new { Views = 3, BorrowedModelPreserved = true, ParentOwnsView = true, SceneRevision = read.Document.Revision,
-                SceneSha256 = Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(path))), ConflictRejected = true,
-                GeneratedTypes = generated, ThemeType = typeof(Theme).FullName, StyleType = typeof(EditorViewStyle).FullName };
-        }
-        finally { first.Dispose(); second.Dispose(); }
+        var factory = app.Services.Resolve<IFactory<IEditorView>>()!;
+        var sessions = app.Services.Resolve<IUiSessionFactory>()!;
+        using var first = (EditorView)factory.Create()!; using var second = (EditorView)factory.Create()!;
+        using var firstUi = sessions.Create(first, new HeadlessTarget(), new(1280, 800));
+        using var secondUi = sessions.Create(second, new HeadlessTarget(), new(1280, 800));
+        firstUi.Update(); secondUi.Update();
+        var firstInspector = first.Inspector ?? throw new InvalidOperationException("First attached View has no inspector.");
+        var secondInspector = second.Inspector ?? throw new InvalidOperationException("Second attached View has no inspector.");
+        var firstHierarchy = first.Hierarchy ?? throw new InvalidOperationException("First attached View has no hierarchy.");
+        var secondHierarchy = second.Hierarchy ?? throw new InvalidOperationException("Second attached View has no hierarchy.");
+        Check(!ReferenceEquals(firstHierarchy, secondHierarchy) && ReferenceEquals(firstHierarchy.DataContext, secondHierarchy.DataContext),
+            "Hierarchy views must be distinct and borrow the same App model.");
+        Check(!ReferenceEquals(firstInspector, secondInspector), "View factory shared an owned inspector.");
+        Check(ReferenceEquals(first.DataContext, second.DataContext), "Views do not borrow the App model.");
+        firstUi.Dispose();
+        Check(first.IsDisposed && firstInspector.IsDisposed && second.IsAttached && !secondInspector.IsDisposed, "View cleanup crossed ownership.");
+        using var third = (EditorView)factory.Create()!;
+        using var thirdUi = sessions.Create(third, new HeadlessTarget(), new(1280, 800));
+        thirdUi.Update();
+        Check(third.Inspector is { IsAttached: true } thirdInspector && !ReferenceEquals(thirdInspector, secondInspector) &&
+            ReferenceEquals(third.DataContext, second.DataContext), "Disposed View prevented a new tree over the borrowed model.");
+        var store = app.Services.Resolve<ISceneDocumentStore>()!;
+        var scene = new SceneDocument(new(Guid.NewGuid()), 17, [], [], []);
+        var path = Path.Combine(directory, "scene.aetherscene");
+        var stamp = store.WriteAsync(path, scene, null).GetAwaiter().GetResult();
+        var read = store.ReadAsync(path).GetAwaiter().GetResult();
+        Check(read.Document.Id == scene.Id && read.Document.Revision == 17 && read.Stamp == stamp, "Shared scene roundtrip changed.");
+        try { store.WriteAsync(path, scene, null).GetAwaiter().GetResult(); throw new InvalidOperationException("Create overwrote the scene."); }
+        catch (SceneFileConflictException) { }
+        using var unshown = (EditorView)factory.Create()!;
+        thirdUi.Dispose(); secondUi.Dispose();
+        app.StopAsync().GetAwaiter().GetResult();
+        Check(app.Services.Resolve<EditorProjects>()!.IsClosed && app.Services.Resolve<EditorDocumentCommands>()!.Read().Closed,
+            "Editor App did not close project/document owners.");
+        app.Dispose();
+        Check(!unshown.IsDisposed, "App disposed a caller-owned View that was never shown.");
+        Check(typeof(EditorView).Assembly.EntryPoint == null, "Editor package contains an executable.");
+        var generated = Assembly.GetExecutingAssembly().GetTypes().Where(t => t.Namespace?.StartsWith("TrueMoon.Generated", StringComparison.Ordinal) == true)
+            .Select(t => t.FullName!).ToArray();
+        Check(generated.Any(n => n.Contains("PackageEchoInvocation", StringComparison.Ordinal)), "Consumer Enerit generation did not run.");
+        return new { Views = 3, BorrowedModelPreserved = true, ParentOwnsView = true, SceneRevision = read.Document.Revision,
+            SceneSha256 = Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(path))), ConflictRejected = true,
+            GeneratedTypes = generated, ThemeType = typeof(Theme).FullName, StyleType = typeof(EditorViewStyle).FullName };
+    }
 
-        void Attach(EditorView view)
-        {
-            view.Attach(() => Check(Environment.CurrentManagedThreadId == owner, "Headless View left its owner thread."),
-                posted.Enqueue, detaching: null, controls);
-            while (posted.TryDequeue(out var work)) work();
-        }
+    private sealed class HeadlessTarget : UiRenderTarget;
+    private sealed class HeadlessBackend : IRenderBackend
+    {
+        public IUiRenderSurface CreateSurface(UiRenderTarget target, UiViewport viewport) => new HeadlessSurface();
+    }
+
+    private sealed class HeadlessSurface : IUiRenderSurface, ITextLayoutService
+    {
+        public ITextLayoutService TextLayout => this;
+        public Size Measure(string text, float fontSize, string fontFamily) => new(text.Length * fontSize / 2, fontSize);
+        public void VerifyAvailable() { }
+        public void Resize(UiViewport viewport) { }
+        public void Render(Element root, UiViewport viewport, UiPresenters? presenters = null) { }
+        public void Dispose() { }
     }
 
     private static async Task<object> RuntimeProof(string runtimePath, string gameProject, string directory, bool microsoft)

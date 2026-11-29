@@ -5,7 +5,7 @@ This package has no Tooling/compiler/project dependency.
 
 Use `IAppConfigurationContext.UseAetherEditorUi(PlayerStart, Action<RuntimeOptions>)`
 in the consumer App. Prepared artifact/scene and matching runtime identity are explicit.
-The module registers one borrowed-runtime session, model, style and `IFactory<EditorView>`.
+The module registers one borrowed-runtime session, model, style and `IFactory<IEditorView>`.
 Optional `UseAetherEditorUiWindow(fonts)` provides the standard Windows/OpenGL host.
 `UseConfiguredAetherEditorUi` binds the exact `RuntimeConfigurationSchemas.Engine`;
 `UseConfiguredAetherEditorUiWindow` binds `EditorUiConfigurationSchemas.Window`
@@ -86,11 +86,17 @@ hint waits for a resize to update layout before it can open.
 In `1.2611.28.16-alpha`, the header's `DataContext` is its window-specific
 `EditorHeaderViewModel`. It supplies the menu groups, shared commands, caption
 and accessible description. The standard Tooling registration constructs a
-fresh model per window through `IFactory<EditorHeaderViewModel, EditorHeaderModelArguments>`.
+fresh model per window through `IFactory<IEditorHeaderViewModel, EditorHeaderModelArguments>`.
 Rebuild applications that consumed the former `View<IEditorViewModel>` base
 and use the header model for commands and caption data. The direct constructors
 and command accessors remain available. The menu and command identities belong
 to the model supplied at header creation.
+
+In `1.2611.29.1-alpha`, resolve editor factories by interface. An embedded host
+passes the created `IEditorView` to `RuntimeEditorSession.Present`; the factory
+product is an Argentis View that the host owns. The window can read Canvas and
+Overlays before the view attaches. Code inspecting implementation-specific UI
+parts can cast the product to `EditorView` when using the default registration.
 
 In `1.2611.26.12-alpha`, `EditorView` builds its layout and configured panels on
 first attachment. Only `Canvas`, `Overlays` and `DataContext` are prepared for

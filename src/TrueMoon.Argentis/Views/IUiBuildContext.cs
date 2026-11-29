@@ -8,6 +8,31 @@ public interface IUiBuildContext<TData>
     /// <summary>The borrowed view context, when the layout declares a data type.</summary>
     IDataContext<TData>? DataContext { get; }
 
+    /// <summary>Creates a fresh child using the session's registration for its application contract.</summary>
+    /// <typeparam name="TView">The registered view contract.</typeparam>
+    /// <returns>A child to include in the returned tree.</returns>
+    UiView<TView> View<TView>() where TView : class, IView;
+
+    /// <summary>Creates a view through an explicit factory with arguments that belong to this composition.</summary>
+    /// <typeparam name="TView">The application-facing view contract.</typeparam>
+    /// <typeparam name="TArguments">The supplied creation arguments.</typeparam>
+    /// <param name="factory">The borrowed factory.</param>
+    /// <param name="arguments">The arguments for this view.</param>
+    /// <returns>A child to include in the returned tree.</returns>
+    UiView<TView> View<TView, TArguments>(IFactory<TView, TArguments> factory, TArguments arguments) where TView : class, IView;
+
+    /// <summary>Transfers an already constructed view to the same build transaction as its other children.</summary>
+    /// <typeparam name="TView">The application-facing view contract.</typeparam>
+    /// <param name="view">A view that this build may adopt, such as a direct constructor dependency.</param>
+    /// <returns>A child to include in the returned tree.</returns>
+    UiView<TView> AdoptView<TView>(TView view) where TView : class, IView;
+
+    /// <summary>Creates a child for the declared model contract and borrows the exact model instance.</summary>
+    /// <typeparam name="TModel">The model contract registered for composition.</typeparam>
+    /// <param name="model">The model to pass to the child view.</param>
+    /// <returns>The child root to include in the returned tree.</returns>
+    UiControl<View, TData> Content<TModel>(TModel model) where TModel : class, IViewModel;
+
     /// <summary>Creates a fresh control with access to the view's current data context.</summary>
     UiControl<TControl, TData> Create<TControl>() where TControl : Element;
 

@@ -98,7 +98,7 @@ internal static class OutpostHudProof
             await Wait(() => player.CopiedFrames > after);
             await OnFrame(ui =>
             {
-                var frame = ((PlayerView)ui.Root).Canvas.Drawn!;
+                var frame = ((IPlayerView)ui.Root).Canvas.Drawn!;
                 Check(frame.Presentation.Surface.Transport == TrueMoon.Aether.Runtime.Frames.ViewportTransportKind.Gpu, "Expected a GPU frame.");
                 using var image = ((SkiaOpenGLSurface)ui.Rendering).ReadbackImage();
                 using var png = image.Encode(SKEncodedImageFormat.Png, 100);

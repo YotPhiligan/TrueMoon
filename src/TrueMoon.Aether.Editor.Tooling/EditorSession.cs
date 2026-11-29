@@ -76,10 +76,11 @@ public sealed class EditorSession : IStartable, IStoppable
     /// <summary>Updates a borrowed editor view after presentation, including frame acknowledgement and document focus.</summary>
     /// <param name="ui">The parent-owned UI session.</param>
     /// <param name="view">A live view created by this App's editor factory.</param>
-    public void Present(UiSession ui, EditorView view)
+    public void Present(UiSession ui, IEditorView view)
     {
         ArgumentNullException.ThrowIfNull(ui); ArgumentNullException.ThrowIfNull(view);
-        view.VerifyAccess();
+        if (view is not TrueMoon.Argentis.Views.View visual) throw new ArgumentException("Expected an Argentis View.", nameof(view));
+        visual.VerifyAccess();
         if (!ReferenceEquals(view.DataContext, _model)) throw new ArgumentException("View belongs to another editor App.", nameof(view));
         if(_controllers!=null)view.EnsureViewportController(_controllers);
         view.ViewportController?.Observe(ui);
@@ -113,16 +114,18 @@ public sealed class EditorSession : IStartable, IStoppable
         }
         view.Canvas.EmptyText = _projects.Active?.Documents?.Read().Content == null
             ? "Соберите проект и запустите сцену" : "Откройте Edit Preview в строке состояния";
-        view.Documents?.SynchronizeFocus(ui);
+        view.SynchronizeDocumentFocus(ui);
         view.ViewportController?.TranslationPresentationChanged();
     }
 
     /// <summary>Reads an actual receipt admitted by the current runtime/camera and this view's drawn layout. Does not acknowledge another frame.</summary>
     /// <param name="view">Live App-local view on its UI owner.</param><returns>Ready semantic receipt, or null while pending/stale/hidden/foreign.</returns>
-    public PreviewPresentedView? ReadPresentedView(EditorView view)
+    public PreviewPresentedView? ReadPresentedView(IEditorView view)
     {
-        ArgumentNullException.ThrowIfNull(view); view.VerifyAccess();
-        if (!ReferenceEquals(view.DataContext,_model) || view.IsDisposed || view.ViewportController?.IsActive==false) return null;
+        ArgumentNullException.ThrowIfNull(view);
+        if (view is not TrueMoon.Argentis.Views.View visual) throw new ArgumentException("Expected an Argentis View.", nameof(view));
+        visual.VerifyAccess();
+        if (!ReferenceEquals(view.DataContext,_model) || visual.IsDisposed || view.ViewportController?.IsActive==false) return null;
         var receipt = _engine.Preview.PresentedView;
         return receipt != null && _engine.Preview.IsCurrent(receipt) &&
             (view.ViewportController is EditorViewportController controller ? controller.MatchesPreview(receipt.State.Context) :

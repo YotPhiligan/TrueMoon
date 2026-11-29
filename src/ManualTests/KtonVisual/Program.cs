@@ -1,4 +1,3 @@
-using TrueMoon.Argentis.Styling;
 using System.Text.Json;
 using TrueMoon.Aether.Kton.Runtime;
 using TrueMoon.Aether.Runtime;
@@ -59,16 +58,15 @@ internal static class Program
             services.Singleton<IFactory<VisualSession>>(resolver=>
             {var games=resolver.Resolve<IFactory<PrimitiveGameSession>>()!;return new Factory<VisualSession>(()=>new(games));});
             services.Singleton<IFactory<FrameSource,VisualSession>>(_=>new Factory<FrameSource,VisualSession>(session=>new(session)));
-            services.Singleton<Controls>(_=>new());services.Singleton<VisualData>(_=>new());
-            services.Singleton<IViewStyle<VisualView>>(_=>new VisualStyle());
-            services.Singleton<IFactory<VisualView>>(resolver=>
-            {var data=resolver.Resolve<VisualData>();var input=resolver.Resolve<Controls>();var style=resolver.Resolve<IViewStyle<VisualView>>();return new Factory<VisualView>(()=>new(data,input,style));});
+            services.Singleton<Controls>(_ => new());
+            services.View<IVisualView, VisualView>(options => options.With<VisualStyle>().With<IVisualViewModel, VisualViewModel>())
+                .ViewFor<IVisualView, IVisualViewModel>();
         });
     }
     internal static void ConfigureWindow(IAppConfigurationContext context)
     {
         var fonts=SkiaFontCatalog.Load("Noto Sans",new Dictionary<string,string>{{"Noto Sans",Path.Combine(AppContext.BaseDirectory,"Assets/Fonts/NotoSans-Regular.ttf")}});
-        context.UsePresentation<VisualView>(options=>
+        context.UsePresentation<IVisualView>(options=>
         {
             options.ConfigurePresenters(VisualPresenters.Configure).UseSkiaOpenGL(fonts);options.UseSilkWindow(window=>{window.Width=1000;window.Height=690;window.Title="Kton visual acceptance";});
         });
@@ -81,8 +79,8 @@ internal static class Program
             {
                 var window=resolver.Resolve<HostedUiWindow>()!;var gpu=resolver.Resolve<GpuResourceHost>()!;
                 var surfaces=resolver.Resolve<IFactory<GpuLocalSurfaceSession,GpuLocalSurfaceRequest>>()!;
-                var data=resolver.Resolve<VisualData>()!;var controls=resolver.Resolve<Controls>()!;
-                return new Factory<VisualHost,VisualHostArguments>(arguments=>new(window,arguments.Session,arguments.Source,gpu,surfaces,data,controls,arguments.Directory,arguments.Verify));
+                var model=resolver.Resolve<IVisualViewModel>()!;var controls=resolver.Resolve<Controls>()!;
+                return new Factory<VisualHost,VisualHostArguments>(arguments=>new(window,arguments.Session,arguments.Source,gpu,surfaces,model,controls,arguments.Directory,arguments.Verify));
             });
         });
     }

@@ -10,7 +10,7 @@ window uses `UseAetherEditorWindow` / `UseConfiguredAetherEditorWindow`.
 Existing typed options, exact schema instances/keys, factory overrides and
 open/edit/save/build/play/stop/Save-Discard-Cancel behavior are retained.
 
-The standard `IFactory<EditorMainWindow, EditorMainWindowArguments>` and the
+The standard `IFactory<IEditorMainWindow, EditorMainWindowArguments>` and the
 header callback still receive their existing arguments. Before attachment, use
 `EditorMainWindow.EditorView`, not `Window.Child`, to reach the editor and
 its overlay host. The window adopts that same editor at attachment; wrapper
@@ -24,7 +24,7 @@ call `EditorSession.Present` after presentation and drain before context release
 Selection/camera/draft/history ownership and stale-generation fences remain in adapters.
 
 `UseAetherEditorDiagnostics` retains one App-owned concrete model and an
-overrideable `IFactory<EditorDiagnosticsView>`. The factory hands the model
+overrideable `IFactory<IEditorDiagnosticsView>`. The factory hands the model
 and registered style to a parent-owned console without a second DI lifetime
 registration for the presentation interface.
 

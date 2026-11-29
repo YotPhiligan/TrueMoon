@@ -10,6 +10,45 @@ internal sealed class UiBuildContext<TData>(View view, IUiControlFactories facto
 
     public IDataContext<TData>? DataContext => context;
 
+    public UiView<TView> View<TView>() where TView : class, IView
+    {
+        VerifyOpen();
+        var contract = Catalog(typeof(TView)).CreateView<TView>();
+        return new(contract, Track(RequireChildView(contract)).Element);
+    }
+
+    public UiView<TView> View<TView, TArguments>(IFactory<TView, TArguments> factory, TArguments arguments) where TView : class, IView
+    {
+        VerifyOpen();
+        ArgumentNullException.ThrowIfNull(factory);
+        var contract = factory.Create(arguments);
+        return new(contract!, Track(RequireChildView(contract)).Element);
+    }
+
+    public UiView<TView> AdoptView<TView>(TView view) where TView : class, IView
+    {
+        return new(view, Adopt(RequireChildView(view)).Element);
+    }
+
+    public UiControl<View, TData> Content<TModel>(TModel model) where TModel : class, IViewModel
+    {
+        VerifyOpen();
+        ArgumentNullException.ThrowIfNull(model);
+        return Track(RequireChildView(Catalog(typeof(TModel)).CreateContent(model)));
+    }
+
+    private View RequireChildView(IView? contract)
+    {
+        var child = ViewCreation.RequireView(contract);
+        for (Element? ancestor = view; ancestor != null; ancestor = ancestor.Parent)
+            if (ReferenceEquals(child, ancestor))
+                throw new InvalidOperationException("A composition cannot create or adopt its own view or an ancestor.");
+        return child;
+    }
+
+    private IUiViewCatalog Catalog(Type contract) => factories as IUiViewCatalog
+        ?? throw new InvalidOperationException($"View composition for '{contract}' requires an application view catalog on the UI session.");
+
     public UiControl<TControl, TData> Create<TControl>() where TControl : Element
     {
         VerifyOpen();
@@ -45,8 +84,8 @@ internal sealed class UiBuildContext<TData>(View view, IUiControlFactories facto
         if (control is not { Parent: null, IsAttached: false })
             throw new InvalidOperationException("Only a live, unowned control can be adopted by the build context.");
         var ownership = control.DependencyOwnership;
-        if (ownership?.DraftOwner is { } owner && !ReferenceEquals(owner, view))
-            throw new InvalidOperationException("The draft belongs to another view.");
+        if (ownership != null && !ReferenceEquals(ownership.DraftOwner, view))
+            throw new InvalidOperationException("The draft belongs to another view or its owner has not completed construction.");
         if (!_drafts.Add(control))
             throw new InvalidOperationException("A control can be adopted by the build context only once.");
         ownership?.Release(control);

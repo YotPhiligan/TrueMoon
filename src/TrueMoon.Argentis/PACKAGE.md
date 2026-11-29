@@ -38,6 +38,15 @@ current attachment, so a refresh queued before detach never applies after reatta
 a repeated equal request costs 0 µs and 24 bytes instead of a full branch rebuild
 (`docs/alloy/PERFORMANCE_BASELINE.md#uia45-conditional-slot-2026-11-27`).
 
+Application-facing Views can implement their own `IView<TModel>` interface.
+`IViewModel` extends `INotifyPropertyChanged`; `ViewModel` implements it.
+`View<TData>` still accepts ordinary data. With an Alloy Hosting catalog,
+`ui.View<TView>()` creates a child by interface, `ui.Content(model)` uses the
+exact declared model contract, and `ui.BindContent(data => data.Selected)`
+follows selection and context changes. The slot retains the child for the same
+model reference, releases it for null, and reports factory or attachment
+failure without replacing sibling content. The View tree never owns the model.
+
 `NumberBox.AdjustmentEnabled` opts into Up/Down stepping and pointer dragging on
 its prefix or geometric marker. Configure NumericKind, Step and inclusive bounds;
 invalid/nonfinite/overflow values are rejected without coercion or clamping.

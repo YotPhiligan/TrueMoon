@@ -398,8 +398,8 @@ public abstract class Element : PropertiesBase, IElement, IDisposable
         ArgumentNullException.ThrowIfNull(child);
         ObjectDisposedException.ThrowIf(child.IsDisposed, child);
         if (child.Parent != null || child.IsAttached) throw new InvalidOperationException("An element can have only one owner.");
-        if (child.DependencyOwnership?.DraftOwner is { } owner && !ReferenceEquals(owner, this))
-            throw new InvalidOperationException("A view-owned draft must be transferred by its owner.");
+        if (child.DependencyOwnership is { } ownership && !ReferenceEquals(ownership.DraftOwner, this))
+            throw new InvalidOperationException("A view-owned draft must be transferred by its owner after construction.");
         for (Element? node = this; node != null; node = node.Parent)
             if (ReferenceEquals(node, child)) throw new InvalidOperationException("An element cannot contain itself or an ancestor.");
         child.ValidateUnattachedSubtree();
@@ -472,14 +472,13 @@ public abstract class Element : PropertiesBase, IElement, IDisposable
         verifyAccess();
         ValidateUnattachedSubtree();
         if (Parent != null) throw new InvalidOperationException("Only an unowned root can be attached directly.");
-        if (DependencyOwnership?.DraftOwner != null)
-            throw new InvalidOperationException("A view-owned draft must be transferred by its owner.");
+        if (DependencyOwnership != null)
+            throw new InvalidOperationException("A view-owned draft must be transferred by its owner after construction.");
         PrepareAttachmentSubtree(controlFactories);
         if (PresentationRootForAttach is { } presentationRoot)
             Window.ValidatePresentationTree(this, presentationRoot);
         using var change = TreeChange.Acquire(this);
         AttachCore(verifyAccess, post, detaching, controlFactories, change);
-        DependencyOwnership?.Release(this);
         change.Complete();
     }
 

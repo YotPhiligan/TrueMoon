@@ -1,4 +1,7 @@
+using TrueMoon.Alloy.Hosting;
+using TrueMoon.Argentis.Input;
 using TrueMoon.Argentis.Styling;
+using TrueMoon.Argentis.Views;
 using TrueMoon.Aether.Editor.Tests.Documents;
 using TrueMoon.Aether.Editor.Tests.DocumentsUi;
 using TrueMoon.Aether.Editor.Tests.Inspector;
@@ -70,13 +73,14 @@ public sealed class AetherEditorCompositionTests
         {
             context.Services(s => s.Singleton<IViewStyle<EditorView>>(_ => style));
             context.UseAetherEditor(engine => Configure(engine, files, runtime));
+            DocumentUiFixture.ConfigureHeadless(context);
         }).Build();
-        var factory = app.Services.Resolve<IFactory<EditorView>>()!;
+        var factory = app.Services.Resolve<IFactory<IEditorView>>()!;
         var editor = app.Services.Resolve<EditorSession>()!;
         var model = app.Services.Resolve<EditorViewModel>()!;
-        using var first = factory.Create()!; using var second = factory.Create()!;
+        using var first = (EditorView)factory.Create()!; using var second = (EditorView)factory.Create()!;
         Assert.Equal(0, style.Configurations); Assert.Null(first.Child); Assert.Null(second.Child);
-        using var firstUi = DocumentUiFixture.Ui(first); using var secondUi = DocumentUiFixture.Ui(second);
+        using var firstUi = DocumentUiFixture.HostedUi(app, first); using var secondUi = DocumentUiFixture.HostedUi(app, second);
         firstUi.Update(); secondUi.Update(); editor.Present(firstUi, first); editor.Present(secondUi, second);
         var viewportState=app.Services.Resolve<EditorViewportState>()!;
         Assert.True(first.ViewportController!.IsActive);Assert.False(second.ViewportController!.IsActive);
@@ -91,7 +95,7 @@ public sealed class AetherEditorCompositionTests
         editor.Present(secondUi, second);
         Assert.True(second.ViewportController.IsActive);Assert.Equal(second.ViewportController.ViewId,viewportState.ActiveView);
         Assert.IsType<InvalidOperationException>(Complete(Task.Run(() => Record.Exception(() => editor.Present(secondUi, second)))));
-        using (var third = factory.Create()!)
+        using (var third = (EditorView)factory.Create()!)
         {
             Assert.Same(model, third.DataContext);
             Assert.Null(third.Child);
@@ -101,7 +105,9 @@ public sealed class AetherEditorCompositionTests
         Assert.Throws<ObjectDisposedException>(() => editor.ReadPresentedView(first));
         Assert.Equal(0, runtime.Launches);
         var status = app.Services.Resolve<AetherHost>()!.Editor.Status;
-        app.Dispose(); Assert.False(second.IsDisposed);
+        using var unowned = (EditorView)factory.Create()!;
+        app.Dispose();
+        Assert.True(second.IsDisposed); Assert.False(unowned.IsDisposed);
         Assert.Throws<ObjectDisposedException>(() => model.Refresh(new(SessionState.Stopped), status));
     }
 
@@ -117,6 +123,7 @@ public sealed class AetherEditorCompositionTests
             context.Services(s => s.Singleton<IProjectStore>(_ => store).Singleton<IProjectToolchain>(_ => toolchain));
             context.UseAetherEditor(engine => { Configure(engine, files, runtime); capturedEngine = engine; },
                 options => { options.ProjectPath = files.Manifest; captured = options; });
+            InspectorFixture.ConfigureRaster(context);
         }).Build();
         captured.ProjectPath = "changed.csproj"; capturedEngine.HostContractId = "invalid after setup";
         DocumentUiFixture.Wait(app.StartAsync());
@@ -128,7 +135,7 @@ public sealed class AetherEditorCompositionTests
         var editor = app.Services.Resolve<EditorSession>()!;
         var documents = app.Services.Resolve<EditorDocumentCommands>()!;
         DocumentUiFixture.Wait(project.Documents!.NewAsync(DocumentData.Scene()));
-        var view = app.Services.Resolve<IFactory<EditorView>>()!.Create()!; using var ui = InspectorFixture.Ui(view);
+        var view = (EditorView)app.Services.Resolve<IFactory<IEditorView>>()!.Create()!; using var ui = InspectorFixture.HostedUi(app, view);
         ui.Update(); editor.Present(ui, view); ui.Update();
         Assert.Equal(2, app.Services.Resolve<EditorWorkspace>()!.EntityCount);
         Assert.True(documents.Read().Document!.IsDirty); Assert.True(documents.CanExecute(DocumentCommand.Save));
@@ -140,6 +147,7 @@ public sealed class AetherEditorCompositionTests
         Assert.Null(documents.Read().Error); Assert.False(project.Documents.Read().IsDirty);
         Assert.True(File.Exists(Path.Combine(project.Project.ScenesDirectory, "saved.aetherscene")));
         Assert.True(Complete(editor.RequestCloseAsync()));
+        ui.Dispose();
         DocumentUiFixture.Wait(app.StopAsync());
         Assert.True(project.IsClosed); Assert.True(project.Documents.Read().IsClosed); Assert.Null(projects.Active);
         Assert.Equal(0, runtime.Launches);
@@ -172,22 +180,23 @@ public sealed class AetherEditorCompositionTests
         {
             context.Services(s => s.Singleton<IViewStyle<EditorView>>(_ => style));
             context.UseAetherEditor(engine => Configure(engine, files, runtime));
+            DocumentUiFixture.ConfigureHeadless(context);
         }).Build();
-        var factory = app.Services.Resolve<IFactory<EditorView>>()!;
+        var factory = app.Services.Resolve<IFactory<IEditorView>>()!;
         var model = app.Services.Resolve<EditorViewModel>();
-        using var failed = factory.Create()!;
+        using var failed = (EditorView)factory.Create()!;
         Assert.Equal(0, style.Configurations);
         Assert.Same(model, failed.DataContext); Assert.Null(failed.Child);
-        Assert.Same(style.Error, Assert.Throws<IOException>(() => DocumentUiFixture.Ui(failed)));
+        Assert.Same(style.Error, Assert.Throws<IOException>(() => DocumentUiFixture.HostedUi(app, failed)));
         Assert.Equal(1, style.Configurations);
         Assert.False(failed.IsDisposed); Assert.False(failed.IsAttached); Assert.Null(failed.Child);
         Assert.NotNull(style.UnpublishedDocuments); Assert.True(style.UnpublishedDocuments.IsDisposed);
         Assert.NotNull(style.UnpublishedInspector); Assert.True(style.UnpublishedInspector.IsDisposed);
         Assert.NotNull(style.UnpublishedHierarchy); Assert.True(style.UnpublishedHierarchy.IsDisposed);
         failed.Dispose(); Assert.True(failed.IsDisposed);
-        style.Fail = false; using var view = factory.Create()!;
+        style.Fail = false; using var view = (EditorView)factory.Create()!;
         Assert.Same(model, view.DataContext); Assert.Equal(1, style.Configurations);
-        using var ui = DocumentUiFixture.Ui(view); ui.Update(); app.Services.Resolve<EditorSession>()!.Present(ui, view);
+        using var ui = DocumentUiFixture.HostedUi(app, view); ui.Update(); app.Services.Resolve<EditorSession>()!.Present(ui, view);
         Assert.Equal(2, style.Configurations);
         Assert.NotNull(view.Documents); Assert.False(view.Documents.IsDisposed);
         Assert.False(app.Services.Resolve<EditorDocumentCommands>()!.Read().Closed); Assert.Equal(0, runtime.Launches);
@@ -277,11 +286,12 @@ public sealed class AetherEditorCompositionTests
         {
             context.Services(s => s.Singleton<IProjectStore>(_ => store).Singleton<IProjectToolchain>(_ => new EditorProjectsTests.Toolchain()));
             context.UseAetherEditor(engine => Configure(engine, first, runtime));
+            DocumentUiFixture.ConfigureHeadless(context);
         }).Build();
         DocumentUiFixture.Wait(app.StartAsync());
         var documents = app.Services.Resolve<EditorDocumentCommands>()!; var projects = app.Services.Resolve<EditorProjects>()!;
         var engine = app.Services.Resolve<AetherHost>()!; var session = app.Services.Resolve<EditorSession>()!;
-        var view = app.Services.Resolve<IFactory<EditorView>>()!.Create()!; using var ui = DocumentUiFixture.Ui(view);
+        var view = (EditorView)app.Services.Resolve<IFactory<IEditorView>>()!.Create()!; using var ui = DocumentUiFixture.HostedUi(app, view);
         ui.Update(); session.Present(ui, view); Assert.False(view.DataContext!.CanBuild);
         Assert.True(documents.Execute(DocumentCommand.OpenProject, first.Manifest)); DocumentUiFixture.Wait(documents.Pending);
         Assert.Null(documents.Read().Error); Assert.True(documents.Read().ProjectReady);
@@ -352,6 +362,48 @@ public sealed class AetherEditorCompositionTests
         public Task<IGameViewportConnection> ConnectAsync(IRuntimeLease runtime, CancellationToken token)
             => throw new InvalidOperationException("The runtime must fail before viewport connection.");
     }
+    [Theory]
+    [InlineData(false)] [InlineData(true)]
+    public void DocumentContract_CatalogReplacementIsAttachedAndDisposedByEditor(bool microsoft)
+    {
+        using var files = new ProjectFixture(); var runtime = new NeverRuntime();
+        var created = new List<ReplacementDocuments>();
+        using var app = Builder(microsoft).Setup(context =>
+        {
+            context.Services(services => services.ViewFactory<IEditorDocumentView>(resolver => new Factory<IEditorDocumentView>(() =>
+            {
+                var document = new ReplacementDocuments(resolver.Resolve<EditorDocumentViewModel>()!);
+                created.Add(document);
+                return document;
+            })));
+            context.UseAetherEditor(engine => Configure(engine, files, runtime));
+            DocumentUiFixture.ConfigureHeadless(context);
+        }).Build();
+        var shell = Assert.IsType<EditorView>(app.Services.Resolve<IFactory<IEditorView>>()!.Create());
+        using (shell)
+        {
+            Assert.Empty(created);
+            using var ui = DocumentUiFixture.HostedUi(app, shell);
+            ui.Update();
+            var document = Assert.Single(created);
+            Assert.True(document.IsAttached);
+            Assert.Null(shell.Documents); // concrete getter is only for the default implementation
+            Assert.True(shell.HandleInput(default, ui));
+            Assert.Equal(1, document.Shortcuts);
+            Assert.Same(app.Services.Resolve<EditorDocumentViewModel>(), document.DataContext);
+        }
+        Assert.True(Assert.Single(created).IsDisposed);
+    }
+
+    private sealed class ReplacementDocuments : View<IEditorDocumentViewModel>, IEditorDocumentView
+    {
+        internal ReplacementDocuments(IEditorDocumentViewModel model) => Content(model, ui => ui.Text("Document replacement"));
+        internal int Shortcuts { get; private set; }
+        public bool HandleShortcut(UiInput input) { Shortcuts++; return true; }
+        public bool DispatchShortcut(DocumentCommand command) => false;
+        public void SynchronizeFocus(IInputContext context) { }
+    }
+
     private sealed class ProbeStyle : IViewStyle<EditorView>
     {
         public int Configurations; public bool Fail;
@@ -366,7 +418,7 @@ public sealed class AetherEditorCompositionTests
                 {
                     UnpublishedDocuments = view.Documents;
                     UnpublishedInspector = view.Inspector;
-                    UnpublishedHierarchy = view.Hierarchy;
+                    UnpublishedHierarchy = (Element?)view.Hierarchy;
                     return view.Error;
                 }).FontSize(13);
                 throw Error;

@@ -7,7 +7,6 @@ using TrueMoon.Aether.Editor.UI;
 using TrueMoon.Aether.Editor.UI.Diagnostics;
 using TrueMoon.Aether.Editor.UI.Documents;
 using TrueMoon.Aether.Editor.UI.Editing;
-using TrueMoon.Aether.Editor.UI.Hierarchy;
 using TrueMoon.Aether.Runtime.Diagnostics;
 using TrueMoon.Alloy.Runtime;
 using TrueMoon.Argentis;
@@ -21,11 +20,11 @@ namespace TrueMoon.Aether.Editor.Tests.Diagnostics;
 public sealed class EditorDiagnosticsConfigurationTests
 {
     [Fact]
-    public void ExistingPublicConstructors_PreserveBinaryCallSignatures()
+    public void PublicConstructors_ExposeEditorModelContractsAndInspectorAndLayoutOverloads()
     {
-        Assert.NotNull(typeof(EditorView).GetConstructor([typeof(EditorViewModel), typeof(IViewStyle<EditorView>),
-            typeof(IFactory<EditorDocumentView>), typeof(IFactory<EditorTransformView>), typeof(bool),
-            typeof(IFactory<EditorStatusBarView, EditorStatusBarArguments>), typeof(IFactory<EditorHierarchyView>), typeof(IFactory<EditorInspectorView>)]));
+        Assert.NotNull(typeof(EditorView).GetConstructor([typeof(IEditorViewModel), typeof(IViewStyle<EditorView>),
+            typeof(IFactory<IEditorDocumentView>), typeof(IFactory<IEditorTransformView>), typeof(bool),
+            typeof(IFactory<IEditorStatusBarView, EditorStatusBarArguments>), typeof(bool), typeof(IFactory<IEditorInspectorView>)]));
         Assert.NotNull(typeof(EditorHeaderView).GetConstructor([typeof(EditorViewModel), typeof(EditorDocumentViewModel), typeof(EditorInspectorViewModel),
             typeof(IViewStyle<EditorHeaderView>), typeof(EditorHeaderArguments)]));
         Assert.NotNull(typeof(EditorLayout).GetConstructor([typeof(Element), typeof(Element), typeof(Element), typeof(Element), typeof(Element), typeof(bool), typeof(float)]));
@@ -43,13 +42,13 @@ public sealed class EditorDiagnosticsConfigurationTests
             Assert.Same(context, context.UseAetherEditorDiagnostics());
             context.UseDiagnostics(new DiagnosticPipelineOptions { MemoryCapacity = 16 });
         }).Build();
-        var model = app.Services.Resolve<EditorDiagnosticsViewModel>()!; var factory = app.Services.Resolve<IFactory<EditorDiagnosticsView>>()!;
+        var model = app.Services.Resolve<EditorDiagnosticsViewModel>()!; var factory = app.Services.Resolve<IFactory<IEditorDiagnosticsView>>()!;
         Assert.True(model.CollectorAvailable); model.IsOpen = true;
         var source = app.Services.Resolve<IEventsSourceFactory>()!.Create("TrueMoon.TestConsole");
         source.Write(DiagnosticLevel.Warning, 1202, "Console.Integrated", "live parent event"); model.Refresh();
         Assert.NotNull(model.CollectorHealth); Assert.True(model.Processes!.RuntimeAvailable); Assert.Single(model.Processes.Processes);
         Assert.Contains(model.Entries, entry => entry.Record.EventName == "Console.Integrated");
-        var first = factory.Create(); var second = factory.Create(); Assert.NotNull(first); Assert.NotNull(second); Assert.NotSame(first, second); Assert.Same(model, first.DataContext);
+        var first = Assert.IsType<EditorDiagnosticsView>(factory.Create()); var second = Assert.IsType<EditorDiagnosticsView>(factory.Create()); Assert.NotSame(first, second); Assert.Same(model, first.DataContext);
         using var ui1 = new UiSession(first, new EditorDiagnosticsViewTests.Surface(), new(1280, 360));
         using var ui2 = new UiSession(second, new EditorDiagnosticsViewTests.Surface(), new(1280, 360)); ui1.Update(); ui2.Update();
         ui1.Dispose(); Assert.True(first.IsDisposed); Assert.False(second.IsDisposed);

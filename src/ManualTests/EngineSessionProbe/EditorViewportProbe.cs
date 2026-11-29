@@ -70,14 +70,15 @@ public static class EditorViewportProbe
                 if (gpuBinding != null) o.ViewportTransport = gpuBinding.CreateTransport;
                 o.ReplacementDeadlines = new() { Total = TimeSpan.FromSeconds(12), Forward = TimeSpan.FromSeconds(4), Cleanup = TimeSpan.FromSeconds(3) };
             });
-            c.UsePresentation(static resolver => new ViewportView(resolver.Resolve<Action<string>>()), o =>
+            c.UsePresentation<IViewportView>(o =>
             {
                 o.ConfigurePresenters(ProbePresenters.Configure).UseSkiaOpenGL(fonts); o.UseSilkWindow(w =>
                 { w.Width = 1000; w.Height = 760; w.Title = "TrueMoon ENG3d Editor proof"; w.EnableDiagnostics = true; w.FrameMode = UiFrameMode.Continuous; });
             });
-            c.Services(r => r.Singleton<Action<string>>(_ => Dispatch));
+            c.Services(services => ViewportProbe.RegisterViewport(services, Dispatch));
         });
         host = app.Services.Resolve<AetherHost>()!;
+        var model = app.Services.Resolve<IViewportViewModel>()!;
         var window = app.Services.Resolve<HostedUiWindow>()!; var windows = app.Services.Resolve<HostedUiSessionFactory>()!;
         var lifetime = app.Services.Resolve<IAppLifetime>()!; var windowId = window.Id;
         var pixelChecks = 0; (ulong, ulong, ulong)? presented = null; Task shutdown = Task.CompletedTask;
@@ -119,7 +120,7 @@ public static class EditorViewportProbe
             using var frame = display?.Receiver.TakeLatest();
             if (frame != null && ReferenceEquals(host.Frames.Display, display)) { view.Canvas.Upload(display!, frame); window.RequestFrame(); }
             var status = host.Editor.Status; var runtime = host.Supervisor.Status;
-            view.Status.Value = $"{status.Operation} | source {status.Context?.Build.SourceRevision} | {runtime.State} | tick {runtime.Tick}\n" +
+            model.Status = $"{status.Operation} | source {status.Context?.Build.SourceRevision} | {runtime.State} | tick {runtime.Tick}\n" +
                 $"active {runtime.Identity?.GameBuildId[..8]} | candidate {status.Candidate?.Build.BuildId[..8]} | {status.Context?.Build.ProjectPath}\n" +
                 (status.Error is GameReplacementException e ? $"{e.Phase}: {e.InnerException?.Message}; recovery: {e.RecoveryError?.Message}" : status.Error?.Message ?? host.Frames.TransportError?.Message ?? "Ready");
         };

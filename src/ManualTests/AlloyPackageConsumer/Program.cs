@@ -48,14 +48,15 @@ try
     builder.Setup(context =>
     {
         context.Services(services => services.Singleton<ConsumerModel>()
-            .View<ConsumerChild, ConsumerChildStyle>()
+            .View<IConsumerChild, ConsumerChild>(options => options.With<ConsumerChildStyle>())
+            .ViewFor<IConsumerChild, ConsumerModel>()
             .Singleton<IViewStyle<ConsumerRow>>(_ => new ConsumerRowStyle())
             .ViewWithArgs<ConsumerRow, ConsumerItem>()
-            .View<ConsumerView, ConsumerStyle>());
+            .View<IConsumerView, ConsumerView>(options => options.With<ConsumerStyle>()));
         if (backend == "raster")
             context.UseAlloy(options => options.UseSkiaRaster(fonts).UseExternalHost());
         else
-            context.UsePresentation<ConsumerView>(options =>
+            context.UsePresentation<IConsumerView>(options =>
             {
                 if (backend == "vulkan") options.UseSkiaVulkan(fonts); else options.UseSkiaOpenGL(fonts);
                 options.UseSilkWindow(window =>
@@ -74,8 +75,9 @@ try
         var model = (ConsumerModel)app.Services.GetService(typeof(ConsumerModel))!;
         ownedFactory = factory;
         ownedModel = model;
-        if (app.Services.GetService(typeof(ConsumerChild)) != null || app.Services.GetService(typeof(ConsumerRow)) != null ||
-            app.Services.GetService(typeof(ConsumerItem)) != null || app.Services.GetService(typeof(IFactory<ConsumerRow>)) != null)
+        if (app.Services.GetService(typeof(IConsumerChild)) != null || app.Services.GetService(typeof(IConsumerView)) != null ||
+            app.Services.GetService(typeof(ConsumerRow)) != null || app.Services.GetService(typeof(ConsumerItem)) != null ||
+            app.Services.GetService(typeof(IFactory<ConsumerRow>)) != null)
             throw new InvalidOperationException("A concrete view, runtime argument or untyped row factory leaked into DI.");
         if (factory.ActiveSessionCount != 0 || model.SubscriptionCount != 0)
             throw new InvalidOperationException("App Build created UI sessions or bindings eagerly.");
@@ -83,9 +85,9 @@ try
         if (backend == "raster")
         {
             await app.StartAsync(timeout.Token);
-            var view = ((IFactory<ConsumerView>)app.Services.GetService(typeof(IFactory<ConsumerView>))!).Create()!;
+            var view = ((IFactory<IConsumerView>)app.Services.GetService(typeof(IFactory<IConsumerView>))!).Create()!;
             // All session calls stay on this thread, with no await inside the ownership scope.
-            using (var ui = factory.Create(view, new RasterUiTarget(), new UiViewport(480, 260, 1)))
+            using (var ui = factory.Create((Element)view, new RasterUiTarget(), new UiViewport(480, 260, 1)))
             {
                 for (var i = 0; i < 6; i++) { ui.Update(); view.VerifyFrame(ui); frames++; }
                 ui.Update();
@@ -106,10 +108,10 @@ try
         else
         {
             var window = (HostedUiWindow)app.Services.GetService(typeof(HostedUiWindow))!;
-            ConsumerView? view = null;
+            IConsumerView? view = null;
             window.FramePresented += ui =>
             {
-                view = (ConsumerView)((WindowFrame)ui.Root).Children[1];
+                view = (IConsumerView)((WindowFrame)ui.Root).Children[1];
                 view.VerifyFrame(ui);
                 if (window.PresentedFrames >= 20) window.Close();
             };

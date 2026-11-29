@@ -11,7 +11,7 @@ using TrueMoon.Argentis;
 namespace TrueMoon.Aether.Editor.UI.Hierarchy;
 
 /// <summary>Parent-owned hierarchy UI over borrowed App presentation and style.</summary>
-public sealed partial class EditorHierarchyView : View<IEditorHierarchyViewModel>, IUiFrameParticipant
+public sealed partial class EditorHierarchyView : View<IEditorHierarchyViewModel>, IEditorHierarchyView, IUiFrameParticipant
 {
     private static readonly UiProperty<string?> RenameIdProperty = new("RenameId", null, Invalidation.Layout);
     private static readonly IFactory<AnchoredOverlay, (TreeView Tree, TextBox Editor)> RenameLayers =
@@ -25,6 +25,8 @@ public sealed partial class EditorHierarchyView : View<IEditorHierarchyViewModel
     private IReadOnlyList<HierarchyItem>? _observedItems;
     /// <summary>Current scene caption.</summary>
     public Text Caption => this.CaptionPart;
+    /// <inheritdoc />
+    public bool IsInlineRenameFocused => IsAttached && this.NameEditor.IsFocused;
     /// <summary>Declares the hierarchy for its first attachment. Model and style remain App-owned.</summary>
     public EditorHierarchyView(IEditorHierarchyViewModel model, IViewStyle<EditorHierarchyView> style)
         : this(model)

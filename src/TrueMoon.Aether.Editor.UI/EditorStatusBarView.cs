@@ -8,11 +8,18 @@ using TrueMoon.Argentis;
 
 namespace TrueMoon.Aether.Editor.UI;
 
+/// <summary>Contract for the editor status bar view.</summary>
+public interface IEditorStatusBarView : IView<IEditorStatusBarViewModel>
+{
+    Text Summary { get; }
+}
+
+
 /// <summary>Borrowed same-window overlay host for a parent-owned status view.</summary>
 public sealed record EditorStatusBarArguments(OverlayHost Overlays);
 
 /// <summary>Compact retained status segments. Borrows presentation, style, factory and overlay host.</summary>
-public sealed class EditorStatusBarView : View<IEditorStatusBarViewModel>, IUiInputObserver, IUiFrameParticipant
+public sealed class EditorStatusBarView : View<IEditorStatusBarViewModel>, IEditorStatusBarView, IUiInputObserver, IUiFrameParticipant
 {
     private static readonly IFactory<Button, (UiSymbol Symbol, string Name)> Segments =
         new Factory<Button, (UiSymbol Symbol, string Name)>(static args => new SegmentButton(args.Symbol, args.Name));
@@ -22,9 +29,11 @@ public sealed class EditorStatusBarView : View<IEditorStatusBarViewModel>, IUiIn
         new StatusBar(parts.Primary, parts.Action, parts.Secondary, parts.Details));
     private readonly record struct BarParts(Element Primary, Element Action, Element[] Secondary, Element Details);
 
+    Text IEditorStatusBarView.Summary => this.SummaryButton;
+
     private readonly IEditorStatusBarViewModel _model;
     private readonly OverlayHost _overlays;
-    private readonly IFactory<EditorStatusPopupView, EditorStatusPopupArguments> _popups;
+    private readonly IFactory<IEditorStatusPopupView, EditorStatusPopupArguments> _popups;
     private readonly EditorUiAction _cancel;
     private (Element Popup, Element Trigger)? _pendingOverflow;
     /// <inheritdoc />
@@ -53,7 +62,7 @@ public sealed class EditorStatusBarView : View<IEditorStatusBarViewModel>, IUiIn
     }
     /// <summary>Creates a parent-owned view on its UI owner thread.</summary>
     public EditorStatusBarView(IEditorStatusBarViewModel model, IViewStyle<EditorStatusBarView> style,
-        IFactory<EditorStatusPopupView, EditorStatusPopupArguments> popups, EditorStatusBarArguments arguments)
+        IFactory<IEditorStatusPopupView, EditorStatusPopupArguments> popups, EditorStatusBarArguments arguments)
     {
         ArgumentNullException.ThrowIfNull(model); ArgumentNullException.ThrowIfNull(style); ArgumentNullException.ThrowIfNull(popups);
         ArgumentNullException.ThrowIfNull(arguments); ArgumentNullException.ThrowIfNull(arguments.Overlays);
@@ -114,9 +123,10 @@ public sealed class EditorStatusBarView : View<IEditorStatusBarViewModel>, IUiIn
     private void Open(IInputContext context, Element trigger, bool preview)
     {
         if (ReferenceEquals(_overlays.PopupOwner, trigger)) { _overlays.Close(); this.Bar.KeepBackdropVisible = KeepsBackdropVisible; return; }
-        var popup = _popups.Create(new(preview)) ?? throw new InvalidOperationException("Status popup factory returned null.");
+        var contract = _popups.Create(new(preview));
+        if (contract is not View popup) throw new InvalidOperationException("Status popup factory must return a View.");
         var anchor = new Rect(trigger.Bounds.X, Bounds.Y, trigger.Bounds.Width, Bounds.Height);
-        try { _overlays.Open(trigger, popup, anchor, context, trigger); popup.FocusFirst(context); this.Bar.KeepBackdropVisible = KeepsBackdropVisible; }
+        try { _overlays.Open(trigger, popup, anchor, context, trigger); contract.FocusFirst(context); this.Bar.KeepBackdropVisible = KeepsBackdropVisible; }
         catch (Exception original)
         {
             if (popup.Parent == null && !popup.IsDisposed)

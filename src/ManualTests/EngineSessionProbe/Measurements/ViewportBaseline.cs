@@ -64,12 +64,12 @@ internal static class ViewportBaseline
                 o.ReportDirectory = directory; o.RuntimeFactory = _ => factory;
                 if (binding != null) o.ViewportTransport = binding.CreateTransport;
             });
-            c.UsePresentation(static resolver => new ViewportView(resolver.Resolve<Action<string>>()), o =>
+            c.UsePresentation<IViewportView>(o =>
             {
                 o.ConfigurePresenters(ProbePresenters.Configure).UseSkiaOpenGL(fonts); o.UseSilkWindow(w =>
                 { w.Width = 1000; w.Height = 760; w.Title = "TrueMoon ENG4e viewport baseline"; w.FrameMode = UiFrameMode.Continuous; w.FramesPerSecond = 60; });
             });
-            c.Services(r => r.Singleton<Action<string>>(_ => static command => { }));
+            c.Services(services => ViewportProbe.RegisterViewport(services, static _ => { }));
         });
         host = app.Services.Resolve<AetherHost>()!;
         var window = app.Services.Resolve<HostedUiWindow>()!;

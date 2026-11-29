@@ -96,7 +96,7 @@ public sealed class DocumentShellTests
         using var model = new EditorViewModel(new(new("empty", 0, [])), new((_, _) => Task.CompletedTask, CancellationToken.None), documents);
         using var view = new EditorView(model, new EditorViewStyle(), new Factory<EditorDocumentView>(() => null!));
         var error = Assert.Throws<InvalidOperationException>(() => { using var ui = DocumentUiFixture.Ui(view); });
-        Assert.Equal($"The UI factory for '{typeof(EditorDocumentView).FullName}' must return a live, unowned control.", error.Message);
+        Assert.Equal("A view factory must return a View element implementing the requested contract.", error.Message);
         documents.Refresh(); Assert.True(documents.CanNew); Assert.False(owner.Commands.Read().Closed); Assert.Equal(0, owner.RuntimeStops);
     }
 }

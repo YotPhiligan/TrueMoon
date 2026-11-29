@@ -1,3 +1,4 @@
+using TrueMoon.Alloy.Hosting;
 using TrueMoon.Argentis.Styling;
 using TrueMoon.Aether.Editor.Tooling.Diagnostics;
 using TrueMoon.Aether.Editor.Tooling.Documents;
@@ -7,7 +8,6 @@ using TrueMoon.Aether.Editor.UI;
 using TrueMoon.Aether.Editor.UI.Diagnostics;
 using TrueMoon.Aether.Editor.UI.Documents;
 using TrueMoon.Aether.Editor.UI.Editing;
-using TrueMoon.Aether.Editor.UI.Hierarchy;
 using TrueMoon.Aether.Importing;
 using TrueMoon.Aether.Rendering;
 using TrueMoon.Aether.Runtime.Sessions;
@@ -126,15 +126,16 @@ public static class AetherEditorConfigurationExtensions
                     () => engine.Supervisor.Status, r.Resolve<RuntimeViewportBinding>().Ready, r.Resolve<IAppLifetime>().AppCancellationToken, snapshot);
             });
             if (!services.Exist<IViewStyle<EditorDocumentView>>()) services.Singleton<IViewStyle<EditorDocumentView>>(_ => new EditorDocumentViewStyle());
-            if (!services.Exist<IFactory<EditorDocumentView>>()) services.Singleton<IFactory<EditorDocumentView>>(r =>
-                new Factory<EditorDocumentView>(() => new(r.Resolve<EditorDocumentViewModel>(), r.Resolve<IViewStyle<EditorDocumentView>>(), compactHeader: true)));
+            if (!services.Exist<IFactory<IEditorDocumentView>>()) services.ViewFactory<IEditorDocumentView>(r =>
+                new Factory<IEditorDocumentView>(() => new EditorDocumentView(r.Resolve<EditorDocumentViewModel>(),
+                    r.Resolve<IViewStyle<EditorDocumentView>>(), compactHeader: true)));
             if (!services.Exist<IViewStyle<EditorView>>()) services.Singleton<IViewStyle<EditorView>>(_ => new EditorViewStyle());
             if (!services.Exist<EditorViewModel>()) services.Singleton<EditorViewModel>(r => new(r.Resolve<EditorWorkspace>(), r.Resolve<EditorCommands>(),
                 r.Resolve<EditorDocumentViewModel>(), r.Resolve<EditorInspectorViewModel>(), r.Resolve<EditorHierarchyViewModel>(), r.Resolve<EditorScenePlayback>()));
-            if (!services.Exist<IFactory<EditorView>>()) services.Singleton<IFactory<EditorView>>(r =>
-                new Factory<EditorView>(() => new(r.Resolve<EditorViewModel>(), r.Resolve<IViewStyle<EditorView>>(),
-                    r.Resolve<IFactory<EditorDocumentView>>(), null, true, r.Resolve<IFactory<EditorStatusBarView, EditorStatusBarArguments>>(),
-                    r.Resolve<IFactory<EditorHierarchyView>>(), r.Resolve<IFactory<EditorInspectorView>>(), r.Resolve<IFactory<EditorDiagnosticsView>>())));
+            if (!services.Exist<IFactory<IEditorView>>()) services.ViewFactory<IEditorView>(r =>
+                new Factory<IEditorView>(() => new EditorView(r.Resolve<EditorViewModel>(), r.Resolve<IViewStyle<EditorView>>(),
+                    null, null, true, r.Resolve<IFactory<IEditorStatusBarView, EditorStatusBarArguments>>(),
+                    useHierarchy: true, null, null, r.Resolve<EditorDiagnosticsViewModel>(), useRegisteredPanels: true)));
         });
         context.UseAetherEditorEditing(previewInStatusBar: true);
         context.UseAetherEditorHierarchy(); context.UseAetherEditorHeader(); context.UseAetherEditorStatusBar();

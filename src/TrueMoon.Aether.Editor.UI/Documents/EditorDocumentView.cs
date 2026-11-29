@@ -8,8 +8,17 @@ using TrueMoon.Argentis;
 
 namespace TrueMoon.Aether.Editor.UI.Documents;
 
+/// <summary>Contract for the editor document view.</summary>
+public interface IEditorDocumentView : IView<IEditorDocumentViewModel>
+{
+    bool HandleShortcut(UiInput input);
+    bool DispatchShortcut(DocumentCommand command);
+    void SynchronizeFocus(IInputContext context);
+}
+
+
 /// <summary>Retained document path/actions and an inline Save/Discard/Cancel decision, borrowing model/style.</summary>
-public sealed class EditorDocumentView : View<IEditorDocumentViewModel>, IUiInputObserver
+public sealed class EditorDocumentView : View<IEditorDocumentViewModel>, IEditorDocumentView, IUiInputObserver
 {
     private readonly IEditorDocumentViewModel _model;
     private bool _shown;
@@ -109,7 +118,7 @@ public sealed class EditorDocumentView : View<IEditorDocumentViewModel>, IUiInpu
         return EditorDocumentShortcuts.Find(input) is { } command && DispatchShortcut(command);
     }
 
-    internal bool DispatchShortcut(DocumentCommand command) =>
+    public bool DispatchShortcut(DocumentCommand command) =>
         EditorDocumentShortcuts.Dispatch(command, _model, code =>
         {
             if (CompactHeader && code != DocumentCommand.Close) _model.Request(code);

@@ -20,7 +20,7 @@ internal static class EditorStatusBarSmoke
     {
         var footer = view.StatusBar ?? throw new InvalidOperationException("Status bar was not composed.");
         var captures = new List<string>();
-        await ui.InvokeAsync(() => { ui.Focus(view.Hierarchy!.Tree); EditorHeaderSmoke.Move(ui, view.Canvas); }).WaitAsync(token);
+        await ui.InvokeAsync(() => { ui.Focus(((EditorHierarchyView)view.Hierarchy!).Tree); EditorHeaderSmoke.Move(ui, view.Canvas); }).WaitAsync(token);
         await Until(() => !ui.NeedsUpdate);
         var viewport = view.Canvas.Bounds;
         await ui.InvokeAsync(() =>

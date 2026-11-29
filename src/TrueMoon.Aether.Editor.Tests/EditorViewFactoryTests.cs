@@ -1,4 +1,5 @@
 ﻿using TrueMoon.Argentis.Painting;
+using TrueMoon.Alloy.Hosting;
 using TrueMoon.Argentis.Styling;
 using TrueMoon.Aether.Editor.Tooling;
 using TrueMoon.Aether.Editor.UI;
@@ -25,10 +26,10 @@ public sealed class EditorViewFactoryTests
             .Singleton<EditorCommands>(_ => new((_, _) => Task.CompletedTask, CancellationToken.None))
             .Singleton<EditorViewModel>(resolver => { models++; return new(resolver.Resolve<EditorWorkspace>()!, resolver.Resolve<EditorCommands>()!); })
             .Singleton<IViewStyle<EditorView>>(_ => style)
-            .Singleton<IFactory<EditorView>>(resolver => new Factory<EditorView>(() =>
-                new(resolver.Resolve<EditorViewModel>()!, resolver.Resolve<IViewStyle<EditorView>>()!))))).Build();
-        var factory = app.Services.Resolve<IFactory<EditorView>>()!; var model = app.Services.Resolve<EditorViewModel>()!;
-        var first = factory.Create()!; var second = factory.Create()!;
+            .ViewFactory<IEditorView>(resolver => new Factory<IEditorView>(() =>
+                new EditorView(resolver.Resolve<EditorViewModel>()!, resolver.Resolve<IViewStyle<EditorView>>()!))))).Build();
+        var factory = app.Services.Resolve<IFactory<IEditorView>>()!; var model = app.Services.Resolve<EditorViewModel>()!;
+        var first = (EditorView)factory.Create()!; var second = (EditorView)factory.Create()!;
         var firstOwned = new CleanupCounter(); var secondOwned = new CleanupCounter(); first.Own(firstOwned); second.Own(secondOwned);
         using var firstUi = Create(first); using var secondUi = Create(second); firstUi.Update(); secondUi.Update();
         Assert.Same(model, first.DataContext); Assert.Same(model, second.DataContext); Assert.Equal(1, models); Assert.Equal(2, style.Configurations);

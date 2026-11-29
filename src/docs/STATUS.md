@@ -1,9 +1,9 @@
 # TrueMoon: общий статус
 
-**UI, 29.11.2026.** Согласованы интерфейсы View, композиция по модели
-и обязательная миграция приложений в [UIA5](alloy/PLAN.md#uia5-view-composition).
-Контракты запланированы. [Композиция View](alloy/VIEW_COMPOSITION.md) ·
-[варианты экранов Editor и Player](engine/UI_PLAN.md).
+**UI, 29.11.2026.** [UIA5](alloy/PLAN.md#uia5-view-composition) завершён на
+`1.2611.29.1-alpha`: интерфейсные View, динамический слот и миграция потребителей.
+[Проверки поставки](alloy/HISTORY.md#uia55-acceptance) ·
+[контракт и миграция](alloy/VIEW_COMPOSITION.md) · [варианты экранов Aether](engine/UI_PLAN.md).
 
 **Kton / Aether, 27.11.2026.** Статический mesh и точный T3 приняты на
 `1.2611.27.13-alpha` через headless ECS из закрытого NuGet feed. 88 трасс

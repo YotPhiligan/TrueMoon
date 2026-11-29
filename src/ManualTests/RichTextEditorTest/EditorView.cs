@@ -1,3 +1,4 @@
+using TrueMoon.Argentis.Bindings;
 using TrueMoon.Argentis.Editors;
 using TrueMoon.Argentis.Layout;
 using TrueMoon.Argentis.Styling;
@@ -6,30 +7,57 @@ using TrueMoon.Argentis;
 
 namespace RichTextEditorTest;
 
+/// <summary>The editable sample document and toolbar options.</summary>
+public interface IRichTextEditorViewModel : IViewModel
+{
+    /// <summary>Gets or sets the current rich document, independent of the editor's selection and history.</summary>
+    RichTextDocument Document { get; set; }
+    /// <summary>Gets or sets the editor's active options.</summary>
+    RichTextEditorOptions Options { get; set; }
+}
+
+/// <summary>Retains the sample document and settings independently of the control tree.</summary>
+public sealed class RichTextEditorViewModel : ViewModel, IRichTextEditorViewModel
+{
+    private RichTextEditorOptions _options = new() { ShowSelectionWhenUnfocused = true, AcceptsTab = true };
+    private RichTextDocument _document = new([
+        new("RichTextEditor", new() { Bold = true, FontSize = 28, Foreground = new(80, 180, 255) }),
+        new("\nОбычный текст, "), new("курсив", new() { Italic = true }),
+        new(" и "), new("подчёркивание", new() { Underline = true }),
+        new(".\nВыделите текст и примените форматирование.\nUnicode: e\u0301, 😀, 🧑‍💻.\nEnter — абзац; Tab — четыре пробела.\nCtrl+Z/Y — undo/redo.\n"),
+        new("Цвет и размер могут отличаться внутри одного абзаца.", new() { Foreground = new(230, 150, 70), FontSize = 19 })
+    ]);
+
+    /// <inheritdoc />
+    public RichTextDocument Document { get => _document; set => SetProperty(ref _document, value); }
+    /// <inheritdoc />
+    public RichTextEditorOptions Options { get => _options; set => SetProperty(ref _options, value); }
+}
+
+/// <summary>The sample editor and its retained presentation model.</summary>
+public interface IRichTextEditorView : IView<IRichTextEditorViewModel>;
+
 /// <summary>Consumer-owned toolbar composition around a reusable RichTextEditor.</summary>
-public sealed class EditorView : View
+public sealed class EditorView : View<IRichTextEditorViewModel>, IRichTextEditorView
 {
     private int _smokeStep;
     /// <summary>The editor exercised by the sample.</summary>
-    public RichTextEditor Editor { get; } = new(new() { ShowSelectionWhenUnfocused = true, AcceptsTab = true })
-    {
-        Height = 330,
-        Document = new([
-            new("RichTextEditor", new() { Bold = true, FontSize = 28, Foreground = new(80, 180, 255) }),
-            new("\nОбычный текст, "), new("курсив", new() { Italic = true }),
-            new(" и "), new("подчёркивание", new() { Underline = true }),
-            new(".\nВыделите текст и примените форматирование.\nUnicode: e\u0301, 😀, 🧑‍💻.\nEnter — абзац; Tab — четыре пробела.\nCtrl+Z/Y — undo/redo.\n"),
-            new("Цвет и размер могут отличаться внутри одного абзаца.", new() { Foreground = new(230, 150, 70), FontSize = 19 })
-        ])
-    };
+    public RichTextEditor Editor { get; }
 
     /// <summary>Creates the demo with independent toolbar controls.</summary>
-    public EditorView()
+    /// <param name="model">The borrowed document and options.</param>
+    public EditorView(IRichTextEditorViewModel model)
     {
-        var wrap = new CheckBox("Word wrap"); wrap.IsChecked = true;
-        wrap.OnClick(() => Editor.Options = Editor.Options with { WordWrap = wrap.IsChecked });
-        var readOnly = new CheckBox("Read only");
-        readOnly.OnClick(() => Editor.Options = Editor.Options with { IsReadOnly = readOnly.IsChecked });
+        DataContext = model;
+        Editor = new RichTextEditor { Height = 330 }
+            .BindTwoWay(RichTextEditor.DocumentProperty, model, static data => data.Document)
+            .BindTwoWay(RichTextEditor.OptionsProperty, model, static data => data.Options);
+        var wrap = new CheckBox("Word wrap").Bind(CheckBox.IsCheckedProperty, model,
+            static data => data.Options, static options => options.WordWrap);
+        wrap.OnClick(() => model.Options = model.Options with { WordWrap = wrap.IsChecked });
+        var readOnly = new CheckBox("Read only").Bind(CheckBox.IsCheckedProperty, model,
+            static data => data.Options, static options => options.IsReadOnly);
+        readOnly.OnClick(() => model.Options = model.Options with { IsReadOnly = readOnly.IsChecked });
         SetContent(new VStack().Padding(16).WithChildren(
             new Text("Alloy — RichTextKit editor"),
             new HStack().WithChildren(
@@ -69,12 +97,14 @@ public sealed class EditorView : View
             case 7:
                 Editor.SelectAll(); Editor.InsertText(string.Join("\n", Enumerable.Repeat("RichTextKit render/update", 24))); break;
             case 8:
-                Editor.Options = Editor.Options with { WordWrap = true }; break;
+                DataContext!.Options = Editor.Options with { WordWrap = true }; break;
             case 9:
-                Require(Editor.VerticalOffset > 0, "Caret did not scroll into view.");
+                Require(Editor.Options.WordWrap && Editor.VerticalOffset > 0, "Model wrapping or caret scrolling did not reach the editor.");
                 Editor.ScrollTo(0, 0); break;
             case 10:
-                Require(Editor.VerticalOffset == 0 && Editor.Document.Text == Editor.Text, "Scroll or document synchronization failed."); break;
+                Require(Editor.VerticalOffset == 0 && Editor.Document.Text == Editor.Text &&
+                    ReferenceEquals(Editor.Document, DataContext!.Document) && Editor.Options == DataContext.Options,
+                    "Scroll, document or model synchronization failed."); break;
         }
     }
     /// <summary>Checks final owner cleanup.</summary>

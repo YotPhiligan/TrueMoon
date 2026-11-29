@@ -14,9 +14,10 @@ using TrueMoon.Argentis;
 namespace AlloyPackageConsumer;
 
 /// <summary>State owned by the application, independently of the UI session.</summary>
-public sealed class ConsumerModel : INotifyPropertyChanged, IDisposable
+public sealed class ConsumerModel : IViewModel, IDisposable
 {
     private string _name = "Package consumer";
+    private ConsumerModel? _selected;
     private PropertyChangedEventHandler? _changed;
 
     internal ObservableCollection<ConsumerItem> Items { get; } = [new("First"), new("Second")];
@@ -30,6 +31,18 @@ public sealed class ConsumerModel : INotifyPropertyChanged, IDisposable
             if (_name == value) return;
             _name = value;
             _changed?.Invoke(this, new PropertyChangedEventArgs(nameof(Name)));
+        }
+    }
+
+    /// <summary>The borrowed model for the optional details pane.</summary>
+    public ConsumerModel? Selected
+    {
+        get => _selected;
+        set
+        {
+            if (ReferenceEquals(_selected, value)) return;
+            _selected = value;
+            _changed?.Invoke(this, new PropertyChangedEventArgs(nameof(Selected)));
         }
     }
 
@@ -56,9 +69,11 @@ public sealed class ConsumerModel : INotifyPropertyChanged, IDisposable
 
 internal sealed record ConsumerItem(string Caption);
 
-internal sealed class ConsumerChild : View<ConsumerModel>
+internal interface IConsumerChild : IView<ConsumerModel>;
+
+internal sealed class ConsumerChild : View<ConsumerModel>, IConsumerChild
 {
-    public ConsumerChild(ConsumerModel model) => Content(model, ui => ui.Text().BindText(state => state.Name));
+    public ConsumerChild(ConsumerModel model) => Content(model, ui => ui.Text().Named("Heading").BindText(state => state.Name));
 }
 
 internal sealed class ConsumerChildStyle : IViewStyle<ConsumerChild>
@@ -77,11 +92,20 @@ internal sealed class ConsumerRowStyle : IViewStyle<ConsumerRow>
     public void Configure(IViewStyleBuilder<ConsumerRow> styles) => styles.Root().Padding(2);
 }
 
+internal interface IConsumerView : IView<ConsumerModel>
+{
+    void VerifyFrame(UiSession session);
+    void VerifyClosed();
+}
+
 /// <summary>A view authored entirely in the consuming application.</summary>
-internal sealed class ConsumerView : View<ConsumerModel>
+internal sealed class ConsumerView : View<ConsumerModel>, IConsumerView
 {
     private readonly ConsumerModel _model;
-    private readonly ConsumerChild _child;
+    private View _child = null!;
+    private View _byModel = null!;
+    private ContentControl _slot = null!;
+    private ConsumerChild? _dynamic;
     private VStack _rows = null!;
     private ConsumerRow _first = null!;
     private ConsumerRow _second = null!;
@@ -89,11 +113,10 @@ internal sealed class ConsumerView : View<ConsumerModel>
     private RichTextEditor _richEditor = null!;
     private int _step;
 
-    public ConsumerView(ConsumerModel model, ConsumerChild child, TrueMoon.IFactory<ConsumerRow, ConsumerItem> rows)
+    public ConsumerView(ConsumerModel model, TrueMoon.IFactory<ConsumerRow, ConsumerItem> rows)
     {
         ArgumentNullException.ThrowIfNull(model);
         _model = model;
-        _child = child;
         Content(model, ui => ui.VStack(
             ui.Text("TrueMoon from NuGet").Named("Heading"),
             ui.Text("First line\nSecond line").Wrap().LineSpacing(2).Named("WrappedLabel"),
@@ -102,7 +125,10 @@ internal sealed class ConsumerView : View<ConsumerModel>
                     { Detail = new TreeRowDetail(item.Item3) })),
             _editor = ui.TextBox().BindValueTwoWay(state => state.Name),
             _richEditor = ui.RichTextEditor().Height(80).Configure(editor => editor.Text = "Rich text from NuGet"),
-            child,
+            ui.HStack(
+                _child = ui.View<IConsumerChild>().Element,
+                _byModel = ui.Content(model).Element,
+                _slot = ui.BindContent(state => state.Selected).Element),
             (_rows = ui.VStack().BindItems(model.Items, rows.Create).Element),
             (ui.Grid().Named("TrackGrid")
                 .WithRows("Auto, Auto")
@@ -146,8 +172,13 @@ internal sealed class ConsumerView : View<ConsumerModel>
                 Require(this.Heading.FontSize == 18 && this.RenameButton.Tone == ControlTone.Accent, "Generated parts or role styles were not applied.");
                 Require(_editor.CornerRadius == 5 && _richEditor.CornerRadius == 5 && _editor.BorderWidth == 1 &&
                     _richEditor.Background == Theme.Dark.Input, "Packaged default appearance missing.");
-                Require(_child.IsAttached && _child.Padding == new Thickness(3) && _child.Child is Text { Value: "Package consumer" },
-                    "Direct child creation, style or binding failed.");
+                Require(_child.IsAttached && _child.Padding == new Thickness(3) &&
+                    _child is IConsumerChild { DataContext: var defaultModel, Child: Text { Value: "Package consumer" } } &&
+                    ReferenceEquals(defaultModel, _model), "Interface child factory, style or binding failed.");
+                Require(!ReferenceEquals(_byModel, _child) && _byModel.Padding == new Thickness(3) &&
+                    _byModel is IConsumerChild { DataContext: var byModel } && ReferenceEquals(byModel, _model),
+                    "Model argument factory failed to create an independent styled child with the exact model instance.");
+                Require(_slot.Child == null, "Null selection should leave the packaged slot empty.");
                 Require(_rows.Items.Count == 2, "The collection did not create its initial rows.");
                 var tracks = this.TrackGrid;
                 Require(this.FirstSharedGrid.Items[0].Bounds.Width > 0 &&
@@ -182,12 +213,16 @@ internal sealed class ConsumerView : View<ConsumerModel>
             case 2:
                 _model.Name = "Model update";
                 _model.Items.Move(0, 1);
+                _model.Selected = _model;
                 _richEditor.Select(0, 4);
                 _richEditor.ApplyStyle(new() { Underline = true, Foreground = new(230, 80, 40) });
                 Require(_richEditor.Document.Runs[0].Style.Underline == true, "Packaged RichTextKit formatting failed.");
                 break;
             case 3:
                 Require(_editor.Value == "Model update", "Model-to-view binding failed.");
+                _dynamic = _slot.Child as ConsumerChild ?? throw new InvalidOperationException("The selected model did not create a slot branch.");
+                Require(ReferenceEquals(_dynamic.DataContext, _model) && _dynamic.Padding == new Thickness(3) &&
+                    _dynamic.Child is Text { Value: "Model update" }, "Dynamic model branch lost the originating model or style.");
                 Require(ReferenceEquals(_rows.Items[0], _second) && ReferenceEquals(_rows.Items[1], _first) &&
                     _first.Child is HStack { Items: [_, Text { Value: "Model update" }] }, "Moving a typed row recreated it or severed its binding.");
                 _model.Items.RemoveAt(0);
@@ -195,11 +230,15 @@ internal sealed class ConsumerView : View<ConsumerModel>
                 break;
             case 4:
                 Require(_model.Name == "Editor update", "View-to-model binding failed.");
+                Require(ReferenceEquals(_dynamic, _slot.Child), "An edit of the same model replaced the slot branch.");
+                _model.Selected = null;
                 Require(_second.IsDisposed && ReferenceEquals(_rows.Items.Single(), _first), "Removing a typed row retained its tree or disturbed its neighbor.");
                 Require(_richEditor.Undo() && _richEditor.Text == "Rich text from NuGet", "Rich document undo failed.");
                 session.SetTheme(Theme.Light);
                 break;
             case 5:
+                Require(_slot.Child == null && _dynamic is { IsDisposed: true } && _model.DisposeCalls == 0,
+                    "Clearing the slot did not release the branch or disposed its borrowed model.");
                 session.Post(() => _model.Name = "Queued update");
                 break;
             case 6:
@@ -215,7 +254,8 @@ internal sealed class ConsumerView : View<ConsumerModel>
     {
         Require(_step >= 6, "Interaction sequence did not complete.");
         Require(IsDisposed && !IsAttached && _editor.IsDisposed && _richEditor.IsDisposed, "UI tree was not disposed.");
-        Require(_child.IsDisposed && _first.IsDisposed && _second.IsDisposed, "Generated factory products survived window disposal.");
+        Require(_child.IsDisposed && _byModel.IsDisposed && _first.IsDisposed && _second.IsDisposed,
+            "Generated factory products survived window disposal.");
         Require(_model.SubscriptionCount == 0, "Model subscriptions survived UI disposal.");
         Require(_model.Name == "Queued update", "Application model was not preserved.");
     }

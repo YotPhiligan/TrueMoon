@@ -37,16 +37,15 @@ internal static class SceneViewportProbe
                 o.HostContractId = BuildIdentity.HostId; o.GameBuildId = BuildIdentity.GameId; o.ReportDirectory = directory;
                 o.RuntimeFactory = _ => factory; o.ViewportTransport = binding.CreateTransport;
             });
-            c.UsePresentation(static _ =>
-            {
-                var result = new ViewportView(static command => { }); result.Canvas.PreserveAspectRatio = true; return result;
-            }, o =>
+            c.Services(services => ViewportProbe.RegisterViewport(services, static _ => { }, preserveAspectRatio: true));
+            c.UsePresentation<IViewportView>(o =>
             {
                 o.ConfigurePresenters(ProbePresenters.Configure).UseSkiaOpenGL(fonts); o.UseSilkWindow(w =>
                 { w.Width = 1000; w.Height = 760; w.Title = "TrueMoon ENG5a Vulkan 3D"; w.FrameMode = UiFrameMode.Continuous; });
             });
         });
         var host = app.Services.Resolve<AetherHost>()!; var window = app.Services.Resolve<HostedUiWindow>()!;
+        var model = app.Services.Resolve<IViewportViewModel>()!;
         var sessions = app.Services.Resolve<HostedUiSessionFactory>()!; var windowId = window.Id;
         ViewportView? view = null; Pending? pending = null; Exception? failure = null; var passed = false;
         window.FramePresented += ui =>
@@ -88,7 +87,7 @@ internal static class SceneViewportProbe
             var check = new Pending(name, tick, generation, width, height, color);
             window.PostWindow(_ =>
             {
-                view!.Status.Value = $"Vulkan 3D | {host.Supervisor.Status.State} | tick {host.Supervisor.Status.Tick}";
+                model.Status = $"Vulkan 3D | {host.Supervisor.Status.State} | tick {host.Supervisor.Status.Tick}";
                 Volatile.Write(ref pending, check); window.RequestFrame();
             });
             await check.Completion.Task.WaitAsync(token);

@@ -12,8 +12,12 @@ using TrueMoon.Diagnostics;
 
 namespace TrueMoon.Aether.Editor.UI.Diagnostics;
 
+/// <summary>Contract for the editor diagnostics view.</summary>
+public interface IEditorDiagnosticsView : IView<IEditorDiagnosticsViewModel>;
+
+
 /// <summary>Parent-owned diagnostic console over the current borrowed App model.</summary>
-public sealed class EditorDiagnosticsView : View<IEditorDiagnosticsViewModel>, IUiFrameParticipant
+public sealed class EditorDiagnosticsView : View<IEditorDiagnosticsViewModel>, IEditorDiagnosticsView, IUiFrameParticipant
 {
     public static ViewStyleRole<TextBox> FilterRole { get; } = new("DiagnosticFilter");
     public static ViewStyleRole<HStack> RowRole { get; } = new("DiagnosticRow");

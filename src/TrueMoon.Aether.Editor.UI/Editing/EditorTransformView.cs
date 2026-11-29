@@ -7,8 +7,15 @@ using TrueMoon.Argentis;
 
 namespace TrueMoon.Aether.Editor.UI.Editing;
 
+/// <summary>Contract for the editor transform view.</summary>
+public interface IEditorTransformView : IView<IEditorInspectorViewModel>
+{
+    bool HandleShortcut(UiInput input);
+}
+
+
 /// <summary>Retained numeric Transform form; borrows its UI model/style and never owns authoring sessions.</summary>
-public sealed class EditorTransformView : View<IEditorInspectorViewModel>
+public sealed class EditorTransformView : View<IEditorInspectorViewModel>, IEditorTransformView
 {
     private readonly IEditorInspectorViewModel _model;
     private readonly Dictionary<string, TextBox> _fields = [];

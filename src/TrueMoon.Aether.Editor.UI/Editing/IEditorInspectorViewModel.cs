@@ -2,7 +2,7 @@ using TrueMoon.Aether.Scenes;
 
 namespace TrueMoon.Aether.Editor.UI.Editing;
 
-public interface IEditorInspectorViewModel : System.ComponentModel.INotifyPropertyChanged
+public interface IEditorInspectorViewModel : TrueMoon.Argentis.Bindings.IViewModel
 {
     bool CanAdjustNumeric(InspectorProperty property);
     bool IsNumericGestureCurrent(InspectorProperty property, long id);

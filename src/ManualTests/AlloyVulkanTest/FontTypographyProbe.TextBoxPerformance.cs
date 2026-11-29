@@ -9,7 +9,6 @@ using System.Text.Json;
 using Silk.NET.OpenGL;
 using SkiaSharp;
 using TrueMoon;
-using TrueMoon.Aether.Editor.Tooling.Editing;
 using TrueMoon.Aether.Editor.UI;
 using TrueMoon.Aether.Editor.UI.Editing;
 using TrueMoon.Aether.Tooling.Projects;
@@ -42,7 +41,7 @@ internal static partial class FontTypographyProbe
             throw new ArgumentException("Use a fresh font output directory.");
         Directory.CreateDirectory(output);
         using var inspectorApp = inspector ? BuildInspectorPerformanceApp(output) : null;
-        var inspectorFactory = inspectorApp?.Services.Resolve<IFactory<EditorInspectorView>>();
+        var inspectorFactory = inspectorApp?.Services.Resolve<IFactory<IEditorInspectorView>>();
         var inspectorProject = inspectorApp?.Services.Resolve<EditorProjects>()?.Active;
         var inspectorDocument = inspectorProject?.Documents;
         var sceneBefore = inspectorDocument?.Read().Content;
@@ -86,7 +85,7 @@ internal static partial class FontTypographyProbe
         validationReports.Add(new { Backend = "vulkan", Errors = device.ValidationErrorCount, Warnings = device.ValidationWarningCount });
         var passed = device.ValidationErrorCount == 0 && device.ValidationWarningCount == 0;
         Require(!inspector || ReferenceEquals(sceneBefore!.Document, inspectorDocument!.Read().Content!.Document) &&
-            !inspectorApp!.Services.Resolve<EditorInspectorViewModel>()!.HasDraft, "The inspector workload changed the document or property draft.");
+            !inspectorApp!.Services.Resolve<IEditorInspectorViewModel>()!.HasDraft, "The inspector workload changed the document or property draft.");
         var assembly = Assembly.GetExecutingAssembly();
         var systemFont = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "SegUIVar.ttf");
         File.WriteAllText(Path.Combine(output, "report.json"), JsonSerializer.Serialize(new
@@ -126,8 +125,8 @@ internal static partial class FontTypographyProbe
                     var subpixel = order[batch];
                     SKGraphics.PurgeFontCache();
                     var startCache = ObserveFontCache();
-                    var inspectorView = inspectorFactory is null ? null : inspectorFactory.Create()
-                        ?? throw new InvalidOperationException("The inspector factory did not return a view.");
+                    var inspectorView = inspectorFactory is null ? null : inspectorFactory.Create() as EditorInspectorView
+                        ?? throw new InvalidOperationException("The inspector workload requires the default EditorInspectorView implementation.");
                     Element root;
                     TextBox[] fields = [];
                     if (inspectorView is null) (root, fields) = CreatePerformanceTextBoxes(scale);

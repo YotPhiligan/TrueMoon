@@ -65,9 +65,9 @@ public sealed class RuntimeEditorTests
             Assert.False(window.Ready.IsCompleted); Assert.Equal(SessionState.Stopped, session.Status.State);
             Assert.Empty(app.Services.ResolveAll<AetherHost>()); Assert.Empty(app.Services.ResolveAll<ToolingHost>());
             Assert.Empty(app.Services.ResolveAll<EditorProjects>()); Assert.Empty(app.Services.ResolveAll<GameBuildCompiler>());
-            var factory = app.Services.Resolve<IFactory<EditorView>>()!;
-            using (var first = factory.Create()!)
-            using (var second = factory.Create()!)
+            var factory = app.Services.Resolve<IFactory<IEditorView>>()!;
+            using (var first = (EditorView)factory.Create()!)
+            using (var second = (EditorView)factory.Create()!)
             {
                 Assert.NotSame(first, second); Assert.NotSame(first.Canvas, second.Canvas); Assert.Same(model, first.DataContext);
                 Assert.Null(first.Documents); Assert.Null(first.Diagnostics); Assert.Null(first.Inspector);

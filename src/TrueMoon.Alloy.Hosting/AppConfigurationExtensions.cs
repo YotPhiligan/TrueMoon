@@ -26,8 +26,12 @@ public static class AppConfigurationExtensions
     /// <remarks>Register an <see cref="IFactory{TView}"/> explicitly or with View registration.
     /// The window owns the fresh root returned by the factory.</remarks>
     public static IAppConfigurationContext UsePresentation<TView>(this IAppConfigurationContext app,
-        Action<AlloyOptions> configure) where TView : Element
-        => UsePresentation(app, static resolver => resolver.Resolve<IFactory<TView>>().Create()!, configure);
+        Action<AlloyOptions> configure) where TView : class, IElement
+        => UsePresentation(app, static resolver =>
+            resolver.Resolve<IFactory<TView>>().Create() is Element root
+                ? root
+                : throw new InvalidOperationException($"The presentation factory for '{typeof(TView)}' must return an Argentis Element."),
+            configure);
 
     /// <summary>Registers a standalone window with an explicit owner-thread root factory and renderer selection.</summary>
     /// <param name="app">Application configuration.</param>
@@ -82,7 +86,7 @@ public static class AppConfigurationExtensions
                     var icon = resolver.Resolve<IFactory<IElementPresenter<IconButtonPaintState>>>();
                     var configure = options.BindPresenters(resolver, ReferenceEquals(icon, StockPresenters.StockIconFactory) ? null : icon);
                     var controls = options.BindControlFactories(resolver, resolver.Resolve<IUiControlFactories>());
-                    return new HostedUiSessionFactory(resolver.Resolve<IRenderBackend>(), controls, configure);
+                    return new HostedUiSessionFactory(resolver.Resolve<IRenderBackend>(), HostedViewCatalog.Bind(resolver, controls), configure);
                 })
                 .Singleton<IUiSessionFactory>(resolver => new BorrowedUiSessionFactory(resolver.Resolve<HostedUiSessionFactory>()));
             services.Singleton<IFactory<UiSession, UiSessionCreation>>(resolver =>

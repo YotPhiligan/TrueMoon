@@ -55,7 +55,7 @@ public sealed class EditorWindow : IDisposable, IAsyncDisposable
 
     internal void Presented(UiSession ui)
     {
-        var view = EditorMainWindow.FromRoot(ui.Root).EditorView;
+        var view = EditorMainWindow.ContractFromRoot(ui.Root).Editor;
         _editor.Present(ui, view);
         lock (_gate)
         {

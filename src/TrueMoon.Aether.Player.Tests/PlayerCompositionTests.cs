@@ -35,10 +35,15 @@ public sealed class PlayerCompositionTests
         Assert.Equal(PlayerState.Created,session.Status.State); Assert.Null(session.Surface); Assert.False(window.Ready.IsCompleted);
         Assert.Same(window,Assert.Single(app.Services.ResolveAll<PlayerWindow>())); Assert.Single(app.Services.ResolveAll<HostedUiWindow>());
         Assert.Empty(app.Services.ResolveAll<AetherHost>()); Assert.Empty(app.Services.ResolveAll<GameBuildCompiler>());
-        Assert.Equal("Aether Player",app.Services.Resolve<PlayerViewModel>()!.Title);
-        var factory=app.Services.Resolve<IFactory<PlayerView>>()!;
-        using var first = factory.Create()!;
-        using var second = factory.Create()!;
+        var model = app.Services.Resolve<IPlayerViewModel>()!;
+        Assert.Equal("Aether Player", model.Title);
+        var factory = app.Services.Resolve<IFactory<IPlayerView>>()!;
+        using var first = Assert.IsType<PlayerView>(factory.Create());
+        Assert.Same(model, first.DataContext);
+        var suppliedModel = new PlayerViewModel("separate window");
+        var suppliedFactory = app.Services.Resolve<IFactory<IPlayerView, IPlayerViewModel>>()!;
+        using var second = Assert.IsType<PlayerView>(suppliedFactory.Create(suppliedModel));
+        Assert.Same(suppliedModel, second.DataContext);
         var controls = DirectControlFactories(app);
         Assert.Null(first.Child);
         Assert.Throws<InvalidOperationException>(() => first.Canvas);
@@ -47,6 +52,7 @@ public sealed class PlayerCompositionTests
         var firstCanvas = first.Canvas;
         Assert.NotSame(firstCanvas, second.Canvas);
         Assert.Equal(6f, firstCanvas.CornerRadius);
+        Assert.Equal(6f, second.Canvas.CornerRadius);
         first.Dispose();
         Assert.True(firstCanvas.IsDisposed);
         Assert.False(second.Canvas.IsDisposed);
@@ -57,7 +63,7 @@ public sealed class PlayerCompositionTests
         });
         await using var configured=App.Builder(configuration=>{if(microsoft)configuration.UseDI();}).Setup(context=>
             context.UseConfiguration(profile).UseConfiguredAetherPlayer(start,SkiaFontCatalog.SystemDefault,options=>options.Title+=" plus explicit")).Build();
-        Assert.Equal("from profile plus explicit",configured.Services.Resolve<PlayerViewModel>()!.Title);
+        Assert.Equal("from profile plus explicit",configured.Services.Resolve<IPlayerViewModel>()!.Title);
         Assert.Equal(PlayerState.Created,configured.Services.Resolve<PlayerSession>()!.Status.State);
     }
 
@@ -80,13 +86,14 @@ public sealed class PlayerCompositionTests
                 {
                     services.Singleton<IViewStyle<PlayerView>>(_ => new OverrideStyle());
                     if (customFactory)
-                        services.Singleton<IFactory<PlayerView>>(resolver => new Factory<PlayerView>(() =>
-                            ViewCreation.Prepare(new PlayerView(new("factory override"), resolver.Resolve<PlayerInput>()),
+                        services.ViewFactory<IPlayerView>(resolver => new Factory<IPlayerView>(() =>
+                            ViewCreation.Prepare(new PlayerView(new PlayerViewModel("factory override"), resolver.Resolve<PlayerInput>()),
                                 resolver.Resolve<IViewStyle<PlayerView>>())));
                 });
                 context.UseAetherPlayer(start, SkiaFontCatalog.SystemDefault);
             }).Build();
-            using var view = app.Services.Resolve<IFactory<PlayerView>>()!.Create()!;
+            var factory = Assert.IsAssignableFrom<IFactory<IPlayerView>>(app.Services.Resolve<IFactory<IPlayerView>>());
+            using var view = Assert.IsType<PlayerView>(factory.Create());
             var controls = DirectControlFactories(app);
             view.Attach(static () => { }, static work => work(), null, controls);
             Assert.Equal(customFactory ? "factory override" : "Aether Player", view.DataContext!.Title);

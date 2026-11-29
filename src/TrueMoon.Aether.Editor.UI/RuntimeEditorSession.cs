@@ -19,7 +19,7 @@ public sealed class RuntimeEditorSession : IStoppable, IAsyncDisposable
     private Task? _stop;
     private bool _closing, _disposed;
     private Exception? _error;
-    private WeakReference<EditorView>? _presentedView;
+    private WeakReference<IEditorView>? _presentedView;
 
     internal RuntimeEditorSession(RuntimeEngine engine, PlayerStart start, RuntimeViewportBinding viewport, CancellationToken lifetime)
     { _engine = engine; _start = start; _viewport = viewport; _end = CancellationTokenSource.CreateLinkedTokenSource(lifetime); }
@@ -93,16 +93,18 @@ public sealed class RuntimeEditorSession : IStoppable, IAsyncDisposable
     }
 
     /// <summary>Called by an embedded or standard host on the UI owner, after actual presentation.</summary>
-    public void Present(UiSession ui, EditorView view)
+    public void Present(UiSession ui, IEditorView view)
     {
-        ArgumentNullException.ThrowIfNull(ui); ArgumentNullException.ThrowIfNull(view); view.VerifyAccess();
+        ArgumentNullException.ThrowIfNull(ui); ArgumentNullException.ThrowIfNull(view);
+        if (view is not TrueMoon.Argentis.Views.View visual) throw new ArgumentException("Expected an Argentis View.", nameof(view));
+        visual.VerifyAccess();
         if (view.DataContext is not RuntimeEditorViewModel model || !ReferenceEquals(model.Session, this))
             throw new ArgumentException("View belongs to another runtime editor App.", nameof(view));
         lock (_gate)
         {
             if (!_closing)
             {
-                if (_presentedView != null && _presentedView.TryGetTarget(out var active) && !active.IsDisposed && !ReferenceEquals(active, view))
+                if (_presentedView != null && _presentedView.TryGetTarget(out var active) && active is TrueMoon.Argentis.Views.View { IsDisposed: false } && !ReferenceEquals(active, view))
                     throw new InvalidOperationException("One live runtime EditorView presents this App. Dispose it before attaching another view.");
                 if (_presentedView == null) _presentedView = new(view); else _presentedView.SetTarget(view);
                 _viewport.Observe(ui, view);

@@ -68,7 +68,9 @@ internal static class SourceWatchWorkflow
             await Until(() => inspector.Properties.Values.Any(property => property.Property.Key == "x" &&
                 property.Input is TextBox input && input.IsAttached && input.IsEffectivelyEnabled && input.Value == "-1.5"));
             var field = (TextBox)inspector.Properties.Values.Single(property => property.Property.Key == "x").Input;
-            var form = inspector.Form; var document = project.Documents!.Read();
+            Element form = null!;
+            await ui.InvokeAsync(() => form = inspector.FormPart).WaitAsync(token);
+            var document = project.Documents!.Read();
             Program.Check(model.Source?.OwnerKey == project.OwnerKey && model.Source?.BaselineVersion == watch.Read().BaselineVersion,
                 "Owner-frame pull did not publish the current source baseline.");
             await Capture("source-same.png");
@@ -106,7 +108,7 @@ internal static class SourceWatchWorkflow
             await ui.InvokeAsync(() =>
                 Program.Check(watch.Read().State == EditorSourceState.Changed && field.Value == "NaN" &&
                     ReferenceEquals(field, inspector.Properties.Values.Single(property => property.Property.Key == "x").Input) &&
-                    ReferenceEquals(form, inspector.Form) && ReferenceEquals(badge, footer.SourceButton) &&
+                    ReferenceEquals(form, inspector.FormPart) && ReferenceEquals(badge, footer.SourceButton) &&
                     ReferenceEquals(document.Content, project.Documents.Read().Content) && project.Documents.Read().IsDirty == document.IsDirty,
                     "Source/theme update lost retained draft, controls or document state, or reset Changed after revert.")).WaitAsync(token);
             await ui.InvokeAsync(transform.Cancel).WaitAsync(token);

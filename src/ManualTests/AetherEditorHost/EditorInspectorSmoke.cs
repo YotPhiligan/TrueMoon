@@ -74,7 +74,7 @@ internal static class EditorInspectorSmoke
             await ui.InvokeAsync(() =>
             {
                 EditorHeaderSmoke.Move(ui, view.Canvas);
-                ui.Focus(view.Hierarchy!.Tree); ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.Escape));
+                ui.Focus(((EditorHierarchyView)view.Hierarchy!).Tree); ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.Escape));
             }).WaitAsync(token);
             await Until(() => workspace.SelectedId == null && !view.InspectorPanel.IsVisible && !ui.NeedsUpdate);
             Require(view.Canvas.Bounds.Width == visibleWidth && Math.Abs(view.Canvas.Bounds.X + view.Canvas.Bounds.Width - (view.Bounds.X + view.Bounds.Width - 1)) <= 2 &&
@@ -214,7 +214,7 @@ internal static class EditorInspectorSmoke
             await ui.InvokeAsync(() =>
             {
                 ui.SetTheme(Theme.Dark with { FontFamily = panel.Theme.FontFamily });
-                ui.Focus(view.Hierarchy!.Tree); EditorHeaderSmoke.Move(ui, view.Canvas);
+                ui.Focus(((EditorHierarchyView)view.Hierarchy!).Tree); EditorHeaderSmoke.Move(ui, view.Canvas);
             }).WaitAsync(token);
             await Until(() => titleBar.OverlayReveal == 0 && !ui.NeedsUpdate);
             Require(view.Canvas.Bounds == viewport && view.Canvas.Bounds.Y < titleBar.Bounds.Y + titleBar.Bounds.Height,

@@ -32,7 +32,7 @@ internal static class EditorHierarchySmoke
     {
         await ui.InvokeAsync(() =>
         {
-            if (view.Hierarchy is not { } hierarchy) return;
+            if (view.Hierarchy is not EditorHierarchyView hierarchy) return;
             var items = hierarchy.Tree.Items.ToDictionary(item => item.Id);
             for (var parent = items[id].ParentId; parent != null; parent = items[parent].ParentId)
                 hierarchy.Tree.SetExpanded(parent, true);
@@ -40,7 +40,7 @@ internal static class EditorHierarchySmoke
         await EditorHeaderSmoke.UntilAsync(ui, () => !ui.NeedsUpdate, token);
         await ui.InvokeAsync(() =>
         {
-            if (view.Hierarchy is { } hierarchy)
+            if (view.Hierarchy is EditorHierarchyView hierarchy)
                 hierarchy.Scroll.BringIntoView(hierarchy.Tree.GetItemBounds(id) ?? throw new InvalidOperationException("Hierarchy item is not visible."));
         }).WaitAsync(token);
         await EditorHeaderSmoke.UntilAsync(ui, () => !ui.NeedsUpdate, token);
@@ -48,7 +48,7 @@ internal static class EditorHierarchySmoke
     }
     internal static void ClickItem(UiSession ui, EditorView view, string id)
     {
-        if (view.Hierarchy is not { } hierarchy) { EditorHeaderSmoke.Click(ui, view.Entities[id]); return; }
+        if (view.Hierarchy is not EditorHierarchyView hierarchy) { EditorHeaderSmoke.Click(ui, view.Entities[id]); return; }
         var items = hierarchy.Tree.Items.ToDictionary(item => item.Id);
         for (var parent = items[id].ParentId; parent != null; parent = items[parent].ParentId) hierarchy.Tree.SetExpanded(parent, true);
         var bounds = hierarchy.Tree.GetItemBounds(id) ?? throw new InvalidOperationException("Hierarchy item is not visible.");
@@ -61,7 +61,7 @@ internal static class EditorHierarchySmoke
         EditorPreview preview, AetherHost engine, NativeRuntimeFactory runtime)
     {
         using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(3)); var token = deadline.Token;
-        var panel = view.Hierarchy ?? throw new InvalidOperationException("Hierarchy view was not composed.");
+        var panel = view.Hierarchy as EditorHierarchyView ?? throw new InvalidOperationException("Hierarchy view was not composed.");
         var model = (EditorHierarchyViewModel)panel.DataContext!;
         var documentModel = (EditorDocumentViewModel)view.Documents!.DataContext!;
         var captures = new List<string>(); var owners = new HashSet<int>();

@@ -1,3 +1,4 @@
+using TrueMoon.Alloy.Hosting;
 using TrueMoon.Argentis.Styling;
 using TrueMoon.Aether.Editor.Tests.Documents;
 using TrueMoon.Aether.Editor.Tests.Projects;
@@ -35,15 +36,15 @@ public sealed class DocumentCompositionTests
                 .Singleton<EditorDocumentCommands>(resolver => new(resolver.Resolve<EditorProjects>()!, () => true, () => { stops++; return Task.CompletedTask; }))
                 .Singleton<EditorDocumentViewModel>(resolver => { models++; return new(resolver.Resolve<EditorDocumentCommands>()!); })
                 .Singleton<IViewStyle<EditorDocumentView>>(_ => style)
-                .Singleton<IFactory<EditorDocumentView>>(resolver => new Factory<EditorDocumentView>(() => new(resolver.Resolve<EditorDocumentViewModel>()!, resolver.Resolve<IViewStyle<EditorDocumentView>>()!))));
+                .ViewFactory<IEditorDocumentView>(resolver => new Factory<IEditorDocumentView>(() => new EditorDocumentView(resolver.Resolve<EditorDocumentViewModel>()!, resolver.Resolve<IViewStyle<EditorDocumentView>>()!))));
         }).Build();
         var projects = app.Services.Resolve<EditorProjects>()!; DocumentUiFixture.Wait(projects.OpenAsync(files.Project.ManifestPath));
         var commands = app.Services.Resolve<EditorDocumentCommands>()!; var model = app.Services.Resolve<EditorDocumentViewModel>()!;
-        var factory = app.Services.Resolve<IFactory<EditorDocumentView>>()!;
+        var factory = app.Services.Resolve<IFactory<IEditorDocumentView>>()!;
         var first = Assert.IsType<EditorDocumentView>(factory.Create()); var second = Assert.IsType<EditorDocumentView>(factory.Create());
         using var firstUi = DocumentUiFixture.Ui(first); using var secondUi = DocumentUiFixture.Ui(second); firstUi.Update(); secondUi.Update();
         Assert.Same(commands, app.Services.Resolve<EditorDocumentCommands>()); Assert.Same(model, app.Services.Resolve<EditorDocumentViewModel>());
-        Assert.Same(style, app.Services.Resolve<IViewStyle<EditorDocumentView>>()); Assert.Same(factory, app.Services.Resolve<IFactory<EditorDocumentView>>());
+        Assert.Same(style, app.Services.Resolve<IViewStyle<EditorDocumentView>>()); Assert.Same(factory, app.Services.Resolve<IFactory<IEditorDocumentView>>());
         Assert.Same(model, first.DataContext); Assert.Same(model, second.DataContext); Assert.NotSame(first, second); Assert.NotSame(first.PathInput, second.PathInput);
         Assert.Equal(1, models); Assert.Equal(2, style.Configurations);
         model.PathDraft = "shared.aetherscene"; firstUi.Update(); secondUi.Update(); Assert.Equal("shared.aetherscene", first.PathInput.Value); Assert.Equal("shared.aetherscene", second.PathInput.Value);

@@ -7,11 +7,36 @@ using TrueMoon.Argentis.Painting;
 
 namespace TrueMoon.Aether.Editor.UI;
 
+/// <summary>Window-specific caption, menu and commands for an editor header.</summary>
+public interface IEditorHeaderViewModel : IViewModel
+{
+    string Caption { get; }
+    string CaptionDescription { get; }
+    IReadOnlyList<MenuGroup> MenuGroups { get; }
+    IUiCommand RunCommand { get; }
+    IReadOnlyDictionary<EditorCommand, IUiCommand> RuntimeCommands { get; }
+    IReadOnlyDictionary<DocumentCommand, IUiCommand> DocumentCommands { get; }
+    internal IEditorViewModel RuntimeModel { get; }
+    internal INotifyPropertyChanged[] Sources { get; }
+    internal EditorUiAction Run { get; }
+    internal EditorUiAction Pause { get; }
+    internal EditorUiAction Stop { get; }
+    internal EditorUiAction Open { get; }
+    internal EditorUiAction Save { get; }
+    internal EditorUiAction Undo { get; }
+    internal EditorUiAction Redo { get; }
+    internal event Action? ThemeToggleRequested;
+    internal void Refresh();
+    internal bool TryExecuteShortcut(UiInput input);
+    internal bool DispatchDocumentShortcut(DocumentCommand command);
+    internal bool TryApplyShortcut(UiInput input);
+}
+
 /// <summary>Caption and close request associated with one editor window.</summary>
 public sealed record EditorHeaderModelArguments(string Title, Action RequestClose);
 
 /// <summary>Owns the menu declarations, commands and caption of one editor window.</summary>
-public sealed class EditorHeaderViewModel : ViewModel
+public sealed class EditorHeaderViewModel : ViewModel, IEditorHeaderViewModel
 {
     private static readonly UiKeyGesture ApplyGesture = new(UiKey.Enter, Control: true);
     private static readonly UiKeyGesture RedoAlternateGesture = new(UiKey.Z, Control: true, Shift: true);
@@ -97,6 +122,25 @@ public sealed class EditorHeaderViewModel : ViewModel
 
     internal event Action? ThemeToggleRequested;
     private void RequestThemeToggle() => ThemeToggleRequested?.Invoke();
+
+    IEditorViewModel IEditorHeaderViewModel.RuntimeModel => RuntimeModel;
+    INotifyPropertyChanged[] IEditorHeaderViewModel.Sources => Sources;
+    EditorUiAction IEditorHeaderViewModel.Run => Run;
+    EditorUiAction IEditorHeaderViewModel.Pause => Pause;
+    EditorUiAction IEditorHeaderViewModel.Stop => Stop;
+    EditorUiAction IEditorHeaderViewModel.Open => Open;
+    EditorUiAction IEditorHeaderViewModel.Save => Save;
+    EditorUiAction IEditorHeaderViewModel.Undo => Undo;
+    EditorUiAction IEditorHeaderViewModel.Redo => Redo;
+    event Action? IEditorHeaderViewModel.ThemeToggleRequested
+    {
+        add => ThemeToggleRequested += value;
+        remove => ThemeToggleRequested -= value;
+    }
+    void IEditorHeaderViewModel.Refresh() => Refresh();
+    bool IEditorHeaderViewModel.TryExecuteShortcut(UiInput input) => TryExecuteShortcut(input);
+    bool IEditorHeaderViewModel.DispatchDocumentShortcut(DocumentCommand command) => DispatchDocumentShortcut(command);
+    bool IEditorHeaderViewModel.TryApplyShortcut(UiInput input) => TryApplyShortcut(input);
 
     internal void Refresh()
     {

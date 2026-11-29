@@ -31,13 +31,9 @@ internal static class EditPreviewProbe
         { ["Noto Sans"] = Path.Combine(AppContext.BaseDirectory, "Assets/Fonts/NotoSans-Regular.ttf") });
         await using var app = App.Build(context =>
         {
-            context.Services(services => services
-                .Singleton<EditorGpuViewportBinding>(_ => new(runtime => (NativeRuntimeLease)runtime, () => BuildIdentity.PreviewId))
-                .Singleton<IFactory<ViewportView>>(_ => new Factory<ViewportView>(() =>
-                {
-                    var view = new ViewportView(_ => { }); view.Canvas.PreserveAspectRatio = true;
-                    view.Status.Value = "Static Edit preview / no game build"; return view;
-                })));
+            context.Services(services => ViewportProbe.RegisterViewport(
+                services.Singleton<EditorGpuViewportBinding>(_ => new(runtime => (NativeRuntimeLease)runtime, () => BuildIdentity.PreviewId)),
+                static _ => { }, preserveAspectRatio: true, status: "Static Edit preview / no game build"));
             context.UseAetherAuthoring();
             context.UseAether(options =>
             {
@@ -45,7 +41,7 @@ internal static class EditPreviewProbe
                 options.RuntimeLaunch = NativeRuntimeLaunch.CurrentProcess("--runtime");
                 options.ViewportTransportFactory = resolver => new Factory<IGameViewportTransport, GpuResourceHost>(resolver.Resolve<EditorGpuViewportBinding>().CreateTransport);
             });
-            context.UsePresentation<ViewportView>(options =>
+            context.UsePresentation<IViewportView>(options =>
             {
                 options.ConfigurePresenters(ProbePresenters.Configure).UseSkiaOpenGL(fonts); options.UseSilkWindow(window =>
                 { window.Width = 1000; window.Height = 760; window.Title = "TrueMoon Edit preview proof"; window.FrameMode = UiFrameMode.Continuous; });

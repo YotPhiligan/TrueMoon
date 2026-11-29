@@ -11,8 +11,15 @@ using TrueMoon.Argentis;
 
 namespace TrueMoon.Aether.Editor.UI.Editing;
 
+/// <summary>Contract for the editor inspector view.</summary>
+public interface IEditorInspectorView : IView<IEditorInspectorViewModel>
+{
+    bool HandleShortcut(UiInput input);
+}
+
+
 /// <summary>Schema-driven retained inspector. Borrows one model/style and owns only its control tree and subscriptions.</summary>
-public sealed partial class EditorInspectorView : View<IEditorInspectorViewModel>, IUiInputObserver, IUiFrameParticipant
+public sealed partial class EditorInspectorView : View<IEditorInspectorViewModel>, IEditorInspectorView, IUiInputObserver, IUiFrameParticipant
 {
     /// <summary>Component section appearance.</summary>
     public static ViewStyleRole<Border> SectionRole { get; } = new("InspectorSection");

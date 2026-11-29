@@ -1,3 +1,4 @@
+using TrueMoon.Argentis.Bindings;
 using TrueMoon.Argentis.Layout;
 using TrueMoon.Argentis.Views;
 using TrueMoon.Aether.Runtime;
@@ -17,11 +18,36 @@ using TrueMoon.Dependencies;
 
 namespace EngineSessionProbe;
 
-public sealed class GpuCapabilityView : View
+/// <summary>The capability result shown without changing the selected transport.</summary>
+public interface IGpuCapabilityViewModel : IViewModel
 {
-    public Text Status { get; } = new Text("Collecting read-only GPU capabilities…");
-    public GpuCapabilityView() => SetContent(new VStack().Padding(16).WithChildren(
-        new Text("TrueMoon ENG4a — capability probe"), Status, new Text("CPU transport remains selected. No GPU imports or shared allocations.")));
+    /// <summary>Gets or sets the current probe result text.</summary>
+    string Status { get; set; }
+}
+
+/// <summary>The retained capability probe status.</summary>
+public sealed class GpuCapabilityViewModel : ViewModel, IGpuCapabilityViewModel
+{
+    private string _status = "Collecting read-only GPU capabilities…";
+    /// <inheritdoc />
+    public string Status { get => _status; set => SetProperty(ref _status, value); }
+}
+
+/// <summary>The read-only GPU capability screen.</summary>
+public interface IGpuCapabilityView : IView<IGpuCapabilityViewModel>;
+
+/// <summary>Displays capability collection status without owning the GPU probe.</summary>
+public sealed class GpuCapabilityView : View<IGpuCapabilityViewModel>, IGpuCapabilityView
+{
+    /// <summary>Builds the capability report tree.</summary>
+    /// <param name="model">The borrowed capability report model.</param>
+    public GpuCapabilityView(IGpuCapabilityViewModel model)
+    {
+        DataContext = model;
+        SetContent(new VStack().Padding(16).WithChildren(new Text("TrueMoon ENG4a — capability probe"),
+            new Text().BindText(model, static data => data.Status),
+            new Text("CPU transport remains selected. No GPU imports or shared allocations.")));
+    }
 }
 
 public static class GpuCapabilityProbe
@@ -35,9 +61,12 @@ public static class GpuCapabilityProbe
         await using var app = App.Build(c =>
         {
             c.UseAether(o => { o.HostContractId = BuildIdentity.HostId; o.GameBuildId = BuildIdentity.GameId; o.ReportDirectory = directory; o.RuntimeFactory = _ => factory; });
-            c.UsePresentation(static _ => new GpuCapabilityView(), o => { o.UseSkiaOpenGL(fonts); o.UseSilkWindow(w => { w.Width = 800; w.Height = 260; w.Title = "TrueMoon ENG4a"; w.EnableDiagnostics = true; }); });
+            c.Services(services => services.View<IGpuCapabilityView, GpuCapabilityView>(
+                options => options.With<IGpuCapabilityViewModel, GpuCapabilityViewModel>()));
+            c.UsePresentation<IGpuCapabilityView>(o => { o.UseSkiaOpenGL(fonts); o.UseSilkWindow(w => { w.Width = 800; w.Height = 260; w.Title = "TrueMoon ENG4a"; w.EnableDiagnostics = true; }); });
         });
         var host = app.Services.Resolve<AetherHost>()!; var window = app.Services.Resolve<HostedUiWindow>()!; var sessions = app.Services.Resolve<HostedUiSessionFactory>()!;
+        var model = app.Services.Resolve<IGpuCapabilityViewModel>()!;
         GpuProbeDecision? decision = null; GpuProducerCapabilities? producer = null; GpuConsumerCapabilities? consumer = null; object? glRaw = null;
         Exception? failure = null; var completed = false; GpuCapabilityView? view = null; JsonElement native = default;
         var shown = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -66,7 +95,7 @@ public static class GpuCapabilityProbe
             decision = GpuTransportProbe.Evaluate(identity, producer, consumer);
             Probe.Check(!decision.Eligible || decision.ProducerIndex is >= 0 && decision.Issues.Count == 0, "Invalid capability decision.");
             var display = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            window.PostWindow(_ => { view!.Status.Value = decision.Eligible ? "Capabilities allow the next import probe. CPU transport remains selected." :
+            window.PostWindow(_ => { model.Status = decision.Eligible ? "Capabilities allow the next import probe. CPU transport remains selected." :
                 "CPU transport selected: " + string.Join("; ", decision.Issues.Select(i => i.Code + ": " + i.Detail)); display.TrySetResult(); });
             await display.Task.WaitAsync(token);
             await host.Supervisor.GetStatusAsync(token); await host.Editor.StopAsync();

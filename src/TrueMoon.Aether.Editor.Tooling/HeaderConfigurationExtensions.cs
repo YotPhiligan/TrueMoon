@@ -18,31 +18,31 @@ public static class HeaderConfigurationExtensions
         ArgumentNullException.ThrowIfNull(context);
         context.Services(services =>
         {
-            if (services.Exist<IFactory<EditorHeaderView, EditorHeaderArguments>>())
+            if (services.Exist<IFactory<IEditorHeaderView, EditorHeaderArguments>>())
                 throw new InvalidOperationException("Editor header is already registered.");
             if (!services.Exist<EditorViewModel>() || !services.Exist<EditorDocumentViewModel>() || !services.Exist<EditorInspectorViewModel>())
                 throw new InvalidOperationException("Configure editor presentation and editing before the header.");
             if (!services.Exist<IViewStyle<EditorHeaderView>>()) services.Singleton<IViewStyle<EditorHeaderView>>(_ => new EditorHeaderViewStyle());
-            if (!services.Exist<IFactory<EditorHeaderViewModel, EditorHeaderModelArguments>>())
-                services.Singleton<IFactory<EditorHeaderViewModel, EditorHeaderModelArguments>>(r =>
+            if (!services.Exist<IFactory<IEditorHeaderViewModel, EditorHeaderModelArguments>>())
+                services.Singleton<IFactory<IEditorHeaderViewModel, EditorHeaderModelArguments>>(r =>
                 {
                     var model = r.Resolve<EditorViewModel>()!;
                     var documents = r.Resolve<EditorDocumentViewModel>()!;
                     var inspector = r.Resolve<EditorInspectorViewModel>()!;
                     var diagnostics = r.TryResolve<EditorDiagnosticsViewModel>();
-                    return new Factory<EditorHeaderViewModel, EditorHeaderModelArguments>(args =>
-                        new(model, documents, inspector, args, diagnostics));
+                    return new Factory<IEditorHeaderViewModel, EditorHeaderModelArguments>(args =>
+                        new EditorHeaderViewModel(model, documents, inspector, args, diagnostics));
                 });
-            services.Singleton<IFactory<EditorHeaderView, EditorHeaderArguments>>(r =>
+            services.Singleton<IFactory<IEditorHeaderView, EditorHeaderArguments>>(r =>
             {
-                var models = r.Resolve<IFactory<EditorHeaderViewModel, EditorHeaderModelArguments>>()!;
+                var models = r.Resolve<IFactory<IEditorHeaderViewModel, EditorHeaderModelArguments>>()!;
                 var style = r.Resolve<IViewStyle<EditorHeaderView>>()!;
-                return new Factory<EditorHeaderView, EditorHeaderArguments>(args =>
+                return new Factory<IEditorHeaderView, EditorHeaderArguments>(args =>
                 {
                     ArgumentNullException.ThrowIfNull(args);
                     ArgumentNullException.ThrowIfNull(args.Overlays);
                     var model = models.Create(new(args.Title, args.RequestClose));
-                    return new(model, style, args.Overlays);
+                    return new EditorHeaderView(model, style, args.Overlays);
                 });
             });
         });

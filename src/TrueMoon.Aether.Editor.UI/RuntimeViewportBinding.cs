@@ -17,7 +17,7 @@ internal sealed class RuntimeViewportBinding : IFactory<IGameViewportTransport, 
     private HostedUiWindow _window = null!;
     private FrameSession _engine = null!;
     private WeakReference<UiSession>? _ui;
-    private WeakReference<EditorView>? _view;
+    private WeakReference<IEditorView>? _view;
     private GpuOpenGlContext _context = null!;
     private GpuAdapterId _adapter = null!;
     private Action _current = null!;
@@ -25,7 +25,7 @@ internal sealed class RuntimeViewportBinding : IFactory<IGameViewportTransport, 
     private readonly TaskCompletionSource _ready = new(TaskCreationOptions.RunContinuationsAsynchronously);
     internal Task Ready => _enabled ? _ready.Task : Task.CompletedTask;
     public IGameViewportTransport Create(GpuResourceHost gpu) => new GpuViewportTransport(gpu, () => (_adapter, _context), Consume, runtime => (NativeRuntimeLease)runtime);
-    internal void Observe(UiSession ui, EditorView view)
+    internal void Observe(UiSession ui, IEditorView view)
     {
         if(view.ViewportController?.IsActive==false)return;
         if (_ui == null) _ui = new(ui); else _ui.SetTarget(ui);
@@ -35,7 +35,7 @@ internal sealed class RuntimeViewportBinding : IFactory<IGameViewportTransport, 
     private void Consume(GpuViewportImage source)
     {
         if (!ReferenceEquals(_engine.Presentation, source.Frame.Presentation)) return;
-        if (_ui == null || !_ui.TryGetTarget(out var ui) || _view == null || !_view.TryGetTarget(out var view) || view.IsDisposed) return;
+        if (_ui == null || !_ui.TryGetTarget(out var ui) || _view == null || !_view.TryGetTarget(out var view) || view is not TrueMoon.Argentis.Views.View { IsDisposed: false }) return;
         if(ui.Viewport.IsEmpty||view.ViewportController is {CanPresent:false}||
             view.ViewportController is {} controller&&source.Frame.Metadata.PreviewView is {} stamp&&stamp.ViewId!=controller.ViewId)return;
         var image = ((SkiaOpenGLSurface)ui.Rendering).CopyTexture(source.Texture.Name, source.Texture.Width, source.Texture.Height);

@@ -69,7 +69,7 @@ Action<IAppConfigurationContext> configure = context => context
         .UseDiagnostics(configuration => configuration
             .OnEvent(@event => Console.WriteLine($"{@event}"))
         )
-        .UsePresentation<View1>(options =>
+        .UsePresentation<ISettingsView>(options =>
         {
             options.ConfigurePresenters(DemoPresenters.Configure);
             if (useVulkan) options.UseSkiaVulkan(); else options.UseSkiaOpenGL();
@@ -88,7 +88,8 @@ Action<IAppConfigurationContext> configure = context => context
         })
         .Services(services =>
         {
-            services.Singleton<SettingsModel>().View<View1>();
+            services.View<ISettingsView, View1>(options => options.With<ISettingsModel, SettingsModel>())
+                .ViewFor<ISettingsView, ISettingsModel>();
             if (clipboardFailures != null)
                 services.Singleton<IUiSessionFactory>(resolver => new ClipboardFailureSmoke.Sessions(resolver.Resolve<HostedUiSessionFactory>(), clipboardFailures));
         });

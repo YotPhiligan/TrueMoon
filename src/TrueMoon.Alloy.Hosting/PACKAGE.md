@@ -17,6 +17,45 @@ keep system decorations. `TitleBarFactory` overrides this composition;
 `UseDefaultWindowFrame=false` leaves a caller-composed root untouched. Default close
 uses the existing cancellable asynchronous close coordinator.
 
+## Compose a view by interface or model
+
+Register an application contract such as `ISummaryView : IView<ISummaryModel>`,
+where `ISummaryModel : IViewModel`. The implementation is a normal
+`View<ISummaryModel>` which implements `ISummaryView`.
+
+```csharp
+services
+    .View<ISummaryView, SummaryView>(options => options
+        .With<SummaryStyle>()
+        .With<ISummaryModel, SummaryModel>())
+    .ViewFor<ISummaryView, ISummaryModel>();
+```
+
+This publishes `IFactory<ISummaryView>` and `IFactory<ISummaryView, ISummaryModel>`,
+not an `ISummaryView` service. `With<…, …>()` creates one App-owned default model
+unless the model interface is already registered. `ViewFor` publishes the exact
+model mapping; it takes a pre-registered explicit argument factory when present.
+Supply an explicit no-argument factory with `ViewFactory<TView>(...)` when the
+composition root selects constructor arguments itself.
+
+Hosted sessions support `ui.View<ISummaryView>()` for a default child,
+`ui.Content(summary)` for a specific borrowed model, and
+`ui.BindContent(data => data.SelectedSummary)` for a replaceable slot. A View is
+owned by its parent or session, not by the model. A child from `ui.View<TView>()`
+fits into the layout directly; its `.Contract` exposes only the operations
+declared by the application interface. Use `ui.View(factory, arguments)` for
+exceptional per-window arguments and `UsePresentation<TView>(...)` for a root
+contract.
+
+For **one-time direct injection**, use `InjectView<TView>(instance)` and accept
+the interface in the generated parent constructor. Compose it with
+`ui.AdoptView(child)` in deferred `Content`. Neither container disposes the
+borrowed registration; its owner transfers it once or disposes it if no parent
+takes it. A failed parent constructor disposes the accepted instance. A child
+must not be added to a tree inside the parent constructor.
+
+## Concrete factories and plain data
+
 For an ordinary view, register `.View<MyView>()` or `.View<MyView, MyStyle>()` and
 call `UsePresentation<MyView>(configure)`. This resolves `IFactory<MyView>` on the
 UI owner thread, not `MyView` as a service. The Argentis analyzer generates the

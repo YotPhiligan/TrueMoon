@@ -11,3 +11,6 @@ public interface IUiFrameParticipant
     /// <param name="elapsed">Time since the preceding owner update.</param><param name="context">Borrowed input/focus services for this call.</param>
     void AdvanceFrame(TimeSpan elapsed, IInputContext context);
 }
+
+// A structural binding still has to release its old tree when the slot is hidden or disabled.
+internal interface IUiTreeParticipant : IUiFrameParticipant;

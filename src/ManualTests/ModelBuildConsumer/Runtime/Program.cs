@@ -102,7 +102,7 @@ try
 
         void Presented(UiSession ui)
         {
-            if (result.Task.IsCompleted || ((PlayerView)ui.Root).Canvas.Drawn is not { } drawn ||
+            if (result.Task.IsCompleted || ((IPlayerView)ui.Root).Canvas.Drawn is not { } drawn ||
                 !ReferenceEquals(drawn.Presentation, session.Presentation) ||
                 drawn.Presentation.Surface.Generation != session.Surface!.Generation)
                 return;

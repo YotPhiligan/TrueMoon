@@ -1,6 +1,7 @@
 using TrueMoon.Aether.Runtime.Frames;
 using TrueMoon.Aether.Sessions;
 using TrueMoon.Alloy.Rendering.Skia;
+using TrueMoon.Argentis.Views;
 
 namespace TrueMoon.Aether.Player;
 
@@ -12,18 +13,18 @@ internal sealed class PlayerViewport
     public bool IsAttached => _canvas is { IsAttached: true };
     public ViewportFrame? Drawn => IsAttached ? _canvas!.Drawn : null;
 
-    // Only the window root factory connects a view, not every product of IFactory<PlayerView>.
-    public PlayerView Track(PlayerView view)
+    // Only the window root factory connects a view, not every product of IFactory<IPlayerView>.
+    public View Track(IPlayerView view)
     {
-        if (view is not { Parent: null, IsAttached: false, IsDisposed: false })
+        if (view is not View { Parent: null, IsAttached: false, IsDisposed: false } element)
             throw new InvalidOperationException("The Player view factory must return a fresh, detached root.");
 
-        view.AttachmentChanged += OnAttachmentChanged;
-        return view;
+        element.AttachmentChanged += OnAttachmentChanged;
+        return element;
 
         void OnAttachmentChanged()
         {
-            if (!view.IsAttached) return;
+            if (!element.IsAttached) return;
             if (_canvas != null) throw new InvalidOperationException("A Player viewport is already attached.");
             var canvas = view.Canvas;
             canvas.OwnAttachment(new Attachment(this));

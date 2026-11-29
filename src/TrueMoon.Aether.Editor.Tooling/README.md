@@ -41,7 +41,7 @@ Pitch/Yaw/Roll в радианах и Scale с общими NumberBox/Vector3Edi
 `UseAetherEditorWindow(fonts, configureWindow)`. [API, ownership и quickstart](PACKAGE.md).
 
 Стандартный host создаёт `EditorMainWindow : Window<IEditorViewModel>` через
-`IFactory<EditorMainWindow, EditorMainWindowArguments>`. Окно проверяет
+`IFactory<IEditorMainWindow, EditorMainWindowArguments>`. Окно проверяет
 Title/Width/Height после configureWindow и создаёт один `EditorView`, чтобы
 заголовок мог заранее получить его `OverlayHost`. `ConfigureDefaultTitleBar`
 по-прежнему получает `EditorView`, включая chained callbacks. Свойство
@@ -273,7 +273,7 @@ Native file picker и project picker будут отдельным этапом.
 из меню. «Правка» использует общую authoring Undo/Redo history. Независимый Edit
 Preview перенесён в строку состояния: кнопки заголовка управляют игровой симуляцией.
 
-Header View/Style создаёт UI-owner `IFactory<EditorHeaderView, EditorHeaderArguments>`
+Header View/Style создаёт UI-owner `IFactory<IEditorHeaderView, EditorHeaderArguments>`
 из `UseAetherEditorHeader()`. Окно владеет View; модели и стиль заимствуются из App.
 Общие `MenuBar`, `OverlayHost`, `IUiCommand` и frame-driven `ScalarTransition`
 находятся в Argentis/Alloy. Стандартные minimize/maximize/close, caption drag и
@@ -735,7 +735,7 @@ keyboard/Cancel/Apply/Preview и child/resource cleanup. Каждый профи
 ## App и ownership
 
 `UseAetherEditorEditing()` регистрирует shared `EditorInspectorViewModel`, scoped
-`IViewStyle<EditorInspectorView>` и `IFactory<EditorInspectorView>` после настройки EditorDocumentCommands
+`IViewStyle<EditorInspectorView>` и `IFactory<IEditorInspectorView>` после настройки EditorDocumentCommands
 и EditorPreview в composition root. Preview заимствует явные engine show/stop
 operations; App владеет координатором и model/style, окно/родитель — View product.
 Dispose View снимает bindings, не освобождая document/model/engine. Accepted preview
@@ -748,13 +748,13 @@ UI разделён на EditorWorkspace (данные/scene selection), EditorV
 (INotifyPropertyChanged, строки состояния, доступность и guarded commands),
 EditorView (View<EditorViewModel>, Fluent-композиция/bindings) и EditorViewStyle
 (IViewStyle<EditorView>, typed parts/roles/theme values). Все сервисы/style/model
-получаются из DI, IFactory<EditorView> создаёт root на owner thread. View заимствует
+получаются из DI, IFactory<IEditorView> создаёт root на owner thread. View заимствует
 model, снимает собственные subscriptions и освобождает элементы при Dispose или
 ошибке construction. Model заимствует workspace/commands и отдельно принадлежит App.
 Selection меняет inspector rows адресно; runtime snapshots обновляют bindings без
 rebuild. Смена темы/стиля сохраняет input/focus/selection/viewport instances.
 
-Application использует `UseAether` и `UsePresentation<EditorView>` с `IFactory<EditorView>` из `App.Build`. UI не
+Application использует `UseAether` и `UsePresentation<IEditorView>` с `IFactory<IEditorView>` из `App.Build`. UI не
 ссылается на test/probe executables и не загружает Game.Logic в свой CLR.
 `GameBuildLoader`, RuntimeProtocol, producer, supervisor, Mithril process ownership
 и Enerit IPC находятся в Aether. Здесь находятся composition и UI adapters.
@@ -795,7 +795,7 @@ Stop/drain до освобождения borrowed GL context. Неуспешны
 Aether владеет transport/imports, окно/context остаются у Alloy.Hosting.
 
 App использует Cobalt по умолчанию. Workspace/binding/commands регистрируются в DI;
-`IFactory<EditorView>` создаёт UI root на owner thread. Binding реализует
+`IFactory<IEditorView>` создаёт UI root на owner thread. Binding реализует
 `IFactory<IGameViewportTransport, GpuResourceHost>`. Child branch подключает
 `UseAetherRuntime`, а выбранная игра создаётся явной entry factory с runtime DI.
 Borrowed lifecycle/service facades не освобождают owned targets повторно.

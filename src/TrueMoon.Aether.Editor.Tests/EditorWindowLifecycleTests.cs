@@ -120,16 +120,16 @@ public sealed class EditorWindowLifecycleTests
     public void EmptyWorkspacePresentation_ReadiesTypedRootOnceWithoutGpuAndAdapterDisposalBorrowsTreeAndEngine(bool framed)
     {
         using var files = new ProjectFixture(); var runtime = new EditorWindowNeverRuntime();
-        using var app = EditorWindowTestGraph.Build(files, runtime);
+        using var app = EditorWindowTestGraph.Build(files, runtime, after: DocumentUiFixture.ConfigureHeadless);
         var engine = app.Services.Resolve<AetherHost>()!; var model = app.Services.Resolve<EditorViewModel>()!;
-        var root = new EditorMainWindow(model, app.Services.Resolve<EditorDocumentViewModel>()!, app.Services.Resolve<IFactory<EditorView>>()!,
+        var root = new EditorMainWindow(model, app.Services.Resolve<EditorDocumentViewModel>()!, app.Services.Resolve<IFactory<IEditorView>>()!,
             new EditorMainWindowStyle(), new("Empty", new(1280, 800)));
         Assert.Same(model, root.EditorView.DataContext); Assert.Null(root.EditorView.Child);
         var hosted = new HostedUiWindow(new SilkUiWindowOptions(), new NoWindowSessions(), () => throw new Exception("No native root expected"));
         using var adapter = new EditorWindow(hosted, app.Services.Resolve<EditorSession>()!, app.Services.Resolve<EditorWorkspace>()!,
             app.Services.Resolve<RuntimeViewportBinding>()!, engine);
         Element actual = framed ? WindowFrame.CreateDefault(root.Title, root) : root;
-        using var ui = InspectorFixture.Ui(actual); ui.Update();
+        using var ui = DocumentUiFixture.HostedUi(app, actual); ui.Update();
         var body = root.EditorView.Child; Assert.NotNull(body);
         Assert.False(adapter.Ready.IsCompleted); Assert.Equal(0, engine.Gpu.ResourceCount); Assert.Equal(0, runtime.Launches);
         DocumentUiFixture.Wait(adapter.StartAsync(default)); DocumentUiFixture.Wait(adapter.StartAsync(default));

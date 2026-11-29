@@ -120,7 +120,7 @@ internal static class OrthographicRouteProof
 
             void Presented(UiSession ui)
             {
-                if (completed.Task.IsCompleted || ((PlayerView)ui.Root).Canvas.Drawn is not { } frame ||
+                if (completed.Task.IsCompleted || ((IPlayerView)ui.Root).Canvas.Drawn is not { } frame ||
                     !ReferenceEquals(frame.Presentation, session.Presentation) ||
                     frame.Presentation.Surface.Generation <= previousGeneration ||
                     session.Status.State != PlayerState.Playing || !session.Status.RenderViewReady)

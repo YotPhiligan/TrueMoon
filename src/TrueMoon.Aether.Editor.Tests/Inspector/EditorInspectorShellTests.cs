@@ -32,14 +32,15 @@ public sealed class EditorInspectorShellTests
         var view = new EditorView(model, new EditorViewStyle(),
             new Factory<EditorDocumentView>(() => new(documents, new EditorDocumentViewStyle())),
             new Factory<EditorTransformView>(() => { legacyCalls++; return new(test.Model, new EditorTransformViewStyle()); }), false, null,
-            new Factory<EditorHierarchyView>(() => new(hierarchy, new EditorHierarchyViewStyle())),
+            true,
             new Factory<EditorInspectorView>(() => { inspectorCalls++; return new(test.Model, new EditorInspectorViewStyle()); }));
-        using var ui = InspectorFixture.Ui(view); Refresh();
+        using var app = InspectorFixture.HierarchyApp(() => new EditorHierarchyView(hierarchy, new EditorHierarchyViewStyle()));
+        using var ui = InspectorFixture.HostedUi(app, view); Refresh();
         Assert.Equal(1, inspectorCalls); Assert.Equal(0, legacyCalls); Assert.Null(view.Transform);
         Assert.NotNull(view.Inspector);
         Assert.Null(view.PropertiesPanel); Assert.Null(view.InspectorHint);
         Assert.Empty(DocumentUiFixture.Tree(view).OfType<PropertyRow>());
-        var inspector = view.Inspector!; var tree = view.Hierarchy!.Tree;
+        var inspector = view.Inspector!; var explorer = Assert.IsType<EditorHierarchyView>(view.Hierarchy); var tree = explorer.Tree;
         tree.Select(InspectorFixture.Parent); ui.Update(); Assert.Equal(2, inspector.Components.Count);
         Assert.Equal(InspectorFixture.Parent, model.SelectedId);
         tree.Select(InspectorFixture.Child); ui.Update(); Assert.Equal(5, inspector.Components.Count);
@@ -59,7 +60,8 @@ public sealed class EditorInspectorShellTests
         Assert.Equal("pending ECS", Assert.IsType<RichTextEditor>(inspector.Properties[(DocumentData.Custom, "text")].Input).Text);
         ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.Z, Control: true)); Refresh();
         Assert.False(test.Owner.Document.Read().IsDirty); Assert.Equal(DocumentData.Text, test.Property(DocumentData.Custom, "text").Value);
-        ui.SetTheme(Theme.Light); ui.Update(); Assert.Same(inspector, view.Inspector); Assert.Same(tree, view.Hierarchy!.Tree);
+        ui.SetTheme(Theme.Light); ui.Update(); Assert.Same(inspector, view.Inspector);
+        Assert.Same(explorer, view.Hierarchy); Assert.Same(tree, explorer.Tree);
         ui.Dispose(); Assert.True(inspector.IsDisposed); Assert.False(test.Owner.Commands.Read().Closed);
         Assert.True(test.Model.CanChangeComponents);
 
@@ -74,7 +76,7 @@ public sealed class EditorInspectorShellTests
         using var model = new EditorViewModel(workspace, new((_, _) => Task.CompletedTask, CancellationToken.None), documents, test.Model);
         EditorDocumentView product = null!;
         using var view = new EditorView(model, new EditorViewStyle(),
-            new Factory<EditorDocumentView>(() => product = new(documents, new EditorDocumentViewStyle())), null, false, null, null,
+            new Factory<EditorDocumentView>(() => product = new(documents, new EditorDocumentViewStyle())), null, false, null, false,
             new Factory<EditorInspectorView>(() => null!));
         var error = Assert.Throws<InvalidOperationException>(() => { using var ui = InspectorFixture.Ui(view); });
         Assert.Equal($"The UI factory for '{typeof(EditorInspectorView).FullName}' must return a live, unowned control.", error.Message);
@@ -91,7 +93,7 @@ public sealed class EditorInspectorShellTests
         var workspace = new EditorWorkspace(EditorScene.Demo()); workspace.SetDocument(test.Owner.Document.Read().Content);
         using var model = new EditorViewModel(workspace, new((_, _) => Task.CompletedTask, CancellationToken.None), transform: test.Model);
         EditorInspectorView product = null!; var resource = new Cleanup(); var failure = new IOException("root style failed");
-        using var view = new EditorView(model, new FailingStyle(failure), null, null, false, null, null,
+        using var view = new EditorView(model, new FailingStyle(failure), null, null, false, null, false,
             new Factory<EditorInspectorView>(() => { product = new(test.Model, new EditorInspectorViewStyle()); product.Own(resource); return product; }));
         var error = Assert.Throws<IOException>(() => { using var ui = InspectorFixture.Ui(view); });
         Assert.Same(failure, error); Assert.Equal(1, resource.Disposals); Assert.True(product.IsDisposed);

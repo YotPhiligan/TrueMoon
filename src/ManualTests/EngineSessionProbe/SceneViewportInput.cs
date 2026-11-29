@@ -40,7 +40,7 @@ internal sealed class SceneInputBuffer
 }
 
 // App composition owns RunAsync and drains it before Aether/window teardown. No task is created by a UI event.
-internal sealed class SceneViewportInput(AetherHost host, HostedUiWindow window, ViewportView view)
+internal sealed class SceneViewportInput(AetherHost host, HostedUiWindow window, IViewportView view)
 {
     private readonly Lock _gate = new();
     private readonly SemaphoreSlim _send = new(1, 1);

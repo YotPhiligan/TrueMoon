@@ -1,3 +1,4 @@
+using TrueMoon.Argentis.Bindings;
 using TrueMoon.Argentis.Editors;
 using TrueMoon.Argentis.Input;
 using TrueMoon.Argentis.Layout;
@@ -21,11 +22,10 @@ internal static class SplitViewDemo
         var builder = App.Builder(_ => { });
         builder.Setup(context =>
         {
-            context.Services(services => services.Singleton<SplitViewDemoData>(_ => new())
-                .Singleton<IViewStyle<SplitViewDemoView>>(_ => new SplitViewDemoStyle())
-                .Singleton<IFactory<SplitViewDemoView>>(resolver => new Factory<SplitViewDemoView>(() =>
-                    new(resolver.Resolve<SplitViewDemoData>(), resolver.Resolve<IViewStyle<SplitViewDemoView>>()))));
-            context.UsePresentation<SplitViewDemoView>(options =>
+            context.Services(services => services.View<ISplitViewDemoView, SplitViewDemoView>(
+                options => options.With<SplitViewDemoStyle>().With<ISplitViewDemoModel, SplitViewDemoModel>())
+                .ViewFor<ISplitViewDemoView, ISplitViewDemoModel>());
+            context.UsePresentation<ISplitViewDemoView>(options =>
             {
                 if (vulkan) options.UseSkiaVulkan(); else options.UseSkiaOpenGL();
                 options.UseSilkWindow(window =>
@@ -75,7 +75,16 @@ internal static class SplitViewDemo
     private static void Verify(UiSession ui, SplitViewDemoView view)
     {
         var split = view.Columns; var original = split.FirstPaneSize;
-        ui.Focus(view.Editor); ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.A, Control: true));
+        var model = view.DataContext!;
+        var originalDraft = model.Draft;
+        ui.Focus(view.Editor);
+        ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.A, Control: true));
+        Check(ui.HandleInput(new(InputKind.Text, Text: "Новый черновик")).Handled &&
+            model.Draft == "Новый черновик", "Editing did not update the retained draft.");
+        model.Draft = originalDraft;
+        ui.Update();
+        Check(view.Editor.Value == originalDraft, "Restoring the model did not update the retained editor.");
+        ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.A, Control: true));
         var divider = split.Divider.Bounds;
         Check(ui.HandleInput(new(InputKind.PointerDown, X: divider.X + 2, Y: divider.Y + 30)).PointerCaptured, "Pointer capture not acquired.");
         ui.HandleInput(new(InputKind.PointerMove, X: divider.X + 62, Y: -100)); ui.Update();
@@ -96,15 +105,27 @@ internal static class SplitViewDemo
     private static void Check(bool condition, string message) { if (!condition) throw new InvalidOperationException(message); }
 }
 
-/// <summary>Data borrowed by the split view demonstration; independent of controls and renderer.</summary>
-public sealed class SplitViewDemoData
+/// <summary>The retained draft edited by the split-view demo.</summary>
+public interface ISplitViewDemoModel : IViewModel
 {
-    /// <summary>The initial unsaved text retained while resizing.</summary>
-    public string Draft { get; } = "Черновик сохраняется при изменении панелей";
+    /// <summary>Gets or sets the unsaved text.</summary>
+    string Draft { get; set; }
 }
 
+/// <summary>Retains the draft independently of the panes and editor.</summary>
+public sealed class SplitViewDemoModel : ViewModel, ISplitViewDemoModel
+{
+    private string _draft = "Черновик сохраняется при изменении панелей";
+
+    /// <inheritdoc />
+    public string Draft { get => _draft; set => SetProperty(ref _draft, value); }
+}
+
+/// <summary>The nested split demo and its retained draft.</summary>
+public interface ISplitViewDemoView : IView<ISplitViewDemoModel>;
+
 /// <summary>Nested two-pane layouts composed once, with a separately supplied style.</summary>
-public sealed class SplitViewDemoView : View<SplitViewDemoData>
+public sealed class SplitViewDemoView : View<ISplitViewDemoModel>, ISplitViewDemoView
 {
     /// <summary>Horizontal navigation/workspace division.</summary>
     public SplitView Columns { get; }
@@ -113,11 +134,12 @@ public sealed class SplitViewDemoView : View<SplitViewDemoData>
     /// <summary>Retained draft field.</summary>
     public TextBox Editor { get; }
     /// <summary>Creates the owned tree on the UI owner thread.</summary>
-    /// <param name="data">Borrowed application data.</param><param name="style">Borrowed appearance declaration.</param>
-    public SplitViewDemoView(SplitViewDemoData data, IViewStyle<SplitViewDemoView> style)
+    /// <param name="model">The borrowed draft model.</param>
+    public SplitViewDemoView(ISplitViewDemoModel model)
     {
-        ArgumentNullException.ThrowIfNull(data); ArgumentNullException.ThrowIfNull(style);
-        DataContext = data; Editor = new TextBox { Value = data.Draft };
+        ArgumentNullException.ThrowIfNull(model);
+        DataContext = model;
+        Editor = new TextBox().BindTwoWay(TextBox.ValueProperty, model, static value => value.Draft);
         Rows = new SplitView(new VStack().WithChildren(new Text("Рабочая область"), Editor,
             new Text("Tab → разделитель; стрелки / Shift; Home / End; Esc отменяет drag")), new Text("Таймлайн"))
         { Orientation = SplitOrientation.Vertical, FirstPaneSize = 380 };
@@ -125,7 +147,7 @@ public sealed class SplitViewDemoView : View<SplitViewDemoData>
         Columns = new SplitView(new Text("Навигация"), Rows) { FirstPaneSize = 220 };
         Columns.FirstPane.MinWidth = 140; Columns.FirstPane.MaxWidth = 400; Columns.SecondPane.MinWidth = 240;
         Columns.Divider.AccessibleName = "Ширина навигации"; Rows.Divider.AccessibleName = "Высота рабочей области";
-        SetContent(Columns); this.WithViewStyle(style);
+        SetContent(Columns);
     }
 }
 

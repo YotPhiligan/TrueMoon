@@ -1,9 +1,9 @@
+using TrueMoon.Alloy.Hosting;
 using TrueMoon.Argentis.Styling;
 using TrueMoon.Aether.Editor.Tooling.Documents;
 using TrueMoon.Aether.Editor.Tooling.Editing;
 using TrueMoon.Aether.Editor.Tooling.Hierarchy;
 using TrueMoon.Aether.Editor.UI.Hierarchy;
-using TrueMoon.Argentis;
 
 namespace TrueMoon.Aether.Editor.Tooling;
 
@@ -18,14 +18,14 @@ public static class HierarchyConfigurationExtensions
         ArgumentNullException.ThrowIfNull(context);
         context.Services(services =>
         {
-            if (services.Exist<EditorHierarchyViewModel>() || services.Exist<IFactory<EditorHierarchyView>>())
+            if (services.Exist<EditorHierarchyViewModel>() || services.Exist<IFactory<IEditorHierarchyView>>())
                 throw new InvalidOperationException("Editor hierarchy is already registered.");
             if (!services.Exist<EditorWorkspace>() || !services.Exist<EditorDocumentCommands>() || !services.Exist<EditorInspectorViewModel>())
                 throw new InvalidOperationException("Configure workspace, document commands and editor editing before hierarchy.");
             services.Singleton<EditorHierarchyViewModel>(resolver => new(resolver.Resolve<EditorWorkspace>()!,
                 resolver.Resolve<EditorDocumentCommands>()!, resolver.Resolve<EditorInspectorViewModel>()!));
             if (!services.Exist<IViewStyle<EditorHierarchyView>>()) services.Singleton<IViewStyle<EditorHierarchyView>>(_ => new EditorHierarchyViewStyle());
-            services.Singleton<IFactory<EditorHierarchyView>>(resolver => new Factory<EditorHierarchyView>(() =>
+            services.ViewFactory<IEditorHierarchyView>(resolver => new Factory<IEditorHierarchyView>(() =>
                 EditorHierarchyView.Create(resolver.Resolve<EditorHierarchyViewModel>()!, resolver.Resolve<IViewStyle<EditorHierarchyView>>()!)));
         });
         return context;

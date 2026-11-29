@@ -1,3 +1,4 @@
+using TrueMoon.Argentis.Bindings;
 using TrueMoon.Argentis.Input;
 using TrueMoon.Argentis.Layout;
 using TrueMoon.Argentis.Painting;
@@ -8,9 +9,20 @@ using TrueMoon.Argentis;
 
 namespace TrueMoon.ManualTests.KtonVisual;
 
-internal sealed class VisualData
+internal interface IVisualViewModel : IViewModel
 {
-    internal string Status { get; set; }="Paused — press Enter to play";
+    string Status { get; set; }
+}
+
+internal sealed class VisualViewModel : ViewModel, IVisualViewModel
+{
+    private string _status = "Paused — press Enter to play";
+    public string Status { get => _status; set => SetProperty(ref _status, value); }
+}
+
+internal interface IVisualView : IView<IVisualViewModel>
+{
+    VisualCanvas Canvas { get; }
 }
 
 internal sealed class VisualCanvas(Controls controls):Element
@@ -42,20 +54,20 @@ internal sealed class VisualCanvas(Controls controls):Element
     public override void Dispose(){VerifyAccess();_image?.Dispose();_image=null;base.Dispose();}
 }
 
-internal sealed class VisualView:View<VisualData>
+internal sealed class VisualView : View<IVisualViewModel>, IVisualView
 {
-    internal VisualCanvas Canvas {get;}
-    internal Text Status {get;}=new Text();
-    internal VStack Stack {get;}
-    private readonly VisualData _data;
-    public VisualView(VisualData data,Controls controls,IViewStyle<VisualView> style)
+    public VisualCanvas Canvas { get; }
+    internal VStack Stack { get; }
+
+    public VisualView(IVisualViewModel model, Controls controls)
     {
-        _data=data;Canvas=new(controls);
-        Stack=new VStack().WithChildren(new Text("Kton physics playground — slope, platform, contacts"),
-            new Text("Click image | WASD move | Space jump | Enter play/pause | F step | Home reset | End stop"),Status,Canvas);
-        DataContext=data;SetContent(Stack);this.WithViewStyle(style);Refresh();
+        Canvas = new(controls);
+        Stack = new VStack().WithChildren(new Text("Kton physics playground — slope, platform, contacts"),
+            new Text("Click image | WASD move | Space jump | Enter play/pause | F step | Home reset | End stop"),
+            new Text().BindText(model, static data => data.Status), Canvas);
+        DataContext = model;
+        SetContent(Stack);
     }
-    internal void Refresh()=>Status.Value=_data.Status;
 }
 internal sealed class VisualStyle:IViewStyle<VisualView>
 {

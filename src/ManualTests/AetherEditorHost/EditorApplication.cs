@@ -10,7 +10,6 @@ using TrueMoon.Aether.Runtime.Diagnostics;
 using TrueMoon.Aether.Editor.Tooling.Documents;
 using TrueMoon.Aether.Editor.Tooling.Editing;
 using TrueMoon.Aether.Editor.UI.Documents;
-using TrueMoon.Aether.Editor.UI.Hierarchy;
 using TrueMoon.Aether.Tooling.Builds;
 using TrueMoon.Aether.Tooling.Hosting;
 using TrueMoon.Aether.Tooling.Preview;
@@ -64,9 +63,9 @@ internal static class EditorApplication
             context.UseCoreConfiguration().UseConfiguredDiagnostics();
             if (options.LegacyProject) context.Services(services => services
                 .Singleton<EditorWorkspace>(_ => new(EditorScene.Demo()))
-                .Singleton<IFactory<EditorView>>(r => new Factory<EditorView>(() => new(r.Resolve<EditorViewModel>(),
-                    r.Resolve<IViewStyle<EditorView>>(), r.Resolve<IFactory<EditorDocumentView>>(), null, true,
-                    r.Resolve<IFactory<EditorStatusBarView, EditorStatusBarArguments>>(), r.Resolve<IFactory<EditorHierarchyView>>()))));
+                .ViewFactory<IEditorView>(r => new Factory<IEditorView>(() => new EditorView(r.Resolve<EditorViewModel>(),
+                    r.Resolve<IViewStyle<EditorView>>(), r.Resolve<IFactory<IEditorDocumentView>>(), null, true,
+                    r.Resolve<IFactory<IEditorStatusBarView, EditorStatusBarArguments>>(), useHierarchy: true))));
             context.UseConfiguredAetherEditor(new AetherComposition
             {
                 HostContractId = BuildIdentity.HostId, GameBuildId = new('0', 64),

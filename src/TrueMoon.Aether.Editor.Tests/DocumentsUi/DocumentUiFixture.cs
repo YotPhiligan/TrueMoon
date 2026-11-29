@@ -7,6 +7,9 @@ using TrueMoon.Aether.Editor.UI.Documents;
 using TrueMoon.Aether.Tooling.Documents;
 using TrueMoon.Aether.Tooling.Projects;
 using TrueMoon.Aether.Tooling.Scenes;
+using TrueMoon.Alloy.Hosting;
+using TrueMoon.Aether.Editor.UI.Hierarchy;
+using TrueMoon.Dependencies;
 using TrueMoon.Alloy.Runtime;
 using TrueMoon.Argentis;
 using Xunit;
@@ -68,6 +71,24 @@ internal sealed class DocumentUiFixture : IDisposable, IAsyncDisposable
     public void Dispose() => DisposeAsync().AsTask().GetAwaiter().GetResult();
 
     public static UiSession Ui(Element root) => new(root, new Surface(), new(1280, 800));
+    public static IApp HierarchyApp(Func<IEditorHierarchyView> create) => App.Build(context =>
+    {
+        context.Services(services => services.ViewFactory<IEditorHierarchyView>(_ => new Factory<IEditorHierarchyView>(create)));
+        ConfigureHeadless(context);
+    });
+
+    public static void ConfigureHeadless(IAppConfigurationContext context) =>
+        context.UseAlloy(options => options.UseRenderer(() => new HeadlessBackend()).UseExternalHost());
+
+    public static UiSession HostedUi(IApp app, Element root) =>
+        app.Services.Resolve<IUiSessionFactory>()!.Create(root, new HeadlessTarget(), new(1280, 800));
+
+    private sealed class HeadlessTarget : UiRenderTarget;
+    private sealed class HeadlessBackend : IRenderBackend
+    {
+        public IUiRenderSurface CreateSurface(UiRenderTarget target, UiViewport viewport) => new Surface();
+    }
+
     public static IEnumerable<Element> Tree(Element root)
     { yield return root; foreach (var child in root.Children) foreach (var item in Tree(child)) yield return item; }
     public static Button CommandButton(EditorDocumentView view, DocumentCommand command) =>

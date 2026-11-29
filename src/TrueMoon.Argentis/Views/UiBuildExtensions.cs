@@ -68,6 +68,22 @@ public static class UiBuildExtensions
             ui.Create<IconButton, (UiSymbol Symbol, string Name)>((symbol, name));
     }
 
+    extension<TData>(IUiBuildContext<TData> ui) where TData : class, INotifyPropertyChanged
+    {
+        /// <summary>Composes a slot for the model selected from the parent's live data context.</summary>
+        /// <typeparam name="TModel">The registered model contract.</typeparam>
+        /// <param name="selector">A direct model property; null clears the slot.</param>
+        /// <returns>A retained slot that owns and replaces only its current child.</returns>
+        /// <remarks>The exact model instance is borrowed. Re-selecting it leaves the child and its focus intact.
+        /// Activation failures replace only this slot with a message and are written to UI trace diagnostics.</remarks>
+        public UiControl<ContentControl, TData> BindContent<TModel>(Expression<Func<TData, TModel?>> selector)
+            where TModel : class, IViewModel
+        {
+            var context = ui.DataContext ?? throw new InvalidOperationException("BindContent requires typed view content.");
+            return ui.Adopt<ContentControl>(new BoundViewSlot<TData, TModel>(context, selector));
+        }
+    }
+
     extension<TControl, TData>(UiControl<TControl, TData> control) where TControl : Element
     {
         /// <summary>Names the underlying layout element in its owning view.</summary>

@@ -28,7 +28,8 @@ foreach ($directory in @($packageRun, $packageEvidence, $packageFeed, $packageCa
 $packageDotnet = (Get-Command dotnet.exe -ErrorAction Stop).Source
 $sharedDelivery = if ($PackageVerification) { Get-Content -LiteralPath $PackageVerification -Raw | ConvertFrom-Json } else { $null }
 if ($sharedDelivery -and (!$sharedDelivery.Completed -or $sharedDelivery.Failure -or
-    !$sharedDelivery.Version.StartsWith($trueMoonBuildProfile.Version + '.', [StringComparison]::Ordinal))) {
+    ($sharedDelivery.Version -cne $trueMoonBuildProfile.Version -and
+        !$sharedDelivery.Version.StartsWith($trueMoonBuildProfile.Version + '.', [StringComparison]::Ordinal)))) {
     throw 'Use a completed delivery manifest with the current framework base version.'
 }
 $packageVersion = if ($sharedDelivery) { $sharedDelivery.Version } else { $trueMoonBuildProfile.Version + '.aether.' + (Get-Date -Format 'yyyyMMddHHmmss') }

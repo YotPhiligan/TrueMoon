@@ -29,6 +29,25 @@ public readonly struct ViewConstructor
     public TView? TryCreate<TView>() where TView : View =>
         _resolver.TryResolve<IFactory<TView>>() is { } factory ? Track(factory) : null;
 
+    /// <summary>Takes ownership of a View registered for explicit one-time injection.</summary>
+    /// <typeparam name="TView">The exact View service contract.</typeparam>
+    /// <returns>The View supplied by that instance registration.</returns>
+    public TView Resolve<TView>() where TView : class, IView => TryResolve<TView>()
+        ?? throw new InvalidOperationException($"No safe instance registration for the View contract '{typeof(TView)}'. Use InjectView.");
+
+    /// <summary>Takes ownership of an optional View only when it was explicitly registered for injection.</summary>
+    /// <typeparam name="TView">The exact View service contract.</typeparam>
+    /// <returns>The injected View, or null if no explicit injection was registered.</returns>
+    public TView? TryResolve<TView>() where TView : class, IView
+    {
+        if (_resolver.TryResolve<InjectedViewRegistration<TView>>() is not { } registration) return null;
+        var view = _resolver.TryResolve<TView>();
+        if (view is null || !ReferenceEquals(view, registration.Instance))
+            throw new InvalidOperationException($"The View service for '{typeof(TView)}' no longer matches its InjectView instance registration.");
+        registration.TransferTo(_ownership, typeof(TView));
+        return view;
+    }
+
     private TView Track<TView>(IFactory<TView> factory) where TView : View => _ownership.Track(factory.Create()
         ?? throw new InvalidOperationException($"The factory for '{typeof(TView)}' returned null."));
 

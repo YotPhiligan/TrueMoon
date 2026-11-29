@@ -1,5 +1,151 @@
 # Alloy / Argentis: история работ и проверок
 
+<a id="uia51-view-inventory"></a>
+## UIA5.1 — инвентаризация перед миграцией
+
+Исходники TrueMoon: `48ae9500ebe6c7b8c93b6560272ea9ac2e7c1276`,
+`1.2611.28.16-alpha`. Прикладной внешний вид и сценарии не меняются в UIA5.
+
+| Потребитель и типы | Состояние и владение | Контроль при миграции |
+| --- | --- | --- |
+| Editor.UI: `EditorMainWindow`, `EditorView` | Окно получает типизированные аргументы; `EditorView` заимствует `IEditorViewModel` (Tooling или runtime) и стиль. Его ранние `Canvas`/`Overlays` принадлежат черновику, затем дереву; viewport controller принадлежит View. Стандартный и встраиваемый пути используют разные точки активации. | `EditorMainWindowTests`, `EditorViewFactoryTests`, `EditorScreenTests`; не менять ранние ссылки, правила закрытия и геометрию. |
+| Editor.UI: `EditorHierarchyView`, `EditorInspectorView`, `EditorTransformView`, `EditorDocumentView`, `EditorDiagnosticsView` | Фабрики создают принадлежащие дереву панели; Tooling владеет моделями и общим документом. Transform — альтернативная ветвь Inspector API. `EditorView` читает caption и обращается к модели диагностики; списки и подписки панелей живут в собственных областях. | `EditorHierarchyShellTests`, `EditorHierarchyViewTests`, `EditorInspectorViewTests`, `DocumentViewTests`, `EditorDiagnosticsViewTests`; сохранить поиск, фокус, черновики, историю и идентификаторы. |
+| Editor.UI: `EditorHeaderView`, `EditorStatusBarView`, `EditorStatusPopupView`, детали подсказки и строки инспектора | Header принадлежит рамке и получает аргументы окна, модель заголовка и общие команды; статус заимствует App-модель, popup получает её же и размещается в `OverlayHost`. Подсказка содержит текст; `MaterialActionRow`, `MeshActionRow`, `TextureActionRow` хранят ввод и оформление строки, а не самостоятельные экранные модели. | `EditorHeaderViewTests`, `EditorStatusBarViewTests`, inspector asset tests; сохранить место popup, фокус, подписки и область стилей. |
+| Player: `PlayerView`, `PlayerViewModel` | App создаёт свежий корень и владеет `PlayerInput`; viewport привязан на время attach. Пассивный HUD рисуется `PlayerCanvas` из `GameHudSnapshot`; headless не создаёт UI. | `PlayerCompositionTests`, `PlayerCanvasReceiptTests`, `PlayerInputTests` и пакетный оконный/headless сценарий. |
+| `AlloyPackageConsumer`, `AlloyFactoryConsumer`, `AetherPackageConsumer` | Сгенерированные и явные фабрики; в первом — `ConsumerView`, `ConsumerChild`, `ConsumerRow` и заимствованные данные, в Aether отдельно packaged Editor GUI. | Raster/OpenGL `view-composition`, оба DI, фабрика с аргументом, стили/части и отдельный Editor package workflow. |
+| `AlloyTest`, `AlloyVulkanTest`, `EngineSessionProbe`, `KtonVisual`, `RichTextEditorTest`, Argentis benchmarks | Демо `View1`/`SettingsModel`, `SplitViewDemoView` и хостовые экраны; остальные View включают пробники графического lifecycle, экспериментальный rich text и `BenchView`. У пробников контрольный код владеет графом; benchmark измеряет scoped parts, а не DI. | Переносить активные composition roots; сохранять обычные данные и преднамеренно отказные пробники. |
+| Alloy/Hosting/Argentis.Generator tests | Контекст и подписки (`DeferredContentTests`), scopes/стили (`ViewPartScopeTests`, `ViewStyleTests`), `Window<TData>`, сгенерированные/явные фабрики и ошибки графа (`NestedViewRegistrationTests`, `ViewWithArgsRegistrationTests`, `RegistrationGraphTests`). Отказные snippets остаются отрицательными примерами. | Проверять штатную композицию и обычные данные отдельно; покрыть закрытие, сбой создания и границы имён. |
+| Tales Game, зависимость `1.2611.27.3-alpha` | Нет собственных Argentis View/Window. Release использует Aether Player, Debug — пакетный Aether Editor; `IGameHudSource` остаётся игровым контрактом данных. | Обновить согласованный набор пакетов и проверить оба хоста и одинаковые короткие сценарии в окне и headless. |
+| Tales Studio, зависимость `1.2611.22.7-alpha` | `StudioWorkspaceWindow`, `ProjectPickerView`, `ProjectPreviewView`/`ProjectViewModel`, `SceneView`/`SceneViewModel`, `StudioTitleBar`. Есть standalone и workspace через два App; заголовок заимствует сцену и её overlay. Перед остановкой project App снять сцену и header. Picker хранит прикладное состояние во View; Scene напрямую обновляет header и заголовок окна. | `StudioServicesTests`, `ProjectWindowTests`, `ProjectPickerTests`, `ContextMenuTests`, `RasterProjectWindowTests`; сохранять рабочий HTTP-режим и отдельный preview. |
+| Tales Editor, настроенная зависимость `1.2611.23.13-alpha` | В `src/` нет `.csproj` и `.cs`; мигрировать существующий View или проверять приложение пока нельзя. | Не считать пустое решение приёмкой. |
+
+Повторяемая исходная проверка Editor, Release/net11.0, из `src`:
+
+```sh
+dotnet test TrueMoon.Aether.Editor.Tests/TrueMoon.Aether.Editor.Tests.csproj -c Release --no-restore --filter 'FullyQualifiedName~EditorSemanticSnapshotTests|FullyQualifiedName~EditorHierarchyShellTests|FullyQualifiedName~EditorSceneScenarioTests|FullyQualifiedName~EditorHeaderViewTests' --logger 'trx;LogFileName=uia5-before.trx' --results-directory TestResults/UIA5.1 -v q
+```
+
+TRX: 52 выполнено, 52 прошло, 0 ошибок, 0 пропусков. Покрыты семантические
+ID и фокус, доступность команд и узкая раскладка хедера, иерархия и история,
+сохранение с повторным открытием и сравнение контрольных точек сценария.
+Свежие native, package и внешние consumer-прогоны в исходную проверку не входили.
+
+<a id="uia52-view-activation"></a>
+## UIA5.2 — контракты, активация, владение
+
+Интерфейсный View остаётся штатным `View : Element`: его дерево, область
+имён и стиль не получают дополнительной обёртки. `ui.View<T>()` возвращает
+контракт и корень; `ui.Content(model)` выбирает точный объявленный контракт
+модели и заимствует переданный экземпляр. Каталог связывает фабрики при
+создании службы сессий, не отдавая UI доступ к общему resolver.
+Модель по умолчанию из `With<TModelContract, TModelImplementation>()` —
+singleton под одним ключом App DI; дерево не освобождает модель.
+
+Генератор различает реализацию, стиль, модель, фабрику с её аргументом и
+прямой сервис. `ARG027` не принимает фабрику вместо прямой регистрации;
+`ARG028` диагностирует конфликты видимых соответствий и несовместимый аргумент.
+Каталог проверяет соответствия, не видимые в одной compilation.
+
+`InjectView<T>(instance)` явно передаёт экземпляр одному родителю: DI
+заимствует его, а родитель принимает через `ui.AdoptView`. До завершения
+конструктора внедрённый View нельзя вставить в дерево. При отказе конструктора
+активация освобождает его, не оставляя экземпляр в частично созданном родителе.
+
+Release/net11.0, `1.2611.29.1-alpha`, адресные прогоны (`dotnet test … -c Release
+--no-restore --filter …`):
+
+- Hosting, классы `InterfaceViewCompositionTests`, `NestedViewRegistrationTests`,
+  `ViewWithArgsRegistrationTests`, `ViewRegistrationTests`: 38 прошло, 0 ошибок/пропусков.
+- Argentis.Generator, классы `InterfaceRegistrationTests`, `RegistrationGraphTests`,
+  `ViewConstructorTests`: 23 прошло, 0 ошибок/пропусков.
+
+В исходных тестах проверены обе DI, две живые raster-сессии и подмена реализации,
+стык аргумента со стилем и моделью, освобождение черновика при отказе родителя.
+Это не native, consumer или выпускная приёмка.
+
+<a id="uia53-slot-and-hierarchy"></a>
+## UIA5.3 — динамический слот и обозреватель
+
+Слот наблюдает выбранное свойство и смену контекста на срок attachment.
+На той же ссылке сохраняет View; при новой ссылке, `null` или отказе
+освобождает снятую ветвь. Отказ фабрики, подготовки или attach даёт
+локальное сообщение и `Trace` с исходной ошибкой. Соседний фокус не
+трогается; фокус из снятой ветви переходит к доступной цели.
+
+`EditorView` создаёт `IEditorHierarchyView` через каталог сессии. Родителю
+нужны caption и фокус переименования; внутренние части остаются у панели.
+Сценарий Runtime Editor без зарегистрированной иерархии сохраняет свой
+обозреватель. Пилот проверяет две реализации на одной модели и закрытие
+двух независимых сессий на Cobalt/Microsoft DI.
+
+Release/net11.0, `1.2611.29.1-alpha`, `TestResults/UIA5.3`:
+44 Hosting (слот, интерфейсная композиция и жизненный цикл фабрики),
+67 Alloy (участники кадра, условный контент и владение), 171 Editor
+(пилот, инспектор, окно, хедер и семантический сценарий), без ошибок
+и пропусков. ENG9b CPU Raster повторил девять контрольных точек с теми же
+состоянием, геометрией и пикселями; использовались явные часы сессии.
+
+В Aether изменение выбора инспектора и документной команды не меняет
+экземпляр модели. Замена View уронила бы черновик или фокус. Popup статуса
+остаётся аргументной фабрикой overlay. Поэтому проверка смены модели
+выполнена в рабочем `AlloyPackageConsumer`, а статические панели Aether
+используют интерфейсный каталог без пересоздания.
+
+<a id="uia54-consumer-migration"></a>
+## UIA5.4 — миграция потребителей
+
+- Editor: фабрики окна, корня, обозревателя, инспектора, документов,
+  Transform, диагностики, хедера и статуса используют интерфейсные ключи.
+  Общие действия проходят через модель; именованные части остаются
+  у конкретной реализации. Ранние Canvas и Overlays, аргументы окна,
+  жизненный цикл standalone/runtime/embedded и фокус сохраняются.
+- Player и собственные демо переведены на интерфейсы. Player по-прежнему
+  передаёт ввод канве и рисует пассивный HUD из снимка; headless не создаёт
+  View. Статические GPU-пробы, примитивы и строки с обычными `TData`,
+  отказные фикстуры и benchmark не требуют новых моделей.
+- Studio: список проектов, просмотр, редактор, общий workspace и title bar
+  создаются фабриками по контракту. Заголовок, тема, отметка черновика и
+  доступность действий исходят из модели и команд, не из соседнего View.
+- Game и Studio используют тот же локальный набор пакетов с проверенными
+  SHA-256. Game не имеет собственных View, Tales.Editor не содержит
+  приложения. [Карта изменений API и пример](VIEW_COMPOSITION.md#миграция-потребителей).
+
+<a id="uia55-acceptance"></a>
+## UIA5.5 — проверка поставки 1.2611.29.1-alpha
+
+29.11.2026, Windows x64, SDK 11.0.100, net11.0. Сборки и проверка
+велись на рабочем наборе исходников; версия закреплена до упаковки.
+19 framework-архивов в одном локальном feed, версии и SHA-256 —
+в `src/TestResults/UIA5.5-acceptance/delivery.json`. Внешней публикации нет.
+
+| Область | Подтверждённый результат |
+| --- | --- |
+| Исходники | 23 Generator, 44 Hosting, 67 Alloy, 260 Editor и 27 Player в адресных Release-прогонах. Примеры и изменённые пробники собраны. Settings и SplitView прошли OpenGL, RichTextEditor и KtonVisual — CPU raster. |
+| Независимый Alloy | На точных архивах прошли 6 запусков с Raster/OpenGL, Cobalt и Microsoft DI (со штатным Cobalt analyzer и без него). Проверены смена модели в слоте, освобождение, части и стили. Некорректный граф из отдельного package-only проекта отклонён `ARG028`. |
+| Исходный Editor | ENG9b: семантический ввод по ID, Transform, история, Save/Open; совпадают девять контрольных точек. Нативные smoke обозревателя и документов прошли. Хедер шириной 350 DIP открывает меню мышью и клавиатурой, показывает подсказку и возвращает фокус. |
+| Независимый Aether | 8 запусков чистого package-only Editor/Runtime с Cobalt и Microsoft DI, включая опубликованный Release; файлы проекта не ссылаются на исходники фреймворка. |
+| Пакетный Editor GUI | Опубликованный Release `WindowRoot` прошёл в Standard/Cobalt и Embedded/Microsoft DI. Проверены работа с документом и сущностями, старт и замена runtime, переиспользование Build, закрытие окна. После обоих прогонов осталось 0 UI-сессий, GPU-ресурсов и GPU-дескрипторов. Отчёты `editor-gui-standard-final/verification.json` и `editor-gui-embedded/verification.json`. |
+| Tales Game | Release Player/Build и Debug Editor собраны с точным набором. Одинаковые HUD и ввод на тиках 1 и 3 в окне и headless, два PNG только в окне и штатное освобождение поверхности. |
+| Tales Studio | Импорт 12 проверенных архивов; 98 адресных Release-тестов без ошибок и пропусков. Workspace и отдельное окно, raster/таймлайн, реальные IPC и HTTP. Нативный HTTP-хост подтвердил present и закрытие 11 окон. |
+
+Артефакты: `src/TestResults/UIA5.2`, `UIA5.3`, `UIA5.5-acceptance`,
+`AlloyPackages/UIA5-final`; Studio — `src/.local/uia5.5-acceptance/`.
+Нативные маршруты проверяют поведение через штатную доставку `UiInput`;
+физический ввод, переход между мониторами с разным DPI и полная alpha-матрица
+K1–K9 остаются самостоятельной приёмкой.
+
+### Закрытые пункты UIA5
+
+- 29.11.2026 — [UIA5.1](#uia51-view-inventory): карта потребителей, 52 исходные проверки Editor.
+- 29.11.2026 — [UIA5.2](#uia52-view-activation): интерфейсная композиция,
+  фабрики и граф; 38 Hosting и 23 Generator в Release.
+- 29.11.2026 — [UIA5.3](#uia53-slot-and-hierarchy): слот, обозреватель и
+  сценарий CPU Raster; 44 Hosting, 67 Alloy, 171 Editor в Release.
+- 29.11.2026 — [UIA5.4](#uia54-consumer-migration): потребители и пакетные
+  ключи переведены, Game и Studio закрепили один набор.
+- 29.11.2026 — [UIA5.5](#uia55-acceptance): точный пакетный набор,
+  оба нативных Editor-хоста, HUD игры и сценарии Studio прошли.
+
 <a id="editor-header-model-2026-11-28"></a>
 ## 28.11.2026 — модель хедера Editor и фабрика MenuBar
 

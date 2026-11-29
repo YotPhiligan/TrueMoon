@@ -16,7 +16,8 @@ namespace TrueMoon.Aether.Editor.Tooling;
 /// <summary>UI-parent-owned retained camera/input controller. Borrows App data/preview; owns subscriptions and its capture only.</summary>
 public sealed partial class EditorViewportController : TrueMoon.Aether.Editor.UI.IEditorViewportController
 {
-    private readonly EditorView _view;
+    private readonly IEditorView _view;
+    private readonly Element _element;
     private readonly EditorViewportState _state;
     private readonly EditorWorkspace _workspace;
     private readonly EditorDocumentCommands _documents;
@@ -47,10 +48,11 @@ public sealed partial class EditorViewportController : TrueMoon.Aether.Editor.UI
         ArgumentNullException.ThrowIfNull(state);ArgumentNullException.ThrowIfNull(workspace);
         ArgumentNullException.ThrowIfNull(documents);ArgumentNullException.ThrowIfNull(model);
         ArgumentNullException.ThrowIfNull(coordinator);ArgumentNullException.ThrowIfNull(preview);
+        _element = arguments.View as Element ?? throw new ArgumentException("Expected an Argentis View.", nameof(arguments));
         _view=arguments.View;_state=state;_workspace=workspace;_documents=documents;_model=model;_coordinator=coordinator;_preview=preview;
-        _view.VerifyAccess(); _view.Canvas.AttachController(this);
+        _element.VerifyAccess(); _view.Canvas.AttachController(this);
         _view.Canvas.AttachmentChanged+=Attachment;_view.Canvas.FocusChanged+=FocusChanged;
-        _view.Invalidated+=OverlayChanged;_workspace.SceneChanged+=SceneChanged;
+        _element.Invalidated+=OverlayChanged;_workspace.SceneChanged+=SceneChanged;
         Attachment();
     }
     /// <summary>Fresh identity of this UI factory product.</summary>
@@ -64,7 +66,7 @@ public sealed partial class EditorViewportController : TrueMoon.Aether.Editor.UI
     public bool Activate() => !_disposed && _view.Canvas.IsAttached && _state.TryAcquire(ViewId);
     public void Observe(UiSession ui)
     {
-        if(_disposed)return;_view.VerifyAccess();_ui=ui;_observed=ui.Viewport;Activate();
+        if(_disposed)return;_element.VerifyAccess();_ui=ui;_observed=ui.Viewport;Activate();
         ObserveRoot(ui.Root);
         _view.Canvas.ObserveViewport(ui.Viewport);ObserveVisibility();
         if(IsGesturing&&!GestureCurrent())End(true);
@@ -76,7 +78,7 @@ public sealed partial class EditorViewportController : TrueMoon.Aether.Editor.UI
     }
     private void ObserveRoot(Element? root)
     {
-        if(ReferenceEquals(root,_view))root=null;
+        if(ReferenceEquals(root,_element))root=null;
         if(ReferenceEquals(root,_outerRoot))return;
         if(_outerRoot!=null)_outerRoot.Invalidated-=OverlayChanged;
         _outerRoot=root;
@@ -101,9 +103,9 @@ public sealed partial class EditorViewportController : TrueMoon.Aether.Editor.UI
             d.Document.OpeningId==_workspace.DocumentEpoch && ReferenceEquals(content.Document,_workspace.Document?.Document) &&
             (d.Project==null||ReferenceEquals(d.Project,_workspace.Project));
     }
-    private bool Blocked() => _view.Documents?.IsVisible==true || AnyPopup(Root());
+    private bool Blocked() => _view.AreDocumentToolsVisible || AnyPopup(Root());
     private static bool AnyPopup(Element root) => root is OverlayHost {Popup:not null} || root.Children.Any(AnyPopup);
-    private Element Root() { Element root=_view;while(root.Parent!=null)root=root.Parent;return root; }
+    private Element Root() { Element root=_element;while(root.Parent!=null)root=root.Parent;return root; }
     internal bool MatchesPreview(PreviewFrameStamp stamp) => CanPresent && _state.Matches(ViewId, stamp);
     internal bool MatchesPreview(PreviewViewContext context) => CanPresent && _state.Matches(ViewId, context);
 
@@ -250,7 +252,7 @@ public sealed partial class EditorViewportController : TrueMoon.Aether.Editor.UI
     public void Dispose()
     {
         if(_disposed)return;End(false);_disposed=true;
-        _view.Canvas.AttachmentChanged-=Attachment;_view.Canvas.FocusChanged-=FocusChanged;_view.Invalidated-=OverlayChanged;_workspace.SceneChanged-=SceneChanged;
+        _view.Canvas.AttachmentChanged-=Attachment;_view.Canvas.FocusChanged-=FocusChanged;_element.Invalidated-=OverlayChanged;_workspace.SceneChanged-=SceneChanged;
         _view.Canvas.DetachController(this);ObserveRoot(null);_ui=null;
         if(_state.Release(ViewId))_ = _coordinator.StopAsync();
     }

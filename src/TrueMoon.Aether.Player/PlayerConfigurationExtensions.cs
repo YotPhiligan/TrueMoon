@@ -3,7 +3,6 @@ using TrueMoon.Aether.Runtime;
 using TrueMoon.Aether.Player.Scenarios;
 using TrueMoon.Alloy.Hosting;
 using TrueMoon.Alloy.Rendering.Skia;
-using TrueMoon.Argentis.Views;
 using TrueMoon.Configuration;
 
 namespace TrueMoon.Aether.Player;
@@ -21,8 +20,9 @@ public static class PlayerConfigurationExtensions
         context.UseAetherLocalRuntime(start);
         context.Services(services=>
         {
-            services.Singleton<PlayerInput>(_ => new())
-                .Singleton<PlayerViewModel>(_ => new(settings.Title));
+            services.Singleton<PlayerInput>(_ => new());
+            if (!services.Exist<IPlayerViewModel>())
+                services.Singleton<IPlayerViewModel>(_ => new PlayerViewModel(settings.Title));
             services.Singleton<PlayerViewport>(_ => new());
 
             if (!services.Exist<IFactory<PlayerCanvas>>())
@@ -32,17 +32,19 @@ public static class PlayerConfigurationExtensions
                     return new Factory<PlayerCanvas>(() => new(input));
                 });
 
-            if (!services.Exist<IFactory<PlayerView>>())
-                services.View<PlayerView, PlayerViewStyle>();
+            if (!services.Exist<IFactory<IPlayerView>>())
+                services.View<IPlayerView, PlayerView>(options => options.With<PlayerViewStyle>())
+                    .ViewFor<IPlayerView, IPlayerViewModel>();
             else if (!services.Exist<IViewStyle<PlayerView>>())
                 services.Singleton<IViewStyle<PlayerView>>(_ => new PlayerViewStyle());
         });
         context.UsePresentation(
             static resolver =>
             {
-                var view = resolver.Resolve<IFactory<PlayerView>>().Create()
+                var viewport = resolver.Resolve<PlayerViewport>();
+                var view = resolver.Resolve<IFactory<IPlayerView>>().Create()
                     ?? throw new InvalidOperationException("The Player view factory returned no view.");
-                return resolver.Resolve<PlayerViewport>().Track(view);
+                return viewport.Track(view);
             },
             options => options.UseControlFactory<PlayerCanvas>()
                 .ConfigurePresenters(PlayerPresenters.Register)

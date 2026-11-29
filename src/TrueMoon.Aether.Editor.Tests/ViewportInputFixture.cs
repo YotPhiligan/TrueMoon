@@ -89,7 +89,7 @@ internal sealed class ViewportInputFixture : IDisposable
         Inspector=new(Owner.Commands,Coordinator,Workspace);Documents=new(Owner.Commands);
         Model=new(Workspace,Commands,Documents,Inspector);View=new(Model,new EditorViewStyle());
         Ui=InspectorFixture.Ui(wrap?new OverlayHost(View):View);Ui.Update();
-        View.EnsureViewportController(new Factory<EditorViewportController,EditorViewportArguments>(a=>new(a,State,Workspace,Owner.Commands,Model,Coordinator,Preview)));
+        ((IEditorView)View).EnsureViewportController(new Factory<EditorViewportController,EditorViewportArguments>(a=>new(a,State,Workspace,Owner.Commands,Model,Coordinator,Preview)));
         Controller.Observe(Ui);Ui.Update();
     }
     internal void SyncSource()=>Workspace.SetDocument(Content,Owner.Document.Read().OpeningId);

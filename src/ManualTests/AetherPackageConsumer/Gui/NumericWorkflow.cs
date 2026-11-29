@@ -51,7 +51,8 @@ internal static class NumericWorkflow
         var transform = panel.TransformEditors.Values.Single();
         var position = transform.Position.First;
         var scale = transform.Scale.First;
-        var form = panel.Form;
+        Element form = null!;
+        await OnUi(() => form = panel.FormPart);
         var original = document.Read().Content!;
         await OnUi(() => { Program.Check(position.Editor.Value == "-1.5", "Unexpected position baseline."); Scales(2, 3, 5); });
 
@@ -116,7 +117,7 @@ internal static class NumericWorkflow
             var values = entity.Components.Values.Single(component => component.Properties.ContainsKey("sx")).Properties;
             Program.Check(values["sx"].Value.GetNumber() == 2.1 && values["sy"].Value.GetNumber() == 3.15 && values["sz"].Value.GetNumber() == 5.25,
                 "Explicit Apply did not commit the proportional values.");
-            Click(panel.Undo);
+            Click(panel.UndoPart);
         });
         await Until(() => !document.Read().IsDirty && document.Read().Content!.UndoCount == 0 && !ui.NeedsUpdate);
         proofs.Add(new { Input = "UiSession.HandleInput", Case = "ReleaseDraftExplicitApplySingleUndo", Passed = true });
@@ -148,7 +149,7 @@ internal static class NumericWorkflow
                 Program.Check(document.Read().Content!.UndoCount == 1 && Number("sx") == changedScale, "Windows Apply history/value mismatch."));
             await Stage("08-undo-button", () => !document.Read().IsDirty && document.Read().Content!.UndoCount == 0, () => Scales(2, 3, 5));
         }
-        await OnUi(() => Program.Check(ReferenceEquals(form, panel.Form) && ReferenceEquals(transform, panel.TransformEditors.Values.Single()) &&
+        await OnUi(() => Program.Check(ReferenceEquals(form, panel.FormPart) && ReferenceEquals(transform, panel.TransformEditors.Values.Single()) &&
             ReferenceEquals(position, transform.Position.First), "Numeric input rebuilt retained controls."));
         await Capture("restored.png");
         await OnUi(() => Program.Check(!model.HasDraft && !document.Read().IsDirty, "Acceptance left dirty state."));
@@ -192,7 +193,7 @@ internal static class NumericWorkflow
         }
         async Task<(float X, float Y)> Start(NumberBox box)
         {
-            await OnUi(() => panel.Scroll.BringIntoView(box.Bounds)); await Until(() => !ui.NeedsUpdate);
+            await OnUi(() => panel.ScrollPart.BringIntoView(box.Bounds)); await Until(() => !ui.NeedsUpdate);
             var point = (X: 0f, Y: 0f);
             await OnUi(() =>
             {

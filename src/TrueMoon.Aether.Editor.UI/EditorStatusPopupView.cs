@@ -10,11 +10,18 @@ using TrueMoon.Argentis;
 
 namespace TrueMoon.Aether.Editor.UI;
 
+/// <summary>Contract for the editor status popup view.</summary>
+public interface IEditorStatusPopupView : IView<IEditorStatusBarViewModel>
+{
+    void FocusFirst(IInputContext context);
+}
+
+
 /// <summary>Chooses the popup heading; both popups expose full details when compact segments overflow.</summary>
 public sealed record EditorStatusPopupArguments(bool Preview);
 
 /// <summary>Overlay-owned live details and preview actions over borrowed status presentation.</summary>
-public sealed class EditorStatusPopupView : View<IEditorStatusBarViewModel>
+public sealed class EditorStatusPopupView : View<IEditorStatusBarViewModel>, IEditorStatusPopupView
 {
     private readonly IEditorStatusBarViewModel _model;
     private readonly List<EditorModelReimportAction> _reimports = [];

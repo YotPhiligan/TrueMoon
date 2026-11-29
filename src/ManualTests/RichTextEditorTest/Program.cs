@@ -5,6 +5,7 @@ using TrueMoon;
 using TrueMoon.Alloy.Runtime;
 using TrueMoon.Alloy.Hosting;
 using TrueMoon.Alloy.Rendering.Skia;
+using TrueMoon.Dependencies;
 
 var backend = args.Length > 0 ? args[0] : "opengl";
 var reportPath = args.Length > 1 ? Path.GetFullPath(args[1]) : null;
@@ -17,8 +18,11 @@ try
     if (backend is not ("raster" or "opengl" or "vulkan")) throw new ArgumentException("Choose raster, opengl or vulkan.");
     var builder = App.Builder(_ => { }).Setup(app =>
     {
+        app.Services(services => services.View<IRichTextEditorView, EditorView>(
+            options => options.With<IRichTextEditorViewModel, RichTextEditorViewModel>())
+            .ViewFor<IRichTextEditorView, IRichTextEditorViewModel>());
         if (backend == "raster") app.UseAlloy(options => options.UseSkiaRaster().UseExternalHost());
-        else app.UsePresentation(static _ => new EditorView(), options =>
+        else app.UsePresentation<IRichTextEditorView>(options =>
         {
             if (backend == "vulkan") options.UseSkiaVulkan(); else options.UseSkiaOpenGL();
             options.UseSilkWindow(window => { window.Width = 900; window.Height = 560; window.Title = "TrueMoon RichTextEditor"; });
@@ -31,7 +35,8 @@ try
         if (backend == "raster")
         {
             await app.StartAsync(timeout.Token);
-            var view = new EditorView();
+            var view = app.Services.Resolve<IFactory<IRichTextEditorView>>()!.Create() as EditorView
+                ?? throw new InvalidOperationException("The rich-text probe requires the default EditorView implementation.");
             using (var ui = factory.Create(view, new RasterUiTarget(), new(900, 560)))
             {
                 for (var frame = 0; frame < 14; frame++)

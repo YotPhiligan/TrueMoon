@@ -55,7 +55,15 @@ public sealed class UiSession : IDisposable, IInputContext
     /// <summary>Current framebuffer size and DPI scale.</summary>
     public UiViewport Viewport { get; private set; }
     /// <summary>Whether a frame/layout update is needed.</summary>
-    public bool NeedsUpdate => _dirty != 0 || _posted.HasPending || _participants.Any(p => p is Element element && Eligible(element) && p.NeedsFrame);
+    public bool NeedsUpdate
+    {
+        get
+        {
+            if (_dirty != 0 || _posted.HasPending) return true;
+            foreach (var participant in _participants) if (CanAdvance(participant)) return true;
+            return false;
+        }
+    }
     /// <summary>Whether the tree/viewport has unapplied visual invalidation. Queued commands and requests
     /// for future frames leave the last completed output usable until they are applied by Update.</summary>
     public bool NeedsRender => _dirty != 0;
@@ -323,8 +331,11 @@ public sealed class UiSession : IDisposable, IInputContext
     {
         RefreshParticipants(); var now = _time.GetTimestamp(); var elapsed = _time.GetElapsedTime(_lastTime, now); _lastTime = now;
         foreach (var participant in _participants)
-            if (participant is Element element && Eligible(element) && participant.NeedsFrame) participant.AdvanceFrame(elapsed, this);
+            if (CanAdvance(participant)) participant.AdvanceFrame(elapsed, this);
     }
+
+    private bool CanAdvance(IUiFrameParticipant participant) => participant is Element element
+        && Eligible(element, allowUnavailable: participant is IUiTreeParticipant) && participant.NeedsFrame;
     /// <summary>Changes viewport; rejects resize while the host has borrowed the current frame.</summary>
     public void Resize(UiViewport viewport)
     {
@@ -479,12 +490,12 @@ public sealed class UiSession : IDisposable, IInputContext
     private UiInputResult InputResult(bool handled) => new(handled, _capture != null, _focus != null);
     private static IEnumerable<Element> Descendants(Element root)
     { yield return root; foreach (var child in root.Children) foreach (var item in Descendants(child)) yield return item; }
-    private bool Eligible(Element element, bool forInput = false)
+    private bool Eligible(Element element, bool forInput = false, bool allowUnavailable = false)
     {
         if (element.IsDisposed || !element.IsAttached) return false;
         for (Element? node = element; node != null; node = node.Parent)
         {
-            if (!node.IsVisible || !node.IsEnabled || forInput && node.IsInputBlocked) return false;
+            if ((!allowUnavailable && (!node.IsVisible || !node.IsEnabled)) || forInput && node.IsInputBlocked) return false;
             if (node == Root) return true;
         }
         return false;

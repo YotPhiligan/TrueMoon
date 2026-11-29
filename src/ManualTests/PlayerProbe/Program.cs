@@ -111,7 +111,7 @@ internal static class Program
             var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             void Presented(TrueMoon.Alloy.Runtime.UiSession ui)
             {
-                if (((PlayerView)ui.Root).Canvas.Drawn is not {} drawn ||
+                if (((IPlayerView)ui.Root).Canvas.Drawn is not {} drawn ||
                     !ReferenceEquals(drawn.Presentation, session.Presentation) ||
                     drawn.Presentation.Surface.Generation != session.Surface!.Generation) return;
                 try

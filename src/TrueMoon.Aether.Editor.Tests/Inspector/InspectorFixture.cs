@@ -7,6 +7,9 @@ using TrueMoon.Aether.Editor.UI.Documents;
 using TrueMoon.Aether.Editor.UI.Editing;
 using TrueMoon.Aether.Scenes;
 using TrueMoon.Aether.Tooling.Preview;
+using TrueMoon.Aether.Editor.UI.Hierarchy;
+using TrueMoon.Alloy.Hosting;
+using TrueMoon.Dependencies;
 using TrueMoon.Alloy.Rendering.Skia;
 using TrueMoon.Alloy.Runtime;
 using TrueMoon.Argentis;
@@ -45,6 +48,18 @@ internal sealed class InspectorFixture : IDisposable
         try { return new(root, surface, viewport, null, new UiDispatchOptions(), clock, configurePresenters: EditorPresenters.Register); }
         catch { surface.Dispose(); throw; }
     }
+
+    public static IApp HierarchyApp(Func<IEditorHierarchyView> create) => App.Build(context =>
+    {
+        context.Services(services => services.ViewFactory<IEditorHierarchyView>(_ => new Factory<IEditorHierarchyView>(create)));
+        ConfigureRaster(context);
+    });
+
+    public static void ConfigureRaster(IAppConfigurationContext context) =>
+        context.UseAlloy(options => options.UseSkiaRaster(Fonts.Value).UseExternalHost().ConfigurePresenters(EditorPresenters.Register));
+
+    public static UiSession HostedUi(IApp app, Element root, int width = 1280, int height = 800, TimeProvider? clock = null) =>
+        app.Services.Resolve<HostedUiSessionFactory>()!.Create(root, new RasterUiTarget(), new(width, height), null, clock);
 
     public static SceneDocument WithIndependentEntity(bool empty)
     {

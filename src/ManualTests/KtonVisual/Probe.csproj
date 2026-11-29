@@ -13,6 +13,8 @@
     <ProjectReference Include="../../TrueMoon.Aether.Kton.Runtime/TrueMoon.Aether.Kton.Runtime.csproj" />
     <ProjectReference Include="../../TrueMoon.Kton.Bepu/TrueMoon.Kton.Bepu.csproj" />
     <ProjectReference Include="../../TrueMoon.Alloy.Hosting/TrueMoon.Alloy.Hosting.csproj" />
+    <ProjectReference Include="../../TrueMoon.Argentis.Generator/TrueMoon.Argentis.Generator.csproj"
+                      ReferenceOutputAssembly="false" OutputItemType="Analyzer" PrivateAssets="all" />
     <ProjectReference Include="../../TrueMoon.Cobalt.Generator/TrueMoon.Cobalt.Generator.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
   </ItemGroup>
   <ItemGroup>

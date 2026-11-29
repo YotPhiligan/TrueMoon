@@ -30,13 +30,13 @@ public sealed class EditorHeaderConfigurationTests
             context.Services(services => services.Singleton<IViewStyle<EditorHeaderView>>(_ => style));
             Assert.Same(context, context.UseAetherEditorHeader());
         }).Build();
-        var factory = app.Services.Resolve<IFactory<EditorHeaderView, EditorHeaderArguments>>()!;
-        Assert.Same(factory, app.Services.Resolve<IFactory<EditorHeaderView, EditorHeaderArguments>>());
-        Assert.NotNull(app.Services.Resolve<IFactory<EditorHeaderViewModel, EditorHeaderModelArguments>>());
+        var factory = app.Services.Resolve<IFactory<IEditorHeaderView, EditorHeaderArguments>>()!;
+        Assert.Same(factory, app.Services.Resolve<IFactory<IEditorHeaderView, EditorHeaderArguments>>());
+        Assert.NotNull(app.Services.Resolve<IFactory<IEditorHeaderViewModel, EditorHeaderModelArguments>>());
         Assert.Same(style, app.Services.Resolve<IViewStyle<EditorHeaderView>>());
         var firstOverlays = new OverlayHost(new Panel()); var secondOverlays = new OverlayHost(new Panel());
-        var first = factory.Create(new(firstOverlays, "First project", () => { }))!;
-        var second = factory.Create(new(secondOverlays, "Second project", () => { }))!;
+        var first = (EditorHeaderView)factory.Create(new(firstOverlays, "First project", () => { }))!;
+        var second = (EditorHeaderView)factory.Create(new(secondOverlays, "Second project", () => { }))!;
         var firstFrame = WindowFrame.CreateDefault("First", firstOverlays); firstFrame.DefaultTitleBar!.SetHeader(first);
         var secondFrame = WindowFrame.CreateDefault("Second", secondOverlays); secondFrame.DefaultTitleBar!.SetHeader(second);
         Assert.Equal(0, style.Configurations);
@@ -110,7 +110,7 @@ public sealed class EditorHeaderConfigurationTests
         using var source = new HeaderFixture();
         using var app = App.Builder(_ => { }).Setup(context => { Register(context, source); context.UseAetherEditorHeader(); }).Build();
         Assert.IsType<EditorHeaderViewStyle>(app.Services.Resolve<IViewStyle<EditorHeaderView>>());
-        var factory = app.Services.Resolve<IFactory<EditorHeaderView, EditorHeaderArguments>>()!;
+        var factory = app.Services.Resolve<IFactory<IEditorHeaderView, EditorHeaderArguments>>()!;
         using var overlays = new OverlayHost(new Panel());
         Assert.Throws<ArgumentNullException>(() => factory.Create(null!));
         Assert.Throws<ArgumentNullException>(() => factory.Create(new(null!, "Editor", () => { })));

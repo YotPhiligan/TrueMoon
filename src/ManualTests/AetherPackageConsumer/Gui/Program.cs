@@ -122,7 +122,7 @@ internal static class Program
             });
             else c.UsePresentation(r =>
             {
-                capture.View = r.Resolve<IFactory<EditorView>>().Create()!;
+                capture.View = (EditorView)r.Resolve<IFactory<IEditorView>>().Create()!;
                 capture.Parent = new Border { Padding = new(12) };
                 capture.Parent.SetContent(capture.View);
                 return capture.Parent;
@@ -183,7 +183,7 @@ internal static class Program
                     {
                         var old = capture.View!; var model = old.DataContext;
                         capture.Parent!.SetContent(null); old.Dispose();
-                        capture.View = app.Services.Resolve<IFactory<EditorView>>()!.Create()!;
+                        capture.View = (EditorView)app.Services.Resolve<IFactory<IEditorView>>()!.Create()!;
                         capture.Parent.SetContent(capture.View);
                         Check(old.IsDisposed && old.Inspector!.IsDisposed && ReferenceEquals(model, capture.View.DataContext),
                             "Embedded detach/recreate crossed parent/model ownership.");

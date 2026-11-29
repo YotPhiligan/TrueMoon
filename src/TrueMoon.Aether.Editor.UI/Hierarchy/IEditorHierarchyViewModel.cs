@@ -1,6 +1,8 @@
+using TrueMoon.Argentis.Bindings;
+
 namespace TrueMoon.Aether.Editor.UI.Hierarchy;
 
-public interface IEditorHierarchyViewModel : System.ComponentModel.INotifyPropertyChanged
+public interface IEditorHierarchyViewModel : IViewModel
 {
     /// <summary>Whether a new object can be created under the current admission/capacity.</summary>
     bool CanCreate { get; }

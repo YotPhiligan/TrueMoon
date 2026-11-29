@@ -27,6 +27,9 @@ public static class ViewCreation
         }
     }
 
+    internal static View RequireView(IView? view) => view as View
+        ?? throw new InvalidOperationException("A view factory must return a View element implementing the requested contract.");
+
     internal static void DisposeAfterFailure(Element element, Exception original)
     {
         try { element.Dispose(); }

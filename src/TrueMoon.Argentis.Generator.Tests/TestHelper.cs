@@ -5,7 +5,7 @@ namespace TrueMoon.Argentis.Generator.Tests;
 
 public static partial class TestHelper
 {
-    public static (GeneratorDriverRunResult Run, Compilation Output) Generate(string source)
+    public static (GeneratorDriverRunResult Run, Compilation Output) Generate(string source, params MetadataReference[] references)
     {
         var paths = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator)
             .Concat([typeof(TrueMoon.Argentis.Views.View).Assembly.Location,
@@ -13,7 +13,7 @@ public static partial class TestHelper
             .Distinct(StringComparer.OrdinalIgnoreCase);
         var parseOptions = CSharpParseOptions.Default;
         var compilation = CSharpCompilation.Create("GeneratorTests" + Guid.NewGuid().ToString("N"),
-            [CSharpSyntaxTree.ParseText(source, parseOptions)], paths.Select(path => MetadataReference.CreateFromFile(path)),
+            [CSharpSyntaxTree.ParseText(source, parseOptions)], paths.Select(path => MetadataReference.CreateFromFile(path)).Concat(references),
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable));
         GeneratorDriver driver = CSharpGeneratorDriver.Create(
             [new ViewPartsGenerator().AsSourceGenerator(), new ViewRegistrationGenerator().AsSourceGenerator()],

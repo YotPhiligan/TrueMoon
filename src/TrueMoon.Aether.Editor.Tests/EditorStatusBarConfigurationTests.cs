@@ -35,20 +35,20 @@ public sealed class EditorStatusBarConfigurationTests
             });
             Assert.Same(context, context.UseAetherEditorStatusBar());
         }).Build();
-        var factory = app.Services.Resolve<IFactory<EditorStatusBarView, EditorStatusBarArguments>>()!;
-        var popups = app.Services.Resolve<IFactory<EditorStatusPopupView, EditorStatusPopupArguments>>()!;
+        var factory = app.Services.Resolve<IFactory<IEditorStatusBarView, EditorStatusBarArguments>>()!;
+        var popups = app.Services.Resolve<IFactory<IEditorStatusPopupView, EditorStatusPopupArguments>>()!;
         var model = app.Services.Resolve<EditorStatusBarViewModel>()!;
-        Assert.Same(factory, app.Services.Resolve<IFactory<EditorStatusBarView, EditorStatusBarArguments>>());
-        Assert.Same(popups, app.Services.Resolve<IFactory<EditorStatusPopupView, EditorStatusPopupArguments>>());
+        Assert.Same(factory, app.Services.Resolve<IFactory<IEditorStatusBarView, EditorStatusBarArguments>>());
+        Assert.Same(popups, app.Services.Resolve<IFactory<IEditorStatusPopupView, EditorStatusPopupArguments>>());
         Assert.Same(model, app.Services.Resolve<EditorStatusBarViewModel>());
         Assert.Same(barStyle, app.Services.Resolve<IViewStyle<EditorStatusBarView>>());
         Assert.Same(popupStyle, app.Services.Resolve<IViewStyle<EditorStatusPopupView>>());
         using var firstHost = new OverlayHost(new Panel());
         using var secondHost = new OverlayHost(new Panel());
-        using var first = factory.Create(new(firstHost))!;
-        using var second = factory.Create(new(secondHost))!;
-        using var firstPopup = popups.Create(new(false))!;
-        using var secondPopup = popups.Create(new(true))!;
+        using var first = (EditorStatusBarView)factory.Create(new(firstHost))!;
+        using var second = (EditorStatusBarView)factory.Create(new(secondHost))!;
+        using var firstPopup = (EditorStatusPopupView)popups.Create(new(false))!;
+        using var secondPopup = (EditorStatusPopupView)popups.Create(new(true))!;
         ((Panel)firstHost.Content).Add(first); ((Panel)secondHost.Content).Add(second);
         using var firstUi = new UiSession(firstHost, new Surface(), new(1280, 800));
         using var secondUi = new UiSession(secondHost, new Surface(), new(1280, 800));
@@ -132,11 +132,11 @@ public sealed class EditorStatusBarConfigurationTests
                     case "model":
                         services.Singleton<EditorStatusBarViewModel>(_ => new(source.Model, source.Documents, source.Transform)); break;
                     case "bar-factory":
-                        services.Singleton<IFactory<EditorStatusBarView, EditorStatusBarArguments>>(_ =>
-                            new Factory<EditorStatusBarView, EditorStatusBarArguments>(arguments => throw new InvalidOperationException("must not activate"))); break;
+                        services.Singleton<IFactory<IEditorStatusBarView, EditorStatusBarArguments>>(_ =>
+                            new Factory<IEditorStatusBarView, EditorStatusBarArguments>(arguments => throw new InvalidOperationException("must not activate"))); break;
                     case "popup-factory":
-                        services.Singleton<IFactory<EditorStatusPopupView, EditorStatusPopupArguments>>(_ =>
-                            new Factory<EditorStatusPopupView, EditorStatusPopupArguments>(arguments => throw new InvalidOperationException("must not activate"))); break;
+                        services.Singleton<IFactory<IEditorStatusPopupView, EditorStatusPopupArguments>>(_ =>
+                            new Factory<IEditorStatusPopupView, EditorStatusPopupArguments>(arguments => throw new InvalidOperationException("must not activate"))); break;
                 }
             });
             context.UseAetherEditorStatusBar();
@@ -155,8 +155,8 @@ public sealed class EditorStatusBarConfigurationTests
         { Register(context, source); context.UseAetherEditorStatusBar(); }).Build();
         Assert.IsType<EditorStatusBarViewStyle>(app.Services.Resolve<IViewStyle<EditorStatusBarView>>());
         Assert.IsType<EditorStatusPopupViewStyle>(app.Services.Resolve<IViewStyle<EditorStatusPopupView>>());
-        var factory = app.Services.Resolve<IFactory<EditorStatusBarView, EditorStatusBarArguments>>()!;
-        var popups = app.Services.Resolve<IFactory<EditorStatusPopupView, EditorStatusPopupArguments>>()!;
+        var factory = app.Services.Resolve<IFactory<IEditorStatusBarView, EditorStatusBarArguments>>()!;
+        var popups = app.Services.Resolve<IFactory<IEditorStatusPopupView, EditorStatusPopupArguments>>()!;
         var model = app.Services.Resolve<EditorStatusBarViewModel>()!;
         using var host = new OverlayHost(new Panel());
         Assert.Throws<ArgumentNullException>(() => factory.Create(null!));
@@ -168,7 +168,7 @@ public sealed class EditorStatusBarConfigurationTests
         source.Documents.PathDraft = "next.aetherscene"; source.Transform.Refresh(null);
         Assert.Equal(SessionState.Playing, source.Model.RuntimeState); Assert.Equal("next.aetherscene", source.Documents.PathDraft);
         Assert.False(source.Owner.Commands.Read().Closed);
-        using var bar = factory.Create(new(host))!; using var popup = popups.Create(new(false))!;
+        using var bar = (EditorStatusBarView)factory.Create(new(host))!; using var popup = (EditorStatusPopupView)popups.Create(new(false))!;
         Assert.Same(model, bar.DataContext); Assert.Same(model, popup.DataContext);
     }
 
@@ -205,8 +205,8 @@ public sealed class EditorStatusBarConfigurationTests
         }).Build();
         var model = app.Services.Resolve<EditorStatusBarViewModel>()!;
         using var host = new OverlayHost(new Panel());
-        var bars = app.Services.Resolve<IFactory<EditorStatusBarView, EditorStatusBarArguments>>()!;
-        var trigger = popup ? bars.Create(new(host)) : null;
+        var bars = app.Services.Resolve<IFactory<IEditorStatusBarView, EditorStatusBarArguments>>()!;
+        var trigger = popup ? (EditorStatusBarView)bars.Create(new(host)) : null;
         if (trigger != null) ((Panel)host.Content!).Add(trigger);
         using var ui = new UiSession(host, new Surface(), new(1280, 800));
         ui.Update();
@@ -220,7 +220,7 @@ public sealed class EditorStatusBarConfigurationTests
         }
         else
         {
-            var candidate = bars.Create(new(host))!;
+            var candidate = (EditorStatusBarView)bars.Create(new(host))!;
             var content = Assert.IsType<Panel>(host.Content);
             var error = Record.Exception(() => content.Add(candidate));
             Assert.Empty(content.Children);

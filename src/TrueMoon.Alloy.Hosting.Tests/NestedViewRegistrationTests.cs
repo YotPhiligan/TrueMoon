@@ -141,7 +141,7 @@ public sealed class NestedViewRegistrationTests
         public ParentView(StyledChild first, StyledChild second, TrackedChild custom)
         {
             First = first; Second = second; Custom = custom;
-            Content(ui => ui.VStack(first, second, custom));
+            Content(ui => ui.VStack(ui.Adopt(first), ui.Adopt(second), ui.Adopt(custom)));
         }
 
         public StyledChild First { get; }

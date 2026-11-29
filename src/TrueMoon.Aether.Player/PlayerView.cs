@@ -1,3 +1,4 @@
+using TrueMoon.Argentis.Bindings;
 using TrueMoon.Argentis.Input;
 using TrueMoon.Argentis.Styling;
 using TrueMoon.Argentis.Views;
@@ -5,11 +6,30 @@ using TrueMoon.Argentis;
 
 namespace TrueMoon.Aether.Player;
 
-/// <summary>Plain optional HUD data; no renderer/control/native references.</summary>
-public sealed record PlayerViewModel(string Title);
+/// <summary>Presentation state shared with the Player view.</summary>
+public interface IPlayerViewModel : IViewModel
+{
+    /// <summary>Gets the configured Player window title.</summary>
+    string Title { get; }
+}
+
+/// <summary>Player presentation state; independent of controls and renderer.</summary>
+/// <param name="title">The configured Player window title.</param>
+public sealed class PlayerViewModel(string title) : ViewModel, IPlayerViewModel
+{
+    /// <inheritdoc />
+    public string Title { get; } = title;
+}
+
+/// <summary>The Player window's view and its prepared viewport.</summary>
+public interface IPlayerView : IView<IPlayerViewModel>
+{
+    /// <summary>Gets the viewport after content preparation.</summary>
+    PlayerCanvas Canvas { get; }
+}
 
 /// <summary>Minimal typed Player view; canvas composition is independent from Editor/Tooling.</summary>
-public sealed class PlayerView : View<PlayerViewModel>, IUiInputObserver
+public sealed class PlayerView : View<IPlayerViewModel>, IPlayerView, IUiInputObserver
 {
     private readonly PlayerInput _input;
     /// <summary>Gets the viewport from the prepared UI tree.</summary>
@@ -18,12 +38,12 @@ public sealed class PlayerView : View<PlayerViewModel>, IUiInputObserver
         ?? throw new InvalidOperationException("PlayerCanvas is available only after PlayerView content is prepared.");
 
     /// <summary>Declares the Player viewport; the UI session creates it from the registered factory.</summary>
-    /// <param name="data">Borrowed Player view data.</param>
+    /// <param name="model">Borrowed Player view model.</param>
     /// <param name="input">Borrowed input state shared with the viewport and window.</param>
-    public PlayerView(PlayerViewModel data, PlayerInput input)
+    public PlayerView(IPlayerViewModel model, PlayerInput input)
     {
         _input = input;
-        Content(data, static ui => ui.Create<PlayerCanvas>());
+        Content(model, static ui => ui.Create<PlayerCanvas>());
     }
 
     /// <inheritdoc />

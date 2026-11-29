@@ -27,11 +27,11 @@ internal sealed class VisualHost
     private readonly FrameSource _source;
     private readonly GpuResourceHost _gpu;
     private readonly IFactory<GpuLocalSurfaceSession,GpuLocalSurfaceRequest> _surfaces;
-    private readonly VisualData _data;
+    private readonly IVisualViewModel _model;
     private readonly Controls _controls;
     private readonly TaskCompletionSource _shown=new(TaskCreationOptions.RunContinuationsAsynchronously);
     private UiSession? _ui;
-    private VisualView? _view;
+    private IVisualView? _view;
     private GpuOpenGlContext? _context;
     private Action? _current;
     private int _owner,_slot;
@@ -45,8 +45,8 @@ internal sealed class VisualHost
     private readonly bool _verify;
 
     internal VisualHost(HostedUiWindow window,VisualSession session,FrameSource source,GpuResourceHost gpu,
-        IFactory<GpuLocalSurfaceSession,GpuLocalSurfaceRequest> surfaces,VisualData data,Controls controls,string directory,bool verify)
-    {_window=window;_session=session;_source=source;_gpu=gpu;_surfaces=surfaces;_data=data;_controls=controls;_directory=directory;_verify=verify;}
+        IFactory<GpuLocalSurfaceSession,GpuLocalSurfaceRequest> surfaces,IVisualViewModel model,Controls controls,string directory,bool verify)
+    {_window=window;_session=session;_source=source;_gpu=gpu;_surfaces=surfaces;_model=model;_controls=controls;_directory=directory;_verify=verify;}
 
     internal static async Task<int> Run(string directory,bool verify,bool microsoft)
     {
@@ -91,7 +91,7 @@ internal sealed class VisualHost
     }
     private void OnPresented(UiSession ui)
     {
-        _ui=ui;_view=(VisualView)ui.Root;_shown.TrySetResult();
+        _ui=ui;_view=(IVisualView)ui.Root;_shown.TrySetResult();
         if(_view.Canvas.Drawn==_version&&_ticket!=null&&_presentation?.Presented(_ticket)==true)_presented?.TrySetResult();
     }
     private Task Owner(Action work)
@@ -134,7 +134,7 @@ internal sealed class VisualHost
             if(_verify)Verification.Check(diagnostics.Errors==0&&diagnostics.Warnings==0&&diagnostics.ValidationEnabled,"Vulkan validation failed.");
             _retired.Add(diagnostics);_surface=null;
         }
-        if(_view!=null)await Owner(()=>{_data.Status="Stopped — Home starts a fresh session";_view.Refresh();_view.Canvas.Clear();});
+        if(_view!=null)await Owner(()=>{_model.Status="Stopped — Home starts a fresh session";_view.Canvas.Clear();});
     }
     private async Task<string> Capture(string? name,float alpha,CancellationToken token)
     {
@@ -142,9 +142,9 @@ internal sealed class VisualHost
         var status=$"{(_session.Playing?"Playing":"Paused")} | tick {_session.Tick} | support {_session.CharacterState.IsSupported} | contacts {_session.LastContacts}";
         await _surface!.ProduceAsync(_slot,_presentation!,image=>
         {
-            _data.Status=status;_view!.Refresh();
+            _model.Status=status;
             var retained=((SkiaOpenGLSurface)_ui!.Rendering).CopyTexture(image.Texture.Name,image.Texture.Width,image.Texture.Height);
-            _version++;_ticket=image.Frame;_view.Canvas.Upload(retained,_version);_window.RequestFrame();
+            _version++;_ticket=image.Frame;_view!.Canvas.Upload(retained,_version);_window.RequestFrame();
         },token);
         _slot=(_slot+1)%3;await _presented.Task.WaitAsync(token);
         if(name==null)return "";

@@ -68,7 +68,9 @@ public sealed class PlayerCanvasReceiptTests
     {
         var input = new PlayerInput();
         var viewport = new PlayerViewport();
-        using var view = viewport.Track(new PlayerView(new("test"), input));
+        IPlayerView contract = new PlayerView(new PlayerViewModel("test"), input);
+        using var view = viewport.Track(contract);
+        Assert.Same(contract, view);
         var root = new Panel().WithChildren(view);
         var controls = new UiControlFactories();
         controls.Register(new Factory<PlayerCanvas>(() => new(input)));
@@ -77,7 +79,7 @@ public sealed class PlayerCanvasReceiptTests
             null, new UiDispatchOptions(), controls, PlayerPresenters.Register);
         Assert.True(viewport.IsAttached);
         var otherWindow = new PlayerViewport();
-        Assert.Throws<InvalidOperationException>(() => otherWindow.Track(view));
+        Assert.Throws<InvalidOperationException>(() => otherWindow.Track(contract));
 
         var presentation = Presentation();
         var first = presentation.Issue(new(0, 1, 0, 0, 1));

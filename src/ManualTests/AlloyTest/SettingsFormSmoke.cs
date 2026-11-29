@@ -14,7 +14,7 @@ internal sealed class SettingsFormSmoke(bool verifyClipboard = false, bool trace
 {
     internal const string ClipboardFixture = "Alloy clipboard smoke fixture v1";
     private Element[]? _tree;
-    private SettingsModel? _model;
+    private ISettingsModel? _model;
     private TextBox? _editor;
     private CheckBox? _toggle;
     private Slider? _slider;

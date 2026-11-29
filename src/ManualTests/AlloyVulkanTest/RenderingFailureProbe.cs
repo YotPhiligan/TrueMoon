@@ -139,7 +139,7 @@ internal static class RenderingFailureProbe
     private static SilkUiWindowOptions Options(bool openGL, bool validation, List<string> messages)
     {
         SilkUiWindowOptions? options = null; var builder = App.Builder(b => b.UseDI());
-        builder.Setup(app => app.UsePresentation(static resolver => new View1(resolver.Resolve<SettingsModel>()), alloy =>
+        builder.Setup(app => app.UsePresentation<ISettingsView>(alloy =>
         {
             if (openGL) alloy.UseSkiaOpenGL(); else alloy.UseSkiaVulkan();
             alloy.UseSilkWindow(settings =>
@@ -147,7 +147,7 @@ internal static class RenderingFailureProbe
                 options = settings; settings.Width = 900; settings.Height = 1100; settings.Title = "Controlled terminal failure";
                 settings.ValidationMessage = validation ? messages.Add : null;
             });
-        }).Services(services => services.Singleton<SettingsModel>()));
+        }).Services(services => services.View<ISettingsView, View1>(configuration => configuration.With<ISettingsModel, SettingsModel>())));
         // Select the backend through public configuration, then drive windows directly to inspect cleanup errors.
         using var configuration = builder.Build(); return options!;
     }

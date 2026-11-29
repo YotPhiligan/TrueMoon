@@ -1,6 +1,6 @@
 namespace TrueMoon.Aether.Editor.UI;
 
-public interface IEditorStatusBarViewModel : System.ComponentModel.INotifyPropertyChanged
+public interface IEditorStatusBarViewModel : TrueMoon.Argentis.Bindings.IViewModel
 {
     /// <summary>Short primary status.</summary>
     string Summary { get; }

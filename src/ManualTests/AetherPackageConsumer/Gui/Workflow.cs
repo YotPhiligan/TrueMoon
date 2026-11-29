@@ -63,24 +63,23 @@ internal static class Workflow
         {
             await Doc(DocumentCommand.Open, "Original.aetherscene");
             await ui.InvokeAsync(() => workspace.Select(Program.CubeId.ToString("D"))).WaitAsync(token);
-            await Until(() => panel.Properties.Values.Any(p => p.Property.Key == "x" && p.Input.IsEffectivelyEnabled));
             var field = await ReadTransformX();
-            var form = await ReadControl(() => panel.Form);
+            var form = await ReadControl(() => panel.FormPart);
             var original = document.Read().Content!;
             await Set(field, "NaN");
-            await Until(() => !panel.Apply.IsEnabled && model.Fields[0].Error.Length != 0);
+            await Until(() => !panel.ApplyPart.IsEnabled && model.Fields[0].Error.Length != 0);
             Program.Check(ReferenceEquals(original, document.Read().Content) && !document.Read().IsDirty, "Invalid draft committed.");
             await ui.InvokeAsync(() => ui.SetTheme(Theme.Light with { FontFamily = "Noto Sans" })).WaitAsync(token);
             await Until(() => panel.Theme.Surface == Theme.Light.Surface);
             await ui.InvokeAsync(() => Program.Check(ReferenceEquals(field, TransformX()) && field.Value == "NaN",
                 "Theme discarded draft/rebuilt controls.")).WaitAsync(token);
-            await Click(panel.Cancel); await Until(() => field.Value == "-1.5");
+            await ClickPart(() => panel.CancelPart); await Until(() => field.Value == "-1.5");
             await StartPreview(); await Preview(); await Capture("opened.png", -1.5f);
             await Edit(field, "1.5"); await Preview(); await Capture("edited.png", 1.5f);
             Program.Check(document.Read().Content!.UndoCount == 1, "Transform was not one history transaction.");
-            await Click(panel.Undo); await Until(() => !document.Read().IsDirty); await Preview(); await Capture("undo.png", -1.5f);
-            await Click(panel.Redo); await Until(() => document.Read().IsDirty); await Preview(); await Capture("redo.png", 1.5f);
-            await ui.InvokeAsync(() => Program.Check(ReferenceEquals(field, TransformX()) && ReferenceEquals(form, panel.Form),
+            await ClickPart(() => panel.UndoPart); await Until(() => !document.Read().IsDirty); await Preview(); await Capture("undo.png", -1.5f);
+            await ClickPart(() => panel.RedoPart); await Until(() => document.Read().IsDirty); await Preview(); await Capture("redo.png", 1.5f);
+            await ui.InvokeAsync(() => Program.Check(ReferenceEquals(field, TransformX()) && ReferenceEquals(form, panel.FormPart),
                 "Committed edits rebuilt the retained inspector.")).WaitAsync(token);
 
             var retained = document.Read().Content;
@@ -100,10 +99,10 @@ internal static class Workflow
             Program.Check(!document.Read().IsDirty && sourceBytes.SequenceEqual(currentSource), "SaveAs mutated the source fixture.");
             await Doc(DocumentCommand.Close); await Doc(DocumentCommand.Open, "Edited.aetherscene");
             await ui.InvokeAsync(() => workspace.Select(Program.CubeId.ToString("D"))).WaitAsync(token);
-            await Until(() => panel.Properties.Values.Any(p => p.Property.Key == "x" && ((TextBox)p.Input).Value == "1.5"));
+            await Until(() => SelectedTransformX()?.Value == "1.5");
             Program.Check(document.Read().Content!.UndoCount == 0 && !document.Read().IsDirty && document.Read().Content!.Document.Id == original.Document.Id,
                 "Save/reopen lost identity/value or retained ephemeral history.");
-            var hierarchy = view.Hierarchy ?? throw new InvalidOperationException("Missing hierarchy.");
+            var hierarchy = view.Hierarchy as EditorHierarchyView ?? throw new InvalidOperationException("Missing hierarchy.");
             var hierarchyModel = (TrueMoon.Aether.Editor.Tooling.Hierarchy.EditorHierarchyViewModel)hierarchy.DataContext!;
             await Until(() => hierarchyModel.CanRename);
             await ui.InvokeAsync(() =>
@@ -116,11 +115,11 @@ internal static class Workflow
             await ui.InvokeAsync(() => ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.Down, Control: true))).WaitAsync(token);
             await Until(() => document.Read().Content!.Resolved.Roots[^1] == new EntityId(Program.CubeId));
             Program.Check(document.Read().Content!.UndoCount == 2 && workspace.SelectedId == Program.CubeId.ToString("D"), "Name/order did not share history and selection.");
-            await Click(panel.Undo); await Until(() => document.Read().Content!.Resolved.Roots[0] == new EntityId(Program.CubeId));
-            await Click(panel.Redo); await Until(() => document.Read().Content!.Resolved.Roots[^1] == new EntityId(Program.CubeId));
+            await ClickPart(() => panel.UndoPart); await Until(() => document.Read().Content!.Resolved.Roots[0] == new EntityId(Program.CubeId));
+            await ClickPart(() => panel.RedoPart); await Until(() => document.Read().Content!.Resolved.Roots[^1] == new EntityId(Program.CubeId));
             await Doc(DocumentCommand.Save); await Doc(DocumentCommand.Close); await Doc(DocumentCommand.Open, "Edited.aetherscene");
             await ui.InvokeAsync(() => workspace.Select(Program.CubeId.ToString("D"))).WaitAsync(token);
-            await Until(() => panel.Properties.Values.Any(p => p.Property.Key == "x" && ((TextBox)p.Input).Value == "1.5"));
+            await Until(() => SelectedTransformX()?.Value == "1.5");
             Program.Check(document.Read().Content!.Resolved.Entities[new(Program.CubeId)].Name == "Scene Guardian" &&
                 document.Read().Content!.Resolved.Roots[^1] == new EntityId(Program.CubeId) && document.Read().Content!.UndoCount == 0 && !document.Read().IsDirty,
                 "Name/order did not survive Save/reopen with a clean history.");
@@ -133,9 +132,10 @@ internal static class Workflow
             await Edit(field, "1.25"); await Preview();
             retained = document.Read().Content; var selected = workspace.SelectedId;
             var framesBeforeCrash = window.PresentedFrames;
-            crashedPid = engine.Supervisor.Status.ProcessId!.Value;
-            Program.Check(runtimes.Leases.Any(l => l.ProcessId == crashedPid && !l.ResourcesReleased), "Crash target is not this App's owned child.");
-            await Until(() => runtimes.Leases.Single(l => l.ProcessId == crashedPid).ChildDiagnosticsStatus?.RuntimeObservation is
+            var crashedLease = CurrentLease();
+            crashedPid = crashedLease.ProcessId;
+            Program.Check(!crashedLease.ResourcesReleased, "Crash target is not this App's owned child.");
+            await Until(() => crashedLease.ChildDiagnosticsStatus?.RuntimeObservation is
                 { Collector: not null, GraphicsDevice: not null });
             using (var child = Process.GetProcessById(crashedPid)) { child.Kill(); await child.WaitForExitAsync(token); }
             await Until(() => engine.Supervisor.Status.State is SessionState.Faulted or SessionState.Stopped);
@@ -145,7 +145,7 @@ internal static class Workflow
             await preview.StopAsync();
             Program.Check(preview.Show(document.Read().Content!.Resolved), "Preview recovery was not admitted.");
             await Preview(); await Capture("recovered.png", 1.25f);
-            var consoleProof = await Diagnostics();
+            var consoleProof = await Diagnostics(crashedLease);
             await Doc(DocumentCommand.Save);
             Program.Check(!document.Read().IsDirty, "Save after recovery failed.");
             var savedPath = document.Read().Path!;
@@ -158,6 +158,12 @@ internal static class Workflow
                 ProjectOperations = projectProof, ScenePlayback = scenePlaybackProof, SavedScene = savedPath, Diagnostics = consoleProof };
         }
         finally { model.PropertyChanged -= Changed; }
+
+        NativeRuntimeLease CurrentLease()
+        {
+            var status = engine.Supervisor.Status;
+            return runtimes.Leases.Single(lease => lease.Identity == status.Identity && lease.ProcessId == status.ProcessId);
+        }
 
         void Changed(object? sender, System.ComponentModel.PropertyChangedEventArgs args) => notificationThreads.Add(Environment.CurrentManagedThreadId);
         void Progress(string text) { File.AppendAllText(Path.Combine(directory, "progress.log"), text + Environment.NewLine); Console.WriteLine(text); }
@@ -204,13 +210,13 @@ internal static class Workflow
             await Click(await ReadControl(() => view.Documents!.CancelChoice)); await documents.Pending.WaitAsync(token);
             Program.Check(ReferenceEquals(initial, projects.Active) && ReferenceEquals(before.Document, document.Read().Content?.Document) &&
                 document.Read().Content!.UndoCount == before.UndoCount && workspace.SelectedId == selected, "Cancelled project switch changed the document/history/selection.");
-            await Click(panel.Undo); await Until(() => !document.Read().IsDirty);
-            await Doc(DocumentCommand.New); await Until(() => view.Hierarchy!.CubeButton.IsEffectivelyEnabled);
-            await ClickPart(() => view.Hierarchy!.CubeButton); await Until(() => panel.Properties.Values.Any(property => property.Property.Key == "x"));
+            await ClickPart(() => panel.UndoPart); await Until(() => !document.Read().IsDirty);
+            await Doc(DocumentCommand.New); await Until(() => ((EditorHierarchyView)view.Hierarchy!).CubeButton.IsEffectivelyEnabled);
+            await ClickPart(() => ((EditorHierarchyView)view.Hierarchy!).CubeButton);
+            field = await ReadTransformX(() => document.Read().Content!.Document.Entities.Length == 1);
             var savedId = document.Read().Content!.Document.Id; var savedEntity = workspace.SelectedId!;
-            field = await ReadTransformX();
             await Edit(field, "2.75");
-            await StartPreview(); await Preview(); var previewPid = engine.Supervisor.Status.ProcessId!.Value;
+            await StartPreview(); await Preview(); var previewLease = CurrentLease();
             await RequestProject(alternate);
             await Until(() => documents.Read().AwaitingDecision && view.Documents!.SavePathInput.IsEffectivelyEnabled);
             await Set(await ReadControl(() => view.Documents!.SavePathInput), "ProjectSwitchSaved.aetherscene");
@@ -221,7 +227,7 @@ internal static class Workflow
             Program.Check(initial.IsClosed && engine.Editor.Status.Context!.Build.ProjectPath == alternateGame && engine.Editor.Status.Candidate == null && documents.Read().ProjectReady,
                 "Project publication kept the old game context/candidate.");
             Program.Check(!preview.Read().Active && engine.Supervisor.Status.State == SessionState.Stopped &&
-                runtimes.Leases.Single(lease => lease.ProcessId == previewPid) is { Reaped: true, ResourcesReleased: true }, "Switch published before preview reap/release.");
+                previewLease is { Reaped: true, ResourcesReleased: true }, "Switch published before preview reap/release.");
             await CapturePanel("project-switched.png");
             await ui.InvokeAsync(() =>
             {
@@ -238,13 +244,13 @@ internal static class Workflow
             await Until(() => ReferenceEquals(workspace.Project, projects.Active));
             await Doc(DocumentCommand.Open, "ProjectSwitchSaved.aetherscene");
             await ui.InvokeAsync(() => workspace.Select(savedEntity)).WaitAsync(token);
-            await Until(() => panel.Properties.Values.Any(property => property.Property.Key == "x" && ((TextBox)property.Input).Value == "2.75"));
+            await Until(() => SelectedTransformX()?.Value == "2.75");
             Program.Check(document.Read().Content!.Document.Id == savedId && document.Read().Content!.UndoCount == 0 && !document.Read().IsDirty,
                 "Save-before-switch did not reopen with stable IDs/value and clean history.");
             var savedScene = document.Read().Path!;
             await Doc(DocumentCommand.Close); await Doc(DocumentCommand.Open, "Edited.aetherscene");
             await ui.InvokeAsync(() => workspace.Select(Program.CubeId.ToString("D"))).WaitAsync(token);
-            await Until(() => panel.Properties.Values.Any(property => property.Property.Key == "x" && ((TextBox)property.Input).Value == "1.5"));
+            await Until(() => SelectedTransformX()?.Value == "1.5");
             return new { CancelledPreserved = true, SavedBeforeSwitch = true, BuildContextRebound = true, ClosedContextCleared = true,
                 ReopenedClean = true, PreviewReapedBeforePublish = true, OriginalManifest = manifest, AlternateManifest = alternate, AlternateGame = alternateGame, SavedScene = savedScene, SavedId = savedId };
 
@@ -272,8 +278,8 @@ internal static class Workflow
             var playback = app.Services.Resolve<EditorScenePlayback>()!;
             var field = await ReadTransformX();
             await Edit(field, "1.65"); var content = document.Read().Content!; var selected = workspace.SelectedId;
-            await StartPreview(); await Preview(); var previewPid = engine.Supervisor.Status.ProcessId!.Value;
-            var builds = new List<string>(); var pids = new List<int>(); var inputs = new List<string>();
+            await StartPreview(); await Preview(); var previewLease = CurrentLease();
+            var builds = new List<string>(); var pids = new List<int>(); var runtimeIdentities = new List<SessionIdentity>(); var inputs = new List<string>();
             var compilations = new List<string>(); var capturedFiles = new List<int>(); var capturedBytes = new List<long>();
             var preparationFingerprints = new List<string>(); var preparationCosts = new List<object>(); var startMilliseconds = new List<double>();
             var reusedArtifacts = new List<bool>();
@@ -290,7 +296,7 @@ internal static class Workflow
                 await Until(() => playback.Error != null || engine.Supervisor.Status.State == SessionState.Playing && playback.Pending.IsCompleted);
                 Program.Check(playback.Error == null, "Scene game failed: " + playback.Error);
                 startMilliseconds.Add(startClock.Elapsed.TotalMilliseconds);
-                var identity = engine.Supervisor.Status.Identity!; builds.Add(identity.GameBuildId); pids.Add(engine.Supervisor.Status.ProcessId!.Value);
+                var identity = engine.Supervisor.Status.Identity!; builds.Add(identity.GameBuildId); runtimeIdentities.Add(identity); pids.Add(engine.Supervisor.Status.ProcessId!.Value);
                 using (var witness = JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(engine.Builds.DiagnosticsDirectory!, "verify.inputs.json"), token)))
                 {
                     inputs.Add(witness.RootElement.GetProperty("Fingerprint").GetString()!);
@@ -331,7 +337,7 @@ internal static class Workflow
                     Program.Check(engine.Editor.Status.Context!.Build.CaptureCompilation && capturedFiles[^1] > 100 && capturedBytes[^1] > 1024 * 1024 &&
                         !Directory.Exists(Path.Combine(buildDirectory, "capture")), "Scene compilation did not capture compiler inputs or release its staging before Start.");
                 }
-                Program.Check(!preview.Read().Active && runtimes.Leases.Single(lease => lease.ProcessId == previewPid) is { Reaped: true, ResourcesReleased: true },
+                Program.Check(!preview.Read().Active && previewLease is { Reaped: true, ResourcesReleased: true },
                     "Game startup preceded preview reap/release.");
                 Program.Check(engine.Editor.Status.Context!.Scene.Id == content.Document.Id.Value.ToString("D") &&
                     engine.Editor.Status.Context.Scene.Revision == content.Document.Revision && !documents.CanExecute(DocumentCommand.Save),
@@ -344,24 +350,24 @@ internal static class Workflow
                 await ui.InvokeAsync(() => view.DataContext!.Execute(EditorCommand.Step)).WaitAsync(token);
                 await Until(() => playback.Pending.IsCompleted && engine.Supervisor.Status.Tick == tick + 1);
                 if (run == 0) await Capture("scene-play-paused.png", 1.65f, game: true);
-                var activePid = pids[^1];
-                if (run == 1) { replacement = await ReplaceGame(); activePid = engine.Supervisor.Status.ProcessId!.Value; }
+                var activeLease = CurrentLease();
+                if (run == 1) { replacement = await ReplaceGame(); activeLease = CurrentLease(); }
                 await Until(() => view.DataContext!.CanStop);
                 if (view.Header is { } stopHeader) await Click(await ReadControl(() => stopHeader.StopButton));
                 else await ui.InvokeAsync(() => view.DataContext!.Execute(EditorCommand.Stop)).WaitAsync(token);
                 await Until(() => playback.Pending.IsCompleted && engine.Supervisor.Status.State == SessionState.Stopped);
-                Program.Check(playback.Error == null && !playback.OwnsRuntime && runtimes.Leases.Single(lease => lease.ProcessId == activePid) is { Reaped: true, ResourcesReleased: true },
+                Program.Check(playback.Error == null && !playback.OwnsRuntime && activeLease is { Reaped: true, ResourcesReleased: true },
                     "Scene game Stop did not complete cleanup.");
                 Program.Check(ReferenceEquals(content, document.Read().Content) && document.Read().IsDirty && content.UndoCount == 1 && workspace.SelectedId == selected,
                     "Scene game modified authoring state/history/selection or its dirty checkpoint.");
             }
-            Program.Check(builds.Distinct().Count() == 2 && pids.Distinct().Count() == 2, "Restart reused a stale build or child.");
+            Program.Check(builds.Distinct().Count() == 2 && runtimeIdentities.Distinct().Count() == 2, "Restart reused a stale build or child.");
             Program.Check(inputs.Distinct().Count() == 1, "Unchanged source inputs did not retain the same fingerprint across fresh builds.");
             Program.Check(compilations.Distinct().Count() == 1, "Unchanged captured compiler inputs did not retain the same fingerprint.");
             Program.Check(preparationFingerprints.Count == 6 && preparationFingerprints.Distinct().Count() == 1,
                 "Before/after/prestart preparation closure changed across fresh builds.");
             ownProcess.Refresh(); var handlesAfter = ownProcess.HandleCount;
-            await Until(() => panel.Undo.IsEffectivelyEnabled); await Click(panel.Undo);
+            await Until(() => panel.UndoPart.IsEffectivelyEnabled); await ClickPart(() => panel.UndoPart);
             await Until(() => !document.Read().IsDirty && field.Value == "1.5");
             return new { FreshBuilds = builds, RuntimePids = pids, InputFingerprints = inputs, InputsValidated = true,
                 CompilationFingerprints = compilations, CapturedFiles = capturedFiles, CapturedBytes = capturedBytes, CapturedCompilation = true,
@@ -369,7 +375,7 @@ internal static class Workflow
                 StartMilliseconds = startMilliseconds, HandlesBefore = handlesBefore, HandlesAfter = handlesAfter,
                 ReusedArtifacts = reusedArtifacts, CapturedPackages = true,
                 Replacement = replacement,
-                PreviewPid = previewPid, PreviewReapedBeforeGame = true,
+                PreviewPid = previewLease.ProcessId, PreviewReapedBeforeGame = true,
                 DraftCopy = true, PauseStepStop = true, HistoryDirtySelectionPreserved = true, Capture = "scene-play-paused.png" };
 
             async Task<object> ReplaceGame()
@@ -379,20 +385,20 @@ internal static class Workflow
                 var original = await File.ReadAllTextAsync(source, token);
                 var changed = original.Replace("0xff2080c0", "0xff2080c1", StringComparison.Ordinal);
                 Program.Check(changed != original, "Missing consumer-owned code replacement marker.");
-                var before = engine.Supervisor.Status; var oldPid = before.ProcessId!.Value; var oldBuild = before.Identity!.GameBuildId;
+                var before = engine.Supervisor.Status; var oldLease = CurrentLease(); var oldPid = oldLease.ProcessId; var oldBuild = before.Identity!.GameBuildId;
                 await File.WriteAllTextAsync(source, changed, token);
                 await ReplaceCommand();
                 var replaced = engine.Supervisor.Status;
                 Program.Check(playback.Error == null && replaced.State == SessionState.Paused && replaced.Tick == before.Tick &&
                     replaced.Identity != before.Identity && replaced.Identity!.GameBuildId != oldBuild &&
-                    runtimes.Leases.Single(lease => lease.ProcessId == oldPid) is { Reaped: true, ResourcesReleased: true },
+                    oldLease is { Reaped: true, ResourcesReleased: true },
                     "Replacement lost paused state/checkpoint, used a stale build or preceded old-child cleanup.");
                 await Capture("scene-replaced-paused.png", 1.65f, game: true);
-                var successIdentity = replaced.Identity; var successPid = replaced.ProcessId!.Value;
+                var successIdentity = replaced.Identity; var successLease = CurrentLease(); var successPid = successLease.ProcessId;
                 await File.WriteAllTextAsync(source, "invalid C# replacement", token);
                 await ReplaceCommand();
                 Program.Check(playback.Error is TrueMoon.Aether.Tooling.Builds.GameBuildException && engine.Supervisor.Status.Identity == successIdentity &&
-                    engine.Supervisor.Status.State == SessionState.Paused && !runtimes.Leases.Single(lease => lease.ProcessId == successPid).ResourcesReleased,
+                    engine.Supervisor.Status.State == SessionState.Paused && !successLease.ResourcesReleased,
                     "Compiler failure changed or stopped the old game.");
                 await File.WriteAllTextAsync(source, changed.Replace("RejectRestore = false", "RejectRestore = true", StringComparison.Ordinal), token);
                 await ui.InvokeAsync(() => view.DataContext!.Execute(EditorCommand.Play)).WaitAsync(token); await playback.Pending.WaitAsync(token);
@@ -403,7 +409,7 @@ internal static class Workflow
                 Program.Check(failure is { RollbackAttempted: true, RollbackSucceeded: true, RecoveryError: null } &&
                     recovered.State == SessionState.Playing && recovered.Identity != successIdentity &&
                     recovered.Identity!.GameBuildId == successIdentity!.GameBuildId && recovered.Tick >= playingTick &&
-                    runtimes.Leases.Single(lease => lease.ProcessId == successPid) is { Reaped: true, ResourcesReleased: true } && playback.OwnsRuntime,
+                    successLease is { Reaped: true, ResourcesReleased: true } && playback.OwnsRuntime,
                     "Rejected candidate did not roll back the old code/state/mode under scene ownership.");
                 await File.WriteAllTextAsync(source, changed, token);
                 await ui.InvokeAsync(() => view.DataContext!.Execute(EditorCommand.Pause)).WaitAsync(token); await playback.Pending.WaitAsync(token);
@@ -452,17 +458,19 @@ internal static class Workflow
         async Task<object> EntityOperations()
         {
             Progress("Entity creation/deletion workflow");
-            var hierarchy = view.Hierarchy!;
+            var hierarchy = (EditorHierarchyView)view.Hierarchy!;
             await Doc(DocumentCommand.New); await Until(() => hierarchy.CreateButton.IsEffectivelyEnabled && document.Read().Content!.Document.Entities.Length == 0);
-            await ClickPart(() => hierarchy.CubeButton); await Until(() => document.Read().Content!.Document.Entities.Length == 1 && panel.Properties.Values.Any(property => property.Property.Key == "x"));
+            await ClickPart(() => hierarchy.CubeButton);
+            await ReadTransformX(() => document.Read().Content!.Document.Entities.Length == 1);
             var rootId = workspace.SelectedId!; var sceneId = document.Read().Content!.Document.Id;
             await ui.InvokeAsync(() => { ui.Focus(hierarchy.Tree); ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.F10, Shift: true)); }).WaitAsync(token);
             await Until(() => view.Overlays.Popup is MenuPopup);
             await CapturePanel("entity-actions.png");
             await ClickPart(() => view.Overlays.Popup!.Children.OfType<MenuItem>().Single(item => item.ActionId == "create.child"));
-            await Until(() => document.Read().Content!.Document.Entities.Length == 2 && workspace.SelectedId != rootId && panel.Properties.Values.Any(property => property.Property.Key == "x"));
+            var field = await ReadTransformX(() => document.Read().Content is { } content && content.Document.Entities.Length == 2 &&
+                Guid.TryParse(workspace.SelectedId, out var selected) &&
+                content.Resolved.Entities.TryGetValue(new EntityId(selected), out var child) && child.ParentId == new EntityId(Guid.Parse(rootId)));
             var childId = workspace.SelectedId!;
-            var field = await ReadTransformX();
             await Edit(field, "2.25"); await Until(() => !model.HasDraft);
             await ui.InvokeAsync(() => { hierarchy.Tree.Select(rootId); ui.Focus(hierarchy.Tree); ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.D, Control: true)); }).WaitAsync(token);
             await Until(() => document.Read().Content!.Document.Entities.Length == 4); var copied = workspace.SelectedId!;
@@ -484,7 +492,7 @@ internal static class Workflow
                 hierarchy.Tree.Select(childId);
                 return true;
             });
-            await Until(() => panel.Properties.Values.Any(property => property.Property.Key == "x" && ((TextBox)property.Input).Value == "2.25"));
+            await Until(() => SelectedTransformX()?.Value == "2.25");
             var restored = document.Read().Content!;
             Program.Check(restored.Document.Id == sceneId && restored.UndoCount == 0 && restored.Document.Entities.Length == 2 &&
                 restored.Resolved.Entities[new(Guid.Parse(childId))].ParentId == new EntityId(Guid.Parse(rootId)) && !document.Read().IsDirty,
@@ -492,12 +500,12 @@ internal static class Workflow
             await CapturePanel("created-entities.png"); var saved = document.Read().Path!;
             await Doc(DocumentCommand.Close); await Doc(DocumentCommand.Open, "Edited.aetherscene");
             await ui.InvokeAsync(() => workspace.Select(Program.CubeId.ToString("D"))).WaitAsync(token);
-            await Until(() => panel.Properties.Values.Any(property => property.Property.Key == "x" && ((TextBox)property.Input).Value == "1.5"));
+            await Until(() => SelectedTransformX()?.Value == "1.5");
             await SetPart(() => hierarchy.Search, "");
             return new { CreatedScene = saved, Root = rootId, Child = childId, Duplicate = copied, RemappedSubtree = true, DeleteUndoRedo = true,
                 SearchRevealed = true, ReopenedClean = true, Captures = new[] { "entity-actions.png", "created-entities.png" } };
         }
-        async Task<object> Diagnostics()
+        async Task<object> Diagnostics(NativeRuntimeLease crashedLease)
         {
             Progress("Diagnostics console");
             var data = app.Services.Resolve<EditorDiagnosticsViewModel>()!;
@@ -535,7 +543,10 @@ internal static class Workflow
                     "Filtering discarded the inspected old generation.")).WaitAsync(token);
                 await SetPart(() => console.Generation, "");
                 Progress("Diagnostics inspected old generation");
-                await Until(() => data.Processes?.Processes.Any(process => process.ProcessId == crashedPid &&
+                var crashedIdentity = crashedLease.Identity;
+                bool IsCrashedProcess(TrueMoon.Aether.Runtime.Diagnostics.ProcessDiagnosticSnapshot process) =>
+                    process.ProcessId == crashedPid && process.SessionId == crashedIdentity.SessionId && process.Generation == crashedIdentity.Generation;
+                await Until(() => data.Processes?.Processes.Any(process => IsCrashedProcess(process) &&
                     process.Delivery?.RuntimeObservation is { Collector: not null, GraphicsDevice: not null }) == true);
                 const int resizedWidth = 1180, resizedHeight = 730;
                 UiViewport beforeResize = default, afterResize = default;
@@ -561,7 +572,9 @@ internal static class Workflow
                 var bytes = await File.ReadAllBytesAsync(exportPath, token); using var report = JsonDocument.Parse(bytes);
                 Program.Check(bytes.Length <= EditorDiagnosticReportWriter.DefaultMaximumBytes && report.RootElement.GetProperty("partial").GetBoolean() &&
                     !System.Text.Encoding.UTF8.GetString(bytes).Contains("PRIVATE_CONSOLE", StringComparison.Ordinal), "Console report leaked text/secrets or exceeded its bound.");
-                var crashedObservation = report.RootElement.GetProperty("runtimeObservations").EnumerateArray().Single(row => row.GetProperty("ProcessId").GetInt32() == crashedPid);
+                var crashedObservation = report.RootElement.GetProperty("runtimeObservations").EnumerateArray().Single(row =>
+                    row.GetProperty("ProcessId").GetInt32() == crashedPid &&
+                    row.GetProperty("SessionId").GetGuid() == crashedIdentity.SessionId && row.GetProperty("Generation").GetUInt64() == crashedIdentity.Generation);
                 Program.Check(crashedObservation.GetProperty("CollectorAvailable").GetBoolean() && crashedObservation.GetProperty("DeviceAvailable").GetBoolean() &&
                     crashedObservation.GetProperty("GraphicsDevice").GetProperty("Backend").GetString() == "Vulkan" &&
                     crashedObservation.GetProperty("Collector").GetProperty("Sinks").GetArrayLength() > 0 &&
@@ -585,11 +598,11 @@ internal static class Workflow
                 await SetPart(() => console.Source, ""); await SetPart(() => console.Session, "");
                 await ClickPart(() => console.Mode);
                 await Until(() => data.Mode == EditorDiagnosticMode.StandardOutput && data.Processes?.Processes.Any(process =>
-                    process.ProcessId == crashedPid && process.StandardOutput?.Output.TotalCharacters > 0) == true);
+                    IsCrashedProcess(process) && process.StandardOutput?.Output.TotalCharacters > 0) == true);
                 TrueMoon.Aether.Runtime.Diagnostics.ProcessDiagnosticSnapshot raw = null!;
                 await ui.InvokeAsync(() =>
                 {
-                    raw = data.Processes!.Processes.Single(process => process.ProcessId == crashedPid);
+                    raw = data.Processes!.Processes.Single(IsCrashedProcess);
                     console.Events.Select(raw.Id);
                     Program.Check(data.Details.Contains("RAW STDOUT", StringComparison.Ordinal) && raw.Completed && raw.ResourcesReleased &&
                         raw.StandardOutput!.ReadFinished && raw.StandardOutput.FileFinished && !data.Rows.Any(row => row.Warning), "Raw stdout snapshot lost its identity, completion or stream classification.");
@@ -676,8 +689,26 @@ internal static class Workflow
             await ui.InvokeAsync(() => ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.Enter, Control: true))).WaitAsync(token);
             await Until(() => document.Read().IsDirty && !model.HasDraft);
         }
-        TextBox TransformX() => (TextBox)panel.Properties.Values.Single(property => property.Property.Key == "x").Input;
-        Task<TextBox> ReadTransformX() => ReadControl(TransformX);
+        TextBox? SelectedTransformX()
+        {
+            if (!Guid.TryParse(workspace.SelectedId, out var selected) || model.Selection.EntityId != new EntityId(selected) ||
+                document.Read().Content is not { } content || !content.Resolved.Entities.TryGetValue(new EntityId(selected), out var entity))
+                return null;
+            var transform = entity.Components.Values.SingleOrDefault(component => component.TypeId == BuiltInComponents.TransformId);
+            return transform != null && panel.Properties.TryGetValue((transform.Id, "x"), out var field) ? field.Input as TextBox : null;
+        }
+        TextBox TransformX() => SelectedTransformX() ?? throw new InvalidOperationException("Selected Transform x field is not available.");
+        async Task<TextBox> ReadTransformX(Func<bool>? selectionReady = null)
+        {
+            TextBox field = null!;
+            await Until(() =>
+            {
+                if (selectionReady?.Invoke() == false || SelectedTransformX() is not { } candidate || !Ready(candidate)) return false;
+                field = candidate;
+                return true;
+            });
+            return field;
+        }
         async Task SetPart(Func<TextBox> part, string value) => await Set(await ReadControl(part), value);
         async Task ClickPart(Func<Button> part) => await Click(await ReadControl(part));
 

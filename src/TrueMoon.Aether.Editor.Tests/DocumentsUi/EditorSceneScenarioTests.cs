@@ -188,8 +188,7 @@ public sealed class EditorSceneScenarioTests(ITestOutputHelper output)
         using var model = new EditorViewModel(workspace, new((_, _) => Task.CompletedTask, CancellationToken.None), documents, inspector, hierarchy);
         var views = new Factory<EditorView>(() => new(model, new EditorViewStyle(),
             new Factory<EditorDocumentView>(() => new(documents, new EditorDocumentViewStyle(), compactHeader: true)),
-            null, true, null,
-            new Factory<EditorHierarchyView>(() => new(hierarchy, new EditorHierarchyViewStyle())),
+            null, true, null, true,
             new Factory<EditorInspectorView>(() => new(inspector, new EditorInspectorViewStyle()))));
         var window = new EditorMainWindow(model, documents, views, new EditorMainWindowStyle(),
             new("Scene round trip", new(scenario.Width, scenario.Height)));
@@ -200,8 +199,9 @@ public sealed class EditorSceneScenarioTests(ITestOutputHelper output)
             new(view.Overlays, window.Title, () => throw new InvalidOperationException("The scenario must keep the editor open.")));
         frame.DefaultTitleBar!.SetHeader(header);
         view.Header = header;
+        using var app = InspectorFixture.HierarchyApp(() => new EditorHierarchyView(hierarchy, new EditorHierarchyViewStyle()));
         var clock = capture ? new HeaderClock() : null;
-        using var ui = InspectorFixture.Ui(frame, clock: clock, width: scenario.Width, height: scenario.Height);
+        using var ui = InspectorFixture.HostedUi(app, frame, width: scenario.Width, height: scenario.Height, clock: clock);
         Refresh();
 
         var deadline = Stopwatch.StartNew();
@@ -269,7 +269,7 @@ public sealed class EditorSceneScenarioTests(ITestOutputHelper output)
                     Assert.Equal(expectedX, x);
                     if (checkpoint.Selected)
                     {
-                        var tree = view.Hierarchy!.Tree;
+                        var tree = Assert.IsType<EditorHierarchyView>(view.Hierarchy).Tree;
                         Assert.Equal(entity.Value.Value.ToString("D"), tree.SelectedId);
                         Assert.Equal(tree.SelectedId, model.SelectedId);
                     }

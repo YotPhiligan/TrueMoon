@@ -1,3 +1,4 @@
+using TrueMoon.Alloy.Hosting;
 using TrueMoon.Argentis.Styling;
 using TrueMoon.Aether.Runtime;
 using TrueMoon.Aether.Runtime.Hosting;
@@ -20,7 +21,7 @@ public static class RuntimeEditorConfigurationExtensions
         var defaultViewport = true;
         context.Services(services =>
         {
-            if (services.Exist<RuntimeEngine>() || services.Exist<RuntimeEditorSession>() || services.Exist<IFactory<EditorView>>())
+            if (services.Exist<RuntimeEngine>() || services.Exist<RuntimeEditorSession>() || services.Exist<IFactory<IEditorView>>())
                 throw new InvalidOperationException("Runtime Editor UI requires one fresh runtime/editor graph.");
             services.Singleton<RuntimeViewportBinding>(_ => new(defaultViewport));
         });
@@ -39,10 +40,10 @@ public static class RuntimeEditorConfigurationExtensions
             services.Singleton<IStoppable>(resolver => new AppServiceLifecycle(stoppable: resolver.Resolve<RuntimeEditorSession>()));
             services.Singleton<RuntimeEditorViewModel>(resolver => new(start, resolver.Resolve<RuntimeEditorSession>(), resolver.Resolve<SceneResolutionService>()));
             if (!services.Exist<IViewStyle<EditorView>>()) services.Singleton<IViewStyle<EditorView>>(_ => new EditorViewStyle());
-            services.Singleton<IFactory<EditorView>>(resolver =>
+            services.ViewFactory<IEditorView>(resolver =>
             {
                 var data = resolver.Resolve<RuntimeEditorViewModel>(); var style = resolver.Resolve<IViewStyle<EditorView>>();
-                return new Factory<EditorView>(() => new(data, style));
+                return new Factory<IEditorView>(() => new EditorView(data, style));
             });
         });
         return context;

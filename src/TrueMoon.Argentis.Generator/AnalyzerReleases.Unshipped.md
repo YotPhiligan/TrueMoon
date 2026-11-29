@@ -21,3 +21,5 @@ ARG023 | Argentis.Generation | Warning | Manual view part lookup
 ARG024 | Argentis.Generation | Error | Ambiguous view constructor
 ARG025 | Argentis.Generation | Error | Missing child View registration
 ARG026 | Argentis.Generation | Error | Missing service registration
+ARG027 | Argentis.Generation | Error | Missing directly injected View registration
+ARG028 | Argentis.Generation | Error | Invalid model-to-View registration

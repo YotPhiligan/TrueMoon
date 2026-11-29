@@ -1,6 +1,6 @@
 namespace TrueMoon.Aether.Editor.UI.Documents;
 
-public interface IEditorDocumentViewModel : System.ComponentModel.INotifyPropertyChanged
+public interface IEditorDocumentViewModel : TrueMoon.Argentis.Bindings.IViewModel
 {
     /// <summary>Gets/sets the input used by Open, SaveAs and first Save. Completion never replaces this draft.</summary>
     string PathDraft { get; set; }

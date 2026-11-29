@@ -25,7 +25,7 @@ public sealed class RuntimeEditorWindow : IAsyncDisposable
     }
     private void Presented(UiSession ui)
     {
-        _editor.Present(ui, (EditorView)ui.Root);
+        _editor.Present(ui, (IEditorView)ui.Root);
         lock (_gate)
         {
             if (_initializing || _dispose != null) return;

@@ -1,3 +1,4 @@
+using TrueMoon.Argentis.Bindings;
 using TrueMoon.Argentis.Input;
 using TrueMoon.Argentis.Layout;
 using TrueMoon.Argentis.Painting;
@@ -20,6 +21,7 @@ using TrueMoon.Alloy.Hosting;
 using TrueMoon.Alloy.Rendering.Skia;
 using TrueMoon.Argentis;
 using TrueMoon.Dependencies;
+using TrueMoon.Services;
 
 namespace EngineSessionProbe;
 
@@ -82,33 +84,74 @@ public sealed class ViewportCanvas : Element
     }
 }
 
-public sealed class ViewportView : View
+/// <summary>The viewport status and commands shared by the engine session probes.</summary>
+public interface IViewportViewModel : IViewModel
 {
+    /// <summary>Gets or sets the status presented above the viewport.</summary>
+    string Status { get; set; }
+    /// <summary>Dispatches a probe command to the active engine scenario.</summary>
+    /// <param name="command">The scenario action to dispatch.</param>
+    void Execute(string command);
+}
+
+internal sealed class ViewportViewModel(Action<string> command, string status) : ViewModel, IViewportViewModel
+{
+    private string _status = status;
+    public string Status { get => _status; set => SetProperty(ref _status, value); }
+    public void Execute(string kind) => command(kind);
+}
+
+/// <summary>Provides the viewport and the focus target used by the routed-input probes.</summary>
+public interface IViewportView : IView<IViewportViewModel>
+{
+    /// <summary>Gets the canvas that owns the presented image.</summary>
+    ViewportCanvas Canvas { get; }
+    /// <summary>Gets the button that regains focus after gameplay capture.</summary>
+    Button PauseButton { get; }
+}
+
+/// <summary>The shared engine probe presentation and its viewport-owning tree.</summary>
+public sealed class ViewportView : View<IViewportViewModel>, IViewportView
+{
+    /// <inheritdoc />
     public Button PauseButton { get; }
+    /// <inheritdoc />
     public ViewportCanvas Canvas { get; } = new() { Height = 420 };
-    public Text Status { get; } = new Text("Runtime stopped");
-    public ViewportView(Action<string> command)
+    /// <summary>Builds the probe tree and borrows its presentation model.</summary>
+    /// <param name="model">The model that provides probe commands and status.</param>
+    public ViewportView(IViewportViewModel model)
     {
-        PauseButton = new Button("Pause").OnClick(() => command("pause"));
+        DataContext = model;
+        PauseButton = new Button("Pause").OnClick(() => model.Execute("pause"));
         SetContent(new VStack().Padding(12).WithChildren(
             new Text("TrueMoon — Editor / child process viewport"),
             new HStack().WithChildren(
-                new Button("Start").OnClick(() => command("start")),
-                new Button("Play").OnClick(() => command("play")),
+                new Button("Start").OnClick(() => model.Execute("start")),
+                new Button("Play").OnClick(() => model.Execute("play")),
                 PauseButton,
-                new Button("Step").OnClick(() => command("step")),
-                new Button("Stop").OnClick(() => command("stop"))),
+                new Button("Step").OnClick(() => model.Execute("step")),
+                new Button("Stop").OnClick(() => model.Execute("stop"))),
             new HStack().WithChildren(
-                new Button("Refresh source").OnClick(() => command("refresh")),
-                new Button("Build").OnClick(() => command("build")),
-                new Button("Replace").OnClick(() => command("replace")),
-                new Button("Cancel").OnClick(() => command("cancel"))),
-            Status, Canvas, new Text("Build prepares a candidate. Replace preserves simulation state; Start resets the scene.")));
+                new Button("Refresh source").OnClick(() => model.Execute("refresh")),
+                new Button("Build").OnClick(() => model.Execute("build")),
+                new Button("Replace").OnClick(() => model.Execute("replace")),
+                new Button("Cancel").OnClick(() => model.Execute("cancel"))),
+            new Text().BindText(model, static data => data.Status), Canvas,
+            new Text("Build prepares a candidate. Replace preserves simulation state; Start resets the scene.")));
     }
 }
 
 public static class ViewportProbe
 {
+    internal static IServicesRegistrationContext RegisterViewport(IServicesRegistrationContext services, Action<string> command,
+        bool preserveAspectRatio = false, string status = "Runtime stopped") =>
+        services.Singleton<IViewportViewModel>(_ => new ViewportViewModel(command, status))
+            .ViewFactory<IViewportView>(resolver =>
+            {
+                var model = resolver.Resolve<IViewportViewModel>();
+                return new Factory<IViewportView>(() => new ViewportView(model) { Canvas = { PreserveAspectRatio = preserveAspectRatio } });
+            });
+
     public static async Task<int> RunAsync(string? reportDirectory, string? projectPath = null, bool gpu = false)
     {
         var smoke = reportDirectory != null;
@@ -175,14 +218,15 @@ public static class ViewportProbe
                 o.ReportDirectory = directory; o.RuntimeFactory = _ => factory;
                 if (gpuBinding != null) o.ViewportTransport = gpuBinding.CreateTransport;
             });
-            c.UsePresentation(static resolver => new ViewportView(resolver.Resolve<Action<string>>()), o =>
+            c.UsePresentation<IViewportView>(o =>
             {
                 o.ConfigurePresenters(ProbePresenters.Configure).UseSkiaOpenGL(fonts);
                 o.UseSilkWindow(w => { w.Width = 900; w.Height = 740; w.Title = "TrueMoon Editor viewport"; w.EnableDiagnostics = true; w.FrameMode = UiFrameMode.Continuous; });
             });
-            c.Services(r => r.Singleton<Action<string>>(_ => Dispatch));
+            c.Services(services => RegisterViewport(services, Dispatch));
         }).Build();
         var engine = app.Services.Resolve<AetherHost>()!;
+        var model = app.Services.Resolve<IViewportViewModel>()!;
         supervisor = engine.Supervisor; session = engine.Frames; editor = engine.Editor; RefreshContext();
         var window = (HostedUiWindow)app.Services.GetService(typeof(HostedUiWindow))!;
         var sessions = (HostedUiSessionFactory)app.Services.GetService(typeof(HostedUiSessionFactory))!;
@@ -229,7 +273,7 @@ public static class ViewportProbe
             var status = supervisor.Status;
             var editing = editor.Status;
             var viewport = session.Presentation?.Surface;
-            view.Status.Value = $"{status.State} | {session.TransportKind} | child {status.Identity?.Generation} | surface {viewport?.Generation} | tick {status.Tick}" +
+            model.Status = $"{status.State} | {session.TransportKind} | child {status.Identity?.Generation} | surface {viewport?.Generation} | tick {status.Tick}" +
                 $" | {editing.Operation} | source {editing.Context?.Build.SourceRevision} | active {status.Identity?.GameBuildId[..8]} | candidate {editing.Candidate?.Build.BuildId[..8]}\n{editing.Context?.Build.ProjectPath}" +
                 (viewport == null || viewport.Suspended ? " | viewport unavailable" : "") + (status.Failure is { } f ? $" | {f.Phase}: {f.Cause.Message}" : "") +
                 (Volatile.Read(ref commandError) is { } error ? " | " + error : session.TransportError is { } transportError ? " | " + transportError.Message : "");

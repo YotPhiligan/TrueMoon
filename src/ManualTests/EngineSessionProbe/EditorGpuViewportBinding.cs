@@ -37,7 +37,7 @@ internal sealed class EditorGpuViewportBinding(Func<IRuntimeLease, NativeRuntime
     {
         if (!ReferenceEquals(_host.Frames.Presentation, source.Frame.Presentation)) return;
         var image = ((SkiaOpenGLSurface)_ui.Rendering).CopyTexture(source.Texture.Name, source.Texture.Width, source.Texture.Height);
-        try { ((ViewportView)_ui.Root).Canvas.UploadGpu(image, source.Frame, () => ReferenceEquals(_host.Frames.Presentation, source.Frame.Presentation)); Copies++; }
+        try { ((IViewportView)_ui.Root).Canvas.UploadGpu(image, source.Frame, () => ReferenceEquals(_host.Frames.Presentation, source.Frame.Presentation)); Copies++; }
         catch { image.Dispose(); throw; }
         _window.RequestFrame();
     }

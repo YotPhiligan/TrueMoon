@@ -8,8 +8,11 @@ using TrueMoon.Alloy.Rendering.Skia;
 
 namespace AlloyTest;
 
+/// <summary>The settings form bound to its retained settings model.</summary>
+public interface ISettingsView : IView<ISettingsModel>;
+
 /// <summary>A retained settings form assembled around its existing controls.</summary>
-public sealed class View1 : View<SettingsModel>
+public sealed class View1 : View<ISettingsModel>, ISettingsView
 {
     internal VStack RowList { get; }
     internal ConditionalContent<LoadStatus> StatusRegion { get; }
@@ -28,7 +31,7 @@ public sealed class View1 : View<SettingsModel>
 
     /// <summary>Creates the retained form for a model supplied by DI.</summary>
     /// <param name="model">The state preserved independently of the controls.</param>
-    public View1(SettingsModel model)
+    public View1(ISettingsModel model)
     {
         ArgumentNullException.ThrowIfNull(model);
         if (model.UseSquareOpaqueAppearance)

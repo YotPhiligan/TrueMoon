@@ -6,6 +6,7 @@ using TrueMoon.Alloy.Hosting;
 using TrueMoon.Alloy.Rendering.Skia;
 using TrueMoon.Alloy.Runtime;
 using TrueMoon.Argentis;
+using TrueMoon.Argentis.Windows;
 
 namespace TrueMoon.Aether.Editor.Tooling;
 
@@ -17,9 +18,9 @@ public static class EditorWindowConfigurationExtensions
     /// <param name="fonts">Host-selected immutable font catalog. The editor package performs no font file lookup.</param>
     /// <param name="configure">Optional overrides for the standard window settings.</param>
     /// <returns>The same context.</returns>
-    /// <remarks>Window creation is deferred to App startup. Custom/embedded hosts instead use IFactory&lt;EditorView&gt;
+    /// <remarks>Window creation is deferred to App startup. Custom/embedded hosts instead use IFactory&lt;IEditorView&gt;
     /// and EditorSession.Present/RequestCloseAsync on their UI owner. They own the view and UI session.
-    /// Standard roots use IFactory&lt;EditorMainWindow, EditorMainWindowArguments&gt; and own one EditorView.
+    /// Standard roots use IFactory&lt;IEditorMainWindow, EditorMainWindowArguments&gt; and own one EditorView.
     /// Caption/client settings are copied after configure; later mutation of the options object has no effect.
     /// ConfigureDefaultTitleBar callbacks still receive EditorView as content, including when chaining the default callback.</remarks>
     public static IAppConfigurationContext UseAetherEditorWindow(this IAppConfigurationContext context,
@@ -32,12 +33,12 @@ public static class EditorWindowConfigurationExtensions
             if (services.Exist<EditorWindow>()) throw new InvalidOperationException("Editor window is already registered.");
             if (!services.Exist<IViewStyle<EditorMainWindow>>())
                 services.Singleton<IViewStyle<EditorMainWindow>>(_ => new EditorMainWindowStyle());
-            if (!services.Exist<IFactory<EditorMainWindow, EditorMainWindowArguments>>())
-                services.Singleton<IFactory<EditorMainWindow, EditorMainWindowArguments>>(resolver =>
+            if (!services.Exist<IFactory<IEditorMainWindow, EditorMainWindowArguments>>())
+                services.Singleton<IFactory<IEditorMainWindow, EditorMainWindowArguments>>(resolver =>
                 {
                     var model = resolver.Resolve<EditorViewModel>(); var documents = resolver.Resolve<EditorDocumentViewModel>();
-                    var views = resolver.Resolve<IFactory<EditorView>>(); var style = resolver.Resolve<IViewStyle<EditorMainWindow>>();
-                    return new Factory<EditorMainWindow, EditorMainWindowArguments>(arguments => new(model, documents, views, style, arguments));
+                    var views = resolver.Resolve<IFactory<IEditorView>>(); var style = resolver.Resolve<IViewStyle<EditorMainWindow>>();
+                    return new Factory<IEditorMainWindow, EditorMainWindowArguments>(arguments => new EditorMainWindow(model, documents, views, style, arguments));
                 });
             services.Singleton<EditorWindow>(r => new(r.Resolve<HostedUiWindow>(), r.Resolve<EditorSession>(),
                     r.Resolve<EditorWorkspace>(), r.Resolve<RuntimeViewportBinding>(), r.Resolve<AetherHost>()))
@@ -45,13 +46,14 @@ public static class EditorWindowConfigurationExtensions
                 .Singleton<IStartable>(r => r.Resolve<WindowLifetime>())
                 .Singleton<IStoppable>(r => r.Resolve<WindowLifetime>());
         });
-        IFactory<EditorHeaderView, EditorHeaderArguments>? headers = null;
+        IFactory<IEditorHeaderView, EditorHeaderArguments>? headers = null;
         EditorMainWindowArguments arguments = null!;
         context.UsePresentation(resolver =>
         {
-            headers = resolver.Resolve<IFactory<EditorHeaderView, EditorHeaderArguments>>();
-            return resolver.Resolve<IFactory<EditorMainWindow, EditorMainWindowArguments>>().Create(arguments)
+            headers = resolver.Resolve<IFactory<IEditorHeaderView, EditorHeaderArguments>>();
+            var contract = resolver.Resolve<IFactory<IEditorMainWindow, EditorMainWindowArguments>>().Create(arguments)
                 ?? throw new InvalidOperationException("Editor window factory returned null.");
+            return contract is Window root ? root : throw new InvalidOperationException("Editor window factory must return a Window.");
         }, presentation => presentation.ConfigurePresenters(EditorPresenters.Register).UseSkiaOpenGL(fonts).UseSilkWindow(window =>
         {
             window.Width = 1280; window.Height = 800; window.Title = "TrueMoon Aether Editor";
@@ -61,10 +63,10 @@ public static class EditorWindowConfigurationExtensions
             window.FrameMode = UiFrameMode.Continuous;
             window.ConfigureDefaultTitleBar = (title, content, requestClose) =>
             {
-                var view = (EditorView)content;
-                var header = headers!.Create(new(view.Overlays, arguments.Title, requestClose))
-                    ?? throw new InvalidOperationException("Editor header factory returned null.");
-                try { title.SetHeader(header); view.Header = header; }
+                var view = (IEditorView)content;
+                var contract = headers!.Create(new(view.Overlays, arguments.Title, requestClose));
+                if (contract is not Element header) throw new InvalidOperationException("Editor header factory must return an Element.");
+                try { title.SetHeader(header); view.SetHeader(contract); }
                 catch { if (header.Parent == null && !header.IsDisposed) header.Dispose(); throw; }
             };
             configure?.Invoke(window);
@@ -74,8 +76,8 @@ public static class EditorWindowConfigurationExtensions
             if (configureHeader != null)
                 window.ConfigureDefaultTitleBar = (title, content, requestClose) =>
                 {
-                    var root = (EditorMainWindow)content;
-                    configureHeader(title, root.EditorView, requestClose);
+                    var root = (IEditorMainWindow)content;
+                    configureHeader(title, (Element)root.Editor, requestClose);
                 };
         }));
         // Wait only after HostedUiWindow starts. App rollback also runs WindowLifetime

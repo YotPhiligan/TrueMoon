@@ -72,8 +72,8 @@ namespace TrueMoon.Alloy.Hosting
             return new BoundControlFactories(factories, fallback);
         }
 
-        private sealed class BoundControlFactories(
-            Dictionary<(Type Control, Type? Arguments), object> factories, IUiControlFactories fallback) : IUiControlFactories
+        private sealed class BoundControlFactories(Dictionary<(Type Control, Type? Arguments), object> factories,
+            IUiControlFactories fallback) : IUiControlFactories
         {
             public TControl Create<TControl>() where TControl : Element =>
                 factories.TryGetValue((typeof(TControl), null), out var factory)

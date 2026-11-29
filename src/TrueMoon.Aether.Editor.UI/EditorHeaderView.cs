@@ -11,11 +11,19 @@ using TrueMoon.Argentis;
 
 namespace TrueMoon.Aether.Editor.UI;
 
+/// <summary>Contract for the editor header view.</summary>
+public interface IEditorHeaderView : IView<IEditorHeaderViewModel>
+{
+    bool DispatchDocumentShortcut(DocumentCommand command);
+    void CloseMenu();
+}
+
+
 /// <summary>Window-owned creation arguments; services are borrowed from the App graph.</summary>
 public sealed record EditorHeaderArguments(OverlayHost Overlays, string Title, Action RequestClose);
 
 /// <summary>Retained compact title content, borrowing presentation models and owning controls/subscriptions.</summary>
-public sealed class EditorHeaderView : View<EditorHeaderViewModel>, IUiFrameParticipant, IUiInputObserver, IWindowHeaderActivity
+public sealed class EditorHeaderView : View<IEditorHeaderViewModel>, IEditorHeaderView, IUiFrameParticipant, IUiInputObserver, IWindowHeaderActivity
 {
     private static readonly IFactory<Element> Brands = new Factory<Element>(static () => new BrandMark());
     private static readonly IFactory<Text, string> Captions = new Factory<Text, string>(static title => new CaptionText(title));
@@ -46,7 +54,7 @@ public sealed class EditorHeaderView : View<EditorHeaderViewModel>, IUiFramePart
     private HeaderWidth _width = HeaderWidth.Wide;
     private bool _widthPending;
 
-    private readonly EditorHeaderViewModel _model;
+    private readonly IEditorHeaderViewModel _model;
     private readonly OverlayHost _overlays;
 
     /// <summary>Gets the command shared by the Run icon and simulation menu.</summary>
@@ -74,7 +82,7 @@ public sealed class EditorHeaderView : View<EditorHeaderViewModel>, IUiFramePart
 
     /// <summary>Composes a header with the model created for this window.</summary>
     /// <remarks>The menu and command identities belong to this model for the lifetime of the header.</remarks>
-    public EditorHeaderView(EditorHeaderViewModel model, IViewStyle<EditorHeaderView> style, OverlayHost overlays)
+    public EditorHeaderView(IEditorHeaderViewModel model, IViewStyle<EditorHeaderView> style, OverlayHost overlays)
     {
         ArgumentNullException.ThrowIfNull(model);
         ArgumentNullException.ThrowIfNull(style);
@@ -120,7 +128,7 @@ public sealed class EditorHeaderView : View<EditorHeaderViewModel>, IUiFramePart
         return new(model, documents, transform, new(arguments.Title, arguments.RequestClose), diagnostics);
     }
 
-    private static UiControl<IconButton, EditorHeaderViewModel> Action(IUiBuildContext<EditorHeaderViewModel> ui,
+    private static UiControl<IconButton, IEditorHeaderViewModel> Action(IUiBuildContext<IEditorHeaderViewModel> ui,
         EditorUiAction action) =>
         ui.IconButton(action.Icon, action.AccessibleLabel).Height(float.NaN).WithRole(EditorHeaderViewStyle.EditorHeaderAction)
             .TooltipText(action.Hint).WithCommand(action.Command);
@@ -178,7 +186,9 @@ public sealed class EditorHeaderView : View<EditorHeaderViewModel>, IUiFramePart
     /// <summary>Routes shortcuts after the current focus owner has handled input.</summary>
     public override bool HandleInput(UiInput input, IInputContext context) => _model.TryExecuteShortcut(input);
 
-    internal bool DispatchDocumentShortcut(DocumentCommand command) => _model.DispatchDocumentShortcut(command);
+    public bool DispatchDocumentShortcut(DocumentCommand command) => _model.DispatchDocumentShortcut(command);
+
+    void IEditorHeaderView.CloseMenu() => this.Menu.CloseMenu();
 
     /// <inheritdoc />
     public bool PreviewInput(UiInput input, IInputContext context) =>

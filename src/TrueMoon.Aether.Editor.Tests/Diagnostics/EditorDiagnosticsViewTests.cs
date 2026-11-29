@@ -275,8 +275,8 @@ public sealed class EditorDiagnosticsViewTests
     {
         using var source = new DiagnosticConsoleFixture(); using var diagnostics = source.Model();
         using var model = new EditorViewModel(new(EditorScene.Demo()), new((_, _) => Task.CompletedTask, CancellationToken.None));
-        using var view = new EditorView(model, new EditorViewStyle(), null, null, overlay, null, null, null,
-            new Factory<EditorDiagnosticsView>(() => new(diagnostics, new EditorDiagnosticsViewStyle())));
+        using var view = new EditorView(model, new EditorViewStyle(), null, null, overlay, null, false, null,
+            new Factory<EditorDiagnosticsView>(() => new(diagnostics, new EditorDiagnosticsViewStyle())), diagnostics);
         using var ui = new UiSession(view, new Surface(), new(1280, 720)); ui.Update();
         var layout = Assert.IsType<EditorLayout>(Assert.IsType<Panel>(view.Overlays.Content).Children.Single()); var original = layout.Viewport.Bounds;
         diagnostics.IsOpen = true; ui.Update(); var console = view.Diagnostics!;

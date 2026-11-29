@@ -29,12 +29,12 @@ public sealed class EditorInspectorCompositionTests
             context.UseAetherEditorEditing();
         }).Build();
         var model = app.Services.Resolve<EditorInspectorViewModel>()!; model.Refresh(InspectorFixture.Child);
-        var factory = app.Services.Resolve<IFactory<EditorInspectorView>>()!;
+        var factory = app.Services.Resolve<IFactory<IEditorInspectorView>>()!;
         using var first = Assert.IsType<EditorInspectorView>(factory.Create());
         using var second = Assert.IsType<EditorInspectorView>(factory.Create());
         Assert.Equal(0, style.Configurations);
         using var ui1 = InspectorFixture.Ui(first); using var ui2 = InspectorFixture.Ui(second); ui1.Update(); ui2.Update();
-        Assert.Same(model, app.Services.Resolve<EditorInspectorViewModel>()); Assert.Same(factory, app.Services.Resolve<IFactory<EditorInspectorView>>());
+        Assert.Same(model, app.Services.Resolve<EditorInspectorViewModel>()); Assert.Same(factory, app.Services.Resolve<IFactory<IEditorInspectorView>>());
         Assert.Same(style, app.Services.Resolve<IViewStyle<EditorInspectorView>>()); Assert.Equal(2, style.Configurations);
         Assert.Equal(new Thickness(19), first.Padding);
         Assert.Equal(new Thickness(19), second.Padding);
@@ -69,8 +69,8 @@ public sealed class EditorInspectorCompositionTests
         }).Build();
         var model = app.Services.Resolve<EditorInspectorViewModel>()!; model.Refresh(InspectorFixture.Child);
         Assert.IsType<EditorInspectorViewStyle>(app.Services.Resolve<IViewStyle<EditorInspectorView>>());
-        using var current = Assert.IsType<EditorInspectorView>(app.Services.Resolve<IFactory<EditorInspectorView>>()!.Create());
-        using var legacy = Assert.IsType<EditorTransformView>(app.Services.Resolve<IFactory<EditorTransformView>>()!.Create());
+        using var current = Assert.IsType<EditorInspectorView>(app.Services.Resolve<IFactory<IEditorInspectorView>>()!.Create());
+        using var legacy = Assert.IsType<EditorTransformView>(app.Services.Resolve<IFactory<IEditorTransformView>>()!.Create());
         Assert.Same(model, current.DataContext); Assert.Same(model, legacy.DataContext);
         Assert.Null(current.Child);
         using var ui = InspectorFixture.Ui(current);
@@ -98,7 +98,7 @@ public sealed class EditorInspectorCompositionTests
             {
                 if (kind != "commands") services.Singleton<EditorDocumentCommands>(_ => test.Owner.Commands);
                 if (kind != "preview") services.Singleton<EditorPreview>(_ => test.Preview);
-                if (kind == "factory") services.Singleton<IFactory<EditorInspectorView>>(_ => throw new NotSupportedException());
+                if (kind == "factory") services.Singleton<IFactory<IEditorInspectorView>>(_ => throw new NotSupportedException());
             });
             context.UseAetherEditorEditing();
             if (kind == "duplicate") context.UseAetherEditorEditing();
