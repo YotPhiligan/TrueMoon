@@ -143,7 +143,7 @@ internal static class Workflow
             Program.Check(!window.Completion.IsCompleted && ReferenceEquals(retained, document.Read().Content) && document.Read().IsDirty &&
                 document.Read().Content!.UndoCount == 1 && workspace.SelectedId == selected, "Runtime crash changed the document/history/selection or closed the UI.");
             await preview.StopAsync();
-            Program.Check(preview.Show(document.Read().Content!.Resolved), "Preview recovery was not admitted.");
+            await StartPreview();
             await Preview(); await Capture("recovered.png", 1.25f);
             var consoleProof = await Diagnostics(crashedLease);
             await Doc(DocumentCommand.Save);

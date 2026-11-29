@@ -1,3 +1,50 @@
+<a id="editor-preview-recovery-command-2026-11-29"></a>
+## 2026-11-29 — Восстановление Edit Preview штатной командой
+
+Повтор `VerifyGui.ps1 -RunProfile SourceDebug -HostKind Standard -Scenario Workflow`
+на `138c1ac` завершился с кодом 1 и ошибкой `Committed asset capture required.`.
+Входы фреймворка совпали с манифестом предыдущей пакетной проверки.
+Сценарий передавал в `EditorPreview.Show` только разрешённую сцену.
+Теперь после остановки Preview он вызывает существующий `StartPreview()`.
+Кнопка «Запустить / обновить Preview» задействует команду редактора,
+которая захватывает снимок сцены и ассетов для текущего открытия документа.
+
+Повторные прогоны с `-HostKind Standard -Scenario Workflow` прошли в
+`SourceDebug` и `PackageRelease` на Windows x64 с Cobalt. Оба проверили
+одинаковый исправленный исходник `Workflow.cs`. Пакетный профиль пересобрал
+потребителя на тех же 18 пакетах `1.2611.29.1-alpha.aether.20261129180847`.
+В обоих случаях освободились все 14 дочерних процессов, после закрытия
+счётчики UI-сессий, GPU-ресурсов и дескрипторов равны нулю.
+
+Оба `recovered.png` побайтно одинаковы: 1920×1200, ревизия 17, объект
+`Scene Guardian` с `X = 1.25` и контрольным пикселем `#ffcc3326`.
+SHA-256 `E5BDC521451EFF2BF8A8417922B1EC905246BCCFB9A672CBD98212908411501F`.
+Отчёты и кадры сохранены в `TestResults/PreviewRecovery-Source-20261129-181712`,
+каталоги `source-baseline`, `source-fixed` и `package-fixed`.
+
+<a id="editor-preview-recovery-package-2026-11-29"></a>
+## 2026-11-29 — Восстановление Edit Preview из свежих пакетов
+
+На `138c1ac` штатный `ManualTests/AetherPackageConsumer/VerifyPackages.ps1`
+собрал 18 пакетов `1.2611.29.1-alpha.aether.20261129180847` из рабочей копии.
+Все восемь случаев независимого потребителя прошли. Затем `VerifyGui.ps1`
+запустил `-RunProfile PackageRelease -HostKind Standard -Scenario Workflow`
+на Windows x64 с Cobalt. Проверка входов фреймворка совпала с манифестом пакетов.
+
+Workflow завершился с `Passed=true`, `CrashPreserved=true` и `Recovered=true`.
+`recovered.png` декодируется в 1920×1200. На кадре виден выбранный объект
+`Scene Guardian` с `X = 1.25` в инспекторе и включённым Edit Preview.
+Отчёт кадра подтверждает ревизию 17 и контрольный пиксель `#ffcc3326`.
+После закрытия `ActiveUiSessions`, `GpuResources` и `GpuHandles` равны нулю.
+
+Локальные артефакты в `TestResults/PreviewRecovery-20261129-180847`.
+Манифесты в `editor-packages/verification.json` и `editor-gui/verification.json`.
+Копии кадра и отчёта случая лежат в `editor-gui/recovered.png` и
+`editor-gui/workflow-report.json`. SHA-256 кадра
+`A153864B88DE9221BD7911E59C3EC4C0C06A493BC9134D706FBFEF549B9AF14B`.
+Ранее зарегистрированный сбой `SourceDebug` остаётся в
+[записи UIQA.4](../alloy/HISTORY.md#uiqa4-extreme-states-2026-11-29).
+
 <a id="arch1f5-base-color-mips-2026-11-28"></a>
 ## 2026-11-28 — ARCH1f.5. Mip-цепочка базового цвета
 

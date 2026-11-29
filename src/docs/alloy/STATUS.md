@@ -11,10 +11,11 @@ Ctrl+Enter отклоняется без правки документа, Esc с
 инспектора получили адресный ID `editor.inspector.field.<componentId:N>.<key>`.
 Пара raster-профилей UIQA прошла 10/10, нативный `AetherEditorHost` повторяет
 UIQA.3 после переноса probe-хелперов. В профиле потребителя `SourceDebug` случай
-`WindowRoot` прошёл, а `Workflow` падает на HEAD на
-`Committed asset capture required.` (`EditorPreview.cs:96`) — дефект не этого среза,
-подтверждён прогоном с исходниками, равными входам пакета. `PackageRelease` у
-потребителя не прогонялся, так что статус `Workflow` в поставке не проверен.
+`WindowRoot` прошёл, а `Workflow` завершился ошибкой
+`Committed asset capture required.` (`EditorPreview.cs:96`). После перехода
+на штатную команду запуска Preview `Workflow` прошёл в `SourceDebug` и
+`PackageRelease` с одинаковым кадром восстановления.
+[Проверка Aether](../engine/HISTORY.md#editor-preview-recovery-command-2026-11-29).
 [Профиль и результаты](HISTORY.md#uiqa4-extreme-states-2026-11-29).
 
 29.11.2026 — [UIA5](PLAN.md#uia5-view-composition) завершён на
