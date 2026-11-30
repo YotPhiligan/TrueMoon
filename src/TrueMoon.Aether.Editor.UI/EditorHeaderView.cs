@@ -182,7 +182,7 @@ public sealed class EditorHeaderView : View<IEditorHeaderViewModel>, IEditorHead
         Action? handler = null;
         AttachmentChanged += Reconnect;
         DataContextChanged += Reconnect;
-        Own(new Release(() =>
+        Own(new DisposableAction(() =>
         {
             AttachmentChanged -= Reconnect;
             DataContextChanged -= Reconnect;
@@ -209,11 +209,6 @@ public sealed class EditorHeaderView : View<IEditorHeaderViewModel>, IEditorHead
             };
             next.ThemeToggleRequested += handler;
         }
-    }
-
-    private sealed class Release(Action release) : IDisposable
-    {
-        public void Dispose() => release();
     }
 
     private void ToggleTheme()

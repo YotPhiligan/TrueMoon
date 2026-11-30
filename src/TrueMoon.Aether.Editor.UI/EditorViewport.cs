@@ -44,7 +44,7 @@ public sealed class EditorViewport : Element, IUiFrameParticipant
         get => _emptyText;
         set { VerifyAccess(); ArgumentNullException.ThrowIfNull(value); if (_emptyText != value) { _emptyText = value; Invalidate(); } }
     }
-    public EditorViewport() => Own(new ImageLifetime(this));
+    public EditorViewport() => Own(new DisposableAction(ReleaseImage));
     /// <summary>Ticket recorded by the last successful viewport paint, not a host presentation.</summary>
     public ViewportFrame? DrawnFrame => _receipts.Frame;
     /// <summary>Current letterboxed destination, prepared on layout and upload even before paint.</summary>
@@ -157,6 +157,12 @@ public sealed class EditorViewport : Element, IUiFrameParticipant
         }
         return clip;
     }
-    private sealed class ImageLifetime(EditorViewport owner) : IDisposable
-    { public void Dispose() { owner._receipts.Clear(owner._receipts.Supersede()); owner._image?.Dispose(); owner._image = null; owner._frame = null; owner._current = null; } }
+    private void ReleaseImage()
+    {
+        _receipts.Clear(_receipts.Supersede());
+        _image?.Dispose();
+        _image = null;
+        _frame = null;
+        _current = null;
+    }
 }

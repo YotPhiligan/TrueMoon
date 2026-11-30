@@ -54,6 +54,27 @@ public sealed class EditorViewportReceiptTests
     }
 
     [Fact]
+    public void Dispose_RevokesDrawReceiptAndReleasesUploadedImage()
+    {
+        using var viewport = new EditorViewport();
+        var image = Image();
+        var frame = Presentation().Issue(new(0, 1, 0, 0, 1));
+        viewport.Arrange(new(0, 0, 200, 160));
+        viewport.Upload(image, frame, () => true);
+        var draw = viewport.BeginDraw();
+        viewport.CompleteDraw(draw, frame);
+        Assert.Same(frame, viewport.DrawnFrame);
+        Assert.True(viewport.CanAcknowledgeDraw);
+
+        viewport.Dispose();
+
+        Assert.Null(viewport.DrawnFrame);
+        Assert.Throws<ObjectDisposedException>(() => image.Size);
+        viewport.CompleteDraw(draw, frame);
+        Assert.Null(viewport.DrawnFrame);
+    }
+
+    [Fact]
     public void ImageFailureInvalidatesPreviousDrawAndOnlyHostCanConfirmRetry()
     {
         using var presenters = UiPresenters.Create(EditorPresenters.Register);

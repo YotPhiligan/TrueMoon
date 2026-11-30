@@ -14,6 +14,7 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../TrueMoon.Contracts/TrueMoon.Contracts.csproj" />
+    <ProjectReference Include="../TrueMoon.Core/TrueMoon.Core.csproj" />
     <ProjectReference Include="../TrueMoon.Aether.Runtime/TrueMoon.Aether.Runtime.csproj" />
     <ProjectReference Include="../TrueMoon.Alloy.Hosting/TrueMoon.Alloy.Hosting.csproj" />
     <ProjectReference Include="../TrueMoon.Argentis.Generator/TrueMoon.Argentis.Generator.csproj"

@@ -378,6 +378,14 @@ public sealed class EditorStatusBarViewTests
         content.Add(test.View); ui.Resize(new(1280, 800)); ui.Update(); ui.Focus(test.BodyButton); ui.Update();
         Assert.True(test.BodyButton.IsFocused); Assert.False(test.View.DetailsButton.IsFocused);
         Assert.False(test.View.NeedsFrame); Assert.True(test.Model.CanPreview); Assert.False(test.Source.Owner.Commands.Read().Closed);
+
+        DocumentUiFixture.Click(ui, test.View.PreviewButton); ui.Update();
+        var reattachedPopup = Assert.IsType<EditorStatusPopupView>(test.Overlays.Popup);
+        ui.Resize(new(220, 800)); ui.Update();
+        Assert.True(test.View.NeedsFrame);
+        ui.Update();
+        Assert.True(reattachedPopup.IsDisposed);
+        Assert.True(test.View.DetailsButton.IsFocused);
     }
 
     [Fact]

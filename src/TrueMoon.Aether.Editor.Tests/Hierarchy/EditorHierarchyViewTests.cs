@@ -359,9 +359,21 @@ public sealed class EditorHierarchyViewTests
     public void ViewDisposal_UnsubscribesUiAndPreservesBorrowedModelTransformAndDocument()
     {
         using var test = new HierarchyFixture();
-        var view = new EditorHierarchyView(test.Model, new EditorHierarchyViewStyle()); var ui = DocumentUiFixture.Ui(view); ui.Update();
-        var tree = view.Tree; var scroll = view.Scroll; var initial = tree.Items.ToArray(); ui.Dispose();
+        var baselineSubscribers = DocumentUiFixture.Subscribers(test.Model);
+        var view = new EditorHierarchyView(test.Model, new EditorHierarchyViewStyle()); using var ui = DocumentUiFixture.Ui(view); ui.Update();
+        var tree = view.Tree; var scroll = view.Scroll; var initial = tree.Items.ToArray();
+        Assert.True(DocumentUiFixture.Subscribers(test.Model) > baselineSubscribers);
+        test.Model.Select(HierarchyFixture.Child);
+        Assert.True(test.Model.BeginRename());
+        Assert.False(view.NameEditor.IsFocused);
+        ui.Dispose();
         Assert.True(view.IsDisposed); Assert.True(tree.IsDisposed); Assert.True(scroll.IsDisposed);
+        Assert.False(test.Model.IsRenaming);
+        Assert.Equal(baselineSubscribers, DocumentUiFixture.Subscribers(test.Model));
+        Assert.True(test.Model.BeginRename());
+        view.Dispose();
+        Assert.True(test.Model.IsRenaming);
+        test.Model.CancelRename();
         Assert.Throws<ObjectDisposedException>(() => { _ = view.Scroll; });
         Assert.Throws<ObjectDisposedException>(() => { _ = view.Tree; });
         Assert.True(test.Model.Move(HierarchyFixture.Child, null));

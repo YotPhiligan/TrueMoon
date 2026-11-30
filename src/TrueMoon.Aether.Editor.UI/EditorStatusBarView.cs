@@ -108,7 +108,11 @@ public sealed class EditorStatusBarView : View<IEditorStatusBarViewModel>, IEdit
         void Attachment() { if (!IsAttached) _pendingOverflow = null; }
         bar.OverflowChanged += OverflowChanged;
         AttachmentChanged += Attachment;
-        Own(new Release(() => { bar.OverflowChanged -= OverflowChanged; AttachmentChanged -= Attachment; }));
+        Own(new DisposableAction(() =>
+        {
+            bar.OverflowChanged -= OverflowChanged;
+            AttachmentChanged -= Attachment;
+        }));
         this.ObservePropertyChanged(this, Changed, SynchronizeContext);
         Own(_overlays.RegisterTooltips(this, EditorHeaderHintView.Factory));
     }
@@ -158,7 +162,7 @@ public sealed class EditorStatusBarView : View<IEditorStatusBarViewModel>, IEdit
             _overlays.Close(false);
         return false;
     }
-    private sealed class Release(Action release) : IDisposable { public void Dispose() => release(); }
+
     internal sealed class DetailsAction : IconButton
     {
         public DetailsAction() : base(UiSymbol.Info, "Сведения о редакторе")

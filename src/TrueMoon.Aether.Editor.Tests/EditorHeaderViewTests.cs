@@ -908,6 +908,9 @@ public sealed class EditorHeaderViewTests
         ui.Dispose();
         Assert.Equal(0, replacement.ThemeSubscribers);
         Assert.Equal(0, replacement.PresentationSubscribers);
+        header.Dispose();
+        Assert.Equal(0, replacement.ThemeSubscribers);
+        Assert.Equal(0, replacement.PresentationSubscribers);
     }
 
     private sealed class DynamicMenuModel(IEditorHeaderViewModel source, string? caption = null) : IEditorHeaderViewModel

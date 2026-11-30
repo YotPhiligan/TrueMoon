@@ -110,7 +110,7 @@ public sealed partial class EditorHierarchyView : View<IEditorHierarchyViewModel
     protected override void OnContentPrepared()
     {
         var nameEditor = this.NameEditor;
-        Own(new Release(() =>
+        Own(new DisposableAction(() =>
         {
             _contextVersion++;
             nameEditor.FocusChanged -= NameFocusChanged;
@@ -214,7 +214,7 @@ public sealed partial class EditorHierarchyView : View<IEditorHierarchyViewModel
         }
         finally { _synchronizingItems = false; }
     }
-    private sealed class Release(Action release) : IDisposable { public void Dispose() => release(); }
+
     private sealed class HierarchyLayout : VStack
     {
         protected override Size MeasureCore(Size available, ITextLayoutService text)
