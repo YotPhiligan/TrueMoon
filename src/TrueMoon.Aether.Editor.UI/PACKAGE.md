@@ -3,6 +3,16 @@
 Independent Editor views, data, styles and presentation ports over Runtime and Alloy.Hosting.
 This package has no Tooling/compiler/project dependency.
 
+For `1.2611.29.5-alpha`, rebuild consumers of the document, diagnostics,
+hierarchy and status bar model interfaces. Document and hierarchy refresh
+belongs to the presentation owner. The Tooling editor session supplies the
+active viewport for diagnostic snapshots and exports, including while the
+console is closed. Standalone hosts can supply their own value snapshot via
+`EditorDiagnosticsViewModel.ObservePresentation`.
+Custom hierarchy models supply stable `EntityCommands` for buttons, menus and
+shortcuts. Custom status bar models supply a stable `CancelCommand`. Models
+notify command subscribers when availability changes.
+
 Use `IAppConfigurationContext.UseAetherEditorUi(PlayerStart, Action<RuntimeOptions>)`
 in the consumer App. Prepared artifact/scene and matching runtime identity are explicit.
 The module registers one borrowed-runtime session, model, style and `IFactory<IEditorView>`.
@@ -88,9 +98,69 @@ In `1.2611.28.16-alpha`, the header's `DataContext` is its window-specific
 and accessible description. The standard Tooling registration constructs a
 fresh model per window through `IFactory<IEditorHeaderViewModel, EditorHeaderModelArguments>`.
 Rebuild applications that consumed the former `View<IEditorViewModel>` base
-and use the header model for commands and caption data. The direct constructors
-and command accessors remain available. The menu and command identities belong
-to the model supplied at header creation.
+and use the header model for commands and caption data.
+
+From `1.2611.29.4-alpha`, the window header model observes the runtime, document
+and inspector sources for its lifetime. To use the model without a header,
+pass `new EditorHeaderModelArguments(title, requestClose) { Post = uiSession.Post }`
+to its factory and dispose the returned model on the UI owner thread. Hosts with
+their own UI synchronization context can use the two-argument form on that thread.
+Several notifications before the queue runs produce one caption and command refresh.
+The standard window header owns its factory-created model. A header constructed
+with an existing `IEditorHeaderViewModel` borrows it.
+
+From `1.2611.29.11-alpha`, `EditorHeaderView` has a single constructor
+accepting `IEditorHeaderViewModel` and the window's `OverlayHost`.
+Rebuild callers of the former overloads. For a caller-owned model, apply the
+style with `ViewCreation.Prepare(new EditorHeaderView(model, overlays), style)`.
+For an owned model and notification queue, use the Tooling registration or
+`EditorHeaderViewFactory` with a typed model factory and a style. Each header
+owns the model returned by that factory and its window notification queue.
+
+From `1.2611.30.2-alpha`, the header reads its caption, menu, buttons, shortcuts
+and theme requests from the current `DataContext`. Replace it on the UI thread.
+The header updates the existing menu bar and reuses headings by ID. An open
+popup closes when the replacement snapshot is applied, and its commands are
+blocked as soon as the context changes. A null context clears the menu and
+caption and disables the action buttons and shortcuts. The header borrows
+replacement models. The factory-created model and queue are disposed with the
+header. View subscriptions are released on detach and disposal.
+
+From `1.2611.30.3-alpha`, the editor shell, document panel, standalone Transform
+form, status bar and status popup use their current `DataContext` for display
+and actions. Change it on the UI owner thread. `EditorMainWindow` forwards its
+context to the owned `EditorView`. The status bar passes its current model to
+new and open status popups. Popup rows retain their identity by key and suspend
+their actions until the replacement snapshot is applied. The Transform form
+keeps its action controls and replaces the field subtree when the field list
+changes. Replacement models are borrowed and each panel with a separate model
+has its own context.
+
+From `1.2611.30.4-alpha`, the standalone Transform form reuses field editors by
+key across `DataContext` changes. A retained field immediately shows the new
+model's draft and sends edits to that model. Focus stays on the retained editor
+while it is enabled. The next tree update moves retained rows and creates or
+disposes rows for keys that were added or removed.
+
+From `1.2611.30.5-alpha`, the dynamic inspector retains compatible editors by
+component ID and property key across `DataContext` changes. A retained editor
+reads the new draft and disconnects its previous property subscriptions before
+the queued tree update. An available retained editor keeps focus. Numeric
+gestures finish in the previous model before the bindings switch. A field with
+an incompatible editor type, nullability or numeric configuration gets a new
+editor.
+
+From `1.2611.30.6-alpha`, the inspector's Materials, Textures and Meshes panels
+switch field bindings to their current models before the queued tree update.
+The same field keeps focus when the selected asset ID matches. If the asset ID
+changes, focus moves to the panel header when it is available. Each replacement
+disconnects old subscriptions and starts the retained editor with the new
+model's draft and a fresh local editing history.
+
+From `1.2611.30.7-alpha`, the Materials, Textures and Meshes catalog lists retain
+rows by asset ID across `DataContext` changes. An available retained row keeps
+its button and focus through reordering. Selection uses the current catalog
+model, and rows for missing IDs are disposed.
 
 In `1.2611.29.1-alpha`, resolve editor factories by interface. An embedded host
 passes the created `IEditorView` to `RuntimeEditorSession.Present`; the factory

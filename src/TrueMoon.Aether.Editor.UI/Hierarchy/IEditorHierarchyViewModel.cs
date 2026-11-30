@@ -1,9 +1,13 @@
 using TrueMoon.Argentis.Bindings;
+using TrueMoon.Argentis.Input;
 
 namespace TrueMoon.Aether.Editor.UI.Hierarchy;
 
 public interface IEditorHierarchyViewModel : IViewModel
 {
+    /// <summary>Shared entity actions for buttons, shortcuts and context menus.</summary>
+    IReadOnlyDictionary<string, DelegateUiCommand> EntityCommands { get; }
+
     /// <summary>Whether a new object can be created under the current admission/capacity.</summary>
     bool CanCreate { get; }
 
@@ -78,9 +82,6 @@ public interface IEditorHierarchyViewModel : IViewModel
     /// <summary>Copies the selected subtree with fresh entity IDs, selects its root and preserves source data.</summary>
     /// <returns>Whether committed.</returns>
     bool DuplicateSelected();
-
-    /// <summary>Observes the current committed document/admission on its UI owner thread.</summary>
-    void Refresh();
 
     /// <summary>Selects an existing occurrence and updates the borrowed inspector.</summary>
     /// <param name="id">Existing key, or null to clear inspection.</param>

@@ -145,7 +145,7 @@ public static class AetherEditorConfigurationExtensions
                     r.Resolve<EditorPreview>(),r.Resolve<AetherHost>().Preview)))
             .Singleton<EditorSession>(r => new(snapshot, r.Resolve<AetherHost>(), r.Resolve<EditorProjects>(),
                 r.Resolve<EditorWorkspace>(), r.Resolve<EditorCommands>(), r.Resolve<EditorDocumentCommands>(), r.Resolve<EditorViewModel>(), r.Resolve<RuntimeViewportBinding>(), r.Resolve<EditorDiagnosticsViewModel>(),
-                r.Resolve<IFactory<TrueMoon.Aether.Editor.UI.IEditorViewportController,EditorViewportArguments>>()))
+                r.Resolve<IFactory<TrueMoon.Aether.Editor.UI.IEditorViewportController,EditorViewportArguments>>(), r.TryResolve<EditorPresentationSource>()))
             .Singleton<IStartable>(r => r.Resolve<EditorSession>()).Singleton<IStoppable>(r => r.Resolve<EditorSession>()));
         return context;
     }

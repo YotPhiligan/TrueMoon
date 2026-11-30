@@ -328,8 +328,86 @@ public sealed class MenuInteractionTests
         Assert.Throws<ArgumentException>(() => new MenuGroup("file", "File", []));
         Assert.Throws<ArgumentException>(() => new MenuGroup("file", "File", [new("a", "A", command), new("a", "B", command)]));
         using var host = new OverlayHost(new Panel());
-        Assert.Throws<ArgumentException>(() => new MenuBar(host, []));
+        using var empty = new MenuBar(host, []);
+        Assert.Empty(empty.Groups);
+        Assert.False(empty.MoreButton.IsEnabled);
         Assert.Throws<ArgumentException>(() => new MenuBar(host, [group, group]));
+    }
+
+    [Fact]
+    public void UpdatingAnotherGroupRetainsOpenPopupAndFocusAcrossHeadingReorder()
+    {
+        using var fixture = new Fixture();
+        var menu = fixture.Menu;
+        var fileHeading = menu.Headings["file"];
+        var editHeading = menu.Headings["edit"];
+        menu.OpenGroup("file", fixture.Ui);
+        fixture.Ui.Update();
+        var popup = fixture.Host.Popup!;
+        var focused = fixture.Ui.FocusedElement;
+        var firstAnchor = popup.Bounds.X;
+        var file = menu.Groups[0];
+        var edit = new MenuGroup("edit", "Edit actions", menu.Groups[1].Actions);
+
+        menu.SetGroups([edit, new MenuGroup(file.Id, file.Label, file.Actions)]);
+        fixture.Ui.Update();
+
+        Assert.Same(popup, fixture.Host.Popup);
+        Assert.Same(focused, fixture.Ui.FocusedElement);
+        Assert.Same(editHeading, menu.Children[1]);
+        Assert.Same(fileHeading, menu.Children[2]);
+        Assert.Equal("Edit actions", editHeading.Value);
+        Assert.True(popup.Bounds.X > firstAnchor);
+        Assert.Equal(fileHeading.Bounds.X, popup.Bounds.X);
+        Assert.Equal(1, fixture.Open.Subscribers);
+
+        fixture.Key(UiKey.Right);
+        Assert.Same(fixture.Undo, Assert.Single(fixture.Rows).Command);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ChangingOrRemovingTheOpenGroupClosesPopupAndReturnsFocus(bool remove)
+    {
+        using var fixture = new Fixture();
+        var menu = fixture.Menu;
+        var fileHeading = menu.Headings["file"];
+        var editHeading = menu.Headings["edit"];
+        menu.OpenGroup("file", fixture.Ui);
+        fixture.Ui.Update();
+        var popup = fixture.Host.Popup!;
+        var replacement = new Command();
+        var edit = menu.Groups[1];
+        var changed = new MenuGroup("file", "File", [new("open", "Open", replacement, UiSymbol.Folder)]);
+
+        Assert.Throws<ArgumentException>(() => menu.SetGroups([edit, edit]));
+        Assert.Same(popup, fixture.Host.Popup);
+
+        menu.SetGroups(remove ? [edit] : [changed, edit]);
+        fixture.Ui.Update();
+
+        Assert.Null(fixture.Host.Popup);
+        Assert.True(popup.IsDisposed);
+        Assert.Same(menu.MoreButton, fixture.Ui.FocusedElement);
+        Assert.Same(editHeading, menu.Headings["edit"]);
+        Assert.Equal(0, fixture.Open.Subscribers);
+        if (remove)
+        {
+            Assert.True(fileHeading.IsDisposed);
+            menu.OpenGroup("edit", fixture.Ui);
+            Assert.Same(fixture.Undo, Assert.Single(fixture.Rows).Command);
+        }
+        else
+        {
+            Assert.Same(fileHeading, menu.Headings["file"]);
+            menu.OpenGroup("file", fixture.Ui);
+            Assert.Same(replacement, Assert.Single(fixture.Rows).Command);
+            fixture.Key(UiKey.Enter);
+            fixture.Key(UiKey.Enter, up: true);
+            Assert.Equal(1, replacement.Executions);
+            Assert.Equal(0, fixture.Open.Executions);
+        }
     }
 
     [Fact]

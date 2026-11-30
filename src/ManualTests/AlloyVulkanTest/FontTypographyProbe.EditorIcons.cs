@@ -8,6 +8,7 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using Silk.NET.OpenGL;
 using SkiaSharp;
+using TrueMoon;
 using TrueMoon.Aether.Editor.UI;
 using TrueMoon.Aether.Editor.UI.Documents;
 using TrueMoon.Aether.Editor.UI.Editing;
@@ -151,8 +152,13 @@ internal static partial class FontTypographyProbe
         var documents = ports.Create<IEditorDocumentViewModel>();
         var history = ports.Create<IEditorInspectorViewModel>();
         var args = new EditorHeaderArguments(root, "Aether Editor", () => { });
-        var header = new EditorHeaderView(model, documents, history, new EditorHeaderViewStyle(), args) { Height = 36 };
-        var legacy = new EditorHeaderView(model, documents, history, new EditorHeaderViewStyle(), args) { Height = 36 };
+        var models = new Factory<IEditorHeaderViewModel, EditorHeaderModelArguments>(creation =>
+            new EditorHeaderViewModel(model, documents, history, creation));
+        var headers = new EditorHeaderViewFactory(models, new EditorHeaderViewStyle());
+        var header = headers.Create(args);
+        var legacy = headers.Create(args);
+        header.Height = 36;
+        legacy.Height = 36;
         stack.Add(new Text("Vector contours") { FontSize = 12, Height = 16 });
         stack.Add(header);
         stack.Add(new Text("Previous geometry · same size") { FontSize = 12, Height = 16 });

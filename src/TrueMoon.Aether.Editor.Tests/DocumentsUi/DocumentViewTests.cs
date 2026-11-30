@@ -12,6 +12,52 @@ namespace TrueMoon.Aether.Editor.Tests.DocumentsUi;
 
 public sealed class DocumentViewTests
 {
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ReplacingContextRoutesPathInputActionsAndKeyboardToTheCurrentDocument(bool compact)
+    {
+        using var first = new DocumentUiFixture();
+        using var second = new DocumentUiFixture();
+        using var original = new EditorDocumentViewModel(first.Commands) { PathDraft = "original.aetherscene" };
+        using var replacement = new EditorDocumentViewModel(second.Commands) { PathDraft = "replacement.aetherscene" };
+        var originalSubscribers = DocumentUiFixture.Subscribers(original);
+        var replacementSubscribers = DocumentUiFixture.Subscribers(replacement);
+        if (compact) { original.Request(DocumentCommand.Open); replacement.Request(DocumentCommand.Open); }
+        var view = new EditorDocumentView(original, new EditorDocumentViewStyle(), compact);
+        var host = new TrueMoon.Argentis.Layout.Panel().WithChildren(view);
+        using var ui = DocumentUiFixture.Ui(host);
+        ui.Update();
+        Assert.True(DocumentUiFixture.Subscribers(original) > originalSubscribers);
+        var input = view.PathInput;
+        ui.Focus(input);
+
+        view.DataContext = replacement;
+        ui.Update();
+        Assert.Same(input, view.PathInput);
+        Assert.Same(input, ui.FocusedElement);
+        Assert.Equal("replacement.aetherscene", input.Value);
+        Assert.Equal(originalSubscribers, DocumentUiFixture.Subscribers(original));
+        ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.A, Control: true));
+        ui.HandleInput(new(InputKind.Text, Text: "changed.aetherscene"));
+        Assert.Equal("changed.aetherscene", replacement.PathDraft);
+        Assert.Equal("original.aetherscene", original.PathDraft);
+        if (compact) ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.Enter));
+        else DocumentUiFixture.Click(ui, DocumentUiFixture.CommandButton(view, DocumentCommand.New));
+        second.Complete();
+        replacement.Refresh();
+        Assert.NotNull(second.Document.Read().Content);
+        Assert.Null(first.Document.Read().Content);
+
+        Assert.True(host.Items.Remove(view));
+        Assert.Equal(replacementSubscribers, DocumentUiFixture.Subscribers(replacement));
+        host.Add(view);
+        ui.Update();
+        Assert.True(DocumentUiFixture.Subscribers(replacement) > replacementSubscribers);
+        ui.Dispose();
+        Assert.Equal(replacementSubscribers, DocumentUiFixture.Subscribers(replacement));
+    }
+
     [Fact]
     public void RetainedParts_BindDraftAvailabilityActionsAndVisibleErrors()
     {

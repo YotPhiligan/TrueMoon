@@ -274,7 +274,10 @@ Native file picker и project picker будут отдельным этапом.
 Preview перенесён в строку состояния: кнопки заголовка управляют игровой симуляцией.
 
 Header View/Style создаёт UI-owner `IFactory<IEditorHeaderView, EditorHeaderArguments>`
-из `UseAetherEditorHeader()`. Окно владеет View; модели и стиль заимствуются из App.
+из `UseAetherEditorHeader()`. Окно владеет View, а View — созданной для него
+`EditorHeaderViewModel`. Модель заголовка заимствует модели редактора,
+документов и инспектора из App, объединяет их уведомления в очереди окна
+и снимает подписки при освобождении. Стиль также принадлежит App.
 Общие `MenuBar`, `OverlayHost`, `IUiCommand` и frame-driven `ScalarTransition`
 находятся в Argentis/Alloy. Стандартные minimize/maximize/close, caption drag и
 Snap metadata сохраняются через default window frame.

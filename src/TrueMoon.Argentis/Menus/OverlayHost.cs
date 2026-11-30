@@ -26,6 +26,14 @@ public sealed partial class OverlayHost : ElementList, IUiInputObserver, IUiFram
     public Element? Popup => _popup is { IsVisible: true } ? _popup : null;
     /// <summary>Gets the borrowed owner of the active popup.</summary>
     public Element? PopupOwner => _owner;
+
+    internal void UpdatePopupAnchor(Element owner, Rect anchor)
+    {
+        if (!ReferenceEquals(owner, _owner) || _anchor == anchor) return;
+        _anchor = anchor;
+        Invalidate(Invalidation.Layout);
+    }
+
     /// <inheritdoc />
     public bool NeedsFrame => NeedsValidationFrame || NeedsTooltipFrame ||
         _popup != null && (_owner is not { IsDisposed: false, IsAttached: true, IsVisible: true, IsEffectivelyEnabled: true } || Hidden(_owner));

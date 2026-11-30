@@ -87,9 +87,20 @@ public sealed class ElementCollection(Element owner) : Collection<Element>, IRea
     internal void Reconcile(IItemsBinding binding, Element[] desired, int desiredCount, Action committed, Action<Element>? recycle = null)
     {
         owner.VerifyTreeAccess();
-        var slot = FindSegment(binding);
-        var start = _segments[slot].Start;
-        var length = _segments[slot].Length;
+        Reconcile(FindSegment(binding), desired, desiredCount, committed, recycle);
+    }
+
+    internal void Reconcile(Element[] desired, Action committed)
+    {
+        VerifyMutation();
+        Reconcile(-1, desired, desired.Length, committed, null);
+    }
+
+    private void Reconcile(int slot, Element[] desired, int desiredCount, Action committed, Action<Element>? recycle)
+    {
+        var segment = slot < 0 ? null : _segments[slot];
+        var start = segment?.Start ?? 0;
+        var length = segment?.Length ?? Count;
         if (length == desiredCount && Matches(start, desired, desiredCount))
         {
             committed();
@@ -107,10 +118,13 @@ public sealed class ElementCollection(Element owner) : Collection<Element>, IRea
         using (var change = TreeChange.Acquire(plan.Locked(owner, addedCount, removedCount), plan.LockedCount))
         {
             Apply(plan, start, change);
-            var delta = desiredCount - length;
-            _segments[slot].Length = desiredCount;
-            if (delta != 0)
-                for (var index = slot + 1; index < _segments.Count; index++) _segments[index].Start += delta;
+            if (segment != null)
+            {
+                var delta = desiredCount - length;
+                segment.Length = desiredCount;
+                if (delta != 0)
+                    for (var index = slot + 1; index < _segments.Count; index++) _segments[index].Start += delta;
+            }
             committed();
             change.ScheduleInvalidation(owner, Invalidation.Tree | Invalidation.Layout);
             try { change.Complete(); }

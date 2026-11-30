@@ -7,6 +7,7 @@ using TrueMoon.Aether.Editor.Tests.DocumentsUi;
 using TrueMoon.Aether.Editor.Tests.Inspector;
 using TrueMoon.Aether.Editor.Tests.Projects;
 using TrueMoon.Aether.Editor.Tooling;
+using TrueMoon.Aether.Editor.Tooling.Diagnostics;
 using TrueMoon.Aether.Editor.Tooling.Documents;
 using TrueMoon.Aether.Editor.Tooling.Editing;
 using TrueMoon.Aether.Editor.UI;
@@ -81,7 +82,13 @@ public sealed class AetherEditorCompositionTests
         using var first = (EditorView)factory.Create()!; using var second = (EditorView)factory.Create()!;
         Assert.Equal(0, style.Configurations); Assert.Null(first.Child); Assert.Null(second.Child);
         using var firstUi = DocumentUiFixture.HostedUi(app, first); using var secondUi = DocumentUiFixture.HostedUi(app, second);
+        var diagnostics = app.Services.Resolve<EditorDiagnosticsViewModel>()!;
+        Assert.False(diagnostics.IsOpen);
+        Assert.Null(diagnostics.Snapshot().Presentation);
         firstUi.Update(); secondUi.Update(); editor.Present(firstUi, first); editor.Present(secondUi, second);
+        firstUi.Resize(new(1100, 760, 1.25f));
+        Assert.Equal(1100, diagnostics.Snapshot().Presentation!.Width);
+        Assert.Equal(1.25f, diagnostics.Snapshot().Presentation!.Scale);
         var viewportState=app.Services.Resolve<EditorViewportState>()!;
         Assert.True(first.ViewportController!.IsActive);Assert.False(second.ViewportController!.IsActive);
         Assert.Equal(first.ViewportController.ViewId,viewportState.ActiveView);
@@ -92,7 +99,9 @@ public sealed class AetherEditorCompositionTests
         Assert.NotSame(first.Inspector, second.Inspector); Assert.NotSame(first.Hierarchy, second.Hierarchy);
         Assert.NotSame(first.Canvas, second.Canvas); Assert.NotNull(first.StatusBar);
         firstUi.Dispose(); Assert.True(first.IsDisposed); Assert.False(second.IsDisposed);
+        Assert.Null(diagnostics.Snapshot().Presentation);
         editor.Present(secondUi, second);
+        Assert.Equal(secondUi.Viewport.Width, diagnostics.Snapshot().Presentation!.Width);
         Assert.True(second.ViewportController.IsActive);Assert.Equal(second.ViewportController.ViewId,viewportState.ActiveView);
         Assert.IsType<InvalidOperationException>(Complete(Task.Run(() => Record.Exception(() => editor.Present(secondUi, second)))));
         using (var third = (EditorView)factory.Create()!)

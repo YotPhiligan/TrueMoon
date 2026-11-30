@@ -1,4 +1,6 @@
 using TrueMoon.Argentis.Input;
+using System.Reflection;
+using TrueMoon.Argentis.Bindings;
 using TrueMoon.Argentis.Painting;
 using TrueMoon.Aether.Editor.Tests.Documents;
 using TrueMoon.Aether.Editor.Tests.Projects;
@@ -95,6 +97,8 @@ internal sealed class DocumentUiFixture : IDisposable, IAsyncDisposable
         Assert.Single(Tree(view).OfType<Button>(), button => button.SemanticId == $"editor.document.command.{command}");
     public static void Click(UiSession ui, Button button)
     { var b = button.Bounds; ui.HandleInput(new(InputKind.PointerDown, b.X + 4, b.Y + 4)); ui.HandleInput(new(InputKind.PointerUp, b.X + 4, b.Y + 4)); }
+    public static int Subscribers(Bindable model) => ((MulticastDelegate?)typeof(Bindable)
+        .GetField(nameof(Bindable.PropertyChanged), BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(model))?.GetInvocationList().Length ?? 0;
     private sealed class TextLayout : ITextLayoutService
     { public Size Measure(string text, float fontSize, string fontFamily) => new(text.Length * fontSize / 2, fontSize); }
     private sealed class Surface : IUiRenderSurface

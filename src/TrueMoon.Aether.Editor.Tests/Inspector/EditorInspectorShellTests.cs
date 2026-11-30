@@ -68,19 +68,35 @@ public sealed class EditorInspectorShellTests
         void Refresh() { model.Refresh(new(SessionState.Stopped), EditorWorkspaceTests.Status(GameEditorOperation.Idle, false)); ui.Update(); ui.Update(); }
     }
 
-    [Fact]
-    public void NullInspectorFactory_CleansPreviouslyCreatedDocumentViewWithoutTakingBorrowedOwners()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void InspectorFactoryFailure_DisposesDocumentViewAndKeepsBorrowedOwners(bool factoryThrows)
     {
         using var test = new InspectorFixture(); using var documents = new EditorDocumentViewModel(test.Owner.Commands);
         var workspace = new EditorWorkspace(EditorScene.Demo()); workspace.SetDocument(test.Owner.Document.Read().Content);
         using var model = new EditorViewModel(workspace, new((_, _) => Task.CompletedTask, CancellationToken.None), documents, test.Model);
         EditorDocumentView product = null!;
+        var resource = new Cleanup();
+        var failure = new InvalidOperationException("Inspector creation failed.");
+        var inspectorCalled = false;
         using var view = new EditorView(model, new EditorViewStyle(),
-            new Factory<EditorDocumentView>(() => product = new(documents, new EditorDocumentViewStyle())), null, false, null, false,
-            new Factory<EditorInspectorView>(() => null!));
+            new Factory<EditorDocumentView>(() =>
+            {
+                product = new(documents, new EditorDocumentViewStyle());
+                product.Own(resource);
+                return product;
+            }), null, false, null, false,
+            new Factory<EditorInspectorView>(() =>
+            {
+                inspectorCalled = true;
+                return factoryThrows ? throw failure : null!;
+            }));
         var error = Assert.Throws<InvalidOperationException>(() => { using var ui = InspectorFixture.Ui(view); });
-        Assert.Equal($"The UI factory for '{typeof(EditorInspectorView).FullName}' must return a live, unowned control.", error.Message);
+        Assert.True(inspectorCalled);
+        if (factoryThrows) Assert.Same(failure, error);
         Assert.True(product.IsDisposed);
+        Assert.Equal(1, resource.Disposals);
         Assert.False(test.Owner.Commands.Read().Closed); Assert.Equal(0, test.Owner.Authoring.Products[0].Disposals);
         test.Refresh(); test.Property(DocumentData.Custom, "text").Value = "owner survives"; test.Model.Apply();
         Assert.Equal(1, test.Owner.Document.Read().Content!.UndoCount);

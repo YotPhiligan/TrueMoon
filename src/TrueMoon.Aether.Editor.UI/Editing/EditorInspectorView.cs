@@ -62,6 +62,7 @@ public sealed partial class EditorInspectorView : View<IEditorInspectorViewModel
     public static ViewStyleRole<Text> ErrorRole { get; } = new("InspectorError");
 
     private IEditorInspectorViewModel? _presentedContext;
+    private IEditorInspectorViewModel? _boundContext;
     /// <summary>Stable mirror the component binding reads: a section survives while its occurrence id is presented.</summary>
     private readonly List<InspectorComponent> _componentRows = [];
     private InspectorRenderAssetSelection? _shownRenderAssets;
@@ -76,6 +77,7 @@ public sealed partial class EditorInspectorView : View<IEditorInspectorViewModel
     /// <summary>Generic numeric, Boolean and string rows projected from the field rows the bindings retain.</summary>
     public IReadOnlyDictionary<(ComponentId, string), PropertyEditorRow> GenericEditors =>
         PropertyRows().ToDictionary(row => row.Address, row => row.Editor);
+    private Element? _focusBeforeContextChange;
     private long _presentationGeneration;
     /// <summary>Engine queue: model notifications fold into one structural pass, and its open window blocks input on the dynamic parts.</summary>
     private readonly DeferredTreeSync<InspectorUpdate> _tree;
@@ -104,7 +106,8 @@ public sealed partial class EditorInspectorView : View<IEditorInspectorViewModel
         ? new Dictionary<ComponentId, Button>()
         : this.RemovedPart.Items.OfType<RestoreRow>().ToDictionary(row => row.Address, row => (Button)row.Restore);
     /// <inheritdoc />
-    public bool NeedsFrame => _requestMaterialFocus || _hint.IsPending || _hint.Target != null && !HintIsCurrent();
+    public bool NeedsFrame => (_focusBeforeContextChange != null || _assetFocusBeforeContextChange != null) && !_tree.IsPending ||
+        _requestMaterialFocus || _hint.IsPending || _hint.Target != null && !HintIsCurrent();
 
     /// <summary>Builds a parent-owned inspector on the UI owner thread.</summary>
     /// <param name="model">Borrowed presentation.</param><param name="style">Borrowed scoped appearance.</param>
@@ -170,10 +173,8 @@ public sealed partial class EditorInspectorView : View<IEditorInspectorViewModel
     /// <inheritdoc />
     protected override void OnContentPrepared()
     {
-        // Section keys carry the presentation generation: every draft record and captured closure belongs to one view model,
-        // so a replaced context rebuilds the sections, while a model refresh inside one context reuses them.
         this.ComponentListPart.BindItems(_componentRows, CreateComponentSection,
-            component => (component.Id, _presentationGeneration),
+            component => SectionKey(component, DataContext),
             (element, component) =>
             {
                 var section = (ComponentSection)element;
@@ -194,11 +195,21 @@ public sealed partial class EditorInspectorView : View<IEditorInspectorViewModel
 
     private void SynchronizeContext()
     {
-        // Attachment notifications run inside a tree change, so the replacement happens in the UI queue.
-        // The pass releases the block when it ends, including when it throws.
-        if (IsAttached && !ReferenceEquals(_presentedContext, DataContext))
-            _tree.BlockInput();
-        _tree.Request(InspectorUpdate.All | InspectorUpdate.CloseHint);
+        // Bindings can switch immediately. Structural changes wait for the attachment-scoped queue.
+        var model = DataContext;
+        var rebind = IsAttached && !ReferenceEquals(_boundContext, model);
+        RequestInspectorUpdate(InspectorUpdate.All | InspectorUpdate.CloseHint, rebind);
+        if (rebind)
+        {
+            var components = model?.Components.ToDictionary(component => component.Id);
+            foreach (var section in Sections())
+            {
+                var component = components?.GetValueOrDefault(section.Address);
+                if (component != null && SectionKey(component, model) != section.Key) component = null;
+                PresentFields(section, model, component);
+            }
+            _boundContext = model;
+        }
     }
 
     private void ModelChanged(PropertyChangedEventArgs change)
@@ -218,7 +229,7 @@ public sealed partial class EditorInspectorView : View<IEditorInspectorViewModel
             nameof(IEditorInspectorViewModel.HasSelection) => InspectorUpdate.CloseHint,
             _ => InspectorUpdate.None
         };
-        _tree.Request(update);
+        RequestInspectorUpdate(update);
     }
 
     private void Synchronize(InspectorUpdate update)
@@ -227,32 +238,24 @@ public sealed partial class EditorInspectorView : View<IEditorInspectorViewModel
         if ((update & InspectorUpdate.CloseHint) != 0) CloseHint();
 
         var model = DataContext;
+        if (!IsAttached) _boundContext = model;
         var replaced = !ReferenceEquals(_presentedContext, model);
         if (replaced)
         {
             _presentationGeneration++;
             update |= InspectorUpdate.All;
-            foreach (var box in NumericEditors()) box.CancelGesture();
             this.AddChoicesPart.IsVisible = false;
         }
         if ((update & InspectorUpdate.RenderAssets) != 0)
-            SynchronizeRenderAssets(model?.RenderAssets);
+            SynchronizeRenderAssets(model?.RenderAssets, replaced);
         if ((update & InspectorUpdate.Structure) != 0)
         {
             SynchronizeComponents(model);
             SynchronizeComponentChoices(model);
         }
-        if ((update & InspectorUpdate.Materials) != 0) _materialContext.DataContext = model?.Materials;
-        if ((update & InspectorUpdate.Textures) != 0)
-        {
-            _textureContext.DataContext = model?.Textures;
-            SynchronizeTextures();
-        }
-        if ((update & InspectorUpdate.Meshes) != 0)
-        {
-            _meshContext.DataContext = model?.Meshes;
-            SynchronizeMeshes();
-        }
+        if ((update & InspectorUpdate.AssetPanels) != 0) BindAssetModels(model);
+        if ((update & InspectorUpdate.Textures) != 0) SynchronizeTextures();
+        if ((update & InspectorUpdate.Meshes) != 0) SynchronizeMeshes();
         _presentedContext = model;
 
         if (model == null)
@@ -276,7 +279,7 @@ public sealed partial class EditorInspectorView : View<IEditorInspectorViewModel
 
     /// <summary>
     /// Hands the component list to its keyed binding. Sections keep their subtree, disclosure state and focus across a
-    /// model refresh and across detach/reattach; a replaced view model advances the generation and rebuilds them.
+    /// model refresh, a context replacement and detach/reattach while the section layout is compatible.
     /// </summary>
     private void SynchronizeComponents(IEditorInspectorViewModel? model)
     {
@@ -291,7 +294,7 @@ public sealed partial class EditorInspectorView : View<IEditorInspectorViewModel
     /// <summary>Builds one section and gives its field container a second keyed binding, so rows never overlap.</summary>
     private Element CreateComponentSection(InspectorComponent component)
     {
-        var section = new ComponentSection(component, DataContext?.CameraProjection(component.Id) != null);
+        var section = new ComponentSection(component, SectionKey(component, DataContext));
         section.Header.SemanticId($"editor.inspector.component.{component.Id.Value:N}");
         section.Header.OnClick(() => ToggleComponent(section));
         section.Remove.OnClick(() => DataContext?.RemoveComponent(section.Address));
@@ -306,7 +309,7 @@ public sealed partial class EditorInspectorView : View<IEditorInspectorViewModel
         // A specialized Transform section keeps its fields inside the compact editor instead of the bound body.
         if (!IsSpecializedTransform(component)) section.FieldContainer.BindItems(section.Fields,
             property => CreatePropertyRow(section, property),
-            property => (property.Key, property, _presentationGeneration));
+            FieldKey);
         section.Present(component);
         PresentSection(section);
         return section;
@@ -316,19 +319,22 @@ public sealed partial class EditorInspectorView : View<IEditorInspectorViewModel
     private void PresentSection(ComponentSection section)
     {
         var id = section.Address;
-        section.Remove.IsEnabled = DataContext?.CanChangeComponents ?? false;
-        PresentCameraProjection(section, DataContext);
+        var model = DataContext;
+        section.Remove.IsEnabled = model?.CanChangeComponents ?? false;
+        PresentCameraProjection(section, model);
         section.Header.Expanded = section.Body.IsVisible = !_collapsed.Contains(id);
         var visible = _details.Contains(id);
         section.Metadata.IsVisible = visible;
         section.Details.Tone = visible ? ControlTone.Accent : ControlTone.Neutral;
         if (section.TransformPanel != null) section.TransformPanel.IsVisible = visible;
-        if (IsSpecializedTransform(section.Component))
+        if (section.Key.Transform)
         {
-            if (DataContext is { } model && section.Transform == null) AddTransform(section, model);
+            if (model != null && section.Transform == null) AddTransform(section, model);
+            PresentFields(section, model, section.Component);
             return;
         }
 
+        PresentFields(section, model, section.Component);
         section.Fields.Clear();
         section.Fields.AddRange(section.Component.Properties);
         section.FieldContainer.RefreshItems();
@@ -350,24 +356,61 @@ public sealed partial class EditorInspectorView : View<IEditorInspectorViewModel
     private static bool IsSpecializedTransform(InspectorComponent component) =>
         component.TypeId == BuiltInComponents.TransformId && component.SchemaVersion == 1;
 
+    private static (ComponentId Id, bool Transform, bool Camera) SectionKey(InspectorComponent component, IEditorInspectorViewModel? model) =>
+        (component.Id, IsSpecializedTransform(component), model?.CameraProjection(component.Id) != null);
+
+    private static (string Key, PropertyValueKind Kind, bool Nullable, bool RenderReference, bool LayerMask, bool Degrees) FieldKey(
+        InspectorProperty property) => (property.Key, property.Kind, property.IsNullable, property.IsRenderReference,
+        property.IsLayerMask, property.DisplayNumberInDegrees);
+
+    private static void PresentFields(ComponentSection section, IEditorInspectorViewModel? model, InspectorComponent? component)
+    {
+        var properties = component?.Properties;
+        foreach (var row in section.FieldContainer.Items.OfType<FieldRow>())
+        {
+            var key = FieldKey(row.Controls.Property);
+            var property = properties?.FirstOrDefault(candidate => FieldKey(candidate) == key);
+            row.Binding.Present(property != null ? model : null, property);
+            if (property == null) continue;
+            InspectorPropertyEditorFactory.UpdateComponentNames(row, component!.Title);
+            ApplyEditorState(row.Controls);
+            ApplyGenericState(row);
+        }
+
+        foreach (var binding in section.TransformFields)
+        {
+            var key = binding.Controls.Property.Key;
+            var property = properties?.FirstOrDefault(candidate => candidate.Key == key) as TransformField;
+            binding.Present(property != null ? model : null, property);
+            if (property != null) ApplyEditorState(binding.Controls);
+        }
+    }
+
     private FieldRow CreatePropertyRow(ComponentSection section, InspectorProperty property)
     {
         var model = DataContext ?? throw new InvalidOperationException("A property row requires a presented inspector model.");
-        var parts = InspectorPropertyEditorFactory.Create(model, property, section.Component.Title,
-            _details.Contains(section.Address),
-            (host, choicesSlot, id) => ToggleRenderChoices(property, host, choicesSlot, id),
-            () =>
-            {
-                if (DataContext is { } current && current.RenderAssets is { CanRestoreMeshMaterial: true } selection &&
-                    selection.Component == property.ComponentId)
-                    current.RestoreMeshMaterial(selection);
-            },
-            (state, host) => CreateRenderChoices(property, state, host));
+        var binding = new InspectorFieldBinding<InspectorProperty>(model, property);
+        var title = section.Component.Title;
+        var showDetails = _details.Contains(section.Address);
+        var row = property is { Kind: PropertyValueKind.String, IsRenderReference: false }
+            ? (FieldRow)BuildSubtree(ui => InspectorPropertyEditorFactory.CreateString(ui, binding, title, showDetails))
+            : InspectorPropertyEditorFactory.Create(binding, title, showDetails,
+                (host, choicesSlot, id) =>
+                {
+                    if (binding.DataContext is { } current) ToggleRenderChoices(current, host, choicesSlot, id);
+                },
+                () =>
+                {
+                    if (binding.DataContext is { } current && binding.Model is { } owner &&
+                        owner.RenderAssets is { CanRestoreMeshMaterial: true } selection && selection.Component == current.ComponentId)
+                        owner.RestoreMeshMaterial(selection);
+                },
+                (state, host) => binding.DataContext is { } current ? CreateRenderChoices(current, state, host) : null);
         // A row created inside a reconcile must arrive fully presented: the later editor passes only refresh live rows.
-        ApplyEditorState(parts.Controls);
-        ApplyGenericState(parts.Row);
-        ApplyRenderEditor(parts.Row);
-        return parts.Row;
+        ApplyEditorState(row.Controls);
+        ApplyGenericState(row);
+        ApplyRenderEditor(row);
+        return row;
     }
 
     private void ToggleComponent(ComponentSection section)
@@ -444,9 +487,9 @@ public sealed partial class EditorInspectorView : View<IEditorInspectorViewModel
             row.Restore.IsEnabled = canChange && row.Removed.CanRestore;
     }
 
-    private void SynchronizeRenderAssets(InspectorRenderAssetSelection? assets)
+    private void SynchronizeRenderAssets(InspectorRenderAssetSelection? assets, bool contextChanged)
     {
-        if (ReferenceEquals(_shownRenderAssets, assets)) return;
+        if (!contextChanged && ReferenceEquals(_shownRenderAssets, assets)) return;
         foreach (var list in RenderLists()) CloseRenderChoices(list);
         _shownRenderAssets = assets;
         _renderSnapshotVersion++;
@@ -679,6 +722,11 @@ public sealed partial class EditorInspectorView : View<IEditorInspectorViewModel
     /// <inheritdoc />
     public bool PreviewInput(UiInput input, IInputContext context)
     {
+        if (input.Kind is InputKind.PointerDown or InputKind.FocusLost)
+        {
+            _focusBeforeContextChange = null;
+            _assetFocusBeforeContextChange = null;
+        }
         if (input.Kind == InputKind.PointerMove && !NumericEditors().Any(box => box.IsDragging))
         {
             var hint = IconAt(this, input.X, input.Y);
@@ -706,6 +754,12 @@ public sealed partial class EditorInspectorView : View<IEditorInspectorViewModel
     /// <inheritdoc />
     public void AdvanceFrame(TimeSpan elapsed, IInputContext context)
     {
+        if (!_tree.IsPending && _focusBeforeContextChange is { } editor)
+        {
+            _focusBeforeContextChange = null;
+            if (context.FocusedElement == null) context.TryFocus(editor);
+        }
+        RestoreAssetFocus(context);
         FocusRequestedMaterial(context);
         if (_hint.Target is not { } target) return;
         var layoutPending = context.HasPendingLayout;
@@ -748,6 +802,8 @@ public sealed partial class EditorInspectorView : View<IEditorInspectorViewModel
     private void Attachment()
     {
         if (IsAttached) return;
+        _focusBeforeContextChange = null;
+        _assetFocusBeforeContextChange = null;
         _requestMaterialFocus = false;
         _focusMaterialModel = null;
         _materialInputField = null;
@@ -780,7 +836,8 @@ public sealed partial class EditorInspectorView : View<IEditorInspectorViewModel
         Materials = 16,
         Textures = 32,
         Meshes = 64,
-        All = Structure | EditorState | RenderAssets | Materials | Textures | Meshes
+        AssetPanels = Materials | Textures | Meshes,
+        All = Structure | EditorState | RenderAssets | AssetPanels
     }
 
     // Keep the existing public part handles inspectable after disposal.
@@ -830,22 +887,21 @@ public sealed partial class EditorInspectorView : View<IEditorInspectorViewModel
     }
 
     /// <summary>
-    /// Component section kept by its occurrence id inside one presentation context: a model refresh reuses the section,
-    /// its focus and its disclosure state, while a replaced context builds a new one because every draft record and
-    /// captured action belongs to the previous view model. Handlers read the component the section currently presents.
+    /// Component section kept by occurrence ID and compatible layout. Handlers read the occurrence it currently presents.
     /// </summary>
     private sealed class ComponentSection : Border
     {
-        public ComponentSection(InspectorComponent component, bool hasCameraProjection)
+        public ComponentSection(InspectorComponent component, (ComponentId Id, bool Transform, bool Camera) key)
         {
             Component = component;
+            Key = key;
             Header = new ComponentHeader().WithRole(HeaderRole);
             Details = Action(UiSymbol.More, DetailsName(component));
             Remove = Action(UiSymbol.Delete, RemoveName(component));
             Metadata = new Text().WithRole(MetadataRole);
             Body = new VStack().WithRole(StackRole);
             FieldContainer = Body;
-            if (hasCameraProjection)
+            if (key.Camera)
             {
                 var semanticId = $"editor.inspector.camera.{component.Id.Value:N}";
                 var perspective = new ProjectionButton("Перспектива").WithRole(ActionRole).SemanticId(semanticId + ".perspective");
@@ -862,6 +918,7 @@ public sealed partial class EditorInspectorView : View<IEditorInspectorViewModel
         }
 
         internal InspectorComponent Component { get; private set; }
+        internal (ComponentId Id, bool Transform, bool Camera) Key { get; }
         internal ComponentId Address => Component.Id;
         internal ComponentHeader Header { get; }
         internal IconButton Details { get; }
@@ -875,7 +932,7 @@ public sealed partial class EditorInspectorView : View<IEditorInspectorViewModel
         internal readonly List<InspectorProperty> Fields = [];
         internal TransformEditor? Transform { get; set; }
         internal VStack? TransformPanel { get; set; }
-        internal readonly List<InspectorTransformEditorFactory.Field> TransformFields = [];
+        internal readonly List<InspectorFieldBinding<TransformField>> TransformFields = [];
         internal void Present(InspectorComponent component)
         {
             Component = component;
@@ -890,19 +947,19 @@ public sealed partial class EditorInspectorView : View<IEditorInspectorViewModel
         private static string RemoveName(InspectorComponent component) => "Удалить компонент " + component.Title;
     }
 
-    /// <summary>One schema field subtree kept by its exact draft record, so the binding owns create and dispose.</summary>
+    /// <summary>One retained editor for a compatible property at a stable address.</summary>
     internal sealed class FieldRow : VStack
     {
-        internal InspectorPropertyControls Controls { get; private set; } = null!;
+        internal InspectorFieldBinding<InspectorProperty> Binding { get; private set; } = null!;
+        internal InspectorPropertyControls Controls => Binding.Controls;
         internal PropertyEditorRow Editor { get; private set; } = null!;
-        internal NumberBox? Number { get; private set; }
+        internal NumberBox? Number => Binding.Number;
         internal ScrollViewer? Choices { get; private set; }
         internal (ComponentId, string) Address => (Controls.Property.ComponentId, Controls.Property.Key);
-        internal void Initialize(InspectorPropertyControls controls, PropertyEditorRow editor, NumberBox? number, ScrollViewer? choices)
+        internal void Initialize(InspectorFieldBinding<InspectorProperty> binding, PropertyEditorRow editor, ScrollViewer? choices)
         {
-            Controls = controls;
+            Binding = binding;
             Editor = editor;
-            Number = number;
             Choices = choices;
         }
     }

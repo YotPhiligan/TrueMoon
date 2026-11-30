@@ -11,7 +11,7 @@ public sealed class MenuBar : ElementList, IMenu, IUiFrameParticipant, IUiInputO
 {
     internal override bool SquareDescendantButtons => true;
     private readonly OverlayHost _overlays;
-    private readonly MenuGroup[] _groups;
+    private MenuGroup[] _groups;
     private readonly Dictionary<string, Button> _headings = new(StringComparer.Ordinal);
     private readonly ScalarTransition _reveal = new();
     private readonly MoreTrigger _more;
@@ -20,18 +20,24 @@ public sealed class MenuBar : ElementList, IMenu, IUiFrameParticipant, IUiInputO
     private bool _expanded;
     private bool _pinned;
     private bool _openFirstWhenRevealed;
+    internal Func<bool>? GroupsAreCurrent { get; set; }
+    private bool HasCurrentGroups => GroupsAreCurrent?.Invoke() != false;
+    private bool CanUseGroups => _groups.Length != 0 && HasCurrentGroups;
     private TimeSpan _animationDuration = TimeSpan.FromMilliseconds(180), _closeDelay = TimeSpan.FromMilliseconds(240);
     /// <summary>Creates an independent bar. Its parent owns it, and the host owns each open popup.</summary>
     /// <param name="overlays">Borrowed host in the same UI tree.</param><param name="groups">Frozen top-level groups.</param>
     public MenuBar(OverlayHost overlays, IEnumerable<MenuGroup> groups)
     {
-        ArgumentNullException.ThrowIfNull(overlays); ArgumentNullException.ThrowIfNull(groups);
-        _overlays = overlays; _groups = groups.ToArray();
-        if (_groups.Length == 0 || _groups.Any(g => g == null) || _groups.Select(g => g.Id).Distinct(StringComparer.Ordinal).Count() != _groups.Length)
-            throw new ArgumentException("Menus must have distinct valid identities.", nameof(groups));
+        ArgumentNullException.ThrowIfNull(overlays);
+        _overlays = overlays; _groups = SnapshotGroups(groups);
         WindowRegion = WindowRegionRole.Client;
-        _more = new(this); Add(_more);
-        for (var i = 0; i < _groups.Length; i++) { var button = new Heading(this, i, _groups[i].Label); _headings.Add(_groups[i].Id, button); Add(button); }
+        _more = new(this) { IsEnabled = _groups.Length != 0 }; Add(_more);
+        foreach (var group in _groups)
+        {
+            var button = new Heading(this, group.Id, group.Label);
+            _headings.Add(group.Id, button);
+            Add(button);
+        }
         _overlays.Closed += PopupClosed;
         AttachmentChanged += Attachment;
     }
@@ -41,6 +47,88 @@ public sealed class MenuBar : ElementList, IMenu, IUiFrameParticipant, IUiInputO
     public IReadOnlyDictionary<string, Button> Headings => _headings;
     /// <summary>Gets frozen groups.</summary>
     public IReadOnlyList<MenuGroup> Groups => Array.AsReadOnly(_groups);
+
+    /// <summary>Applies a group snapshot, retaining the heading buttons for surviving identities.</summary>
+    /// <remarks>A change to the open group closes its popup and restores focus to the disclosure button.</remarks>
+    public void SetGroups(IEnumerable<MenuGroup> groups)
+    {
+        VerifyTreeAccess();
+        var next = SnapshotGroups(groups);
+        if (_groups.Length == next.Length && _groups.Zip(next).All(pair => SameGroup(pair.First, pair.Second))) return;
+
+        var open = IsMenuOpen ? _groups[_open] : null;
+        var nextOpen = open == null ? -1 : Array.FindIndex(next, group => group.Id == open.Id);
+        if (open != null && (nextOpen < 0 || !SameGroup(open, next[nextOpen])))
+        {
+            CloseMenu();
+            nextOpen = -1;
+        }
+
+        var children = new Element[next.Length + 1];
+        children[0] = _more;
+        var drafts = new List<Heading>();
+        for (var index = 0; index < next.Length; index++)
+        {
+            var group = next[index];
+            if (!_headings.TryGetValue(group.Id, out var heading))
+            {
+                var draft = new Heading(this, group.Id, group.Label);
+                drafts.Add(draft);
+                heading = draft;
+            }
+            children[index + 1] = heading;
+        }
+
+        try
+        {
+            Items.Reconcile(children, () =>
+            {
+                _groups = next;
+                _open = nextOpen;
+                _headings.Clear();
+                for (var index = 0; index < next.Length; index++)
+                    _headings.Add(next[index].Id, (Button)children[index + 1]);
+            });
+            _more.IsEnabled = _groups.Length != 0;
+            if (_groups.Length == 0) Expand(false, true);
+            foreach (var group in _groups) _headings[group.Id].Value = group.Label;
+        }
+        catch (Exception original)
+        {
+            var errors = new List<Exception> { original };
+            foreach (var draft in drafts)
+                if (draft is { Parent: null, IsDisposed: false })
+                    try { draft.Dispose(); } catch (Exception cleanup) { errors.Add(cleanup); }
+            TreeChange.ThrowErrors(errors);
+        }
+    }
+
+    private static MenuGroup[] SnapshotGroups(IEnumerable<MenuGroup> groups)
+    {
+        ArgumentNullException.ThrowIfNull(groups);
+        var snapshot = groups.ToArray();
+        if (snapshot.Any(group => group == null) ||
+            snapshot.Select(group => group.Id).Distinct(StringComparer.Ordinal).Count() != snapshot.Length)
+            throw new ArgumentException("Menus must have distinct valid identities.", nameof(groups));
+        return snapshot;
+    }
+
+    private static bool SameGroup(MenuGroup previous, MenuGroup current)
+    {
+        if (ReferenceEquals(previous, current)) return true;
+        if (previous.Id != current.Id || previous.Label != current.Label || previous.Actions.Count != current.Actions.Count)
+            return false;
+        for (var index = 0; index < previous.Actions.Count; index++)
+        {
+            var left = previous.Actions[index];
+            var right = current.Actions[index];
+            if (!ReferenceEquals(left.Command, right.Command) || left != right) return false;
+        }
+        return true;
+    }
+
+    private int IndexOfGroup(string id) => Array.FindIndex(_groups, group => group.Id == id);
+    private bool IsGroupOpen(string id) => IsMenuOpen && _groups[_open].Id == id;
     /// <summary>Gets the interpolation fraction.</summary>
     public float RevealProgress => _reveal.Value;
     /// <summary>Gets/sets reveal duration; zero disables motion.</summary>
@@ -69,7 +157,9 @@ public sealed class MenuBar : ElementList, IMenu, IUiFrameParticipant, IUiInputO
     /// <param name="id">Group identity.</param><param name="context">Borrowed input services.</param>
     public void OpenGroup(string id, IInputContext context)
     {
-        VerifyAccess(); ArgumentNullException.ThrowIfNull(context); var index = Array.FindIndex(_groups, g => g.Id == id);
+        VerifyAccess(); ArgumentNullException.ThrowIfNull(context);
+        if (!HasCurrentGroups) return;
+        var index = IndexOfGroup(id);
         if (index < 0) throw new ArgumentException("Unknown menu.", nameof(id));
         _openFirstWhenRevealed = false;
         Expand(true, true);
@@ -90,8 +180,9 @@ public sealed class MenuBar : ElementList, IMenu, IUiFrameParticipant, IUiInputO
     /// <inheritdoc />
     public bool PreviewInput(UiInput input, IInputContext context)
     {
+        if (!CanUseGroups) return false;
         if (input.Kind == InputKind.FocusLost) { if (IsMenuOpen) _overlays.Close(false); _pinned = false; _open = -1; Expand(false, true); return false; }
-        if (input.Kind == InputKind.KeyDown && input.Key == UiKey.F10 && !input.Shift) { _pinned = true; _openFirstWhenRevealed = false; Expand(true, true); context.Focus(_headings.Values.First()); return true; }
+        if (input.Kind == InputKind.KeyDown && input.Key == UiKey.F10 && !input.Shift) { _pinned = true; _openFirstWhenRevealed = false; Expand(true, true); context.Focus(_headings[_groups[0].Id]); return true; }
         if (input.Kind == InputKind.KeyDown && input.Key == UiKey.Escape && (_expanded || IsMenuOpen)) { CloseMenu(); context.Focus(_more); return true; }
         if (input.Kind == InputKind.KeyDown && input.Key is UiKey.Left or UiKey.Right && IsMenuOpen)
         { OpenGroup(_groups[(_open + (input.Key == UiKey.Right ? 1 : _groups.Length - 1)) % _groups.Length].Id, context); return true; }
@@ -115,7 +206,7 @@ public sealed class MenuBar : ElementList, IMenu, IUiFrameParticipant, IUiInputO
     }
     private void OpenFirstIfReady(IInputContext context)
     {
-        if (_openFirstWhenRevealed && !_reveal.IsRunning && _headings[_groups[0].Id].Bounds.Width > 0)
+        if (CanUseGroups && _openFirstWhenRevealed && !_reveal.IsRunning && _headings[_groups[0].Id].Bounds.Width > 0)
             OpenGroup(_groups[0].Id, context);
     }
     private void Attachment()
@@ -131,12 +222,13 @@ public sealed class MenuBar : ElementList, IMenu, IUiFrameParticipant, IUiInputO
     {
         var x = area.X; _more.Arrange(new(x, area.Y + (area.Height - 32) / 2, 32, Math.Min(32, area.Height))); x += 32;
         foreach (var heading in Children.Skip(1)) { heading.Arrange(new(x, area.Y, heading.DesiredSize.Width, area.Height)); x += heading.DesiredSize.Width; }
+        if (IsMenuOpen) _overlays.UpdatePopupAnchor(this, _headings[_groups[_open].Id].Bounds);
     }
     /// <inheritdoc />
     public override void Dispose()
     {
         try { base.Dispose(); }
-        finally { if (IsDisposed) { _overlays.Closed -= PopupClosed; AttachmentChanged -= Attachment; } }
+        finally { if (IsDisposed) { GroupsAreCurrent = null; _overlays.Closed -= PopupClosed; AttachmentChanged -= Attachment; } }
     }
     internal sealed class MoreTrigger(MenuBar bar) : IconButton(UiSymbol.More, "Меню · F10")
     {
@@ -145,6 +237,7 @@ public sealed class MenuBar : ElementList, IMenu, IUiFrameParticipant, IUiInputO
         internal float RevealProgress => bar.RevealProgress;
         protected override void Activate(IInputContext context)
         {
+            if (!bar.CanUseGroups) return;
             if (bar._pinned || bar.IsMenuOpen) { bar.CloseMenu(); context.Focus(this); }
             else
             {
@@ -153,21 +246,25 @@ public sealed class MenuBar : ElementList, IMenu, IUiFrameParticipant, IUiInputO
             }
         }
     }
-    private sealed class Heading(MenuBar bar, int index, string label) : Button(label)
+    private sealed class Heading(MenuBar bar, string id, string label) : Button(label)
     {
         public override bool Focusable => bar.IsExpanded;
         protected override float ThemeBorderWidth => 0;
         protected override Thickness ThemePadding => new(9, 6, 9, 6);
         public override bool HandleInput(UiInput input, IInputContext context)
         {
-            if (input.Kind == InputKind.PointerMove && bar.IsMenuOpen && bar._open != index) { bar.OpenGroup(bar._groups[index].Id, context); return true; }
-            if (input.Kind == InputKind.KeyDown && input.Key is UiKey.Down or UiKey.Up) { bar.OpenGroup(bar._groups[index].Id, context); return true; }
+            if (!bar.CanUseGroups) return false;
+            if (input.Kind == InputKind.PointerMove && bar.IsMenuOpen && !bar.IsGroupOpen(id)) { bar.OpenGroup(id, context); return true; }
+            if (input.Kind == InputKind.KeyDown && input.Key is UiKey.Down or UiKey.Up) { bar.OpenGroup(id, context); return true; }
             if (input.Kind == InputKind.KeyDown && input.Key is UiKey.Right or UiKey.Left)
-            { context.Focus(bar.Children[1 + (index + (input.Key == UiKey.Right ? 1 : bar._groups.Length - 1)) % bar._groups.Length]); return true; }
+            { context.Focus(bar.Children[1 + (bar.IndexOfGroup(id) + (input.Key == UiKey.Right ? 1 : bar._groups.Length - 1)) % bar._groups.Length]); return true; }
             return base.HandleInput(input, context);
         }
         protected override void Activate(IInputContext context)
-        { if (bar._open == index && bar.IsMenuOpen) bar._overlays.Close(); else bar.OpenGroup(bar._groups[index].Id, context); }
+        {
+            if (!bar.CanUseGroups) return;
+            if (bar.IsGroupOpen(id)) bar._overlays.Close(); else bar.OpenGroup(id, context);
+        }
     }
     private sealed class Popup : ElementList
     {
@@ -175,7 +272,8 @@ public sealed class MenuBar : ElementList, IMenu, IUiFrameParticipant, IUiInputO
         {
             WindowRegion = WindowRegionRole.Client;
             var host = bar._overlays;
-            foreach (var action in actions) Add(new MenuItem(action, () => host.Close()));
+            Func<bool> canActivate = () => bar.CanUseGroups;
+            foreach (var action in actions) Add(new MenuItem(action, () => host.Close(), canActivate));
         }
         protected override BackdropMaterial? ThemeBackdrop => Theme.MenuBackdrop;
         protected override Color ThemeBackground => Backdrop == null ? Theme.Surface : Color.Transparent;

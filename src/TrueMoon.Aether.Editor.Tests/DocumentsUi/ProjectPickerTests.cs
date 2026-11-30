@@ -236,7 +236,7 @@ public sealed class ProjectPickerTests
         using var inspector = new EditorInspectorViewModel(h.Commands, preview);
         using var model = new EditorViewModel(new(new("empty", 0, []), false), new((_, _) => Task.CompletedTask, default), docs);
         var content = new VStack(); var overlays = new OverlayHost(content);
-        var header = new EditorHeaderView(model, docs, inspector, new EditorHeaderViewStyle(), new(overlays, "Editor", () => { }));
+        var header = HeaderFixture.CreateHeader(model, docs, inspector, new(overlays, "Editor", () => { }));
         var tools = new EditorDocumentView(docs, new EditorDocumentViewStyle(), compactHeader: true);
         content.WithChildren(header, tools); using var ui = DocumentUiFixture.Ui(overlays); ui.Update();
         header.Menu.OpenGroup("project", ui); ui.Update();

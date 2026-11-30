@@ -108,7 +108,12 @@ public sealed partial class EditorDiagnosticsViewModel : ViewModel, IDisposable
 
     /// <summary>Reports include retained history regardless of the active display filter.</summary>
     public EditorDiagnosticSnapshot Snapshot()
-    { VerifyOpen(); return new(Array.AsReadOnly(_records.Select(item => item.Record).ToArray()), _cursor, _gaps, _evicted, _truncated, CollectorAvailable) { PresentationLimits = _options, Health = _health, Processes = _processes, Presentation = _presentation }; }
+    {
+        VerifyOpen();
+        var presentation = BoundPresentation(ReadPresentation?.Invoke()) ?? _presentation;
+        return new(Array.AsReadOnly(_records.Select(item => item.Record).ToArray()), _cursor, _gaps, _evicted, _truncated, CollectorAvailable)
+            { PresentationLimits = _options, Health = _health, Processes = _processes, Presentation = presentation };
+    }
 
     /// <summary>Starts one explicit partial export. Existing files are never overwritten.</summary>
     public void Export()

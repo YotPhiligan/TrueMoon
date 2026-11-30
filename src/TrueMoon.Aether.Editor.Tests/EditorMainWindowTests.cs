@@ -22,6 +22,40 @@ namespace TrueMoon.Aether.Editor.Tests;
 public sealed class EditorMainWindowTests
 {
     [Fact]
+    public void ReplacingWindowContextRebindsRetainedEditorAndDisconnectsPriorModel()
+    {
+        using var original = new EditorMainWindowFixture();
+        using var replacement = new HeaderFixture();
+        original.Model.Select("switch");
+        replacement.Model.Select("green-cube");
+        var oldSubscribers = DocumentUiFixture.Subscribers(original.Model);
+        var newSubscribers = DocumentUiFixture.Subscribers(replacement.Model);
+        var window = original.Create();
+        using var ui = DocumentUiFixture.Ui(window);
+        ui.Update();
+        var editor = window.EditorView;
+        var red = editor.Entities["red-cube"];
+        Assert.True(DocumentUiFixture.Subscribers(original.Model) > oldSubscribers);
+
+        window.DataContext = replacement.Model;
+        ui.Update();
+        Assert.Same(editor, window.EditorView);
+        Assert.Same(replacement.Model, editor.DataContext);
+        Assert.Equal(oldSubscribers, DocumentUiFixture.Subscribers(original.Model));
+        Assert.Equal(replacement.Model.StatusText, editor.Status.Value);
+        Assert.Equal(ControlTone.Accent, editor.Entities["green-cube"].Tone);
+        Assert.Same(red, editor.Entities["red-cube"]);
+        DocumentUiFixture.Click(ui, red);
+        ui.Update();
+        Assert.Equal("red-cube", replacement.Model.SelectedId);
+        Assert.Equal("switch", original.Model.SelectedId);
+        Assert.Equal(ControlTone.Accent, red.Tone);
+
+        ui.Dispose();
+        Assert.Equal(newSubscribers, DocumentUiFixture.Subscribers(replacement.Model));
+    }
+
+    [Fact]
     public void Factory_OwnsOneEarlyEditorPerWindowEvenWhenNeverAttached()
     {
         using var h = new EditorMainWindowFixture();

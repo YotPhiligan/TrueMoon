@@ -330,6 +330,19 @@ Use `ui.MenuBar(overlays, groups)` to create a menu through the session's
 `IFactory<MenuBar, MenuBarArguments>`. It copies the ordered menu groups at
 creation and borrows the overlay host in the same UI tree.
 
+Use `.BindGroups(model, data => data.MenuGroups)` for a model that publishes
+a new read-only snapshot and raises `PropertyChanged`. The binding applies
+the latest snapshot on the UI owner thread. `MenuBar.SetGroups` retains
+headings by ID. Changing the active group closes its popup and restores focus
+to the menu button. Changes in other groups preserve the open popup and focus.
+
+From `1.2611.30.2-alpha`, use `.BindGroups(data => data.MenuGroups)` within typed
+view content to follow the current notifying `DataContext`. Replacing the
+context closes the open popup when the new snapshot is applied and restores
+focus to the menu button if it is enabled. Commands from the previous popup
+cannot run after replacement. A null context or an empty group snapshot leaves
+the menu button disabled.
+
 `TreeView.SetItems(source, describe)` projects typed data into immutable
 `TreeItem` rows. An optional `TreeRowDetail` supplies a nonnegative count
 that the stock presenter draws in its own trailing slot when it fits.

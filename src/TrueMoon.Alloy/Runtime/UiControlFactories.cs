@@ -5,6 +5,8 @@ using TrueMoon.Argentis.Painting;
 using TrueMoon.Argentis.Views;
 using System.Collections.Concurrent;
 using System.Collections.Frozen;
+using System.Diagnostics.CodeAnalysis;
+using System.Reflection;
 using TrueMoon.Argentis;
 
 namespace TrueMoon.Alloy.Runtime;
@@ -14,6 +16,7 @@ public sealed class UiControlFactories : IUiControlFactories
 {
     private static readonly FrozenDictionary<(Type Control, Type? Arguments), object> BuiltIn = CreateBuiltIns();
     private readonly ConcurrentDictionary<(Type Control, Type? Arguments), object> _factories = new();
+    private readonly ConcurrentDictionary<Type, UiControlActivation> _namedActivations = new();
 
 
 
@@ -29,12 +32,23 @@ public sealed class UiControlFactories : IUiControlFactories
 
     /// <inheritdoc />
     public TControl Create<TControl>() where TControl : Element =>
-        ((IFactory<TControl>)GetFactory((typeof(TControl), null))).Create()
-        ?? throw new InvalidOperationException($"The UI factory for '{typeof(TControl)}' returned no control.");
+        TryGetFactory((typeof(TControl), null), out var factory)
+            ? Require(((IFactory<TControl>)factory).Create())
+            : CreateDirect<TControl>(Type.EmptyTypes, []);
 
     /// <inheritdoc />
-    public TControl Create<TControl, TArguments>(TArguments arguments) where TControl : Element =>
-        ((IFactory<TControl, TArguments>)GetFactory((typeof(TControl), typeof(TArguments)))).Create(arguments)
+    public TControl Create<TControl, TArguments>(TArguments arguments) where TControl : Element
+    {
+        if (TryGetFactory((typeof(TControl), typeof(TArguments)), out var factory))
+            return Require(((IFactory<TControl, TArguments>)factory).Create(arguments));
+        if (typeof(TArguments) == typeof(UiArgument[]))
+            return (TControl)_namedActivations.GetOrAdd(typeof(TControl),
+                static control => UiControlActivation.For(control, typeof(UiArgument[]))).Create(null, arguments);
+        return CreateDirect<TControl>([typeof(TArguments)], [arguments]);
+    }
+
+    internal static TControl Require<TControl>(TControl? control) where TControl : Element =>
+        control
         ?? throw new InvalidOperationException($"The UI factory for '{typeof(TControl)}' returned no control.");
 
     private void Register((Type Control, Type? Arguments) key, object factory)
@@ -44,11 +58,19 @@ public sealed class UiControlFactories : IUiControlFactories
             throw new InvalidOperationException($"A UI factory for '{key.Control}' with arguments '{key.Arguments}' is already registered.");
     }
 
-    private object GetFactory((Type Control, Type? Arguments) key)
+    internal bool TryGetFactory((Type Control, Type? Arguments) key, [NotNullWhen(true)] out object? factory) =>
+        _factories.TryGetValue(key, out factory) || BuiltIn.TryGetValue(key, out factory);
+
+    private static TControl CreateDirect<TControl>(Type[] parameterTypes, object?[] arguments) where TControl : Element
     {
-        if (_factories.TryGetValue(key, out var factory) || BuiltIn.TryGetValue(key, out factory))
-            return factory;
-        throw new InvalidOperationException($"No UI factory is registered for '{key.Control}' with arguments '{key.Arguments}'.");
+        var controlType = typeof(TControl);
+        var constructor = controlType.IsAbstract ? null : controlType.GetConstructor(
+            BindingFlags.Public | BindingFlags.Instance | BindingFlags.ExactBinding, null, parameterTypes, null);
+        if (constructor is null)
+            throw new InvalidOperationException($"No UI factory or matching public constructor for '{controlType}'.");
+        if (!UiControlActivation.InitializesRequiredMembers(controlType, constructor))
+            throw new InvalidOperationException($"Cannot create UI control '{controlType}': the selected constructor must declare SetsRequiredMembers.");
+        return (TControl)ConstructorInvoker.Create(constructor).Invoke(arguments.AsSpan());
     }
 
     private static FrozenDictionary<(Type Control, Type? Arguments), object> CreateBuiltIns()

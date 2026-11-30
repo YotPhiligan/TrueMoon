@@ -1,4 +1,3 @@
-using System.ComponentModel;
 using System.Linq.Expressions;
 using TrueMoon.Argentis;
 using TrueMoon.Argentis.Bindings;
@@ -13,7 +12,7 @@ namespace TrueMoon.Aether.Editor.UI.Editing;
 public sealed partial class EditorInspectorView
 {
     private const string MaterialPrefix = "editor.materials";
-    private readonly MaterialContext _materialContext = new();
+    private readonly AssetPanelContext<IEditorMaterialsModel> _materialContext = new();
     private readonly List<InspectorRenderAssetChoice> _materialRows = [];
     private readonly List<InspectorRenderAssetChoice> _textureRows = [];
     private IReadOnlyList<InspectorRenderAssetChoice>? _shownMaterialRows, _shownTextureRows;
@@ -32,13 +31,18 @@ public sealed partial class EditorInspectorView
 
 
     private Element BuildMaterials(IUiBuildContext<IEditorInspectorViewModel> ui) => ui.Border(ui.VStack(
-        ui.Create(MaterialHeaderFactory.Instance).Named("MaterialsHeader")
+        ui.Create<ComponentHeader>().Named("MaterialsHeader")
             .WithRole(HeaderRole).SemanticId(MaterialPrefix).Value("Материалы")
             .OnClick(() => { if (CurrentMaterials is { } model) model.IsOpen = !model.IsOpen; }),
         ui.RichTextEditor(new() { IsReadOnly = true, WordWrap = true }).Named("MaterialsStatus")
             .WithRole(MaterialStatusRole).SemanticId(MaterialPrefix + ".status")
-            .Configure(status => { status.MinWidth = 0; status.MinHeight = 0; })
-            .Bind(RichTextEditor.TextProperty, _materialContext.Strings, text => text.StatusText),
+            .Configure(status =>
+            {
+                status.MinWidth = 0;
+                status.MinHeight = 0;
+                status.Bind(RichTextEditor.TextProperty, _materialContext, model => model.StatusText,
+                    static text => text.ReplaceLineEndings("\n"));
+            }),
         ui.VStack(
             ui.HStack(
                 MaterialCommand(ui, "Создать материал", "new", model => model.CanCreate, model =>
@@ -54,8 +58,14 @@ public sealed partial class EditorInspectorView
             ui.VStack(
                 ui.Text("Имя").WithRole(MetadataRole),
                 ui.RichTextEditor(MaterialNameReadOnly).Named("MaterialName").WithRole(MaterialNameRole).SemanticId(MaterialPrefix + ".name")
-                    .Configure(input => { input.AccessibleName = "Имя материала"; input.ColorRole = EditorColorRole.Text; input.MinWidth = 0; input.MinHeight = 0; })
-                    .BindTwoWay(RichTextEditor.TextProperty, _materialContext.Strings, text => text.Name),
+                    .Configure(input =>
+                    {
+                        input.AccessibleName = "Имя материала";
+                        input.ColorRole = EditorColorRole.Text;
+                        input.MinWidth = 0;
+                        input.MinHeight = 0;
+                        input.BindTwoWay(RichTextEditor.TextProperty, _materialContext, model => model.Name, MaterialNameConverter.Instance);
+                    }),
                 ui.Text("Модель: Unlit · цвет sRGB (0–1)").WithRole(MetadataRole),
                 ui.HStack(
                     MaterialNumber(ui, "R", "r", model => model.Red).Named("MaterialRed").Fill(),
@@ -89,7 +99,7 @@ public sealed partial class EditorInspectorView
 
     private UiControl<NumberBox, IEditorInspectorViewModel> MaterialNumber(IUiBuildContext<IEditorInspectorViewModel> ui,
         string prefix, string suffix, Expression<Func<IEditorMaterialsModel, string>> value) =>
-        ui.Create(MaterialNumberFactory.Instance, prefix).Configure(box =>
+        ui.Create<NumberBox, string>(prefix).Configure(box =>
         {
             box.Editor.WithRole(InputRole).BindTwoWay(TextBox.ValueProperty, _materialContext, value);
             box.Editor.SemanticId = MaterialPrefix + "." + suffix;
@@ -126,26 +136,23 @@ public sealed partial class EditorInspectorView
             static (row, item) => ((MaterialActionRow)row).Present(item.Name, false));
         this.MaterialsPanel.ObservePropertyChanged(_materialContext, (_, change) =>
         {
-            if (change.PropertyName is null or "" or nameof(IEditorMaterialsModel.Name) or nameof(IEditorMaterialsModel.StatusText))
-                _materialContext.Strings.Notify(change);
             if (change.PropertyName is null or "" or nameof(IEditorMaterialsModel.IsAvailable) or nameof(IEditorMaterialsModel.IsOpen) or
                 nameof(IEditorMaterialsModel.StatusText) or nameof(IEditorMaterialsModel.Items) or nameof(IEditorMaterialsModel.Textures) or
                 nameof(IEditorMaterialsModel.SelectedMaterialId) or nameof(IEditorMaterialsModel.CanEditFields) or
                 nameof(IEditorMaterialsModel.TextureId))
                 SynchronizeMaterials();
-        }, () =>
-        {
-            _materialContext.Strings.Notify(new(null));
-            SynchronizeMaterials();
-        },
-            UiSynchronization.AfterTreeChange);
+        }, SynchronizeMaterials, UiSynchronization.AfterTreeChange);
     }
 
     private static string MaterialDisplayName(InspectorRenderAssetChoice item) =>
         $"{item.Name.ReplaceLineEndings(" ")} · {item.Id.ToString("N")[..8]}";
 
-    private Element CreateMaterialRow(InspectorRenderAssetChoice item) => new MaterialActionRow(MaterialDisplayName(item),
-        $"{MaterialPrefix}.item.{item.Id:N}", () => OpenMaterial(item.Id), selected: item.Id == _shownMaterialId);
+    private Element CreateMaterialRow(InspectorRenderAssetChoice item)
+    {
+        var id = item.Id;
+        return new MaterialActionRow(MaterialDisplayName(item), $"{MaterialPrefix}.item.{id:N}",
+            () => OpenMaterial(id), selected: id == _shownMaterialId) { AssetId = id };
+    }
 
     private Element CreateTextureRow(InspectorRenderAssetChoice item) => new MaterialActionRow(item.Name,
         $"{MaterialPrefix}.texture.{item.Id:N}", () => SelectMaterialTexture(item.Id));
@@ -157,20 +164,20 @@ public sealed partial class EditorInspectorView
         this.MaterialsHeader.Expanded = model?.IsOpen == true;
         this.MaterialsStatus.IsVisible = !string.IsNullOrEmpty(model?.StatusText);
         var items = model?.Items;
-        var refreshRows = !ReferenceEquals(_shownMaterialRows, items);
-        if (refreshRows)
+        if (!ReferenceEquals(_shownMaterialRows, items))
         {
             _shownMaterialRows = items;
             _materialRows.Clear();
             if (items != null) _materialRows.AddRange(items);
+            this.MaterialsItems.RefreshItems();
         }
         if (_shownMaterialId != model?.SelectedMaterialId)
         {
             _shownMaterialId = model?.SelectedMaterialId;
             foreach (var field in _materialFields) field.Clear();
-            refreshRows = true;
+            foreach (var row in this.MaterialsItems.Items.OfType<MaterialActionRow>())
+                row.Highlight(row.AssetId == _shownMaterialId);
         }
-        if (refreshRows) this.MaterialsItems.RefreshItems();
         this.MaterialsEmpty.IsVisible = _materialRows.Count == 0 && string.IsNullOrEmpty(model?.StatusText);
         this.MaterialsList.IsVisible = _materialRows.Count != 0;
 
@@ -195,7 +202,7 @@ public sealed partial class EditorInspectorView
 
     private void OpenMaterial(Guid id)
     {
-        if (CurrentMaterials is not { } model) return;
+        if (CurrentMaterials is not { } model || !model.Items.Any(item => item.Id == id)) return;
         var wasDirty = model.HasDraft;
         model.Open(id);
         if (!wasDirty && model.SelectedMaterialId == id && model.HasDocument) RequestMaterialFocus(model);
@@ -334,35 +341,17 @@ public sealed partial class EditorInspectorView
         }
     }
 
-    private sealed class MaterialContext : IDataContext<IEditorMaterialsModel>
-    {
-        private IEditorMaterialsModel? _current;
-        public MaterialContext() => Strings = new(this);
-        public MaterialStrings Strings { get; }
-        public IEditorMaterialsModel? DataContext
-        {
-            get => _current;
-            set
-            {
-                if (ReferenceEquals(_current, value)) return;
-                _current = value;
-                DataContextChanged?.Invoke();
-            }
-        }
-        public event Action? DataContextChanged;
-    }
-
     // RichText uses LF internally; reading a catalog name must not rewrite its original line endings.
-    private sealed class MaterialStrings(MaterialContext context) : INotifyPropertyChanged
+    private sealed class MaterialNameConverter : ITwoWayValueConverter<string, string>
     {
-        public string Name
+        internal static readonly MaterialNameConverter Instance = new();
+        public string Convert(string value) => value.ReplaceLineEndings("\n");
+        public bool TryConvertBack(string value, out string sourceValue, out string? error)
         {
-            get => context.DataContext?.Name.ReplaceLineEndings("\n") ?? "";
-            set { if (context.DataContext is { } model) model.Name = value; }
+            sourceValue = value;
+            error = null;
+            return true;
         }
-        public string StatusText => context.DataContext?.StatusText.ReplaceLineEndings("\n") ?? "";
-        public event PropertyChangedEventHandler? PropertyChanged;
-        public void Notify(PropertyChangedEventArgs change) => PropertyChanged?.Invoke(this, change);
     }
 
     // A keyed row gets its button from the active UiSession registry when it is attached.
@@ -371,6 +360,7 @@ public sealed partial class EditorInspectorView
         private string _label;
         private bool _selected;
         private Button? _button;
+        internal Guid? AssetId { get; init; }
 
         internal MaterialActionRow(string label, string id, Action action, Action<Button>? configure = null, bool selected = false)
         {
@@ -388,22 +378,15 @@ public sealed partial class EditorInspectorView
         internal void Present(string label, bool selected)
         {
             _label = label;
+            if (_button != null) _button.Value = _button.AccessibleName = label;
+            Highlight(selected);
+        }
+
+        internal void Highlight(bool selected)
+        {
             _selected = selected;
-            if (_button == null) return;
-            _button.Value = label;
-            _button.AccessibleName = label;
-            _button.Tone = selected ? ControlTone.Accent : ControlTone.Neutral;
+            if (_button != null) _button.Tone = selected ? ControlTone.Accent : ControlTone.Neutral;
         }
     }
 
-    private static class MaterialHeaderFactory
-    {
-        internal static readonly IFactory<ComponentHeader> Instance = new Factory<ComponentHeader>(static () => new());
-    }
-
-    private sealed class MaterialNumberFactory : IFactory<NumberBox, string>
-    {
-        internal static readonly MaterialNumberFactory Instance = new();
-        public NumberBox Create(string arguments) => new(arguments);
-    }
 }

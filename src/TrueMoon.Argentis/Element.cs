@@ -329,7 +329,9 @@ public abstract class Element : PropertiesBase, IElement, IDisposable
         if (post == null) action();
         else post(() => { if (!_disposed && IsAttached && version == Volatile.Read(ref _attachmentVersion)) action(); });
     }
-    internal Action<Action> CaptureAttachmentDispatcher()
+    /// <summary>Captures the current UI queue on its owner thread. Posts may come from any thread.
+    /// Queued actions are skipped after this attachment ends.</summary>
+    public Action<Action> CaptureAttachmentDispatcher()
     {
         VerifyAccess();
         var post = _post ?? throw new InvalidOperationException("An attachment dispatcher requires an attached element.");

@@ -14,11 +14,6 @@ namespace TrueMoon.Aether.Editor.UI.Hierarchy;
 public sealed partial class EditorHierarchyView : View<IEditorHierarchyViewModel>, IEditorHierarchyView, IUiFrameParticipant
 {
     private static readonly UiProperty<string?> RenameIdProperty = new("RenameId", null, Invalidation.Layout);
-    private static readonly IFactory<AnchoredOverlay, (TreeView Tree, TextBox Editor)> RenameLayers =
-        new Factory<AnchoredOverlay, (TreeView Tree, TextBox Editor)>(static parts =>
-            new AnchoredOverlay(parts.Tree, parts.Editor, () => parts.Editor.Get(RenameIdProperty) is { } id
-                ? parts.Tree.GetItemLabelBounds(id) : null));
-
     private long _contextVersion;
     private bool _synchronizingItems;
     private bool _treeSyncPending;
@@ -42,26 +37,25 @@ public sealed partial class EditorHierarchyView : View<IEditorHierarchyViewModel
     {
         ArgumentNullException.ThrowIfNull(model);
         SemanticId = "editor.hierarchy";
-        InitializeEntityCommands();
         Content(model, ui =>
         {
-            var layout = new HierarchyLayout();
+            var layout = ui.Create<HierarchyLayout>().Element;
             var overlays = ui.OverlayHost(layout.Named<Element>("Layout")).Named("Overlays");
             layout.WithChildren(
                 ui.HStack(
                     ui.Text("ОБОЗРЕВАТЕЛЬ").Named("Title").Fill(),
-                    ui.Button("В корень").Named("RootButton").SemanticId("editor.hierarchy.move-to-root").WithCommand(_entityCommands["root"]))
+                    ui.Button("В корень").Named("RootButton").SemanticId("editor.hierarchy.move-to-root").WithCommand(data => data.EntityCommands["root"]))
                     .Configure(header => header.Spacing = 4),
                 ui.Text().Named("CaptionPart").BindText(data => data.Caption),
                 ui.HStack(
                     CreateActionIcon(ui, UiSymbol.Add, "Создать объект · Insert", "create")
-                        .Named("CreateButton").WithCommand(_entityCommands["create.empty"]),
+                        .Named("CreateButton").WithCommand(data => data.EntityCommands["create.empty"]),
                     CreateActionIcon(ui, UiSymbol.Cube, "Создать куб", "create-cube")
-                        .Named("CubeButton").WithCommand(_entityCommands["create.cube"]),
+                        .Named("CubeButton").WithCommand(data => data.EntityCommands["create.cube"]),
                     CreateActionIcon(ui, UiSymbol.Restore, "Дублировать ветвь · Ctrl+D", "duplicate")
-                        .Named("DuplicateButton").WithCommand(_entityCommands["duplicate"]),
+                        .Named("DuplicateButton").WithCommand(data => data.EntityCommands["duplicate"]),
                     CreateActionIcon(ui, UiSymbol.Delete, "Удалить ветвь с потомками · Delete", "delete")
-                        .Named("DeleteButton").WithCommand(_entityCommands["delete"]),
+                        .Named("DeleteButton").WithCommand(data => data.EntityCommands["delete"]),
                     CreateActionIcon(ui, UiSymbol.More, "Действия объекта · Shift+F10", "context")
                         .Named("ContextButton").OnClick(RequestContext))
                     .Named("Actions"),
@@ -72,13 +66,13 @@ public sealed partial class EditorHierarchyView : View<IEditorHierarchyViewModel
                         .SemanticId("editor.hierarchy.search")
                         .AccessibleName("Поиск по имени или ID · Enter следующее совпадение")
                         .MinWidth(0),
-                    ui.Button("Найти").Named("FindButton").SemanticId("editor.hierarchy.find").WithCommand(_entityCommands["find"]))
+                    ui.Button("Найти").Named("FindButton").SemanticId("editor.hierarchy.find").WithCommand(data => data.EntityCommands["find"]))
                     .Named("SearchRow"),
                 ui.Text().Named("Hint").BindText(data => data.Hint),
                 ui.RichTextEditor(new() { IsReadOnly = true, WordWrap = true }).Named("Error")
                     .Bind(RichTextEditor.TextProperty, data => data.ErrorText)
                     .Bind(UiProperties.Visible, data => data.HasError),
-                ui.ScrollViewer().Named("Scroll").Fill().Content(ui.Create(RenameLayers, (
+                ui.ScrollViewer().Named("Scroll").Fill().Content(RenameOverlay(
                     ui.TreeView()
                         .Named("Tree")
                         .SemanticId("editor.hierarchy.tree")
@@ -97,9 +91,18 @@ public sealed partial class EditorHierarchyView : View<IEditorHierarchyViewModel
                         .Bind(UiProperties.Visible, data => data.IsRenaming)
                         .Bind(UiProperties.HasError, data => data.HasRenameError)
                         .Bind(UiProperties.ErrorMessage, data => data.RenameError)
-                        .Bind(RenameIdProperty, data => data.RenameId).Element))));
+                        .Bind(RenameIdProperty, data => data.RenameId).Element)));
 
             return overlays;
+
+            UiControl<AnchoredOverlay, IEditorHierarchyViewModel> RenameOverlay(TreeView tree, TextBox editor)
+            {
+                Rect? Anchor() => editor.Get(RenameIdProperty) is { } id ? tree.GetItemLabelBounds(id) : null;
+                return ui.Create<AnchoredOverlay>(
+                    UiArgument.Named("content", tree),
+                    UiArgument.Named("overlay", editor),
+                    UiArgument.Named("anchor", (Func<Rect?>)Anchor));
+            }
         });
     }
 
@@ -127,7 +130,6 @@ public sealed partial class EditorHierarchyView : View<IEditorHierarchyViewModel
         RequestContextClose();
         this.Tree.CancelMove();
         SynchronizeItems();
-        RefreshEntityCommands(null);
         if (DataContext == null)
         {
             this.NameEditor.IsVisible = this.Error.IsVisible = false;
@@ -148,7 +150,12 @@ public sealed partial class EditorHierarchyView : View<IEditorHierarchyViewModel
         }
         if (input.Kind == InputKind.KeyDown && input.Key == UiKey.F2 && this.Tree.IsFocused)
         {
-            _entityCommands["rename"].Execute(); SynchronizeRenameFocus(context);
+            if (DataContext is { } current && current.EntityCommands["rename"].CanExecute)
+            {
+                current.EntityCommands["rename"].Execute();
+                _pendingRenameFocus = current.IsRenaming;
+                SynchronizeRenameFocus(context);
+            }
             return true;
         }
         if (HandleEntityInput(input, context)) return true;
@@ -164,7 +171,6 @@ public sealed partial class EditorHierarchyView : View<IEditorHierarchyViewModel
     }
     private void Changed(PropertyChangedEventArgs args)
     {
-        RefreshEntityCommands(args.PropertyName);
         var all = string.IsNullOrEmpty(args.PropertyName);
         if (all || args.PropertyName is nameof(IEditorHierarchyViewModel.SnapshotVersion) or nameof(IEditorHierarchyViewModel.SelectedId) or nameof(IEditorHierarchyViewModel.CanMove)) RequestContextClose();
         if (all || args.PropertyName == nameof(IEditorHierarchyViewModel.SnapshotVersion))

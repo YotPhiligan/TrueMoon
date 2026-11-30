@@ -10,12 +10,16 @@ public sealed class MenuItem : Button
 {
     private readonly MenuAction _action;
     private readonly Action _dismiss;
+    private readonly Func<bool>? _canActivate;
     /// <summary>Creates a row.</summary>
     /// <param name="action">Borrowed command declaration.</param><param name="dismiss">Closes its owning popup before execution.</param>
-    public MenuItem(MenuAction action, Action dismiss) : base(action?.Text ?? throw new ArgumentNullException(nameof(action)))
+    public MenuItem(MenuAction action, Action dismiss) : this(action, dismiss, null) { }
+
+    internal MenuItem(MenuAction action, Action dismiss, Func<bool>? canActivate)
+        : base(action?.Text ?? throw new ArgumentNullException(nameof(action)))
     {
         ArgumentNullException.ThrowIfNull(action.Command); ArgumentNullException.ThrowIfNull(dismiss);
-        _action = action; _dismiss = dismiss; AccessibleName = action.Text; WindowRegion = WindowRegionRole.Client;
+        _action = action; _dismiss = dismiss; _canActivate = canActivate; AccessibleName = action.Text; WindowRegion = WindowRegionRole.Client;
         IsEnabled = action.Command.CanExecute; action.Command.CanExecuteChanged += Availability;
     }
     /// <summary>Gets stable action identity.</summary>
@@ -42,7 +46,13 @@ public sealed class MenuItem : Button
     internal string Shortcut => _action.Shortcut;
     internal float ShortcutWidth { get; private set; }
     /// <inheritdoc />
-    protected override void Activate(IInputContext context) { if (!_action.Command.CanExecute) return; var command = _action.Command; _dismiss(); command.Execute(); }
+    protected override void Activate(IInputContext context)
+    {
+        if (_canActivate?.Invoke() == false || !_action.Command.CanExecute) return;
+        var command = _action.Command;
+        _dismiss();
+        if (_canActivate?.Invoke() != false) command.Execute();
+    }
     /// <inheritdoc />
     public override void Dispose() { try { base.Dispose(); } finally { if (IsDisposed) _action.Command.CanExecuteChanged -= Availability; } }
 }

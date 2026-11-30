@@ -4,6 +4,7 @@ using TrueMoon.Argentis.Styling;
 using TrueMoon.Aether.Editor.Tests.Documents;
 using TrueMoon.Aether.Editor.Tests.DocumentsUi;
 using TrueMoon.Aether.Editor.UI.Editing;
+using TrueMoon.Aether.Editor.Tooling.Editing;
 using TrueMoon.Alloy.Rendering.Skia;
 using TrueMoon.Alloy.Runtime;
 using SkiaSharp;
@@ -14,6 +15,87 @@ namespace TrueMoon.Aether.Editor.Tests.Editing;
 
 public sealed class EditorTransformViewTests
 {
+    [Fact]
+    public void ReplacingContextKeepsFocusedEditorsAndReleasesOldFieldObservers()
+    {
+        using var first = new EditingFixture();
+        using var second = new EditingFixture();
+        var originalField = first.Field("x");
+        var replacementField = second.Field("x");
+        originalField.Value = "14";
+        replacementField.Value = "27";
+        var originalModelSubscribers = DocumentUiFixture.Subscribers(first.Model);
+        var originalFieldSubscribers = DocumentUiFixture.Subscribers(originalField);
+        var replacementModelSubscribers = DocumentUiFixture.Subscribers(second.Model);
+        var replacementFieldSubscribers = DocumentUiFixture.Subscribers(replacementField);
+        var view = new EditorTransformView(first.Model, new EditorTransformViewStyle());
+        using var ui = DocumentUiFixture.Ui(view);
+        ui.Update();
+        var editors = view.Fields.ToArray();
+        var input = view.Fields["x"];
+        var apply = view.Apply;
+        ui.Focus(input);
+        Assert.Equal("14", input.Value);
+        Assert.True(DocumentUiFixture.Subscribers(originalField) > originalFieldSubscribers);
+        originalField.Value = "18";
+
+        view.DataContext = second.Model;
+        Assert.Equal(originalFieldSubscribers, DocumentUiFixture.Subscribers(originalField));
+        Assert.True(DocumentUiFixture.Subscribers(replacementField) > replacementFieldSubscribers);
+        Assert.Same(input, ui.FocusedElement);
+        Assert.Equal("27", input.Value);
+        ui.Update();
+        Assert.All(editors, pair => Assert.Same(pair.Value, view.Fields[pair.Key]));
+        Assert.Same(apply, view.Apply);
+        Assert.Same(input, ui.FocusedElement);
+        Assert.Equal("27", input.Value);
+        Assert.Equal(originalModelSubscribers, DocumentUiFixture.Subscribers(first.Model));
+
+        ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.A, Control: true));
+        ui.HandleInput(new(InputKind.Text, Text: "31"));
+        Assert.Equal("31", replacementField.Value);
+        Assert.Equal("18", originalField.Value);
+        ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.Enter, Control: true));
+        Assert.Equal(31, DocumentData.X(second.Owner.Document.Read().Content!));
+        Assert.Equal(4, DocumentData.X(first.Owner.Document.Read().Content!));
+
+        view.DataContext = null;
+        ui.Update();
+        Assert.Empty(view.Fields);
+        Assert.True(input.IsDisposed);
+        Assert.False(view.IsEnabled);
+        Assert.Equal(replacementModelSubscribers, DocumentUiFixture.Subscribers(second.Model));
+        Assert.Equal(replacementFieldSubscribers, DocumentUiFixture.Subscribers(replacementField));
+    }
+
+    [Fact]
+    public void ContextReplacementReusesMatchingKeysWhenFieldsMoveOrDisappear()
+    {
+        using var first = new EditingFixture();
+        using var second = new EditingFixture();
+        using var original = new ProjectedTransformModel(first, "x", "y");
+        using var replacement = new ProjectedTransformModel(second, "z", "x");
+        var removedField = original.Fields.Single(source => source.Key == "y");
+        var removedBaseline = DocumentUiFixture.Subscribers(removedField);
+        var view = new EditorTransformView(original, new EditorTransformViewStyle());
+        using var ui = DocumentUiFixture.Ui(view);
+        ui.Update();
+        var x = view.Fields["x"];
+        var y = view.Fields["y"];
+        ui.Focus(x);
+
+        view.DataContext = replacement;
+        Assert.Equal(removedBaseline, DocumentUiFixture.Subscribers(removedField));
+        ui.Update();
+
+        Assert.Equal(2, view.Fields.Count);
+        Assert.Same(x, view.Fields["x"]);
+        Assert.Same(x, ui.FocusedElement);
+        Assert.True(y.IsDisposed);
+        Assert.DoesNotContain("y", view.Fields.Keys);
+        Assert.True(view.Fields["z"].Bounds.Y < x.Bounds.Y);
+    }
+
     [Fact]
     public void TwoWayInputs_CommitAndCancelThroughButtonsAndShowFieldValidation()
     {
@@ -144,6 +226,20 @@ public sealed class EditorTransformViewTests
         else Assert.Null(ownerCleanup);
         Assert.Equal(1, resource.Disposals); Assert.True(unpublished.IsDisposed);
         test.Field("x").Value = "71"; test.Model.Apply(); Assert.Equal(71, DocumentData.X(test.Owner.Document.Read().Content!)); Assert.False(test.Owner.Commands.Read().Closed);
+    }
+
+    private sealed class ProjectedTransformModel : EditorInspectorViewModel, IEditorInspectorViewModel
+    {
+        private readonly IReadOnlyList<TransformField> _visibleFields;
+
+        internal ProjectedTransformModel(EditingFixture fixture, params string[] keys)
+            : base(fixture.Owner.Commands, fixture.Preview)
+        {
+            _visibleFields = keys.Select(key => Fields.Single(source => source.Key == key)).ToArray();
+            Refresh(DocumentData.Child.Value.ToString());
+        }
+
+        IReadOnlyList<TransformField> IEditorInspectorViewModel.Fields => _visibleFields;
     }
 
     private sealed class FailingStyle(Action<EditorTransformView> capture, Exception failure) : IViewStyle<EditorTransformView>

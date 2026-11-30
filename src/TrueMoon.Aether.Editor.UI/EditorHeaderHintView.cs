@@ -10,5 +10,20 @@ internal sealed class EditorHeaderHintView : View<string>
             new EditorHeaderHintView(text), EditorHeaderHintViewStyle.Default));
 
     internal EditorHeaderHintView(string text) => Content(text, ui =>
-        ui.Text(text).Wrap().LineSpacing(2).Configure(label => label.MaxWidth = 560));
+        ui.Text(DataContext ?? "").Wrap().LineSpacing(2).Configure(label =>
+        {
+            label.MaxWidth = 560;
+            label.AttachmentChanged += OnAttachment;
+
+            void Synchronize() => label.Value = DataContext ?? "";
+            void OnAttachment()
+            {
+                if (label.IsAttached)
+                {
+                    DataContextChanged += Synchronize;
+                    Synchronize();
+                }
+                else DataContextChanged -= Synchronize;
+            }
+        }));
 }

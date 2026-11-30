@@ -202,6 +202,37 @@ public sealed class InspectorNumericGestureTests
     }
 
     [Fact]
+    public void ReplacingInspectorModelCancelsDragInOldModelAndKeepsTheFocusedEditor()
+    {
+        using var test = new NumericInspectorFixture();
+        using var replacement = new InspectorFixture();
+        var original = test.Field("sx");
+        var next = replacement.Property(DocumentData.Transform, "sx");
+        original.Value = "02.0";
+        next.Value = "3.00";
+        test.Drain();
+        var box = test.Transform.Scale.First;
+        var results = new List<NumericGestureResult>();
+        box.GestureEnded += results.Add;
+        var start = test.Start(box);
+        test.Ui.HandleInput(new(InputKind.PointerMove, start.X + 4, start.Y));
+        test.Drain();
+        Assert.Equal("2.01", original.Value);
+
+        test.View.DataContext = replacement.Model;
+        Assert.False(box.IsDragging);
+        Assert.Equal(NumericGestureResult.Cancelled, Assert.Single(results));
+        Assert.Equal("02.0", original.Value);
+        Assert.Equal("3.00", next.Value);
+        test.Drain();
+        Assert.Same(box, test.Transform.Scale.First);
+        Assert.Same(box.Editor, test.Ui.FocusedElement);
+        Assert.Equal("3.00", box.Editor.Value);
+        Assert.Equal(0, test.Owner.Owner.Document.Read().Content!.UndoCount);
+        Assert.Equal(0, replacement.Owner.Document.Read().Content!.UndoCount);
+    }
+
+    [Fact]
     public void DisposalDuringLinkedDrag_RollsBackOwnedGestureAndLeavesBorrowedModelUsable()
     {
         using var test = new NumericInspectorFixture(); test.Field("sx").Value = "02.0"; test.Owner.Model.ScaleLinked = true; test.Drain();

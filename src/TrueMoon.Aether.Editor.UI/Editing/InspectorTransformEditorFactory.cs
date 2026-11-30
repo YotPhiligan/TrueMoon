@@ -15,18 +15,18 @@ internal static class InspectorTransformEditorFactory
     {
         var editor = new TransformEditor().WithRole(StackRole);
         ConfigureAction(editor.ResetPosition).WithRole(ResetRole).Bind(UiProperties.Enabled, context, p => p.CanResetPosition)
-            .OnClick(() => model.ResetTransformGroup(TransformGroup.Position));
+            .OnClick(() => context.DataContext?.ResetTransformGroup(TransformGroup.Position));
         ConfigureAction(editor.ResetRotation).WithRole(ResetRole).Bind(UiProperties.Enabled, context, p => p.CanResetRotation)
-            .OnClick(() => model.ResetTransformGroup(TransformGroup.Rotation));
+            .OnClick(() => context.DataContext?.ResetTransformGroup(TransformGroup.Rotation));
         ConfigureAction(editor.ResetScale).WithRole(ResetRole).Bind(UiProperties.Enabled, context, p => p.CanResetScale)
-            .OnClick(() => model.ResetTransformGroup(TransformGroup.Scale));
+            .OnClick(() => context.DataContext?.ResetTransformGroup(TransformGroup.Scale));
         editor.Degrees.WithRole(BooleanRole).BindTwoWay(CheckBox.IsCheckedProperty, context, p => p.AnglesInDegrees)
             .Bind(UiProperties.Enabled, context, p => p.CanChangeAngleUnits);
         editor.Rotation.Label.BindText(context, p => p.RotationLabel);
         editor.LinkScale.WithRole(BooleanRole).BindTwoWay(CheckBox.IsCheckedProperty, context, p => p.ScaleLinked)
             .Bind(UiProperties.Enabled, context, p => p.CanLinkScale);
         var details = new VStack().WithRole(StackRole).Configure(panel => panel.IsVisible = false);
-        var fields = new List<Field>(9);
+        var fields = new List<InspectorFieldBinding<TransformField>>(9);
         Configure(editor.Position, ["x", "y", "z"]);
         Configure(editor.Rotation, ["pitch", "yaw", "roll"]);
         Configure(editor.Scale, ["sx", "sy", "sz"]);
@@ -50,27 +50,29 @@ internal static class InspectorTransformEditorFactory
                         .Bind(NumberBox.MaximumProperty, context, p => p.RotationMaximum);
                 }
                 else if (property.Key is "sx" or "sy" or "sz") boxes[i].Step = .01;
-                InspectorPropertyEditorFactory.ConnectNumericGesture(model, boxes[i], property);
+                var binding = new InspectorFieldBinding<TransformField>(model, property);
+                InspectorPropertyEditorFactory.ConnectNumericGesture(binding, boxes[i]);
+                boxes[i].Bind(UiProperties.AccessibleName, binding, p => p.NumericGestureHint);
                 var input = boxes[i].Editor.WithRole(InputRole)
                     .SemanticId($"editor.inspector.transform.{component.Id.Value:N}.{property.Key}")
-                    .BindTwoWay(TextBox.ValueProperty, property, p => p.DisplayValue)
-                    .Bind(UiProperties.AccessibleName, property, p => p.InputAccessibleName)
-                    .Bind(UiProperties.Enabled, property, p => p.CanWrite);
+                    .BindTwoWay(TextBox.ValueProperty, binding, p => p.DisplayValue)
+                    .Bind(UiProperties.AccessibleName, binding, p => p.InputAccessibleName)
+                    .Bind(UiProperties.Enabled, binding, p => p.CanWrite);
                 input.MinHeight = 0;
                 boxes[i].Prefix.WithRole(VectorLabelRole);
                 var reset = Action(UiSymbol.Undo, "Сбросить " + component.Title + " · " + property.Label + " к наследуемому значению или умолчанию")
-                    .Bind(UiProperties.AccessibleName, property, p => p.ResetAccessibleName)
-                    .WithRole(ResetRole).Bind(UiProperties.Enabled, property, p => p.CanReset).OnClick(() => model.ResetProperty(property));
-                var source = new Text().WithRole(MetadataRole).BindText(property, p => p.SourceText);
+                    .Bind(UiProperties.AccessibleName, binding, p => p.ResetAccessibleName)
+                    .WithRole(ResetRole).Bind(UiProperties.Enabled, binding, p => p.CanReset).OnClick(binding.Reset);
+                var source = new Text().WithRole(MetadataRole).BindText(binding, p => p.SourceText);
                 reset.IsVisible = false; source.IsVisible = false;
                 var cell = cells[i].WithRole(StackRole);
                 details.Add(new HStack().WithRole(RowRole).WithChildren(reset,
-                    new Text().WithRole(LabelRole).BindText(property, p => p.DisplayLabel).Configure(x => x.VerticalAlignment = LayoutAlignment.Center), source));
-                fields.Add(new(new(property, cell, input, null, reset, source), boxes[i]));
+                    new Text().WithRole(LabelRole).BindText(binding, p => p.DisplayLabel).Configure(x => x.VerticalAlignment = LayoutAlignment.Center), source));
+                binding.Initialize(new(property, cell, input, null, reset, source), boxes[i]);
+                fields.Add(binding);
             }
         }
     }
 
-    internal sealed record Parts(TransformEditor Editor, VStack Details, IReadOnlyList<Field> Fields);
-    internal sealed record Field(InspectorPropertyControls Controls, NumberBox Number);
+    internal sealed record Parts(TransformEditor Editor, VStack Details, IReadOnlyList<InspectorFieldBinding<TransformField>> Fields);
 }

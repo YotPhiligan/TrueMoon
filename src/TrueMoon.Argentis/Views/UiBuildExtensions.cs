@@ -68,6 +68,27 @@ public static class UiBuildExtensions
             ui.Create<IconButton, (UiSymbol Symbol, string Name)>((symbol, name));
     }
 
+    extension<TData>(UiControl<MenuBar, TData> menu)
+    {
+        /// <summary>Updates the retained menu from snapshots published by a borrowed notifying model.</summary>
+        public UiControl<MenuBar, TData> BindGroups<TSource>(TSource source, Func<TSource, IReadOnlyList<MenuGroup>> selector)
+            where TSource : class, INotifyPropertyChanged
+        {
+            ArgumentNullException.ThrowIfNull(source);
+            ArgumentNullException.ThrowIfNull(selector);
+            var bar = menu.Element;
+            IReadOnlyList<MenuGroup>? applied = null;
+            bar.ObserveState(() =>
+            {
+                var snapshot = selector(source);
+                if (ReferenceEquals(snapshot, applied)) return;
+                bar.SetGroups(snapshot);
+                applied = snapshot;
+            }, UiSynchronization.AfterTreeChange, source);
+            return menu;
+        }
+    }
+
     extension<TData>(IUiBuildContext<TData> ui) where TData : class, INotifyPropertyChanged
     {
         /// <summary>Composes a slot for the model selected from the parent's live data context.</summary>
@@ -81,6 +102,34 @@ public static class UiBuildExtensions
         {
             var context = ui.DataContext ?? throw new InvalidOperationException("BindContent requires typed view content.");
             return ui.Adopt<ContentControl>(new BoundViewSlot<TData, TModel>(context, selector));
+        }
+    }
+
+    extension<TData>(UiControl<MenuBar, TData> menu) where TData : class, INotifyPropertyChanged
+    {
+        /// <summary>Binds menu snapshots to the current data context. A null context clears the groups.</summary>
+        public UiControl<MenuBar, TData> BindGroups(Func<TData, IReadOnlyList<MenuGroup>> selector)
+        {
+            ArgumentNullException.ThrowIfNull(selector);
+            var context = menu.Context;
+            var bar = menu.Element;
+            var presented = context.DataContext;
+            IReadOnlyList<MenuGroup>? applied = null;
+
+            bar.GroupsAreCurrent = () => ReferenceEquals(presented, context.DataContext);
+            bar.ObservePropertyChanged(context, (_, _) => Synchronize(), Synchronize, UiSynchronization.AfterTreeChange);
+            return menu;
+
+            void Synchronize()
+            {
+                var source = context.DataContext;
+                var snapshot = source is null ? Array.Empty<MenuGroup>() : selector(source);
+                if (!ReferenceEquals(presented, source)) bar.CloseMenu();
+                else if (ReferenceEquals(snapshot, applied)) return;
+                bar.SetGroups(snapshot);
+                presented = source;
+                applied = snapshot;
+            }
         }
     }
 

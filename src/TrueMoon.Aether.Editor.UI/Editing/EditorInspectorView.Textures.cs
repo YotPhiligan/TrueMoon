@@ -13,17 +13,14 @@ public sealed partial class EditorInspectorView
     private const string TexturePrefix = "editor.textures";
     private static readonly RichTextEditorOptions TextureEditable = new() { AcceptsReturn = false };
     private static readonly RichTextEditorOptions TextureReadOnly = TextureEditable with { IsReadOnly = true };
-    private readonly TextureContext _textureContext = new();
+    private readonly AssetPanelContext<IEditorTexturesModel> _textureContext = new();
     private readonly List<InspectorTexture> _projectTextureRows = [];
     private IReadOnlyList<InspectorTexture>? _shownProjectTextures;
-    private long _shownTextureGeneration;
-    private long _textureRowGeneration;
-    private IEditorTexturesModel? _shownTextureModel;
     private InspectorTexture? _shownProjectTexture;
     internal static ViewStyleRole<RichTextEditor> TextureMetadataRole { get; } = new("InspectorTextureMetadata");
 
     private Element BuildTextures(IUiBuildContext<IEditorInspectorViewModel> ui) => ui.Border(ui.VStack(
-        ui.Create(MaterialHeaderFactory.Instance).Named("TexturesHeader").WithRole(HeaderRole).SemanticId(TexturePrefix)
+        ui.Create<ComponentHeader>().Named("TexturesHeader").WithRole(HeaderRole).SemanticId(TexturePrefix)
             .Value("Текстуры").OnClick(() => { if (CurrentTextures is { } model) model.IsOpen = !model.IsOpen; }),
         ui.RichTextEditor(TextureReadOnly).Named("TexturesStatus").SemanticId(TexturePrefix + ".status")
             .WithRole(MaterialStatusRole).Configure(ConfigureTextureText),
@@ -72,7 +69,7 @@ public sealed partial class EditorInspectorView
     private void PrepareTextures()
     {
         this.TexturesItems.BindItems(_projectTextureRows, CreateProjectTextureRow,
-            item => (item.Id, _textureRowGeneration),
+            static item => item.Id,
             (row, item) => ((TextureActionRow)row).Present(item, item.Id == _shownProjectTexture?.Id));
         this.TexturesPanel.ObservePropertyChanged(_textureContext, (_, change) =>
         {
@@ -83,15 +80,12 @@ public sealed partial class EditorInspectorView
         }, SynchronizeTextures, UiSynchronization.AfterTreeChange);
     }
 
-    private Element CreateProjectTextureRow(InspectorTexture item)
-    {
-        var generation = _textureRowGeneration;
-        return new TextureActionRow(item, item.Id == _shownProjectTexture?.Id, row =>
+    private Element CreateProjectTextureRow(InspectorTexture item) =>
+        new TextureActionRow(item, item.Id == _shownProjectTexture?.Id, row =>
         {
-            if (generation == _textureRowGeneration && CurrentTextures is { CanSelect: true } current)
+            if (CurrentTextures is { CanSelect: true } current && current.Items.Any(candidate => candidate.Id == row.Id))
                 current.Select(row.Id);
         });
-    }
 
     private void SynchronizeTextures()
     {
@@ -104,10 +98,6 @@ public sealed partial class EditorInspectorView
         var items = model?.Items;
         var selected = model?.Selected;
         var rows = this.TexturesItems;
-        var refreshRows = _shownTextureGeneration != _presentationGeneration || !ReferenceEquals(_shownTextureModel, model);
-        if (refreshRows) _textureRowGeneration++;
-        _shownTextureGeneration = _presentationGeneration;
-        _shownTextureModel = model;
         var selectionChanged = selected?.Id != _shownProjectTexture?.Id;
         var metadataChanged = !Equals(selected, _shownProjectTexture);
         _shownProjectTexture = selected;
@@ -117,9 +107,8 @@ public sealed partial class EditorInspectorView
             _shownProjectTextures = items;
             _projectTextureRows.Clear();
             if (items != null) _projectTextureRows.AddRange(items);
-            refreshRows = true;
+            rows.RefreshItems();
         }
-        if (refreshRows) rows.RefreshItems();
         if (selectionChanged)
             for (var i = 0; i < rows.Items.Count; i++)
             {
@@ -139,22 +128,6 @@ public sealed partial class EditorInspectorView
 
     private bool TextureTextHasFocus() => IsAttached && this.TexturesPanel.IsVisible &&
         (this.TextureNamePart.IsFocused || this.TexturePathPart.IsFocused);
-
-    private sealed class TextureContext : IDataContext<IEditorTexturesModel>
-    {
-        private IEditorTexturesModel? _current;
-        public IEditorTexturesModel? DataContext
-        {
-            get => _current;
-            set
-            {
-                if (ReferenceEquals(_current, value)) return;
-                _current = value;
-                DataContextChanged?.Invoke();
-            }
-        }
-        public event Action? DataContextChanged;
-    }
 
     private sealed class TextureActionRow : View
     {

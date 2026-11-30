@@ -20,7 +20,6 @@ public interface IEditorDocumentView : IView<IEditorDocumentViewModel>
 /// <summary>Retained document path/actions and an inline Save/Discard/Cancel decision, borrowing model/style.</summary>
 public sealed class EditorDocumentView : View<IEditorDocumentViewModel>, IEditorDocumentView, IUiInputObserver
 {
-    private readonly IEditorDocumentViewModel _model;
     private bool _shown;
     private Element? _previousFocus;
     private bool _toolsShown, _pathShown;
@@ -33,59 +32,53 @@ public sealed class EditorDocumentView : View<IEditorDocumentViewModel>, IEditor
     public EditorDocumentView(IEditorDocumentViewModel model, IViewStyle<EditorDocumentView> style, bool compactHeader = false)
     {
         ArgumentNullException.ThrowIfNull(model); ArgumentNullException.ThrowIfNull(style);
-        _model = model;
         CompactHeader = compactHeader;
         try
         {
-            model.Refresh();
-            if (compactHeader)
-            {
-                IsVisible = model.IsToolsVisible;
-                this.Bind(UiProperties.Visible, model, x => x.IsToolsVisible);
-            }
+            if (compactHeader) IsVisible = model.IsToolsVisible;
 
             Content(model, ui =>
             {
                 var path = ui.TextBox().Named("PathInput").SemanticId("editor.document.path")
-                    .BindValueTwoWay(model, x => x.RequestedPath)
-                    .Bind(UiProperties.Enabled, model, x => x.CanEditPath)
-                    .Bind(UiProperties.AccessibleName, model, x => x.PathInputLabel);
+                    .BindValueTwoWay(x => x.RequestedPath)
+                    .Bind(UiProperties.Enabled, x => x.CanEditPath)
+                    .Bind(UiProperties.AccessibleName, x => x.PathInputLabel);
                 var actions = (compactHeader
                     ? ui.HStack(path,
                         ui.Button("Продолжить").Named("ConfirmPath").SemanticId("editor.document.confirm-path")
-                            .Bind(UiProperties.Enabled, model, x => x.CanConfirmPath).OnClick(model.ConfirmPath),
-                        ui.Button("Отмена").Named("CancelPath").OnClick(model.CancelPath))
-                        .Bind(UiProperties.Visible, model, x => x.IsPathPromptOpen)
+                            .Bind(UiProperties.Enabled, x => x.CanConfirmPath).OnClick(() => DataContext?.ConfirmPath()),
+                        ui.Button("Отмена").Named("CancelPath").OnClick(() => DataContext?.CancelPath()))
+                        .Bind(UiProperties.Visible, x => x.IsPathPromptOpen)
                     : ui.HStack(ui.Text("Сцена:"), path,
                         Command(ui, DocumentCommand.New, "Новая", x => x.CanNew),
                         Command(ui, DocumentCommand.Open, "Открыть", x => x.CanOpen),
                         Command(ui, DocumentCommand.Save, "Сохранить", x => x.CanSave),
                         Command(ui, DocumentCommand.SaveAs, "Сохранить как", x => x.CanSaveAs),
                         Command(ui, DocumentCommand.Close, "Закрыть", x => x.CanClose),
-                        ui.Button("Отмена").Bind(UiProperties.Enabled, model, x => x.CanCancel).OnClick(model.Cancel)))
+                        ui.Button("Отмена").Bind(UiProperties.Enabled, x => x.CanCancel).OnClick(() => DataContext?.Cancel())))
                     .Named("Actions");
                 var title = ui.Text().Named("Title")
-                    .Bind(Text.ValueProperty, model, compactHeader ? x => x.PathPromptText : x => x.Title);
+                    .Bind(Text.ValueProperty, compactHeader ? x => x.PathPromptText : x => x.Title);
                 var content = ui.VStack(
                     compactHeader ? title.Element : actions.Element,
                     compactHeader ? actions.Element : title.Element,
-                    ui.Text().WithRole(EditorDocumentViewRoles.ScenesRoot).Bind(Text.ValueProperty, model, x => x.PathHint),
-                    ui.Text().Named("Error").Bind(Text.ValueProperty, model, x => x.ErrorText),
+                    ui.Text().WithRole(EditorDocumentViewRoles.ScenesRoot).Bind(Text.ValueProperty, x => x.PathHint),
+                    ui.Text().Named("Error").Bind(Text.ValueProperty, x => x.ErrorText),
                     ui.Border().Named("Decision").Content(ui.VStack(
-                        ui.Text().Bind(Text.ValueProperty, model, x => x.DecisionText),
+                        ui.Text().Bind(Text.ValueProperty, x => x.DecisionText),
                         ui.HStack(ui.Text("Путь сохранения:"),
-                            ui.TextBox().Named("SavePathInput").BindValueTwoWay(model, x => x.SavePathDraft)
+                            ui.TextBox().Named("SavePathInput").BindValueTwoWay(x => x.SavePathDraft)
                                 .SetValue(UiProperties.AccessibleName, "Сохранить новую сцену как"))
-                            .Bind(UiProperties.Visible, model, x => x.NeedsSavePath),
+                            .Bind(UiProperties.Visible, x => x.NeedsSavePath),
                         ui.HStack(
-                            ui.Button("Сохранить").Named("SaveChoice").OnClick(() => model.Choose(EditorDocumentCloseChoice.Save)),
-                            ui.Button("Не сохранять").Named("DiscardChoice").OnClick(() => model.Choose(EditorDocumentCloseChoice.Discard)),
-                            ui.Button("Отмена").Named("CancelChoice").OnClick(() => model.Choose(EditorDocumentCloseChoice.Cancel)))
+                            ui.Button("Сохранить").Named("SaveChoice").OnClick(() => DataContext?.Choose(EditorDocumentCloseChoice.Save)),
+                            ui.Button("Не сохранять").Named("DiscardChoice").OnClick(() => DataContext?.Choose(EditorDocumentCloseChoice.Discard)),
+                            ui.Button("Отмена").Named("CancelChoice").OnClick(() => DataContext?.Choose(EditorDocumentCloseChoice.Cancel)))
                             .WithRole(EditorDocumentViewRoles.Choices)))
-                        .Bind(UiProperties.Visible, model, x => x.AwaitingDecision));
+                        .Bind(UiProperties.Visible, x => x.AwaitingDecision));
                 if (compactHeader)
                     content.WithChildren(ui.Button("Закрыть").Named("DismissTools")
-                        .Bind(UiProperties.Visible, model, x => x.CanDismissTools).OnClick(model.CancelPath));
+                        .Bind(UiProperties.Visible, x => x.CanDismissTools).OnClick(() => DataContext?.CancelPath()));
                 return content;
             });
             this.WithViewStyle(style);
@@ -99,7 +92,20 @@ public sealed class EditorDocumentView : View<IEditorDocumentViewModel>, IEditor
         Button Command(IUiBuildContext<IEditorDocumentViewModel> ui, DocumentCommand command, string label,
             Expression<Func<IEditorDocumentViewModel, bool>> enabled)
             => ui.Button(label).SemanticId($"editor.document.command.{command}")
-                .Bind(UiProperties.Enabled, model, enabled).OnClick(() => model.Execute(command));
+                .Bind(UiProperties.Enabled, enabled).OnClick(() => DataContext?.Execute(command));
+    }
+
+    protected override void OnContentPrepared() =>
+        this.ObservePropertyChanged(this, (_, change) =>
+        {
+            if (string.IsNullOrEmpty(change.PropertyName) || change.PropertyName == nameof(IEditorDocumentViewModel.IsToolsVisible))
+                SynchronizePresentation();
+        }, SynchronizePresentation);
+
+    private void SynchronizePresentation()
+    {
+        IsEnabled = DataContext != null;
+        if (CompactHeader) IsVisible = DataContext?.IsToolsVisible == true;
     }
 
     /// <summary>Routes document shortcuts through the same model actions as buttons.</summary>
@@ -107,22 +113,22 @@ public sealed class EditorDocumentView : View<IEditorDocumentViewModel>, IEditor
     public bool HandleShortcut(UiInput input)
     {
         VerifyAccess();
-        if (input.Kind != InputKind.KeyDown) return false;
-        if (CompactHeader && _model.IsPathPromptOpen && input.Key == UiKey.Enter && !input.Control)
-        { _model.ConfirmPath(); return true; }
+        if (input.Kind != InputKind.KeyDown || DataContext is not { } model) return false;
+        if (CompactHeader && model.IsPathPromptOpen && input.Key == UiKey.Enter && !input.Control)
+        { model.ConfirmPath(); return true; }
         if (input.Key == UiKey.Escape)
         {
-            if (_model.AwaitingDecision) { _model.Choose(EditorDocumentCloseChoice.Cancel); return true; }
-            if (CompactHeader && _model.IsToolsVisible) { _model.CancelPath(); return true; }
+            if (model.AwaitingDecision) { model.Choose(EditorDocumentCloseChoice.Cancel); return true; }
+            if (CompactHeader && model.IsToolsVisible) { model.CancelPath(); return true; }
         }
         return EditorDocumentShortcuts.Find(input) is { } command && DispatchShortcut(command);
     }
 
     public bool DispatchShortcut(DocumentCommand command) =>
-        EditorDocumentShortcuts.Dispatch(command, _model, code =>
+        DataContext is { } model && EditorDocumentShortcuts.Dispatch(command, model, code =>
         {
-            if (CompactHeader && code != DocumentCommand.Close) _model.Request(code);
-            else _model.Execute(code);
+            if (CompactHeader && code != DocumentCommand.Close) model.Request(code);
+            else model.Execute(code);
         });
 
     /// <inheritdoc />
@@ -130,11 +136,11 @@ public sealed class EditorDocumentView : View<IEditorDocumentViewModel>, IEditor
     /// <inheritdoc />
     public bool PreviewInput(UiInput input, IInputContext context)
     {
-        if (!CompactHeader || !_model.IsToolsVisible || !IsVisible) return false;
+        if (!CompactHeader || DataContext is not { IsToolsVisible: true } model || !IsVisible) return false;
         if (input.Kind == InputKind.KeyDown && input.Key == UiKey.Escape) return HandleShortcut(input);
         if (input.Kind == InputKind.PointerDown && !Bounds.Contains(input.X, input.Y))
         {
-            if (!_model.AwaitingDecision) _model.CancelPath();
+            if (!model.AwaitingDecision) model.CancelPath();
             return true;
         }
         return false;
@@ -146,24 +152,27 @@ public sealed class EditorDocumentView : View<IEditorDocumentViewModel>, IEditor
     {
         VerifyAccess(); ArgumentNullException.ThrowIfNull(context);
         if (!IsAttached) return;
+        var model = DataContext;
         if (CompactHeader)
         {
-            if (IsVisible != _model.IsToolsVisible) return;
-            if (_model.IsToolsVisible && !_toolsShown) { _previousFocus = context.FocusedElement; _toolsShown = true; }
-            if (_model.AwaitingDecision && !_shown && context.TryFocus(this.CancelChoice))
+            var visible = model?.IsToolsVisible == true;
+            if (IsVisible != visible) return;
+            if (visible && !_toolsShown) { _previousFocus = context.FocusedElement; _toolsShown = true; }
+            if (model?.AwaitingDecision == true && !_shown && context.TryFocus(this.CancelChoice))
             { _shown = true; _pathShown = false; }
-            else if (_model.IsPathPromptOpen && !_pathShown && context.TryFocus(this.PathInput))
+            else if (model?.IsPathPromptOpen == true && !_pathShown && context.TryFocus(this.PathInput))
             { _pathShown = true; _shown = false; }
-            else if (!_model.IsToolsVisible && _toolsShown)
+            else if (!visible && _toolsShown)
             {
                 var target = _previousFocus; _previousFocus = null; _toolsShown = _pathShown = _shown = false;
                 if (target != null) context.TryFocus(target);
             }
             return;
         }
-        if (this.Decision.IsVisible != _model.AwaitingDecision) return; // Wait for queued visibility binding.
-        if (_model.AwaitingDecision && !_shown) _shown = context.TryFocus(this.CancelChoice);
-        else if (!_model.AwaitingDecision && _shown)
+        if (model == null) { _shown = false; _previousFocus = null; return; }
+        if (this.Decision.IsVisible != model.AwaitingDecision) return; // Wait for queued visibility binding.
+        if (model.AwaitingDecision && !_shown) _shown = context.TryFocus(this.CancelChoice);
+        else if (!model.AwaitingDecision && _shown)
         {
             if (!(_previousFocus is { } target && context.TryFocus(target)) && !context.TryFocus(this.PathInput)) return;
             _shown = false;

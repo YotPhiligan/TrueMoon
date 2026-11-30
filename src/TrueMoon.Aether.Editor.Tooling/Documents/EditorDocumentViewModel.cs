@@ -41,7 +41,13 @@ public sealed class EditorDocumentViewModel : ViewModel, IDisposable, IEditorDoc
     public EditorDocumentViewModel(EditorDocumentCommands commands) : this(commands, null, null) { }
 
     internal EditorDocumentViewModel(EditorDocumentCommands commands, EditorScenePlayback? playback, EditorInspectorViewModel? inspector)
-    { ArgumentNullException.ThrowIfNull(commands); _commands = commands; _playback = playback; _inspector = inspector; }
+    {
+        ArgumentNullException.ThrowIfNull(commands);
+        _commands = commands;
+        _playback = playback;
+        _inspector = inspector;
+        CopySnapshot();
+    }
 
     /// <summary>Gets/sets the input used by Open, SaveAs and first Save. Completion never replaces this draft.</summary>
     public string PathDraft { get => _path; set { VerifyOwner(); ArgumentNullException.ThrowIfNull(value); if (_path == value) return; SetProperty(ref _path, value, nameof(PathDraft)); if (_pathRequest is not (DocumentCommand.OpenProject or DocumentCommand.OpenBuild or DocumentCommand.ImportModel)) OnPropertyChanged(nameof(RequestedPath)); } }
@@ -188,6 +194,11 @@ public sealed class EditorDocumentViewModel : ViewModel, IDisposable, IEditorDoc
     public void Refresh()
     {
         VerifyOwner();
+        CopySnapshot();
+    }
+
+    private void CopySnapshot()
+    {
         var toolsVisible = IsToolsVisible; var confirm = CanConfirmPath; var dismiss = CanDismissTools; var promptText = PathPromptText;
         var next = _commands.Read(); var previous = _state; _state = next;
         if (!ReferenceEquals(previous?.Project, next.Project)) { OnPropertyChanged(nameof(Project)); OnPropertyChanged(nameof(ProjectName)); }

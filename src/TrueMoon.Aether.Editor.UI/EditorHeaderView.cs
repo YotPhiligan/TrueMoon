@@ -8,6 +8,7 @@ using TrueMoon.Argentis.Windows;
 using TrueMoon.Alloy.Runtime;
 using TrueMoon.Aether.Editor.UI.Documents;
 using TrueMoon.Argentis;
+using System.Collections.ObjectModel;
 
 namespace TrueMoon.Aether.Editor.UI;
 
@@ -25,8 +26,7 @@ public sealed record EditorHeaderArguments(OverlayHost Overlays, string Title, A
 /// <summary>Retained compact title content, borrowing presentation models and owning controls/subscriptions.</summary>
 public sealed class EditorHeaderView : View<IEditorHeaderViewModel>, IEditorHeaderView, IUiFrameParticipant, IUiInputObserver, IWindowHeaderActivity
 {
-    private static readonly IFactory<Element> Brands = new Factory<Element>(static () => new BrandMark());
-    private static readonly IFactory<Text, string> Captions = new Factory<Text, string>(static title => new CaptionText(title));
+    private static readonly IUiCommand InactiveCommand = new DelegateUiCommand(static () => { }, static () => false);
     /// <summary>Smallest laid-out header that shows the file group beside the caption; a narrower header keeps those commands in the menu.</summary>
     private const float WideHeaderWidth = 368;
     /// <summary>Height of the caption band this header fills, matching the title bar that hosts it.</summary>
@@ -54,40 +54,27 @@ public sealed class EditorHeaderView : View<IEditorHeaderViewModel>, IEditorHead
     private HeaderWidth _width = HeaderWidth.Wide;
     private bool _widthPending;
 
-    private readonly IEditorHeaderViewModel _model;
     private readonly OverlayHost _overlays;
 
     /// <summary>Gets the command shared by the Run icon and simulation menu.</summary>
-    public IUiCommand RunCommand => _model.RunCommand;
+    public IUiCommand RunCommand => DataContext?.RunCommand ?? InactiveCommand;
     /// <summary>Gets shared runtime commands by existing action identity.</summary>
-    public IReadOnlyDictionary<EditorCommand, IUiCommand> RuntimeCommands => _model.RuntimeCommands;
+    public IReadOnlyDictionary<EditorCommand, IUiCommand> RuntimeCommands =>
+        DataContext?.RuntimeCommands ?? ReadOnlyDictionary<EditorCommand, IUiCommand>.Empty;
     /// <summary>Gets shared document commands by existing action identity.</summary>
-    public IReadOnlyDictionary<DocumentCommand, IUiCommand> DocumentCommands => _model.DocumentCommands;
+    public IReadOnlyDictionary<DocumentCommand, IUiCommand> DocumentCommands =>
+        DataContext?.DocumentCommands ?? ReadOnlyDictionary<DocumentCommand, IUiCommand>.Empty;
     /// <inheritdoc />
     public bool NeedsFrame => _widthPending;
     /// <inheritdoc />
     public bool KeepsTitleBarActive => IsAttached &&
         (this.Menu.IsExpanded || this.Menu.IsMenuOpen || ReferenceEquals(_overlays.PopupOwner, this));
 
-    /// <summary>Compatibility constructor for direct composition with borrowed presentation services.</summary>
-    public EditorHeaderView(IEditorViewModel model, IEditorDocumentViewModel documents,
-        IEditorInspectorViewModel transform, IViewStyle<EditorHeaderView> style, EditorHeaderArguments arguments)
-        : this(model, documents, transform, style, arguments, null) { }
-
-    /// <summary>Compatibility constructor for direct composition including diagnostics.</summary>
-    public EditorHeaderView(IEditorViewModel model, IEditorDocumentViewModel documents,
-        IEditorInspectorViewModel transform, IViewStyle<EditorHeaderView> style, EditorHeaderArguments arguments,
-        IEditorDiagnosticsViewModel? diagnostics)
-        : this(CreateDirectModel(model, documents, transform, arguments, diagnostics), style, arguments.Overlays) { }
-
-    /// <summary>Composes a header with the model created for this window.</summary>
-    /// <remarks>The menu and command identities belong to this model for the lifetime of the header.</remarks>
-    public EditorHeaderView(IEditorHeaderViewModel model, IViewStyle<EditorHeaderView> style, OverlayHost overlays)
+    /// <summary>Composes a header with a borrowed model and overlay host from the same window.</summary>
+    public EditorHeaderView(IEditorHeaderViewModel model, OverlayHost overlays)
     {
         ArgumentNullException.ThrowIfNull(model);
-        ArgumentNullException.ThrowIfNull(style);
         ArgumentNullException.ThrowIfNull(overlays);
-        _model = model;
         _overlays = overlays;
         Content(model, ui => ui.Grid()
             .Configure(grid =>
@@ -99,39 +86,58 @@ public sealed class EditorHeaderView : View<IEditorHeaderViewModel>, IEditorHead
                 grid.AddColumn(GridLength.Pixel(SimulationWidth));
             })
             .Cell(0, 0, ui.HStack(
-                ui.Create(Brands).Named("BrandIcon"),
-                ui.MenuBar(overlays, model.MenuGroups)
+                ui.Create<BrandMark>().Element.Named<Element>("BrandIcon"),
+                ui.MenuBar(overlays, DataContext?.MenuGroups ?? [])
+                    .BindGroups(static data => data.MenuGroups)
                     .Named("Menu").Height(MenuStripHeight)
                     .Configure(menu =>
                     {
                         menu.VerticalAlignment = LayoutAlignment.Center;
                         menu.Margin = new Thickness(0, 0, CaptionGap, 0);
                     }),
-                ui.Create(Captions, model.Caption).Named("Caption").Fill()
-                    .Bind(Text.ValueProperty, model, data => data.Caption)
-                    .Bind(UiProperties.AccessibleName, model, data => data.CaptionDescription)
-                    .Bind(UiProperties.TooltipText, model, data => data.CaptionDescription)))
+                ui.Create<CaptionText, string>(DataContext?.Caption ?? "").Fill()
+                    .Configure(ObserveCaption)
+                    .Element.Named<Text>("Caption")))
             .Cell(0, 1, ui.Adopt(CreateFileGroup()))
             .Cell(0, 2, ui.HStack(
-                Action(ui, model.Run).Named("RunButton"),
-                Action(ui, model.Pause).Named("PauseButton"),
-                Action(ui, model.Stop).Named("StopButton")))
+                Action(ui, static data => data.Run).Named("RunButton"),
+                Action(ui, static data => data.Pause).Named("PauseButton"),
+                Action(ui, static data => data.Stop).Named("StopButton")))
             .Element);
-        this.WithViewStyle(style);
     }
 
-    private static EditorHeaderViewModel CreateDirectModel(IEditorViewModel model, IEditorDocumentViewModel documents,
-        IEditorInspectorViewModel transform, EditorHeaderArguments arguments, IEditorDiagnosticsViewModel? diagnostics)
+    private void ObserveCaption(CaptionText caption)
     {
-        ArgumentNullException.ThrowIfNull(arguments);
-        ArgumentNullException.ThrowIfNull(arguments.Overlays);
-        return new(model, documents, transform, new(arguments.Title, arguments.RequestClose), diagnostics);
+        void Synchronize()
+        {
+            var model = DataContext;
+            caption.Value = model?.Caption ?? "";
+            caption.AccessibleName = model?.CaptionDescription ?? "";
+            caption.TooltipText = caption.AccessibleName;
+        }
+
+        caption.ObservePropertyChanged(this, (_, _) => Synchronize(), Synchronize);
     }
 
     private static UiControl<IconButton, IEditorHeaderViewModel> Action(IUiBuildContext<IEditorHeaderViewModel> ui,
-        EditorUiAction action) =>
-        ui.IconButton(action.Icon, action.AccessibleLabel).Height(float.NaN).WithRole(EditorHeaderViewStyle.EditorHeaderAction)
-            .TooltipText(action.Hint).WithCommand(action.Command);
+        Func<IEditorHeaderViewModel, EditorUiAction> select)
+    {
+        var context = ui.DataContext!;
+        var initial = context.DataContext is { } model ? select(model) : null;
+        var control = ui.IconButton(initial?.Icon ?? UiSymbol.Info, initial?.AccessibleLabel ?? "Действие редактора")
+            .Height(float.NaN).WithRole(EditorHeaderViewStyle.EditorHeaderAction);
+        var button = control.Element;
+        return control.ObservePropertyChanged((_, _) => Synchronize(), Synchronize)
+            .WithCommand(data => select(data).Command);
+
+        void Synchronize()
+        {
+            var action = context.DataContext is { } data ? select(data) : null;
+            if (action != null) button.Symbol = action.Icon;
+            button.AccessibleName = action?.AccessibleLabel ?? "";
+            button.TooltipText = action?.Hint ?? "";
+        }
+    }
 
     /// <summary>Opens the slot that owns the file actions, so a width change swaps one branch for the next.</summary>
     private ConditionalContent<HeaderWidth> CreateFileGroup() =>
@@ -144,12 +150,12 @@ public sealed class EditorHeaderView : View<IEditorHeaderViewModel>, IEditorHead
     /// </remarks>
     private Element? CreateFileActions(HeaderWidth width) => width == HeaderWidth.Narrow ? null :
         BuildSubtree(ui => ui.HStack(
-                Action(ui, _model.Open)
+                Action(ui, static data => data.Open)
                     .SemanticId("editor.header.open-scene").NamedOptional("OpenButton"),
-                Action(ui, _model.Save)
+                Action(ui, static data => data.Save)
                     .SemanticId("editor.header.save-scene").NamedOptional("SaveButton"),
-                Action(ui, _model.Undo).NamedOptional("UndoButton"),
-                Action(ui, _model.Redo).NamedOptional("RedoButton"))
+                Action(ui, static data => data.Undo).NamedOptional("UndoButton"),
+                Action(ui, static data => data.Redo).NamedOptional("RedoButton"))
             .NamedOptional("FileActions")
             .Configure(actions => actions.Margin = new Thickness(CaptionGap, 0, SimulationGap, 0))
             .Element);
@@ -157,8 +163,7 @@ public sealed class EditorHeaderView : View<IEditorHeaderViewModel>, IEditorHead
     /// <inheritdoc />
     protected override void OnContentPrepared()
     {
-        this.ObserveState(_model.Refresh, _model.Sources);
-        AttachmentChanged += UpdateThemeSubscription;
+        ConnectTheme();
         Own(_overlays.RegisterTooltips(this, EditorHeaderHintView.Factory, static target =>
             target.TooltipText + (target.IsEffectivelyEnabled ? "" : " · сейчас недоступно")));
     }
@@ -171,10 +176,44 @@ public sealed class EditorHeaderView : View<IEditorHeaderViewModel>, IEditorHead
         _widthPending = LayoutWidth != _width;
     }
 
-    private void UpdateThemeSubscription()
+    private void ConnectTheme()
     {
-        if (IsAttached) _model.ThemeToggleRequested += ToggleTheme;
-        else _model.ThemeToggleRequested -= ToggleTheme;
+        IEditorHeaderViewModel? subscribed = null;
+        Action? handler = null;
+        AttachmentChanged += Reconnect;
+        DataContextChanged += Reconnect;
+        Own(new Release(() =>
+        {
+            AttachmentChanged -= Reconnect;
+            DataContextChanged -= Reconnect;
+            Disconnect();
+        }));
+
+        void Disconnect()
+        {
+            if (subscribed is { } previous) previous.ThemeToggleRequested -= handler;
+            subscribed = null;
+            handler = null;
+        }
+
+        void Reconnect()
+        {
+            var next = IsAttached ? DataContext : null;
+            if (ReferenceEquals(subscribed, next)) return;
+            Disconnect();
+            if (next == null) return;
+            subscribed = next;
+            handler = () =>
+            {
+                if (IsAttached && ReferenceEquals(DataContext, next)) ToggleTheme();
+            };
+            next.ThemeToggleRequested += handler;
+        }
+    }
+
+    private sealed class Release(Action release) : IDisposable
+    {
+        public void Dispose() => release();
     }
 
     private void ToggleTheme()
@@ -184,15 +223,15 @@ public sealed class EditorHeaderView : View<IEditorHeaderViewModel>, IEditorHead
         { FontFamily = Theme.FontFamily, FontSize = Theme.FontSize, FontWeight = Theme.FontWeight, FontItalic = Theme.FontItalic });
     }
     /// <summary>Routes shortcuts after the current focus owner has handled input.</summary>
-    public override bool HandleInput(UiInput input, IInputContext context) => _model.TryExecuteShortcut(input);
+    public override bool HandleInput(UiInput input, IInputContext context) => DataContext?.TryExecuteShortcut(input) == true;
 
-    public bool DispatchDocumentShortcut(DocumentCommand command) => _model.DispatchDocumentShortcut(command);
+    public bool DispatchDocumentShortcut(DocumentCommand command) => DataContext?.DispatchDocumentShortcut(command) == true;
 
     void IEditorHeaderView.CloseMenu() => this.Menu.CloseMenu();
 
     /// <inheritdoc />
     public bool PreviewInput(UiInput input, IInputContext context) =>
-        Within(this, context.FocusedElement) && _model.TryApplyShortcut(input);
+        Within(this, context.FocusedElement) && DataContext?.TryApplyShortcut(input) == true;
 
     /// <inheritdoc />
     public void AdvanceFrame(TimeSpan elapsed, IInputContext context)

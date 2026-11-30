@@ -73,6 +73,9 @@ public interface IEditorStatusBarViewModel : TrueMoon.Argentis.Bindings.IViewMod
     /// <summary>Whether current work can be cancelled.</summary>
     bool CanCancel { get; }
 
+    /// <summary>Shared cancellation action for the current operation.</summary>
+    TrueMoon.Argentis.Input.IUiCommand CancelCommand { get; }
+
     /// <summary>Existing committed-document preview admission.</summary>
     bool CanPreview { get; }
 

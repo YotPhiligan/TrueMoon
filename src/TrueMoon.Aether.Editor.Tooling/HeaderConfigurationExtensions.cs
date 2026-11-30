@@ -37,13 +37,7 @@ public static class HeaderConfigurationExtensions
             {
                 var models = r.Resolve<IFactory<IEditorHeaderViewModel, EditorHeaderModelArguments>>()!;
                 var style = r.Resolve<IViewStyle<EditorHeaderView>>()!;
-                return new Factory<IEditorHeaderView, EditorHeaderArguments>(args =>
-                {
-                    ArgumentNullException.ThrowIfNull(args);
-                    ArgumentNullException.ThrowIfNull(args.Overlays);
-                    var model = models.Create(new(args.Title, args.RequestClose));
-                    return new EditorHeaderView(model, style, args.Overlays);
-                });
+                return new EditorHeaderViewFactory(models, style);
             });
         });
         return context;

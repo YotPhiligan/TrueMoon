@@ -21,28 +21,19 @@ public sealed record EditorStatusBarArguments(OverlayHost Overlays);
 /// <summary>Compact retained status segments. Borrows presentation, style, factory and overlay host.</summary>
 public sealed class EditorStatusBarView : View<IEditorStatusBarViewModel>, IEditorStatusBarView, IUiInputObserver, IUiFrameParticipant
 {
-    private static readonly IFactory<Button, (UiSymbol Symbol, string Name)> Segments =
-        new Factory<Button, (UiSymbol Symbol, string Name)>(static args => new SegmentButton(args.Symbol, args.Name));
-    private static readonly IFactory<Text, UiSymbol> Labels = new Factory<Text, UiSymbol>(static symbol => new SegmentLabel(symbol));
-    private static readonly IFactory<IconButton> Details = new Factory<IconButton>(static () => new DetailsAction());
-    private static readonly IFactory<StatusBar, BarParts> Layout = new Factory<StatusBar, BarParts>(static parts =>
-        new StatusBar(parts.Primary, parts.Action, parts.Secondary, parts.Details));
-    private readonly record struct BarParts(Element Primary, Element Action, Element[] Secondary, Element Details);
-
     Text IEditorStatusBarView.Summary => this.SummaryButton;
 
-    private readonly IEditorStatusBarViewModel _model;
     private readonly OverlayHost _overlays;
     private readonly IFactory<IEditorStatusPopupView, EditorStatusPopupArguments> _popups;
-    private readonly EditorUiAction _cancel;
     private (Element Popup, Element Trigger)? _pendingOverflow;
     /// <inheritdoc />
     public bool NeedsFrame => IsAttached && (_pendingOverflow != null || this.Bar.KeepBackdropVisible != KeepsBackdropVisible);
     private bool OwnsPopup => _overlays.PopupOwner is { } owner &&
         (ReferenceEquals(owner, this.SummaryButton) || ReferenceEquals(owner, this.PreviewButton) ||
          ReferenceEquals(owner, this.SourceButton) || ReferenceEquals(owner, this.DetailsButton));
-    private bool KeepsBackdropVisible => _model.HasError || _model.Kind is EditorStatusKind.Busy or EditorStatusKind.Error or EditorStatusKind.Waiting ||
-        _model.HasSource && _model.SourceKind is EditorStatusKind.Busy or EditorStatusKind.Waiting || OwnsPopup;
+    private bool KeepsBackdropVisible => OwnsPopup || DataContext is { } model &&
+        (model.HasError || model.Kind is EditorStatusKind.Busy or EditorStatusKind.Error or EditorStatusKind.Waiting ||
+        model.HasSource && model.SourceKind is EditorStatusKind.Busy or EditorStatusKind.Waiting);
     /// <inheritdoc />
     public int InputPriority => 10;
     /// <inheritdoc />
@@ -66,29 +57,38 @@ public sealed class EditorStatusBarView : View<IEditorStatusBarViewModel>, IEdit
     {
         ArgumentNullException.ThrowIfNull(model); ArgumentNullException.ThrowIfNull(style); ArgumentNullException.ThrowIfNull(popups);
         ArgumentNullException.ThrowIfNull(arguments); ArgumentNullException.ThrowIfNull(arguments.Overlays);
-        _model = model; _overlays = arguments.Overlays; _popups = popups;
-        _cancel = new("Отмена", UiSymbol.Close, new(() => { _ = Observe(model.CancelAsync()); }, () => model.CanCancel),
-            Description: "Отменить текущую операцию");
+        _overlays = arguments.Overlays; _popups = popups;
         Content(model, ui =>
         {
-            var summary = ui.Create(Segments, (UiSymbol.Check, "Состояние редактора · открыть сведения"))
-                .Named("SummaryButton").Bind(Text.ValueProperty, model, x => x.Summary)
-                .Bind(SegmentButton.KindProperty, model, x => x.Kind)
-                .OnActivated((button, input) => Open(input, button, preview: false));
-            var cancel = ui.Create(Segments, (_cancel.Icon, _cancel.AccessibleLabel))
-                .Named("CancelButton").Value(_cancel.Label).TooltipText(_cancel.Hint)
-                .Bind(UiProperties.Visible, model, x => x.CanCancel).WithCommand(_cancel.Command);
-            var entities = ui.Create(Labels, UiSymbol.Objects).Named("Entities").Bind(Text.ValueProperty, model, x => x.EntityText);
-            var preview = ui.Create(Segments, (UiSymbol.Preview, "Управление Edit Preview"))
-                .Named("PreviewButton").Bind(Text.ValueProperty, model, x => x.PreviewSummary)
-                .OnActivated((button, input) => Open(input, button, preview: true));
-            var source = ui.Create(Segments, (UiSymbol.Build, "Состояние исходников"))
-                .Named("SourceButton").Bind(Text.ValueProperty, model, x => x.SourceSummary)
-                .Bind(UiProperties.Visible, model, x => x.HasSource)
-                .Bind(SegmentButton.KindProperty, model, x => x.SourceKind)
-                .OnActivated((button, input) => Open(input, button, preview: false));
-            var details = ui.Create(Details).Named("DetailsButton").OnActivated((button, input) => Open(input, button, preview: false));
-            return ui.Create(Layout, new BarParts(summary, cancel, [entities, preview, source], details)).Named("Bar");
+            var summary = ui.Create<SegmentButton, (UiSymbol Symbol, string Name)>((UiSymbol.Check, "Состояние редактора · открыть сведения"))
+                .Bind(Text.ValueProperty, x => x.Summary)
+                .Bind(SegmentButton.KindProperty, x => x.Kind)
+                .OnActivated((button, input) => Open(input, button, preview: false))
+                .Element.Named<Button>("SummaryButton");
+            const string cancelHint = "Отменить текущую операцию";
+            var cancel = ui.Create<SegmentButton, (UiSymbol Symbol, string Name)>((UiSymbol.Close, cancelHint))
+                .Value("Отмена").TooltipText(cancelHint)
+                .Bind(UiProperties.Visible, x => x.CanCancel).WithCommand(static data => data.CancelCommand)
+                .Element.Named<Button>("CancelButton");
+            var entities = ui.Create<SegmentLabel, UiSymbol>(UiSymbol.Objects).Bind(Text.ValueProperty, x => x.EntityText)
+                .Element.Named<Text>("Entities");
+            var preview = ui.Create<SegmentButton, (UiSymbol Symbol, string Name)>((UiSymbol.Preview, "Управление Edit Preview"))
+                .Bind(Text.ValueProperty, x => x.PreviewSummary)
+                .OnActivated((button, input) => Open(input, button, preview: true))
+                .Element.Named<Button>("PreviewButton");
+            var source = ui.Create<SegmentButton, (UiSymbol Symbol, string Name)>((UiSymbol.Build, "Состояние исходников"))
+                .Bind(Text.ValueProperty, x => x.SourceSummary)
+                .Bind(UiProperties.Visible, x => x.HasSource)
+                .Bind(SegmentButton.KindProperty, x => x.SourceKind)
+                .OnActivated((button, input) => Open(input, button, preview: false))
+                .Element.Named<Button>("SourceButton");
+            var details = ui.Create<DetailsAction>().OnActivated((button, input) => Open(input, button, preview: false))
+                .Element.Named<IconButton>("DetailsButton");
+            return ui.Create<StatusBar>(
+                UiArgument.Named("primary", summary),
+                UiArgument.Named("action", cancel),
+                UiArgument.Named("secondary", new Element[] { entities, preview, source }),
+                UiArgument.Named("details", details)).Named("Bar");
         });
         this.WithViewStyle(style);
     }
@@ -109,8 +109,7 @@ public sealed class EditorStatusBarView : View<IEditorStatusBarViewModel>, IEdit
         bar.OverflowChanged += OverflowChanged;
         AttachmentChanged += Attachment;
         Own(new Release(() => { bar.OverflowChanged -= OverflowChanged; AttachmentChanged -= Attachment; }));
-        this.ObservePropertyChanged(_model, Changed, UpdateBackdrop);
-        this.ObserveState(_cancel.Command.Refresh, _model);
+        this.ObservePropertyChanged(this, Changed, SynchronizeContext);
         Own(_overlays.RegisterTooltips(this, EditorHeaderHintView.Factory));
     }
     private void Changed(object? sender, PropertyChangedEventArgs args)
@@ -120,13 +119,28 @@ public sealed class EditorStatusBarView : View<IEditorStatusBarViewModel>, IEdit
             UpdateBackdrop();
     }
     private void UpdateBackdrop() => this.Bar.KeepBackdropVisible = KeepsBackdropVisible;
+    private void SynchronizeContext()
+    {
+        IsEnabled = DataContext != null;
+        if (OwnsPopup && _overlays.Popup is IEditorStatusPopupView popup)
+            popup.DataContext = DataContext;
+        UpdateBackdrop();
+    }
+
     private void Open(IInputContext context, Element trigger, bool preview)
     {
         if (ReferenceEquals(_overlays.PopupOwner, trigger)) { _overlays.Close(); this.Bar.KeepBackdropVisible = KeepsBackdropVisible; return; }
+        if (DataContext == null) return;
         var contract = _popups.Create(new(preview));
         if (contract is not View popup) throw new InvalidOperationException("Status popup factory must return a View.");
         var anchor = new Rect(trigger.Bounds.X, Bounds.Y, trigger.Bounds.Width, Bounds.Height);
-        try { _overlays.Open(trigger, popup, anchor, context, trigger); contract.FocusFirst(context); this.Bar.KeepBackdropVisible = KeepsBackdropVisible; }
+        try
+        {
+            contract.DataContext = DataContext;
+            _overlays.Open(trigger, popup, anchor, context, trigger);
+            contract.FocusFirst(context);
+            this.Bar.KeepBackdropVisible = KeepsBackdropVisible;
+        }
         catch (Exception original)
         {
             if (popup.Parent == null && !popup.IsDisposed)
@@ -144,7 +158,6 @@ public sealed class EditorStatusBarView : View<IEditorStatusBarViewModel>, IEdit
             _overlays.Close(false);
         return false;
     }
-    private static async Task Observe(Task pending) { try { await pending.ConfigureAwait(false); } catch { /* Diagnostics stay with the command/preview owner. */ } }
     private sealed class Release(Action release) : IDisposable { public void Dispose() => release(); }
     internal sealed class DetailsAction : IconButton
     {
@@ -157,7 +170,11 @@ public sealed class EditorStatusBarView : View<IEditorStatusBarViewModel>, IEdit
     {
         internal static readonly UiProperty<EditorStatusKind> KindProperty = new("Kind", EditorStatusKind.Ready);
         private readonly UiSymbol _symbol;
-        public SegmentButton(UiSymbol symbol, string name) { _symbol = symbol; AccessibleName = name; }
+        public SegmentButton((UiSymbol Symbol, string Name) appearance)
+        {
+            _symbol = appearance.Symbol;
+            AccessibleName = appearance.Name;
+        }
         public UiSymbol Symbol => (_symbol, Get(KindProperty)) switch
         {
             (UiSymbol.Check or UiSymbol.Build, EditorStatusKind.Busy) => UiSymbol.Busy,

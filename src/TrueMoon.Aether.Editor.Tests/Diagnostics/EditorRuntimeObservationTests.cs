@@ -67,20 +67,38 @@ public sealed class EditorRuntimeObservationTests : IDisposable
     [Fact]
     public void PresentationDevice_IsReadFromCachedOptionalSurfaceCapabilityAndCopiedAsValues()
     {
-        using var model = new EditorDiagnosticsViewModel(null, new(), new()) { IsOpen = true, FollowTail = false };
-        using var surface = new Surface(); using var view = new EditorDiagnosticsView(model, new EditorDiagnosticsViewStyle());
-        using var session = new UiSession(view, surface, new(1280, 360)); session.Update();
-        Assert.Contains("actual-GPU", model.Snapshot().Presentation!.Device); Assert.Equal(1, surface.Reads);
-        surface.Info = null; view.AdvanceFrame(TimeSpan.Zero, session); Assert.Null(model.Snapshot().Presentation!.Device);
+        var source = new EditorPresentationSource();
+        using var model = new EditorDiagnosticsViewModel(null, new(), new()) { ReadPresentation = source.Read };
+        var surface = new Surface();
+        using var session = new UiSession(new Panel(), surface, new(1280, 360));
+        Assert.Null(model.Snapshot().Presentation);
+        source.Present(session);
+        var snapshot = model.Snapshot();
+        Assert.Contains("actual-GPU", snapshot.Presentation!.Device); Assert.Equal(1, surface.Reads);
+        surface.Info = null;
+        Assert.Null(model.Snapshot().Presentation!.Device);
+        Assert.Contains("actual-GPU", snapshot.Presentation.Device);
+        model.ExportPath = Path.Combine(_directory, "closed-console.json");
+        session.Resize(new(900, 420, 1.5f));
+        model.Export();
+        Assert.True(SpinWait.SpinUntil(() => !model.IsExporting, TimeSpan.FromSeconds(5)));
+        using var report = JsonDocument.Parse(File.ReadAllText(model.ExportPath));
+        var presentation = report.RootElement.GetProperty("presentation");
+        Assert.Equal(900, presentation.GetProperty("Width").GetInt32());
+        Assert.Equal(420, presentation.GetProperty("Height").GetInt32());
+        Assert.Equal(1.5f, presentation.GetProperty("Scale").GetSingle());
+        Assert.Equal(JsonValueKind.Null, presentation.GetProperty("Device").ValueKind);
+        source.Stop();
+        Assert.Null(model.Snapshot().Presentation);
     }
 
     [Fact]
-    public void PresentationResize_UpdatesPausedSnapshotAndUnsubscribesFromTheOldSession()
+    public void PresentationResize_UsesOnlyTheCurrentLiveSessionWithoutADiagnosticsPanel()
     {
-        using var model = new EditorDiagnosticsViewModel(null, new(), new()) { IsOpen = true, FollowTail = false };
-        var view = new EditorDiagnosticsView(model, new EditorDiagnosticsViewStyle());
-        var firstRoot = new Panel().WithChildren(view);
-        using var first = new UiSession(firstRoot, new Surface(), new(1280, 360));
+        var source = new EditorPresentationSource();
+        using var model = new EditorDiagnosticsViewModel(null, new(), new()) { ReadPresentation = source.Read };
+        using var first = new UiSession(new Panel(), new Surface(), new(1280, 360));
+        source.Present(first);
         first.Update();
 
         first.Resize(new(1100, 340, 1.25f));
@@ -88,20 +106,22 @@ public sealed class EditorRuntimeObservationTests : IDisposable
         AssertViewport(1100, 340, 1.25f);
         Assert.False(first.NeedsUpdate);
 
-        Assert.True(firstRoot.Items.Remove(view));
-        using var secondSurface = new Surface();
-        using var second = new UiSession(new Panel().WithChildren(view), secondSurface, new(960, 300, 1.5f));
+        var secondSurface = new Surface();
+        using var second = new UiSession(new Panel(), secondSurface, new(960, 300, 1.5f));
+        source.Present(second);
         second.Update();
         AssertViewport(960, 300, 1.5f);
 
-        secondSurface.Info = null;
         first.Resize(new(600, 240));
         AssertViewport(960, 300, 1.5f);
         Assert.Contains("actual-GPU", model.Snapshot().Presentation!.Device);
 
+        secondSurface.Info = null;
         second.Resize(new(960, 300, 2f));
         AssertViewport(960, 300, 2f);
         Assert.Null(model.Snapshot().Presentation!.Device);
+        second.Dispose();
+        Assert.Null(model.Snapshot().Presentation);
 
         void AssertViewport(int width, int height, float scale)
         {

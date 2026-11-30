@@ -1,4 +1,5 @@
 using TrueMoon.Argentis.Bindings;
+using TrueMoon.Argentis.Input;
 using System.ComponentModel;
 using TrueMoon.Aether.Editor.Tooling.Documents;
 using TrueMoon.Aether.Editor.Tooling.Editing;
@@ -24,6 +25,7 @@ public sealed class EditorStatusBarViewModel : ViewModel, IDisposable, IEditorSt
     private readonly EditorViewModel _editor;
     private readonly EditorDocumentViewModel _documents;
     private readonly EditorInspectorViewModel _transform;
+    private readonly DelegateUiCommand _cancel;
     private bool _disposed;
     private string _summary = "", _entities = "", _runtime = "", _operation = "", _preview = "", _previewDetails = "", _error = "";
     private EditorStatusKind _kind;
@@ -47,6 +49,7 @@ public sealed class EditorStatusBarViewModel : ViewModel, IDisposable, IEditorSt
     {
         ArgumentNullException.ThrowIfNull(editor); ArgumentNullException.ThrowIfNull(documents); ArgumentNullException.ThrowIfNull(transform);
         _editor = editor; _documents = documents; _transform = transform;
+        _cancel = new(() => _ = ObserveCancellationAsync(), () => !_disposed && CanCancel);
         Refresh();
         editor.PropertyChanged += Changed; documents.PropertyChanged += Changed; transform.PropertyChanged += Changed;
     }
@@ -92,6 +95,8 @@ public sealed class EditorStatusBarViewModel : ViewModel, IDisposable, IEditorSt
     public bool HasError => _error.Length != 0;
     /// <summary>Whether current work can be cancelled.</summary>
     public bool CanCancel => _canCancel;
+    /// <inheritdoc />
+    public IUiCommand CancelCommand => _cancel;
     /// <summary>Existing committed-document preview admission.</summary>
     public bool CanPreview => _canPreview;
     /// <summary>Existing preview stop/recovery admission.</summary>
@@ -156,7 +161,8 @@ public sealed class EditorStatusBarViewModel : ViewModel, IDisposable, IEditorSt
         SetProperty(ref _preview, preview.Error != null ? "Edit Preview: ошибка" : preview.Busy ? "Edit Preview: обновление…" :
             preview.Active ? "Edit Preview: вкл." : "Edit Preview: выкл.", nameof(PreviewSummary));
         SetProperty(ref _previewDetails, _transform.PreviewText, nameof(PreviewDetails));
-        SetProperty(ref _canCancel, _documents.CanCancel || _editor.CanCancel || preview.Busy && _transform.CanStopPreview, nameof(CanCancel));
+        if (SetProperty(ref _canCancel, _documents.CanCancel || _editor.CanCancel || preview.Busy && _transform.CanStopPreview, nameof(CanCancel)))
+            _cancel.Refresh();
         SetProperty(ref _canPreview, _transform.CanPreview, nameof(CanPreview));
         SetProperty(ref _canStopPreview, _transform.CanStopPreview, nameof(CanStopPreview));
         var opening = _documents.Document?.OpeningId ?? Guid.Empty;
@@ -227,6 +233,12 @@ public sealed class EditorStatusBarViewModel : ViewModel, IDisposable, IEditorSt
         SetProperty(ref _sourceDetails, details, nameof(SourceDetails));
         SetProperty(ref _sourceKind, kind, nameof(SourceKind));
     }
+    private async Task ObserveCancellationAsync()
+    {
+        try { await CancelAsync().ConfigureAwait(false); }
+        catch { /* The operation owner publishes the failure through its diagnostics. */ }
+    }
+
     /// <summary>Cancels the active document/game operation, or drains a pending preview.</summary>
     public Task CancelAsync()
     {
@@ -258,5 +270,6 @@ public sealed class EditorStatusBarViewModel : ViewModel, IDisposable, IEditorSt
         if (_disposed) return; _disposed = true;
         _editor.PropertyChanged -= Changed; _documents.PropertyChanged -= Changed; _transform.PropertyChanged -= Changed;
         ClearPropertyChangedSubscribers();
+        if (CanCancel) _cancel.Refresh();
     }
 }

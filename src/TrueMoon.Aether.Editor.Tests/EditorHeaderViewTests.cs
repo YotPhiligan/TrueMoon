@@ -7,6 +7,7 @@ using TrueMoon.Argentis.Styling;
 using TrueMoon.Argentis.Views;
 using TrueMoon.Argentis.Windows;
 using System.Collections.Concurrent;
+using System.ComponentModel;
 using TrueMoon.Aether.Editor.Tests.Documents;
 using TrueMoon.Aether.Editor.Tests.DocumentsUi;
 using TrueMoon.Aether.Editor.Tests.Editing;
@@ -15,6 +16,7 @@ using TrueMoon.Aether.Editor.Tooling.Documents;
 using TrueMoon.Aether.Editor.Tooling.Editing;
 using TrueMoon.Aether.Editor.UI;
 using TrueMoon.Aether.Editor.UI.Documents;
+using TrueMoon.Aether.Editor.UI.Editing;
 using TrueMoon.Aether.Runtime.Sessions;
 using TrueMoon.Aether.Tooling.Editing;
 using TrueMoon.Aether.Tooling.Preview;
@@ -660,6 +662,7 @@ public sealed class EditorHeaderViewTests
         test.Owner.Run(DocumentCommand.Close); test.Documents.Refresh();
         test.Refresh(SessionState.Stopped, candidate: true); ui.Update();
         Assert.True(test.Model.CanRun);
+        Assert.Equal("TrueMoon Aether Editor · room Мир 🛰️", header.DataContext!.Caption);
         Assert.Equal(documentTitle, caption.Value); Assert.False(run.IsEnabled);
 
         titleBar.SetHeader(header); ui.Update();
@@ -671,6 +674,27 @@ public sealed class EditorHeaderViewTests
         Assert.Same(header.RunCommand, menuRun); Assert.True(menuRun.CanExecute);
         DocumentUiFixture.Click(ui, run); DocumentUiFixture.Wait(test.Commands.Pending);
         Assert.Equal(new[] { EditorCommand.Start, EditorCommand.Play }, test.RuntimeCalls.ToArray());
+    }
+
+    [Fact]
+    public void PendingModelRefreshFollowsWindowAcrossAttachment()
+    {
+        using var test = new HeaderFixture();
+        var header = test.Header.DataContext!;
+        var notifications = 0;
+        header.DocumentCommands[DocumentCommand.Save].CanExecuteChanged += () => notifications++;
+        test.Owner.Run(DocumentCommand.Open, "room.aetherscene");
+        test.Documents.Refresh();
+        var panel = new Panel();
+        using var ui = DocumentUiFixture.Ui(panel);
+        panel.Add(test.Frame);
+        panel.Items.Remove(test.Frame);
+        ui.Update();
+        Assert.Equal(0, notifications);
+        panel.Add(test.Frame);
+        ui.Update();
+        Assert.Equal(1, notifications);
+        Assert.EndsWith(" · room.aetherscene", header.Caption);
     }
 
     [Fact]
@@ -701,7 +725,7 @@ public sealed class EditorHeaderViewTests
         var resource = new Resource(cleanupFailure ? cleanup : null);
         Element[] draft = [];
         var style = new FailingStyle(view => draft = DocumentUiFixture.Tree(view).Skip(1).ToArray(), failure);
-        var unpublished = new EditorHeaderView(model, documents, transform, style, new(overlays, "Editor", () => { }));
+        var unpublished = HeaderFixture.CreateHeader(model, documents, transform, new(overlays, "Editor", () => { }), style);
         unpublished.Own(resource);
 
         Assert.Same(failure, Record.Exception(() => panel.Add(unpublished)));
@@ -719,6 +743,205 @@ public sealed class EditorHeaderViewTests
         Assert.False(overlays.IsDisposed); Assert.True(overlays.IsAttached);
         model.Select("green-cube"); documents.PathDraft = "next.aetherscene"; transform.Refresh(null);
         Assert.Equal("green-cube", model.SelectedId); Assert.False(owner.Commands.Read().Closed);
+    }
+
+    [Fact]
+    public void BoundMenuUpdatesGroupsWithoutReplacingTheBarOrHeadingControls()
+    {
+        using var fixture = new HeaderFixture();
+        using var model = new DynamicMenuModel(fixture.Header.DataContext!);
+        var panel = new Panel();
+        var overlays = new OverlayHost(panel);
+        var header = ViewCreation.Prepare(new EditorHeaderView(model, overlays), new EditorHeaderViewStyle());
+        panel.Add(header);
+        using var ui = DocumentUiFixture.Ui(overlays);
+        ui.Update();
+        var menu = header.Menu;
+        var fileHeading = menu.Headings["file"];
+        var viewHeading = menu.Headings["view"];
+        menu.OpenGroup("file", ui);
+        ui.Update();
+        var popup = overlays.Popup!;
+        var focus = ui.FocusedElement;
+        int executions = 0;
+        var action = new MenuAction("test.action", "Новая команда", new DelegateUiCommand(() => executions++));
+
+        ReplaceGroup("view", [action]);
+        ui.Update();
+        Assert.Same(popup, overlays.Popup);
+        Assert.Same(focus, ui.FocusedElement);
+
+        ReplaceGroup("file", [action]);
+        ui.Update();
+        Assert.Same(menu, header.Menu);
+        Assert.Same(fileHeading, menu.Headings["file"]);
+        Assert.Same(viewHeading, menu.Headings["view"]);
+        Assert.True(popup.IsDisposed);
+        Assert.Null(overlays.Popup);
+        Assert.Same(menu.MoreButton, ui.FocusedElement);
+
+        menu.OpenGroup("file", ui);
+        var row = Assert.IsType<MenuItem>(Assert.Single(overlays.Popup!.Children));
+        Assert.Same(action.Command, row.Command);
+        ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.Enter));
+        ui.HandleInput(new(InputKind.KeyUp, Key: UiKey.Enter));
+        Assert.Equal(1, executions);
+
+        void ReplaceGroup(string id, IReadOnlyList<MenuAction> actions) => model.MenuGroups = model.MenuGroups
+            .Select(group => group.Id == id ? new MenuGroup(group.Id, group.Label, actions) : group).ToArray();
+    }
+
+    [Fact]
+    public void HintRebindsItsTextAcrossAttachment()
+    {
+        var hint = new EditorHeaderHintView("Original");
+        var panel = new Panel().WithChildren(hint);
+        using var ui = DocumentUiFixture.Ui(panel);
+        ui.Update();
+        var label = Assert.IsAssignableFrom<Text>(hint.Child);
+        Assert.Equal("Original", label.Value);
+        hint.DataContext = "Attached";
+        Assert.Equal("Attached", label.Value);
+
+        Assert.True(panel.Items.Remove(hint));
+        hint.DataContext = "Detached";
+        Assert.Equal("Attached", label.Value);
+        panel.Add(hint);
+        ui.Update();
+        Assert.Same(label, hint.Child);
+        Assert.Equal("Detached", label.Value);
+    }
+
+    [Fact]
+    public void ReplacingDataContextSwitchesMenuCommandsShortcutsAndThemeAndReleasesSubscriptions()
+    {
+        using var first = new HeaderFixture();
+        using var second = new HeaderFixture();
+        first.Refresh(SessionState.Stopped, candidate: true);
+        second.Refresh(SessionState.Stopped, candidate: true);
+        using var original = new DynamicMenuModel(first.Header.DataContext!, "Original");
+        using var replacement = new DynamicMenuModel(second.Header.DataContext!, "Replacement");
+        var panel = new Panel();
+        var overlays = new OverlayHost(panel);
+        var header = ViewCreation.Prepare(new EditorHeaderView(original, overlays), new EditorHeaderViewStyle());
+        panel.Add(header);
+        using var ui = DocumentUiFixture.Ui(overlays);
+        ui.SetTheme(Theme.Dark);
+        ui.Update();
+        var menu = header.Menu;
+        var heading = menu.Headings["simulation"];
+        var run = header.RunButton;
+        var open = header.OpenButton!;
+        menu.OpenGroup("simulation", ui);
+        ui.Update();
+        var oldPopup = overlays.Popup!;
+        Assert.NotNull(ui.FocusedElement);
+        Assert.Equal("Original", header.Caption.Value);
+        Assert.Equal(1, original.ThemeSubscribers);
+        Assert.True(original.PresentationSubscribers > 0);
+
+        header.DataContext = replacement;
+        ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.Enter));
+        ui.HandleInput(new(InputKind.KeyUp, Key: UiKey.Enter));
+        Assert.Empty(first.RuntimeCalls);
+        Assert.Empty(second.RuntimeCalls);
+        Assert.Equal(0, original.ThemeSubscribers);
+        Assert.Equal(0, original.PresentationSubscribers);
+        Assert.Equal(1, replacement.ThemeSubscribers);
+        original.RequestTheme();
+        Assert.Equal(Theme.Dark.Surface, header.Theme.Surface);
+
+        ui.Update();
+        Assert.True(oldPopup.IsDisposed);
+        Assert.Null(overlays.Popup);
+        Assert.Same(menu.MoreButton, ui.FocusedElement);
+        Assert.Equal("Replacement", header.Caption.Value);
+        Assert.Same(menu, header.Menu);
+        Assert.Same(heading, menu.Headings["simulation"]);
+        Assert.Same(run, header.RunButton);
+        Assert.Same(open, header.OpenButton);
+        Assert.Same(replacement.RunCommand, header.RunCommand);
+        Assert.Same(replacement.DocumentCommands, header.DocumentCommands);
+        menu.OpenGroup("simulation", ui);
+        Assert.Same(replacement.RunCommand, overlays.Popup!.Children.OfType<MenuItem>()
+            .Single(row => row.ActionId == "simulation.run").Command);
+        menu.CloseMenu();
+        DocumentUiFixture.Click(ui, run);
+        DocumentUiFixture.Wait(second.Commands.Pending);
+        Assert.Equal(new[] { EditorCommand.Start, EditorCommand.Play }, second.RuntimeCalls.ToArray());
+        Assert.Empty(first.RuntimeCalls);
+
+        DocumentUiFixture.Click(ui, open);
+        Assert.Equal(DocumentCommand.Open, second.Documents.PathRequest);
+        Assert.Null(first.Documents.PathRequest);
+        second.Documents.PathDraft = "room.aetherscene";
+        second.Documents.ConfirmPath();
+        second.Owner.Complete();
+        second.Documents.Refresh();
+        ui.Focus(menu.MoreButton);
+        ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.S, Control: true, Shift: true));
+        Assert.Equal(DocumentCommand.SaveAs, second.Documents.PathRequest);
+        Assert.Null(first.Documents.PathRequest);
+        replacement.RequestTheme();
+        Assert.Equal(Theme.Light.Surface, header.Theme.Surface);
+
+        header.DataContext = null;
+        ui.Update();
+        Assert.Equal("", header.Caption.Value);
+        Assert.Empty(menu.Groups);
+        Assert.False(menu.MoreButton.IsEnabled);
+        Assert.False(run.IsEnabled);
+        Assert.False(header.DispatchDocumentShortcut(DocumentCommand.Open));
+        Assert.Equal(0, replacement.ThemeSubscribers);
+        Assert.Equal(0, replacement.PresentationSubscribers);
+
+        header.DataContext = replacement;
+        ui.Update();
+        Assert.True(panel.Items.Remove(header));
+        Assert.Equal(0, replacement.ThemeSubscribers);
+        Assert.Equal(0, replacement.PresentationSubscribers);
+        replacement.RequestTheme();
+        Assert.Equal(Theme.Light.Surface, overlays.Theme.Surface);
+        panel.Add(header);
+        ui.Update();
+        Assert.Equal(1, replacement.ThemeSubscribers);
+        ui.Dispose();
+        Assert.Equal(0, replacement.ThemeSubscribers);
+        Assert.Equal(0, replacement.PresentationSubscribers);
+    }
+
+    private sealed class DynamicMenuModel(IEditorHeaderViewModel source, string? caption = null) : IEditorHeaderViewModel
+    {
+        private IReadOnlyList<MenuGroup> _groups = source.MenuGroups;
+        private Action? _themeRequested;
+        public event PropertyChangedEventHandler? PropertyChanged;
+        public int ThemeSubscribers => _themeRequested?.GetInvocationList().Length ?? 0;
+        public int PresentationSubscribers => PropertyChanged?.GetInvocationList().Length ?? 0;
+        public IReadOnlyList<MenuGroup> MenuGroups
+        {
+            get => _groups;
+            set { _groups = value; PropertyChanged?.Invoke(this, new(nameof(MenuGroups))); }
+        }
+        public string Caption => caption ?? source.Caption;
+        public string CaptionDescription => caption ?? source.CaptionDescription;
+        public IUiCommand RunCommand => source.RunCommand;
+        public IReadOnlyDictionary<EditorCommand, IUiCommand> RuntimeCommands => source.RuntimeCommands;
+        public IReadOnlyDictionary<DocumentCommand, IUiCommand> DocumentCommands => source.DocumentCommands;
+        IEditorViewModel IEditorHeaderViewModel.RuntimeModel => source.RuntimeModel;
+        EditorUiAction IEditorHeaderViewModel.Run => source.Run;
+        EditorUiAction IEditorHeaderViewModel.Pause => source.Pause;
+        EditorUiAction IEditorHeaderViewModel.Stop => source.Stop;
+        EditorUiAction IEditorHeaderViewModel.Open => source.Open;
+        EditorUiAction IEditorHeaderViewModel.Save => source.Save;
+        EditorUiAction IEditorHeaderViewModel.Undo => source.Undo;
+        EditorUiAction IEditorHeaderViewModel.Redo => source.Redo;
+        event Action? IEditorHeaderViewModel.ThemeToggleRequested
+        { add => _themeRequested += value; remove => _themeRequested -= value; }
+        public void RequestTheme() => _themeRequested?.Invoke();
+        bool IEditorHeaderViewModel.TryExecuteShortcut(UiInput input) => source.TryExecuteShortcut(input);
+        bool IEditorHeaderViewModel.DispatchDocumentShortcut(DocumentCommand command) => source.DispatchDocumentShortcut(command);
+        bool IEditorHeaderViewModel.TryApplyShortcut(UiInput input) => source.TryApplyShortcut(input);
+        public void Dispose() { }
     }
 
     private sealed class FailingStyle(Action<EditorHeaderView> capture, Exception failure) : IViewStyle<EditorHeaderView>
@@ -756,9 +979,17 @@ internal sealed class HeaderFixture : IDisposable
             Model.Refresh(new(SessionState.Stopped), EditorWorkspaceTests.Status(GameEditorOperation.Idle, false));
             Model.Select(DocumentData.Child.Value.ToString());
         }
-        Header = new(Model, Documents, Transform, new EditorHeaderViewStyle(), new(Overlays, "TrueMoon Aether Editor · room Мир 🛰️", () => CloseRequests++));
+        Header = CreateHeader(Model, Documents, Transform, new(Overlays, "TrueMoon Aether Editor · room Мир 🛰️", () => CloseRequests++));
         Frame = WindowFrame.CreateDefault("Editor", Overlays); Frame.DefaultTitleBar!.SetHeader(Header);
     }
+    internal static EditorHeaderView CreateHeader(IEditorViewModel runtime, IEditorDocumentViewModel documents,
+        IEditorInspectorViewModel inspector, EditorHeaderArguments arguments, IViewStyle<EditorHeaderView>? style = null)
+    {
+        var models = new Factory<IEditorHeaderViewModel, EditorHeaderModelArguments>(args =>
+            new EditorHeaderViewModel(runtime, documents, inspector, args));
+        return new EditorHeaderViewFactory(models, style ?? new EditorHeaderViewStyle()).Create(arguments);
+    }
+
     public void Refresh(SessionState state, bool candidate = false) => Model.Refresh(new(state), EditorWorkspaceTests.Status(GameEditorOperation.Idle, candidate));
     public MenuItem Row(string id) => DocumentUiFixture.Tree(Overlays.Popup!).OfType<MenuItem>().Single(row => row.ActionId == id);
     public UiSession Ui(int width = 1280, int height = 800, IUiControlFactories? controlFactories = null) =>

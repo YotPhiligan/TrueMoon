@@ -15,53 +15,62 @@ namespace TrueMoon.Aether.Editor.Tests.Inspector;
 public sealed class EditorInspectorViewTests
 {
     [Fact]
-    public void DataContextReplacement_RebindsMatchingFieldsAndKeepsNamedActions()
+    public void DataContextReplacement_RebindsFocusedTransformAndKeepsNamedActions()
     {
         using var previous = new InspectorFixture();
         using var current = new InspectorFixture();
+        var address = (DocumentData.Transform, "x");
+        var original = previous.Property(address.Item1, address.Item2);
+        var next = current.Property(address.Item1, address.Item2);
+        next.Value = "27";
+        var originalSubscribers = DocumentUiFixture.Subscribers(original);
+        var nextSubscribers = DocumentUiFixture.Subscribers(next);
         using var view = EditorInspectorView.Create(previous.Model, new EditorInspectorViewStyle());
         var host = new Panel().WithChildren(view);
         using var ui = InspectorFixture.Ui(host);
         ui.Update();
 
-        var address = (DocumentData.Transform, "x");
-        var previousInput = Assert.IsType<TextBox>(view.Properties[address].Input);
+        var input = Assert.IsType<TextBox>(view.Properties[address].Input);
+        var transform = view.TransformEditors[DocumentData.Transform];
         var apply = view.ApplyPart;
         var scroll = view.ScrollPart;
-        Assert.Same(apply, view.ApplyPart);
-        Assert.Same(scroll, view.ScrollPart);
-        ui.Focus(view.AddComponentPart);
-        previous.Property(DocumentData.Transform, "x").Value = "99";
+        ui.Focus(input);
+        Assert.True(DocumentUiFixture.Subscribers(original) > originalSubscribers);
+        original.Value = "99";
 
         view.DataContext = current.Model;
         Assert.True(view.ComponentListPart.IsInputBlocked);
-        Assert.True(previousInput.IsEffectivelyEnabled);
+        Assert.True(input.IsEffectivelyEnabled);
+        Assert.Equal(originalSubscribers, DocumentUiFixture.Subscribers(original));
+        Assert.Equal("27", input.Value);
+        Assert.False(ui.HandleInput(new(InputKind.Text, Text: "0")).Handled);
         ui.Update();
-        var rebound = view.Properties[address];
-        var currentInput = Assert.IsType<TextBox>(rebound.Input);
-        Assert.True(previousInput.IsDisposed);
-        Assert.Same(current.Property(DocumentData.Transform, "x"), rebound.Property);
-        Assert.Equal("4", currentInput.Value);
-        Assert.False(apply.IsEnabled);
+        Assert.Same(next, view.Properties[address].Property);
+        Assert.Same(input, view.Properties[address].Input);
+        Assert.Same(transform, view.TransformEditors[DocumentData.Transform]);
+        Assert.Same(input, ui.FocusedElement);
+        Assert.Equal("27", input.Value);
+        Assert.True(DocumentUiFixture.Subscribers(next) > nextSubscribers);
         Assert.Equal(ControlTone.Accent, apply.Tone);
         Assert.Same(apply, view.ApplyPart);
         Assert.Same(scroll, view.ScrollPart);
-        Assert.True(view.AddComponentPart.IsFocused);
 
-        Enter(ui, view, currentInput, "53");
-        Assert.True(currentInput.IsFocused);
+        ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.A, Control: true));
+        Assert.True(ui.HandleInput(new(InputKind.Text, Text: "53")).Handled);
+        Assert.Equal("53", next.Value);
         Assert.True(apply.IsEnabled);
         Click(ui, view, apply);
         Assert.Equal(53d, DocumentData.X(current.Owner.Document.Read().Content!));
         Assert.Equal(4d, DocumentData.X(previous.Owner.Document.Read().Content!));
-        Assert.Equal("99", previous.Property(DocumentData.Transform, "x").Value);
+        Assert.Equal("99", original.Value);
 
         host.Items.Remove(view);
+        Assert.Equal(nextSubscribers, DocumentUiFixture.Subscribers(next));
         current.Model.Refresh(null);
-        Assert.False(currentInput.IsDisposed);
+        Assert.False(input.IsDisposed);
         host.Add(view);
         ui.Update();
-        Assert.True(currentInput.IsDisposed);
+        Assert.True(input.IsDisposed);
         Assert.Empty(view.Properties);
         Assert.Same(apply, view.ApplyPart);
         current.Refresh();
@@ -73,6 +82,53 @@ public sealed class EditorInspectorViewTests
         Assert.Empty(view.Properties);
         Assert.All(view.ActionsPart.Children, action => Assert.False(action.IsEnabled));
         Assert.True(view.EmptyPart.IsVisible);
+    }
+
+    [Fact]
+    public void DataContextRoundTripRebindsRetainedStringEditorAndDisconnectsIntermediateModel()
+    {
+        using var previous = new InspectorFixture();
+        using var replacement = new InspectorFixture();
+        var address = (DocumentData.Custom, "text");
+        var original = previous.Property(address.Item1, address.Item2);
+        var next = replacement.Property(address.Item1, address.Item2);
+        original.Value = "original draft";
+        next.Value = "replacement draft";
+        var originalSubscribers = DocumentUiFixture.Subscribers(original);
+        var nextSubscribers = DocumentUiFixture.Subscribers(next);
+        var view = EditorInspectorView.Create(previous.Model, new EditorInspectorViewStyle());
+        using var ui = InspectorFixture.Ui(view);
+        ui.Update();
+        var editor = Assert.IsType<RichTextEditor>(view.Properties[address].Input);
+        ui.Focus(editor);
+
+        view.DataContext = replacement.Model;
+        Assert.Equal("replacement draft", editor.Text);
+        Assert.Equal(originalSubscribers, DocumentUiFixture.Subscribers(original));
+        view.DataContext = previous.Model;
+        Assert.Equal("original draft", editor.Text);
+        Assert.Equal(nextSubscribers, DocumentUiFixture.Subscribers(next));
+        ui.Update();
+        Assert.Same(editor, ui.FocusedElement);
+        Assert.Same(original, view.Properties[address].Property);
+
+        ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.A, Control: true));
+        Assert.True(ui.HandleInput(new(InputKind.Text, Text: "replacement draft")).Handled);
+        Assert.True(editor.CanUndo);
+        view.DataContext = replacement.Model;
+        ui.Update();
+        Assert.Same(editor, view.Properties[address].Input);
+        Assert.Same(editor, ui.FocusedElement);
+        Assert.Same(next, view.Properties[address].Property);
+        Assert.False(editor.CanUndo);
+        ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.A, Control: true));
+        Assert.True(ui.HandleInput(new(InputKind.Text, Text: "edited")).Handled);
+        Assert.Equal("edited", next.Value);
+        Assert.Equal("replacement draft", original.Value);
+
+        ui.Dispose();
+        Assert.Equal(nextSubscribers, DocumentUiFixture.Subscribers(next));
+        Assert.Equal(originalSubscribers, DocumentUiFixture.Subscribers(original));
     }
 
     [Fact]

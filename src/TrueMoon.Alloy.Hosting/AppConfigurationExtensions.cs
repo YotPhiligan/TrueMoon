@@ -85,7 +85,8 @@ public static class AppConfigurationExtensions
                 {
                     var icon = resolver.Resolve<IFactory<IElementPresenter<IconButtonPaintState>>>();
                     var configure = options.BindPresenters(resolver, ReferenceEquals(icon, StockPresenters.StockIconFactory) ? null : icon);
-                    var controls = options.BindControlFactories(resolver, resolver.Resolve<IUiControlFactories>());
+                    var controls = new HostedControlFactories(options.BindControlFactoryOverrides(resolver),
+                        resolver.Resolve<IUiControlFactories>(), resolver);
                     return new HostedUiSessionFactory(resolver.Resolve<IRenderBackend>(), HostedViewCatalog.Bind(resolver, controls), configure);
                 })
                 .Singleton<IUiSessionFactory>(resolver => new BorrowedUiSessionFactory(resolver.Resolve<HostedUiSessionFactory>()));

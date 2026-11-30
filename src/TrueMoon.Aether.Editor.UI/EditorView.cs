@@ -32,14 +32,6 @@ public interface IEditorView : IView<IEditorViewModel>
 /// <summary>Fluent editor composition borrowing its presentation model and style declaration.</summary>
 public sealed class EditorView : View<IEditorViewModel>, IEditorView, IUiInputObserver
 {
-    private static readonly IFactory<EditorIsland, (Element Content, bool FromRight)> Islands =
-        new Factory<EditorIsland, (Element Content, bool FromRight)>(static x => new(x.Content, x.FromRight));
-    private static readonly IFactory<EditorLayout, ShellRegions> Layouts = new Factory<EditorLayout, ShellRegions>(static x =>
-        new(x.Tools, x.Hierarchy, x.Viewport, x.Inspector, x.Footer, x.Diagnostics, overlayChrome: x.Compact));
-
-    private readonly record struct ShellRegions(Element? Tools, EditorIsland Hierarchy, ContentControl Viewport,
-        EditorIsland Inspector, Element Footer, Element? Diagnostics, bool Compact);
-
     public static ViewStyleRole<Border> PaneRole { get; } = new("Pane");
     /// <summary>Persistent floating panel surfaces; separate from ordinary content sections.</summary>
     public static ViewStyleRole<Border> IslandSurfaceRole { get; } = new("IslandSurface");
@@ -54,7 +46,6 @@ public sealed class EditorView : View<IEditorViewModel>, IEditorView, IUiInputOb
     public static ViewStyleRole<PropertyRow> PropertyRowRole { get; } = new("PropertyRow");
     public static ViewStyleRole<Text> PropertyNameRole { get; } = new("PropertyName");
     public static ViewStyleRole<VStack> PropertyRowsRole { get; } = new("PropertyRows");
-    private readonly IEditorViewModel _model;
     private IEditorDocumentView? _documents;
     private IEditorInspectorView? _inspector;
     private IEditorTransformView? _transform;
@@ -133,7 +124,6 @@ public sealed class EditorView : View<IEditorViewModel>, IEditorView, IUiInputOb
     {
         ArgumentNullException.ThrowIfNull(model);
         ArgumentNullException.ThrowIfNull(style);
-        _model = model;
         var shell = new Panel();
         Canvas = OwnDraft(new EditorViewport());
         Overlays = OwnDraft(new OverlayHost(shell));
@@ -175,25 +165,26 @@ public sealed class EditorView : View<IEditorViewModel>, IEditorView, IUiInputOb
                     Command(EditorCommand.Replace, "Применить сборку", x => x.CanReplace),
                     Command(EditorCommand.Cancel, "Отмена", x => x.CanCancel),
                     ui.Button("Тема").OnClick(ToggleTheme)).NamedOptional("Toolbar").WithRole(EditorViewRoles.RuntimeToolbar);
-                if (console != null && diagnosticsModel is { } diagnosticsCommands)
-                    toolbar.WithChildren(ui.Button("Диагностика").OnClick(diagnosticsCommands.Toggle));
+                if (console is { } diagnosticPanel && diagnosticsModel != null)
+                    toolbar.WithChildren(ui.Button("Диагностика").OnClick(() => diagnosticPanel.Contract.DataContext?.Toggle()));
                 tools = document is { } documentsView ? ui.VStack(toolbar, documentsView.Element).Element : toolbar.Element;
                 Commands = commands;
 
                 UiControl<Button, IEditorViewModel> Command(EditorCommand command, string label, Expression<Func<IEditorViewModel, bool>> enabled)
                 {
-                    var button = ui.Button(label).Bind(UiProperties.Enabled, model, enabled).OnClick(() => model.Execute(command));
+                    var button = ui.Button(label).Bind(UiProperties.Enabled, enabled).OnClick(() => DataContext?.Execute(command));
                     commands.Add(command, button.Element);
                     return button;
                 }
             }
 
-            Element footer = (Element?)status?.Element ?? ui.Text().NamedOptional("FallbackStatus").Bind(Text.ValueProperty, model, x => x.StatusText);
+            Element footer = (Element?)status?.Element ?? ui.Text().NamedOptional("FallbackStatus").Bind(Text.ValueProperty, x => x.StatusText);
             Element explorer = (Element?)hierarchy?.Element ?? Pane(ui, "СЦЕНА",
-                ui.Text(model.Scene.Id).NamedOptional("FallbackSceneTitle").WithRole(SceneCaptionRole),
+                ui.Text(DataContext?.Scene.Id ?? "").NamedOptional("FallbackSceneTitle").WithRole(SceneCaptionRole),
                 ui.ScrollViewer(ui.VStack().NamedOptional("EntityList").WithRole(EntityListRole)))
                 .WithRole(IslandSurfaceRole).Element;
-            var left = ui.Create(Islands, (explorer, false)).Named("HierarchyIsland").WithRole(IslandRole);
+            var left = ui.Create<EditorIsland>(UiArgument.Named("content", explorer), UiArgument.Named("fromRight", false))
+                .Named("HierarchyIsland").WithRole(IslandRole);
 
             var viewport = ui.Create<ContentControl>().Named("ViewportFrame").Content(
                 ui.Grid().WithRows("Auto, *").WithColumns("*")
@@ -201,8 +192,8 @@ public sealed class EditorView : View<IEditorViewModel>, IEditorView, IUiInputOb
                     .Cell(0, 0, ui.Text("VIEWPORT · Предпросмотр сцены").Named("ViewportTitle")
                         .SetValue(UiProperties.Visible, false)));
 
-            var selection = ui.Text().Named("Selection").Bind(Text.ValueProperty, model, x => x.SelectedName);
-            var error = ui.Text().Named("Error").Bind(Text.ValueProperty, model, x => x.ErrorText);
+            var selection = ui.Text().Named("Selection").Bind(Text.ValueProperty, x => x.SelectedName);
+            var error = ui.Text().Named("Error").Bind(Text.ValueProperty, x => x.ErrorText);
             UiControl<Border, IEditorViewModel> inspectorSurface;
             if (inspection is { } inspectorView)
             {
@@ -211,7 +202,7 @@ public sealed class EditorView : View<IEditorViewModel>, IEditorView, IUiInputOb
                     selection.Configure(label => label.Margin = new(0, 0, 0, 6)),
                     inspectorView.Element.Configure(view => view.Set(StackBase.FillProperty, true)),
                     error.Configure(label => label.MaxHeight = 60)
-                        .Bind(UiProperties.Visible, model, data => data.ErrorText, static value => value.Length != 0))).WithRole(PaneRole);
+                        .Bind(UiProperties.Visible, data => data.ErrorText, static value => value.Length != 0))).WithRole(PaneRole);
             }
             else
             {
@@ -223,12 +214,22 @@ public sealed class EditorView : View<IEditorViewModel>, IEditorView, IUiInputOb
                     ? Pane(ui, "ИНСПЕКТОР", ui.ScrollViewer(ui.VStack(selection, hint, transformView.Element, properties, error).WithRole(PaneItemsRole)))
                     : Pane(ui, "ИНСПЕКТОР", selection, hint, properties, error);
             }
-            var right = ui.Create(Islands, (inspectorSurface.WithRole(IslandSurfaceRole).Element, true))
+            var right = ui.Create<EditorIsland>(
+                    UiArgument.Named("content", inspectorSurface.WithRole(IslandSurfaceRole).Element),
+                    UiArgument.Named("fromRight", true))
                 .Named("InspectorIsland").WithRole(IslandRole)
-                .SetValue(EditorIsland.IsOpenProperty, model.IsInspectorVisible)
-                .Bind(EditorIsland.IsOpenProperty, model, x => x.IsInspectorVisible);
+                .SetValue(EditorIsland.IsOpenProperty, DataContext?.IsInspectorVisible == true)
+                .Bind(EditorIsland.IsOpenProperty, x => x.IsInspectorVisible);
 
-            shell.Add(ui.Create(Layouts, new ShellRegions(tools, left, viewport, right, footer, console?.Element, compactHeader)));
+            shell.Add(ui.Create<EditorLayout>(
+                UiArgument.Named("toolbar", tools),
+                UiArgument.Named("hierarchy", left.Element),
+                UiArgument.Named("viewport", viewport.Element),
+                UiArgument.Named("inspector", right.Element),
+                UiArgument.Named("status", footer),
+                UiArgument.Named("diagnostics", console?.Element),
+                UiArgument.Named("overlayChrome", compactHeader),
+                UiArgument.Named("chromeInset", EditorLayout.DefaultChromeInset)));
             return root;
         });
         this.WithViewStyle(style);
@@ -242,14 +243,14 @@ public sealed class EditorView : View<IEditorViewModel>, IEditorView, IUiInputOb
     protected override void OnContentPrepared()
     {
         if (Hierarchy != null && _inspector != null) return;
-        this.ObservePropertyChanged(_model, ModelChanged, SynchronizeLegacyParts, UiSynchronization.AfterTreeChange);
+        this.ObservePropertyChanged(this, ModelChanged, SynchronizeLegacyParts, UiSynchronization.AfterTreeChange);
     }
 
     private void SynchronizeLegacyParts()
     {
         if (this.FallbackSceneTitle is { } title)
         {
-            title.Value = _model.Scene.Id;
+            title.Value = DataContext?.Scene.Id ?? "";
             UpdateEntities();
         }
         if (_inspector == null) UpdateProperties();
@@ -260,7 +261,7 @@ public sealed class EditorView : View<IEditorViewModel>, IEditorView, IUiInputOb
         switch (change.PropertyName)
         {
             case null or "": SynchronizeLegacyParts(); break;
-            case nameof(IEditorViewModel.Scene) when this.FallbackSceneTitle is { } title: title.Value = _model.Scene.Id; break;
+            case nameof(IEditorViewModel.Scene) when this.FallbackSceneTitle is { } title: title.Value = DataContext?.Scene.Id ?? ""; break;
             case nameof(IEditorViewModel.EntityIds) when Hierarchy == null: UpdateEntities(); break;
             case nameof(IEditorViewModel.SelectedId) when Hierarchy == null: UpdateSelection(); break;
             case nameof(IEditorViewModel.Properties) when _inspector == null: UpdateProperties(); break;
@@ -288,7 +289,7 @@ public sealed class EditorView : View<IEditorViewModel>, IEditorView, IUiInputOb
     {
         VerifyAccess();
         if (this.EntityList is not { } list) return;
-        var ids = _model.EntityIds;
+        var ids = DataContext?.EntityIds ?? [];
         var wanted = ids.ToHashSet(StringComparer.Ordinal);
         foreach (var id in _entities.Keys.Where(id => !wanted.Contains(id)).ToArray())
         {
@@ -298,7 +299,7 @@ public sealed class EditorView : View<IEditorViewModel>, IEditorView, IUiInputOb
         {
             if (_entities.ContainsKey(id)) continue;
             var button = new Button(EditorScene.Name(id)).WithRole(EntityButtonRole)
-                .SetValue(UiProperties.AccessibleName, id).OnClick(() => _model.Select(id));
+                .SetValue(UiProperties.AccessibleName, id).OnClick(() => { if (DataContext is { } data && data.EntityIds.Contains(id)) data.Select(id); });
             _entities.Add(id, button); list.Add(button);
         }
         for (var index = 0; index < ids.Count; index++)
@@ -314,7 +315,7 @@ public sealed class EditorView : View<IEditorViewModel>, IEditorView, IUiInputOb
     {
         VerifyAccess();
         foreach (var (id, button) in _entities)
-            button.Tone = id == _model.SelectedId ? ControlTone.Accent : ControlTone.Neutral;
+            button.Tone = id == DataContext?.SelectedId ? ControlTone.Accent : ControlTone.Neutral;
     }
 
     private void UpdateProperties()
@@ -323,7 +324,7 @@ public sealed class EditorView : View<IEditorViewModel>, IEditorView, IUiInputOb
         if (_propertySlot is not { } slot) return;
         // The model publishes a fresh property list on every refresh: the token compares keys and values by content,
         // so a notification that changes nothing keeps the installed rows, their drafts and focus.
-        slot.State = Token(_model.Properties);
+        slot.State = DataContext is { } data ? Token(data.Properties) : null;
     }
 
     private ConditionalContent<PropertySetToken?>? _propertySlot;

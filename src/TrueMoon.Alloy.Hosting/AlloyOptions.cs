@@ -64,29 +64,12 @@ namespace TrueMoon.Alloy.Hosting
             return this;
         }
 
-        internal IUiControlFactories BindControlFactories(IServiceResolver resolver, IUiControlFactories fallback)
+        internal IReadOnlyDictionary<(Type Control, Type? Arguments), object> BindControlFactoryOverrides(IServiceResolver resolver)
         {
-            if (_controlFactories is not { } bindings) return fallback;
-            var factories = new Dictionary<(Type Control, Type? Arguments), object>(bindings.Count);
-            foreach (var (key, resolve) in bindings) factories.Add(key, resolve(resolver));
-            return new BoundControlFactories(factories, fallback);
-        }
-
-        private sealed class BoundControlFactories(Dictionary<(Type Control, Type? Arguments), object> factories,
-            IUiControlFactories fallback) : IUiControlFactories
-        {
-            public TControl Create<TControl>() where TControl : Element =>
-                factories.TryGetValue((typeof(TControl), null), out var factory)
-                    ? Require(((IFactory<TControl>)factory).Create())
-                    : fallback.Create<TControl>();
-
-            public TControl Create<TControl, TArguments>(TArguments arguments) where TControl : Element =>
-                factories.TryGetValue((typeof(TControl), typeof(TArguments)), out var factory)
-                    ? Require(((IFactory<TControl, TArguments>)factory).Create(arguments))
-                    : fallback.Create<TControl, TArguments>(arguments);
-
-            private static TControl Require<TControl>(TControl? control) where TControl : Element =>
-                control ?? throw new InvalidOperationException($"The UI factory for '{typeof(TControl)}' returned no control.");
+            var factories = new Dictionary<(Type Control, Type? Arguments), object>();
+            if (_controlFactories is { } bindings)
+                foreach (var (key, resolve) in bindings) factories.Add(key, resolve(resolver));
+            return factories;
         }
 
         /// <summary>Configures exact control presenters once per new session, before its first draw.</summary>

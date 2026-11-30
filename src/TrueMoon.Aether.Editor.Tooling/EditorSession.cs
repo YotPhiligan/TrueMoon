@@ -24,6 +24,7 @@ public sealed class EditorSession : IStartable, IStoppable
     private readonly EditorViewModel _model;
     private readonly RuntimeViewportBinding _viewport;
     private readonly EditorDiagnosticsViewModel? _diagnostics;
+    private readonly EditorPresentationSource? _presentation;
     private readonly IFactory<TrueMoon.Aether.Editor.UI.IEditorViewportController,EditorViewportArguments>? _controllers;
     private long _nextDiagnosticsRefresh;
     private Task _meshPresentation = Task.CompletedTask;
@@ -32,11 +33,13 @@ public sealed class EditorSession : IStartable, IStoppable
     internal EditorSession(AetherEditorOptions options, AetherHost engine, EditorProjects projects,
         EditorWorkspace workspace, EditorCommands commands, EditorDocumentCommands documents,
         EditorViewModel model, RuntimeViewportBinding viewport, EditorDiagnosticsViewModel? diagnostics = null,
-        IFactory<TrueMoon.Aether.Editor.UI.IEditorViewportController,EditorViewportArguments>? controllers = null)
+        IFactory<TrueMoon.Aether.Editor.UI.IEditorViewportController,EditorViewportArguments>? controllers = null,
+        EditorPresentationSource? presentation = null)
     {
         _options = options; _engine = engine; _projects = projects; _workspace = workspace;
         _commands = commands; _documents = documents; _model = model; _viewport = viewport;
         _diagnostics = diagnostics;
+        _presentation = presentation;
         _controllers = controllers;
     }
 
@@ -85,7 +88,11 @@ public sealed class EditorSession : IStartable, IStoppable
         if(_controllers!=null)view.EnsureViewportController(_controllers);
         view.ViewportController?.Observe(ui);
         var active=view.ViewportController?.IsActive!=false;
-        if(active)_viewport.Observe(ui, view);
+        if (active)
+        {
+            _presentation?.Present(ui);
+            _viewport.Observe(ui, view);
+        }
         _model.Refresh(() => _engine.Supervisor.Status, () => _engine.Editor.Status, _commands.Error ?? _engine.Frames.TransportError);
         if (active && view.Canvas.CurrentDraw is {} draw)
         {
@@ -144,7 +151,9 @@ public sealed class EditorSession : IStartable, IStoppable
     /// <remarks>Terminal App shutdown drains work and discards remaining unsaved state. Call RequestCloseAsync first for user close.</remarks>
     public async Task StopAsync(CancellationToken cancellationToken = default)
     {
-        _stopping = true; await _documents.StopAsync().ConfigureAwait(false);
+        _stopping = true;
+        _presentation?.Stop();
+        await _documents.StopAsync().ConfigureAwait(false);
         await _meshPresentation.ConfigureAwait(false);
     }
     private async Task PresentMeshAsync(ViewportFrame frame)

@@ -8,6 +8,8 @@ namespace TrueMoon.Aether.Editor.UI;
 /// <summary>A scene surface with anchored islands and optional chrome painted over the full client area.</summary>
 public sealed class EditorLayout : ElementList
 {
+    internal const float DefaultChromeInset = 36;
+
     /// <summary>Standalone toolbar, or contextual document tools in overlay mode, if supplied.</summary>
     public Element? Toolbar { get; }
     /// <summary>Scene surface painted below chrome and islands.</summary>
@@ -28,11 +30,11 @@ public sealed class EditorLayout : ElementList
     /// <param name="toolbar">Toolbar, or contextual tools (which may be absent in overlay mode).</param><param name="hierarchy">Left island.</param>
     /// <param name="viewport">Scene surface.</param><param name="inspector">Right island.</param><param name="status">Footer.</param>
     /// <param name="overlayChrome">Whether chrome overlays a full-area scene.</param><param name="chromeInset">Logical title-bar height in overlay mode.</param>
-    public EditorLayout(Element? toolbar, Element hierarchy, Element viewport, Element inspector, Element status, bool overlayChrome = false, float chromeInset = 36)
+    public EditorLayout(Element? toolbar, Element hierarchy, Element viewport, Element inspector, Element status, bool overlayChrome = false, float chromeInset = DefaultChromeInset)
         : this(toolbar, hierarchy, viewport, inspector, status, null, overlayChrome, chromeInset) { }
 
     /// <summary>Adopts the existing regions and an optional bottom diagnostics overlay.</summary>
-    public EditorLayout(Element? toolbar, Element hierarchy, Element viewport, Element inspector, Element status, Element? diagnostics, bool overlayChrome = false, float chromeInset = 36)
+    public EditorLayout(Element? toolbar, Element hierarchy, Element viewport, Element inspector, Element status, Element? diagnostics, bool overlayChrome = false, float chromeInset = DefaultChromeInset)
     {
         if (!float.IsFinite(chromeInset) || chromeInset < 0) throw new ArgumentOutOfRangeException(nameof(chromeInset));
         if (!overlayChrome) ArgumentNullException.ThrowIfNull(toolbar);

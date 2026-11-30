@@ -9,44 +9,27 @@ namespace TrueMoon.Aether.Editor.UI.Hierarchy;
 
 public sealed partial class EditorHierarchyView
 {
-    private readonly Dictionary<string, DelegateUiCommand> _entityCommands = new(StringComparer.Ordinal);
-    private IReadOnlyList<MenuAction> _menuActions = [];
     private OverlayHost? _contextHost;
     private Func<bool>? _contextIsCurrent;
     private bool _pendingContext, _pendingRenameFocus;
     /// <summary>Semantic role for compact hierarchy action icons.</summary>
     public static ViewStyleRole<IconButton> ActionRole { get; } = new("HierarchyAction");
     /// <summary>Shared commands used by action icons, shortcuts and context-menu adapters.</summary>
-    public IReadOnlyDictionary<string, DelegateUiCommand> EntityCommands => _entityCommands;
+    public IReadOnlyDictionary<string, DelegateUiCommand> EntityCommands => DataContext?.EntityCommands ??
+        System.Collections.ObjectModel.ReadOnlyDictionary<string, DelegateUiCommand>.Empty;
     /// <inheritdoc />
     public bool NeedsFrame => _pendingContext || _pendingRenameFocus;
-    private void InitializeEntityCommands()
-    {
-        Add("create.empty", model => model.CreateEntity(EditorEntityKind.Empty), model => model.CanCreate);
-        Add("create.cube", model => model.CreateEntity(EditorEntityKind.Cube), model => model.CanCreate);
-        Add("create.child", model => model.CreateEntity(EditorEntityKind.Empty, true), model => model.CanCreate && model.CanEditSelected);
-        Add("create.childCube", model => model.CreateEntity(EditorEntityKind.Cube, true), model => model.CanCreate && model.CanEditSelected);
-        Add("duplicate", model => model.DuplicateSelected(), model => model.CanEditSelected);
-        Add("delete", model => model.DeleteSelected(), model => model.CanEditSelected);
-        Add("rename", model => { if (model.BeginRename()) _pendingRenameFocus = true; }, model => model.CanRename);
-        Add("root", model => model.MoveToRoot(), model => model.CanMoveToRoot);
-        Add("find", model => model.FindNext(), model => model.CanFindNext);
-        _menuActions = Array.AsReadOnly(new MenuAction[]
-        {
-            new("create.empty", "Создать объект", _entityCommands["create.empty"], UiSymbol.Add, "Insert"),
-            new("create.cube", "Создать куб", _entityCommands["create.cube"], UiSymbol.Cube),
-            new("create.child", "Создать дочерний объект", _entityCommands["create.child"], UiSymbol.Add, "Ctrl+Insert"),
-            new("create.childCube", "Создать дочерний куб", _entityCommands["create.childCube"], UiSymbol.Cube),
-            new("rename", "Переименовать", _entityCommands["rename"], null, "F2"),
-            new("duplicate", "Дублировать ветвь", _entityCommands["duplicate"], UiSymbol.Restore, "Ctrl+D"),
-            new("delete", "Удалить ветвь", _entityCommands["delete"], UiSymbol.Delete, "Delete"),
-            new("root", "Перенести в корень", _entityCommands["root"])
-        });
-        void Add(string id, Action<IEditorHierarchyViewModel> execute, Func<IEditorHierarchyViewModel, bool> available) =>
-            _entityCommands.Add(id, new(
-                () => { if (DataContext is { } model) execute(model); },
-                () => DataContext is { } model && available(model)));
-    }
+    private static MenuAction[] MenuActions(IReadOnlyDictionary<string, DelegateUiCommand> commands) =>
+        [
+            new("create.empty", "Создать объект", commands["create.empty"], UiSymbol.Add, "Insert"),
+            new("create.cube", "Создать куб", commands["create.cube"], UiSymbol.Cube),
+            new("create.child", "Создать дочерний объект", commands["create.child"], UiSymbol.Add, "Ctrl+Insert"),
+            new("create.childCube", "Создать дочерний куб", commands["create.childCube"], UiSymbol.Cube),
+            new("rename", "Переименовать", commands["rename"], null, "F2"),
+            new("duplicate", "Дублировать ветвь", commands["duplicate"], UiSymbol.Restore, "Ctrl+D"),
+            new("delete", "Удалить ветвь", commands["delete"], UiSymbol.Delete, "Delete"),
+            new("root", "Перенести в корень", commands["root"])
+        ];
 
     private static UiControl<IconButton, IEditorHierarchyViewModel> CreateActionIcon(
         IUiBuildContext<IEditorHierarchyViewModel> ui, UiSymbol symbol, string label, string idSuffix)
@@ -64,23 +47,6 @@ public sealed partial class EditorHierarchyView
         Invalidate();
     }
 
-    private void RefreshEntityCommands(string? property)
-    {
-        if (string.IsNullOrEmpty(property))
-        {
-            foreach (var command in _entityCommands.Values) command.Refresh();
-            return;
-        }
-        string[] ids = property switch
-        {
-            nameof(IEditorHierarchyViewModel.CanCreate) => ["create.empty", "create.cube", "create.child", "create.childCube"],
-            nameof(IEditorHierarchyViewModel.CanEditSelected) => ["create.child", "create.childCube", "duplicate", "delete"],
-            nameof(IEditorHierarchyViewModel.CanRename) => ["rename"],
-            nameof(IEditorHierarchyViewModel.CanMoveToRoot) => ["root"],
-            nameof(IEditorHierarchyViewModel.CanFindNext) => ["find"], _ => []
-        };
-        foreach (var id in ids) _entityCommands[id].Refresh();
-    }
     /// <inheritdoc />
     public void AdvanceFrame(TimeSpan elapsed, IInputContext context)
     {
@@ -110,14 +76,14 @@ public sealed partial class EditorHierarchyView
         var search = this.Search;
         if (search.IsFocused)
         {
-            if (input.Key == UiKey.Enter) { _entityCommands["find"].Execute(); return true; }
+            if (input.Key == UiKey.Enter) { model.EntityCommands["find"].Execute(); return true; }
             if (input.Key == UiKey.Escape) { model.SearchText = ""; context.Focus(tree); return true; }
         }
         if (!tree.IsFocused) return false;
         if (input.Control && input.Key == UiKey.F) { context.Focus(search); return true; }
-        if (input.Control && input.Key == UiKey.D) { _entityCommands["duplicate"].Execute(); return true; }
-        if (input.Key == UiKey.Delete) { _entityCommands["delete"].Execute(); return true; }
-        if (input.Key == UiKey.Insert) { _entityCommands[input.Control ? "create.child" : "create.empty"].Execute(); return true; }
+        if (input.Control && input.Key == UiKey.D) { model.EntityCommands["duplicate"].Execute(); return true; }
+        if (input.Key == UiKey.Delete) { model.EntityCommands["delete"].Execute(); return true; }
+        if (input.Key == UiKey.Insert) { model.EntityCommands[input.Control ? "create.child" : "create.empty"].Execute(); return true; }
         if (input.Shift && input.Key == UiKey.F10) { OpenContext(context, tree.GetItemBounds(model.SelectedId ?? "") ?? tree.Bounds); return true; }
         return false;
     }
@@ -131,7 +97,14 @@ public sealed partial class EditorHierarchyView
         var version = model.SnapshotVersion; var selection = model.SelectedId; var canMove = model.CanMove;
         bool Current() => contextVersion == _contextVersion && version == model.SnapshotVersion &&
             selection == model.SelectedId && canMove == model.CanMove;
-        var actions = _menuActions.Select(action => action with { Command = new DelegateUiCommand(() => { if (Current()) action.Command.Execute(); }, () => Current() && action.Command.CanExecute) });
+        var actions = MenuActions(model.EntityCommands).Select(action => action with
+        {
+            Command = new DelegateUiCommand(() =>
+            {
+                action.Command.Execute();
+                if (action.Id == "rename") _pendingRenameFocus = model.IsRenaming;
+            }, () => Current() && action.Command.CanExecute)
+        });
         var popup = new MenuPopup(actions, () => host.Close());
         try
         {

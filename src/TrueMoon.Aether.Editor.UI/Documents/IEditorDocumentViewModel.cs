@@ -115,9 +115,6 @@ public interface IEditorDocumentViewModel : TrueMoon.Argentis.Bindings.IViewMode
     /// <param name="baseTitle">Host-selected base caption.</param><returns>Caption followed by its path description.</returns>
     string GetWindowCaptionDescription(string baseTitle);
 
-    /// <summary>Copies a thread-safe coordinator snapshot and notifies bindings on the UI owner thread.</summary>
-    void Refresh();
-
     /// <summary>Requests a UI action, collecting paths before Open, SaveAs or a first Save.</summary>
     /// <param name="command">New/Open/Save/SaveAs/Close action.</param>
     void Request(DocumentCommand command);

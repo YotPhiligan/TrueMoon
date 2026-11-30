@@ -48,6 +48,7 @@ public sealed class EditorMainWindow : Window<IEditorViewModel>, IEditorMainWind
             if (!ReferenceEquals(contract.DataContext, model))
                 throw new ArgumentException("Editor view belongs to another presentation model.", nameof(views));
             Content(model, ui => ui.AdoptView(Editor));
+            DataContextChanged += SynchronizeEditor;
             this.WithViewStyle(style);
             UpdateCaption();
         }
@@ -77,6 +78,9 @@ public sealed class EditorMainWindow : Window<IEditorViewModel>, IEditorMainWind
     /// <inheritdoc />
     protected override void OnContentPrepared() =>
         this.ObserveState(UpdateCaption, UiSynchronization.AfterTreeChange, _documents);
+
+    private void SynchronizeEditor() => Editor.DataContext = DataContext;
+
     private void UpdateCaption()
     {
         Title = _documents.GetWindowCaption(_baseTitle);

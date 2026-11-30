@@ -1,4 +1,5 @@
 using TrueMoon.Aether.Editor.UI.Hierarchy;
+using TrueMoon.Argentis.Input;
 using TrueMoon.Aether.Scenes;
 using TrueMoon.Aether.Tooling.Scenes;
 using TrueMoon.Aether.Tooling.Scenes.Authoring;
@@ -12,6 +13,26 @@ public sealed partial class EditorHierarchyViewModel : IEditorHierarchyViewModel
     private bool _canCreate, _canEditSelected;
     private string _search = "";
     private int _matches;
+    /// <inheritdoc />
+    public IReadOnlyDictionary<string, DelegateUiCommand> EntityCommands { get; }
+
+    private IReadOnlyDictionary<string, DelegateUiCommand> CreateCommands()
+    {
+        DelegateUiCommand Command(Action execute, Func<bool> available) => new(execute, () => !_disposed && available());
+        return new Dictionary<string, DelegateUiCommand>(StringComparer.Ordinal)
+        {
+            ["create.empty"] = Command(() => CreateEntity(EditorEntityKind.Empty), () => CanCreate),
+            ["create.cube"] = Command(() => CreateEntity(EditorEntityKind.Cube), () => CanCreate),
+            ["create.child"] = Command(() => CreateEntity(EditorEntityKind.Empty, true), () => CanCreate && CanEditSelected),
+            ["create.childCube"] = Command(() => CreateEntity(EditorEntityKind.Cube, true), () => CanCreate && CanEditSelected),
+            ["duplicate"] = Command(() => DuplicateSelected(), () => CanEditSelected),
+            ["delete"] = Command(() => DeleteSelected(), () => CanEditSelected),
+            ["rename"] = Command(() => BeginRename(), () => CanRename),
+            ["root"] = Command(MoveToRoot, () => CanMoveToRoot),
+            ["find"] = Command(FindNext, () => CanFindNext)
+        }.AsReadOnly();
+    }
+
     /// <summary>Whether a new object can be created under the current admission/capacity.</summary>
     public bool CanCreate => _canCreate;
     /// <summary>Whether the selected branch may be deleted, duplicated or used as a creation parent.</summary>
@@ -31,12 +52,30 @@ public sealed partial class EditorHierarchyViewModel : IEditorHierarchyViewModel
     private void UpdateMatches()
     {
         var canFind = CanFindNext; Set(ref _matches, Matches().Count(), nameof(MatchCount));
-        if (canFind != CanFindNext) OnPropertyChanged(nameof(CanFindNext));
+        if (canFind != CanFindNext)
+        {
+            OnPropertyChanged(nameof(CanFindNext));
+            EntityCommands["find"].Refresh();
+        }
     }
     private void RefreshEntityActions(SceneDocument? document)
     {
-        Set(ref _canCreate, CanMove && document!.Entities.Length < SceneFileCodec.MaximumEntities && document.Definitions.Length < SceneFileCodec.MaximumDefinitions, nameof(CanCreate));
-        Set(ref _canEditSelected, CanMove && _items.Any(item => item.Id == _selected), nameof(CanEditSelected));
+        var couldCreateChild = CanCreate && CanEditSelected;
+        if (SetProperty(ref _canCreate, CanMove && document!.Entities.Length < SceneFileCodec.MaximumEntities && document.Definitions.Length < SceneFileCodec.MaximumDefinitions, nameof(CanCreate)))
+        {
+            EntityCommands["create.empty"].Refresh();
+            EntityCommands["create.cube"].Refresh();
+        }
+        if (SetProperty(ref _canEditSelected, CanMove && _items.Any(item => item.Id == _selected), nameof(CanEditSelected)))
+        {
+            EntityCommands["duplicate"].Refresh();
+            EntityCommands["delete"].Refresh();
+        }
+        if (couldCreateChild != (CanCreate && CanEditSelected))
+        {
+            EntityCommands["create.child"].Refresh();
+            EntityCommands["create.childCube"].Refresh();
+        }
         UpdateMatches();
     }
     /// <summary>Selects/reveals the next matching occurrence, cycling in scene hierarchy order.</summary>

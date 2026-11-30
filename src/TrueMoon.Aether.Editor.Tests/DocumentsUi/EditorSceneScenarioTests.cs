@@ -195,7 +195,7 @@ public sealed class EditorSceneScenarioTests(ITestOutputHelper output)
         var view = window.EditorView;
         using var frame = WindowFrame.CreateDefault(window.Title, window);
         frame.TitleBarOverContent = true;
-        var header = new EditorHeaderView(model, documents, inspector, new EditorHeaderViewStyle(),
+        var header = HeaderFixture.CreateHeader(model, documents, inspector,
             new(view.Overlays, window.Title, () => throw new InvalidOperationException("The scenario must keep the editor open.")));
         frame.DefaultTitleBar!.SetHeader(header);
         view.Header = header;

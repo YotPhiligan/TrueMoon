@@ -5,7 +5,6 @@ namespace TrueMoon.Aether.Editor.UI.Diagnostics;
 
 public interface IEditorDiagnosticsViewModel : TrueMoon.Argentis.Bindings.IViewModel
 {
-    void ObservePresentation(string backend, int width, int height, float scale, string? device);
     /// <summary>Whether the next report explicitly includes producer text and source paths.</summary>
     bool ExportIncludesText { get; set; }
 

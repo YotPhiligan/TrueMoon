@@ -13,6 +13,62 @@ namespace TrueMoon.Aether.Editor.Tests.Inspector;
 public sealed class InspectorReorderTests(ITestOutputHelper output)
 {
     [Fact]
+    public void RenamingComponentAndReorderingStringField_UpdatesNamesAndKeepsFocusedDraft()
+    {
+        using var fixture = new InspectorFixture();
+        using var model = new SectionProjection(fixture);
+        model.Refresh(InspectorFixture.Child);
+        var component = model.Components.Single(item => item.Id == DocumentData.Custom);
+        var address = (component.Id, "text");
+        model.Present([component]);
+        var view = EditorInspectorView.Create(model, new EditorInspectorViewStyle());
+        using var ui = InspectorFixture.Ui(view);
+        ui.Update();
+        var field = view.Properties[address];
+        var editor = Assert.IsType<RichTextEditor>(field.Input);
+        ui.Focus(editor);
+        ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.A, Control: true));
+        Assert.True(ui.HandleInput(new(InputKind.Text, Text: "unsaved")).Handled);
+        ui.Update();
+        Assert.Equal("unsaved", field.Property.Value);
+
+        var rows = view.Components[component.Id].Body.Children;
+        Assert.NotSame(field.Row, rows[0]);
+        const string title = "Renamed component";
+        model.Present([component with { Title = title }]);
+        ui.Update();
+        Assert.Equal(title, view.Components[component.Id].Header.Value);
+        Assert.Equal($"{title} {field.Property.Label}", editor.AccessibleName);
+        var renamed = view.Properties[address];
+        Assert.Equal($"Сбросить {title} · {field.Property.Label} к наследуемому значению или умолчанию", renamed.Reset.AccessibleName);
+        Assert.Same(editor, renamed.Input);
+        var nullable = view.Properties[(component.Id, "nullable")];
+        Assert.Equal($"Нет значения · {title} nullable", nullable.Null!.AccessibleName);
+        Assert.Equal($"{title} nullable: null", view.GenericEditors[(component.Id, "nullable")].Empty.AccessibleName);
+        Assert.True(editor.IsFocused);
+        Assert.Equal("unsaved", field.Property.Value);
+
+        model.Present([component with
+        {
+            Title = title,
+            Properties = [field.Property, .. component.Properties.Where(p => p != field.Property)]
+        }]);
+        ui.Update();
+
+        Assert.Same(field.Row, rows[0]);
+        Assert.Same(editor, view.Properties[address].Input);
+        Assert.True(editor.IsFocused);
+        Assert.Equal("unsaved", editor.Text);
+        Assert.True(field.Property.HasDraft);
+        Assert.True(ui.HandleInput(new(InputKind.Text, Text: "!")).Handled);
+        ui.Update();
+        Assert.Equal("unsaved!", view.Properties[address].Property.Value);
+        var document = fixture.Owner.Document.Read().Content!;
+        Assert.Equal(DocumentData.Text, document.Resolved.Entities[DocumentData.Child].Components[component.Id].Properties["text"].Value.GetString());
+        Assert.Equal(0, document.UndoCount);
+    }
+
+    [Fact]
     public void ChangingNeighbor_KeepsTransformEditorAttachedFocusedAndEditingItsDraft()
     {
         using var fixture = new InspectorFixture();
@@ -130,8 +186,9 @@ public sealed class InspectorReorderTests(ITestOutputHelper output)
 
         var current = view.Properties[address];
         Assert.Same(replacement, current.Property);
-        Assert.True(previous.Row.IsDisposed);
-        Assert.True(previous.Input.IsDisposed);
+        Assert.Equal(changesEditorType, previous.Row.IsDisposed);
+        Assert.Equal(changesEditorType, previous.Input.IsDisposed);
+        if (!changesEditorType) Assert.Same(previous.Input, current.Input);
         Assert.Same(neighbor.Row, view.Properties[neighborAddress].Row);
         Assert.True(neighborInput.IsFocused);
         Assert.Equal((1, 1), (neighborInput.SelectionStart, neighborInput.SelectionLength));

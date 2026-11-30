@@ -11,7 +11,7 @@ namespace TrueMoon.Aether.Editor.UI.Editing;
 public sealed partial class EditorInspectorView
 {
     private const string MeshPrefix = "editor.meshes";
-    private readonly MeshContext _meshContext = new();
+    private readonly AssetPanelContext<IEditorMeshesModel> _meshContext = new();
     private readonly MeshRows<InspectorMesh> _meshItems = new("item");
     private readonly MeshRows<InspectorMeshChoice> _meshSources = new("source");
     private readonly MeshRows<InspectorMeshChoice> _meshGeometries = new("geometry");
@@ -22,7 +22,7 @@ public sealed partial class EditorInspectorView
         _meshContext.DataContext is { IsAvailable: true } model && ReferenceEquals(DataContext?.Meshes, model) ? model : null;
 
     private Element BuildMeshes(IUiBuildContext<IEditorInspectorViewModel> ui) => ui.Border(ui.VStack(
-        ui.Create(MaterialHeaderFactory.Instance).Named("MeshesHeader").WithRole(HeaderRole).SemanticId(MeshPrefix)
+        ui.Create<ComponentHeader>().Named("MeshesHeader").WithRole(HeaderRole).SemanticId(MeshPrefix)
             .Value("Меши").OnClick(() => { if (CurrentMeshes is { } model) model.IsOpen = !model.IsOpen; }),
         ui.RichTextEditor(TextureReadOnly).Named("MeshesStatus").SemanticId(MeshPrefix + ".status")
             .WithRole(MaterialStatusRole).Configure(ConfigureTextureText),
@@ -69,12 +69,15 @@ public sealed partial class EditorInspectorView
     private void PrepareMeshes()
     {
         _meshItems.Bind(this.MeshesItems, row => row.Id,
-            row => $"{row.Name} · {row.Id.ToString("N")[..8]}", () => _meshRowGeneration,
-            row => { if (CurrentMeshes is { CanSelect: true } model) model.Select(row.Id); });
-        _meshSources.Bind(this.MeshSources, row => row.Id, row => row.Label, () => _meshRowGeneration,
-            row => { if (CurrentMeshes is { CanEditGeometry: true } model) model.SelectSource(row); });
-        _meshGeometries.Bind(this.MeshGeometries, row => row.Id, row => row.Label, () => _meshRowGeneration,
-            row => { if (CurrentMeshes is { CanEditGeometry: true } model) model.SelectGeometry(row); });
+            row => $"{row.Name} · {row.Id.ToString("N")[..8]}", row =>
+            {
+                if (CurrentMeshes is { CanSelect: true } model && model.Items.Any(item => item.Id == row.Id))
+                    model.Select(row.Id);
+            });
+        _meshSources.Bind(this.MeshSources, row => row.Id, row => row.Label,
+            row => { if (CurrentMeshes is { CanEditGeometry: true } model) model.SelectSource(row); }, () => _meshRowGeneration);
+        _meshGeometries.Bind(this.MeshGeometries, row => row.Id, row => row.Label,
+            row => { if (CurrentMeshes is { CanEditGeometry: true } model) model.SelectGeometry(row); }, () => _meshRowGeneration);
         this.MeshesPanel.ObservePropertyChanged(_meshContext, (_, change) =>
         {
             if (change.PropertyName is null or "" or nameof(IEditorMeshesModel.IsAvailable) or nameof(IEditorMeshesModel.IsOpen) or
@@ -99,7 +102,7 @@ public sealed partial class EditorInspectorView
         status.Text = model?.StatusText.ReplaceLineEndings("\n") ?? "";
         status.IsVisible = status.Text.Length != 0;
         this.MeshName.Options = model?.CanEditName == true ? TextureEditable : TextureReadOnly;
-        _meshItems.Update(model?.Items, model?.Selected?.Id, model?.CanSelect == true, replaced);
+        _meshItems.Update(model?.Items, model?.Selected?.Id, model?.CanSelect == true);
         _meshSources.Update(model?.Sources, model?.SelectedSource, model?.CanEditGeometry == true, replaced);
         _meshGeometries.Update(model?.Geometries, model?.SelectedGeometry, model?.CanEditGeometry == true, replaced);
         this.MeshGeometryEditor.IsVisible = model?.IsGeometryAvailable == true;
@@ -123,22 +126,6 @@ public sealed partial class EditorInspectorView
 
     private bool MeshTextHasFocus() => IsAttached && this.MeshesPanel.IsVisible && this.MeshName.IsFocused;
 
-    private sealed class MeshContext : IDataContext<IEditorMeshesModel>
-    {
-        private IEditorMeshesModel? _current;
-        public IEditorMeshesModel? DataContext
-        {
-            get => _current;
-            set
-            {
-                if (ReferenceEquals(_current, value)) return;
-                _current = value;
-                DataContextChanged?.Invoke();
-            }
-        }
-        public event Action? DataContextChanged;
-    }
-
     private sealed class MeshRows<T>(string kind) where T : class
     {
         private VStack? _container;
@@ -146,21 +133,21 @@ public sealed partial class EditorInspectorView
         private IReadOnlyList<T>? _shown;
         private Guid? _selected;
 
-        internal void Bind(VStack container, Func<T, Guid> id, Func<T, string> text, Func<long> generation, Action<T> activate)
+        internal void Bind(VStack container, Func<T, Guid> id, Func<T, string> text, Action<T> activate, Func<long>? generation = null)
         {
             _container = container;
-            container.BindItems(_rows, Create, item => (id(item), generation()),
+            container.BindItems(_rows, Create, item => (id(item), generation?.Invoke()),
                 (row, item) => ((MeshActionRow<T>)row).Present(item, text(item), id(item) == _selected));
 
             Element Create(T item)
             {
-                var created = generation();
+                var created = generation?.Invoke();
                 return new MeshActionRow<T>(item, id(item), $"{MeshPrefix}.{kind}.{id(item):N}", text(item), id(item) == _selected,
-                    row => { if (created == generation()) activate(row); });
+                    row => { if (created == generation?.Invoke()) activate(row); });
             }
         }
 
-        internal void Update(IReadOnlyList<T>? items, Guid? selection, bool enabled, bool replaced)
+        internal void Update(IReadOnlyList<T>? items, Guid? selection, bool enabled, bool replaced = false)
         {
             if (_container is not { } container) return;
             container.IsEnabled = enabled;

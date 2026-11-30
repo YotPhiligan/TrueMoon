@@ -355,7 +355,7 @@ public sealed class HostedUiSessionFactoryTests
             {
                 if (custom) services.Singleton<IUiControlFactories>(_ => fallback);
                 services.Singleton<IFactory<FactoryControl>>(_ => new Factory<FactoryControl>(() => new("from DI")));
-                services.Singleton<IFactory<FactoryControl, string>>(_ => new Factory<FactoryControl, string>(value => new(value)));
+                services.Singleton<IFactory<FactoryControl, string>>(_ => new Factory<FactoryControl, string>(value => new("from DI: " + value)));
             });
             context.UseAlloy(options => setup = options.UseRenderer(() => backend).UseExternalHost()
                 .UseControlFactory<FactoryControl>().UseControlFactory<FactoryControl, string>());
@@ -366,7 +366,7 @@ public sealed class HostedUiSessionFactoryTests
         using var ui = Required<IUiSessionFactory>(app).Create(view, new Target(), new(100, 100));
         var items = Assert.IsType<VStack>(view.Child).Items;
         Assert.Equal("from DI", Assert.IsType<FactoryControl>(items[0]).Value);
-        Assert.Equal("runtime argument", Assert.IsType<FactoryControl>(items[1]).Value);
+        Assert.Equal("from DI: runtime argument", Assert.IsType<FactoryControl>(items[1]).Value);
         Assert.IsType(custom ? typeof(CountingText) : typeof(Text), items[2]);
         Assert.IsType<Button>(items[3]);
         if (custom)
@@ -384,6 +384,175 @@ public sealed class HostedUiSessionFactoryTests
             ui.Create<FactoryControl>().Element, ui.Create<FactoryControl, string>("runtime argument").Element,
             ui.Text("fallback text"), ui.Button("stock button")));
     }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void UnregisteredControls_UseTheLongestConstructorWithDiAndExplicitArguments(bool microsoft)
+    {
+        var backend = new Backend();
+        var dependency = new ControlDependency();
+        using var app = App.Builder(builder => { if (microsoft) builder.UseDI(); }).Setup(context =>
+        {
+            context.Services(services => services
+                .Singleton<ControlDependency>(_ => dependency)
+                .Singleton<string>(_ => "container string"));
+            context.UseAlloy(options => options.UseRenderer(() => backend).UseExternalHost());
+        }).Build();
+        var sessions = Required<IUiSessionFactory>(app);
+        using var first = new ActivationRow("first window");
+        using var second = new ActivationRow("second window");
+        using var firstUi = sessions.Create(first, new Target(), new(100, 100));
+        using var secondUi = sessions.Create(second, new Target(), new(100, 100));
+        using var injected = new ControlRoot();
+        injected.Content(static ui => ui.Create<ActivatedControl>().Element);
+        using var injectedUi = sessions.Create(injected, new Target(), new(100, 100));
+        var firstControl = Assert.IsType<ActivatedControl>(first.Child);
+        var secondControl = Assert.IsType<ActivatedControl>(second.Child);
+
+        Assert.NotSame(firstControl, secondControl);
+        Assert.Same(dependency, firstControl.Dependency);
+        Assert.Same(dependency, secondControl.Dependency);
+        Assert.Equal("first window", firstControl.Value);
+        Assert.Equal("second window", secondControl.Value);
+        Assert.Equal("container string", Assert.IsType<ActivatedControl>(injected.Child).Value);
+        Assert.Null(firstControl.Optional);
+        Assert.Equal(6, firstControl.Inset);
+
+        firstUi.Dispose();
+        Assert.True(firstControl.IsDisposed);
+        Assert.False(secondControl.IsDisposed);
+        Assert.False(dependency.Disposed);
+        secondUi.Dispose();
+        injectedUi.Dispose();
+        app.Dispose();
+        Assert.True(dependency.Disposed);
+    }
+
+    [Fact]
+    public void UnregisteredControl_ReportsMissingDependencyWithoutUsingAShorterConstructor()
+    {
+        var backend = new Backend();
+        using var app = BuildApp(backend);
+        using var view = new ControlRoot();
+        view.Content(static ui => ui.Create<ActivatedControl, string>("window").Element);
+
+        var error = Assert.Throws<InvalidOperationException>(() =>
+            Required<IUiSessionFactory>(app).Create(view, new Target(), new(100, 100)));
+
+        Assert.Contains(nameof(ActivatedControl), error.Message);
+        Assert.Contains(nameof(ControlDependency), error.Message);
+        Assert.Contains("'dependency'", error.Message);
+        Assert.False(view.IsAttached);
+        Assert.Equal(1, Assert.Single(backend.Surfaces).Disposals);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void HostedNamedArguments_MatchSameTypeParametersAndKeepExplicitNullOverDi(bool microsoft)
+    {
+        var dependency = new ControlDependency();
+        using var app = App.Builder(builder => { if (microsoft) builder.UseDI(); }).Setup(context =>
+        {
+            context.Services(services => services
+                .Singleton<ControlDependency>(_ => dependency)
+                .Singleton<string>(_ => "from DI"));
+            context.UseAlloy(options => options.UseRenderer(() => new Backend()).UseExternalHost());
+        }).Build();
+        using var view = new ControlRoot();
+        view.Content(static ui => ui.Create<NamedControl>(
+            UiArgument.Named("second", "right"),
+            UiArgument.Named("first", "left"),
+            UiArgument.Named("optional", null)).Element);
+
+        using var session = Required<IUiSessionFactory>(app).Create(view, new Target(), new(100, 100));
+        var control = Assert.IsType<NamedControl>(view.Child);
+
+        Assert.Equal("left", control.Value);
+        Assert.Equal("right", control.Second);
+        Assert.Null(control.Optional);
+        Assert.Same(dependency, control.Dependency);
+    }
+
+    [Fact]
+    public void RegisteredNamedArgumentFactory_TakesPriorityOverConstructorActivation()
+    {
+        using var app = App.Build(context =>
+        {
+            context.Services(services => services.Singleton<IFactory<FactoryControl, UiArgument[]>>(_ =>
+                new Factory<FactoryControl, UiArgument[]>(arguments =>
+                    new FactoryControl("factory: " + Assert.Single(arguments).Value))));
+            context.UseAlloy(options => options.UseRenderer(() => new Backend()).UseExternalHost()
+                .UseControlFactory<FactoryControl, UiArgument[]>());
+        });
+        using var view = new ControlRoot();
+        view.Content(static ui => ui.Create<FactoryControl>(UiArgument.Named("value", "window")).Element);
+
+        using var session = Required<IUiSessionFactory>(app).Create(view, new Target(), new(100, 100));
+
+        Assert.Equal("factory: window", Assert.IsType<FactoryControl>(view.Child).Value);
+    }
+
+    private sealed class NamedControl(string first, ControlDependency dependency, string second, string? optional = "default")
+        : Text(first)
+    {
+        public string Second { get; } = second;
+        public string? Optional { get; } = optional;
+        public ControlDependency Dependency { get; } = dependency;
+    }
+
+    [Fact]
+    public void UnregisteredControl_RejectsTiedLongestConstructors()
+    {
+        using var app = BuildApp(new Backend());
+        using var view = new ControlRoot();
+        view.Content(static ui => ui.Create<AmbiguousControl, string>("window").Element);
+
+        var error = Assert.Throws<InvalidOperationException>(() =>
+            Required<IUiSessionFactory>(app).Create(view, new Target(), new(100, 100)));
+
+        Assert.Contains(nameof(AmbiguousControl), error.Message);
+        Assert.Contains("longest public instance constructor is ambiguous", error.Message);
+    }
+
+    private sealed class ActivationRow : View
+    {
+        public ActivationRow(string caption) =>
+            Content(ui => ui.Create<ActivatedControl, string>(caption).Element);
+    }
+
+    private sealed class ControlRoot : View;
+
+    private sealed class ActivatedControl : Text
+    {
+        public ActivatedControl(string title) : base(title) { }
+        public ActivatedControl(ControlDependency dependency, string title, MissingDependency? optional, int inset = 6) : base(title)
+        {
+            Dependency = dependency;
+            Optional = optional;
+            Inset = inset;
+        }
+
+        public ControlDependency? Dependency { get; }
+        public MissingDependency? Optional { get; }
+        public int Inset { get; }
+    }
+
+    private sealed class AmbiguousControl : Text
+    {
+        public AmbiguousControl(string value) : base(value) { }
+        public AmbiguousControl(int value) : base(value.ToString()) { }
+    }
+
+    private sealed class MissingDependency;
+
+    private sealed class ControlDependency : IDisposable
+    {
+        public bool Disposed { get; private set; }
+        public void Dispose() => Disposed = true;
+    }
+
     [Fact]
     public async Task UseAlloy_FailedDeferredFactoryReleasesDraftAndSurfaceAndAllowsFreshRoot()
     {

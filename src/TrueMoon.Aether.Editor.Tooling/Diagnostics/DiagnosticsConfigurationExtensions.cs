@@ -43,8 +43,10 @@ public static class DiagnosticsConfigurationExtensions
             if (!services.Exist<EditorDiagnosticReportWriter>()) services.Singleton<EditorDiagnosticReportWriter>(r => new(
                 r.TryResolve<IDiagnosticArchiveReader>(), r.TryResolve<IDiagnosticConfigurationReader>()));
             if (!services.Exist<IViewStyle<EditorDiagnosticsView>>()) services.Singleton<IViewStyle<EditorDiagnosticsView>>(_ => new EditorDiagnosticsViewStyle());
+            services.Singleton<EditorPresentationSource>(_ => new());
             services.Singleton<EditorDiagnosticsViewModel>(r => new(r.TryResolve<IDiagnosticRecordReader>(), snapshot, r.Resolve<EditorDiagnosticReportWriter>(),
-                r.TryResolve<IDiagnosticHealthReader>(), r.TryResolve<IProcessDiagnosticsSource>(), r.TryResolve<ISourceFileNavigator>()));
+                r.TryResolve<IDiagnosticHealthReader>(), r.TryResolve<IProcessDiagnosticsSource>(), r.TryResolve<ISourceFileNavigator>())
+                { ReadPresentation = r.Resolve<EditorPresentationSource>().Read });
             if (!services.Exist<IFactory<IEditorDiagnosticsView>>()) services.ViewFactory<IEditorDiagnosticsView>(r =>
                 new Factory<IEditorDiagnosticsView>(() =>
                     new EditorDiagnosticsView(r.Resolve<EditorDiagnosticsViewModel>(), r.Resolve<IViewStyle<EditorDiagnosticsView>>())));

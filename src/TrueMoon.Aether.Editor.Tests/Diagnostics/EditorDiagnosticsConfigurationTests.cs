@@ -1,8 +1,7 @@
 using TrueMoon.Argentis.Styling;
+using TrueMoon.Argentis.Menus;
 using TrueMoon.Aether.Editor.Tooling;
 using TrueMoon.Aether.Editor.Tooling.Diagnostics;
-using TrueMoon.Aether.Editor.Tooling.Documents;
-using TrueMoon.Aether.Editor.Tooling.Editing;
 using TrueMoon.Aether.Editor.UI;
 using TrueMoon.Aether.Editor.UI.Diagnostics;
 using TrueMoon.Aether.Editor.UI.Documents;
@@ -25,8 +24,9 @@ public sealed class EditorDiagnosticsConfigurationTests
         Assert.NotNull(typeof(EditorView).GetConstructor([typeof(IEditorViewModel), typeof(IViewStyle<EditorView>),
             typeof(IFactory<IEditorDocumentView>), typeof(IFactory<IEditorTransformView>), typeof(bool),
             typeof(IFactory<IEditorStatusBarView, EditorStatusBarArguments>), typeof(bool), typeof(IFactory<IEditorInspectorView>)]));
-        Assert.NotNull(typeof(EditorHeaderView).GetConstructor([typeof(EditorViewModel), typeof(EditorDocumentViewModel), typeof(EditorInspectorViewModel),
-            typeof(IViewStyle<EditorHeaderView>), typeof(EditorHeaderArguments)]));
+        var header = Assert.Single(typeof(EditorHeaderView).GetConstructors());
+        Assert.Equal(new[] { typeof(IEditorHeaderViewModel), typeof(OverlayHost) },
+            header.GetParameters().Select(parameter => parameter.ParameterType));
         Assert.NotNull(typeof(EditorLayout).GetConstructor([typeof(Element), typeof(Element), typeof(Element), typeof(Element), typeof(Element), typeof(bool), typeof(float)]));
     }
 

@@ -7,8 +7,7 @@ namespace TrueMoon.Aether.Editor.Tooling.Diagnostics;
 
 public sealed partial class EditorDiagnosticsViewModel : IEditorDiagnosticsViewModel
 {
-    void IEditorDiagnosticsViewModel.ObservePresentation(string backend, int width, int height, float scale, string? device) =>
-        ObservePresentation(new(backend, width, height, scale, device));
+    internal Func<EditorDiagnosticPresentation?>? ReadPresentation { get; init; }
     private CancellationTokenSource? _exportCancellation;
     private bool _exportIncludesText, _exportIncludesHistory = true, _exportTextAtStart;
     private EditorDiagnosticPresentation? _presentation;
@@ -46,9 +45,14 @@ public sealed partial class EditorDiagnosticsViewModel : IEditorDiagnosticsViewM
     public void ObservePresentation(EditorDiagnosticPresentation? presentation)
     {
         VerifyOpen();
+        _presentation = BoundPresentation(presentation);
+    }
+
+    private static EditorDiagnosticPresentation? BoundPresentation(EditorDiagnosticPresentation? presentation)
+    {
         if (presentation != null && (presentation.Width < 0 || presentation.Height < 0 || !float.IsFinite(presentation.Scale) || presentation.Scale <= 0))
             throw new ArgumentException("Invalid presentation viewport.", nameof(presentation));
-        _presentation = presentation == null ? null : presentation with
+        return presentation == null ? null : presentation with
         { Backend = Display(presentation.Backend, 256), Device = presentation.Device == null ? null : Display(presentation.Device, 256) };
     }
 

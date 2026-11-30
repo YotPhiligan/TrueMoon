@@ -2,11 +2,14 @@ using TrueMoon.Argentis.Layout;
 using TrueMoon.Argentis.Menus;
 using TrueMoon.Argentis.Painting;
 using TrueMoon.Argentis.Styling;
+using TrueMoon.Argentis.Views;
 using TrueMoon.Argentis.Windows;
 using TrueMoon.Aether.Editor.Tooling;
 using TrueMoon.Aether.Editor.Tooling.Documents;
 using TrueMoon.Aether.Editor.Tooling.Editing;
 using TrueMoon.Aether.Editor.UI;
+using TrueMoon.Aether.Editor.UI.Documents;
+using TrueMoon.Aether.Editor.Tests.DocumentsUi;
 using TrueMoon.Aether.Runtime.Sessions;
 using TrueMoon.Alloy.Runtime;
 using TrueMoon.Argentis;
@@ -94,6 +97,26 @@ public sealed class EditorHeaderConfigurationTests
     }
 
     [Fact]
+    public void DisposingViewLeavesSuppliedHeaderModelCurrentUntilItsOwnerDisposesIt()
+    {
+        using var source = new HeaderFixture();
+        using var ui = source.Ui();
+        using var model = new EditorHeaderViewModel(source.Model, source.Documents, source.Transform,
+            new("Borrowed", () => { }) { Post = ui.Post });
+        var panel = new Panel();
+        var overlays = new OverlayHost(panel);
+        var view = ViewCreation.Prepare(new EditorHeaderView(model, overlays), new EditorHeaderViewStyle());
+        panel.Add(view);
+        using (var presentation = DocumentUiFixture.Ui(overlays)) presentation.Update();
+        Assert.True(view.IsDisposed);
+        source.Owner.Run(DocumentCommand.Open, "room.aetherscene");
+        source.Documents.Refresh();
+        ui.Update();
+        Assert.EndsWith(" · room.aetherscene", model.Caption);
+        Assert.True(model.DocumentCommands[DocumentCommand.Save].CanExecute);
+    }
+
+    [Fact]
     public void Registration_RejectsNullContextAndDuplicateHeaderComposition()
     {
         Assert.Throws<ArgumentNullException>(() => HeaderConfigurationExtensions.UseAetherEditorHeader(null!));
@@ -119,6 +142,51 @@ public sealed class EditorHeaderConfigurationTests
         Assert.False(overlays.IsDisposed); Assert.Empty(overlays.Children.Skip(1));
         source.Model.Select("green-cube"); source.Documents.PathDraft = "still usable";
         Assert.Equal("green-cube", source.Model.SelectedId); Assert.False(source.Owner.Commands.Read().Closed);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ModelFactoryFailure_DisconnectsQueueAndAllowsRetryWithTheSameHost(bool returnsNull)
+    {
+        using var source = new HeaderFixture();
+        using var overlays = new OverlayHost(new Panel());
+        var failure = new InvalidOperationException("Model activation failed.");
+        var dispatchers = new List<Action<Action>>();
+        using var app = App.Build(context =>
+        {
+            Register(context, source);
+            context.Services(services => services.Singleton<IFactory<IEditorHeaderViewModel, EditorHeaderModelArguments>>(_ =>
+                new Factory<IEditorHeaderViewModel, EditorHeaderModelArguments>(arguments =>
+                {
+                    dispatchers.Add(arguments.Post!);
+                    if (dispatchers.Count == 1) return returnsNull ? null! : throw failure;
+                    return new EditorHeaderViewModel(source.Model, source.Documents, source.Transform, arguments);
+                })));
+            context.UseAetherEditorHeader();
+        });
+        var factory = app.Services.Resolve<IFactory<IEditorHeaderView, EditorHeaderArguments>>()!;
+        var window = new EditorHeaderArguments(overlays, "Retry", () => { });
+
+        var error = Assert.Throws<InvalidOperationException>(() => factory.Create(window));
+        if (returnsNull) Assert.Equal("The header factory must return a model.", error.Message);
+        else Assert.Same(failure, error);
+        Assert.False(overlays.IsDisposed);
+        var calls = 0;
+        Assert.Single(dispatchers)(() => calls++);
+        using var ui = DocumentUiFixture.Ui(overlays);
+        ui.Update();
+        Assert.Equal(0, calls);
+
+        using var header = Assert.IsType<EditorHeaderView>(factory.Create(window));
+        Assert.Equal("Retry", header.DataContext!.Caption);
+        dispatchers[1](() => calls++);
+        ui.Update();
+        Assert.Equal(1, calls);
+        header.Dispose();
+        dispatchers[1](() => calls++);
+        ui.Update();
+        Assert.Equal(1, calls);
     }
 
     private static void Register(IAppConfigurationContext context, HeaderFixture source, string? missing = null) => context.Services(services =>

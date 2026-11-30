@@ -14,6 +14,51 @@ namespace TrueMoon.Alloy.Tests;
 public sealed class DeferredContentTests
 {
     [Fact]
+    public void DirectSession_MatchesSameTypeParametersByNameAndKeepsExplicitNull()
+    {
+        using var view = new NamedArgumentsView();
+        view.Content(static ui => ui.Create<NamedControl>(
+            UiArgument.Named("second", "right"),
+            UiArgument.Named("optional", null),
+            UiArgument.Named("first", "left")).Element);
+        using var ui = new UiSession(view, new Surface(), new(360, 140));
+
+        var control = Assert.IsType<NamedControl>(view.Child);
+        Assert.Equal("left", control.Value);
+        Assert.Equal("right", control.Second);
+        Assert.Null(control.Optional);
+        Assert.Equal(4, control.Inset);
+    }
+
+    [Theory]
+    [InlineData("other", "value", "has no parameter named 'other'")]
+    [InlineData("first", "duplicate", "parameter 'first' was supplied more than once")]
+    [InlineData("second", 42, "parameter 'second' is incompatible")]
+    [InlineData("inset", null, "parameter 'inset' is incompatible")]
+    [InlineData("optional", null, "parameter 'second' needs an explicit value")]
+    public void DirectSession_RejectsInvalidNamedArguments(string name, object? value, string reason)
+    {
+        using var view = new NamedArgumentsView();
+        view.Content(ui => ui.Create<NamedControl>(
+            UiArgument.Named("first", "left"), UiArgument.Named(name, value)).Element);
+
+        var error = Assert.Throws<InvalidOperationException>(() => new UiSession(view, new Surface(), new(360, 140)));
+
+        Assert.Contains(nameof(NamedControl), error.Message);
+        Assert.Contains(reason, error.Message);
+        Assert.False(view.IsAttached);
+    }
+
+    private sealed class NamedArgumentsView : View;
+
+    private sealed class NamedControl(string first, string second, string? optional = "default", int inset = 4) : Text(first)
+    {
+        public string Second { get; } = second;
+        public string? Optional { get; } = optional;
+        public int Inset { get; } = inset;
+    }
+
+    [Fact]
     public void FirstAttach_BuildsThroughFactoriesBeforeLayout()
     {
         var created = new List<Element>();

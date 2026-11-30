@@ -13,6 +13,26 @@ namespace TrueMoon.Aether.Editor.Tests.DocumentsUi;
 public sealed class DocumentViewModelTests
 {
     [Fact]
+    public void OpenDocumentIsAvailableBeforeAnyViewAndCreatingViewsDoesNotRefreshTheModel()
+    {
+        using var owner = new DocumentUiFixture();
+        owner.Run(DocumentCommand.New);
+        // DI may construct the model before the UI thread owns presentation.
+        using var model = Task.Factory.StartNew(() => new EditorDocumentViewModel(owner.Commands),
+            CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default).GetAwaiter().GetResult();
+        Assert.Same(owner.Document.Read().Content, model.Document!.Content);
+        Assert.True(model.CanSave);
+
+        owner.Run(DocumentCommand.SaveAs, "saved.aetherscene");
+        using var first = new EditorDocumentView(model, new EditorDocumentViewStyle());
+        using var second = new EditorDocumentView(model, new EditorDocumentViewStyle());
+        Assert.True(model.Document.IsDirty);
+        model.Refresh();
+        Assert.False(model.Document.IsDirty);
+        Assert.EndsWith("saved.aetherscene", model.Document.Path);
+    }
+
+    [Fact]
     public void Refresh_PublishesChangesOnOwnerOnlyAndWorkerCompletionCannotNotifyBindings()
     {
         using var owner = new DocumentUiFixture(); using var model = new EditorDocumentViewModel(owner.Commands);

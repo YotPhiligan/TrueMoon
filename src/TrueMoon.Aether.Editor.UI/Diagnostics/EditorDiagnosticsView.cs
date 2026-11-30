@@ -26,13 +26,9 @@ public sealed class EditorDiagnosticsView : View<IEditorDiagnosticsViewModel>, I
     public static ViewStyleRole<CheckBox> ExportChoiceRole { get; } = new("DiagnosticExportChoice");
 
 
-    private readonly DelegateUiCommand _clear;
-    private readonly DelegateUiCommand _refreshDetails;
     private bool _synchronizing;
     private EditorDiagnosticMode _appliedMode;
-    private bool _presentationPending = true;
-    private UiSession? _presentationSession;
-    private Action<UiViewport>? _viewportChanged;
+    private UiSession? _scrollSession;
 
     /// <summary>Gets the Clear View button through its retained part.</summary>
     public Button Clear => this.ClearButton;
@@ -44,8 +40,6 @@ public sealed class EditorDiagnosticsView : View<IEditorDiagnosticsViewModel>, I
     {
         ArgumentNullException.ThrowIfNull(model);
         ArgumentNullException.ThrowIfNull(style);
-        _clear = new(() => DataContext?.Clear(), () => DataContext?.CanClear == true);
-        _refreshDetails = new(() => DataContext?.RefreshDetails(), () => DataContext?.CanRefreshDetails == true);
         Content(model, ui => ui.VStack(
                 Row(ui,
                     ui.Text("ДИАГНОСТИКА"),
@@ -59,8 +53,10 @@ public sealed class EditorDiagnosticsView : View<IEditorDiagnosticsViewModel>, I
                     {
                         if (DataContext is { } data) data.GroupRepeats = !data.GroupRepeats;
                     }),
-                    ui.Button("Очистить вид").Named("ClearButton").WithCommand(_clear),
-                    ui.Button("Обновить детали").Named("RefreshDetails").WithCommand(_refreshDetails),
+                    ui.Button("Очистить вид").Named("ClearButton").Bind(UiProperties.Enabled, data => data.CanClear)
+                        .OnClick(() => DataContext?.Clear()),
+                    ui.Button("Обновить детали").Named("RefreshDetails").Bind(UiProperties.Enabled, data => data.CanRefreshDetails)
+                        .OnClick(() => DataContext?.RefreshDetails()),
                     ui.Button("Закрыть").Named("Close").OnClick(() =>
                     {
                         if (DataContext is { } data) data.IsOpen = false;
@@ -104,7 +100,7 @@ public sealed class EditorDiagnosticsView : View<IEditorDiagnosticsViewModel>, I
                         .Bind(UiProperties.Enabled, data => data.CanChangeExportOptions),
                     ui.Button("Экспорт без текста").Named("Export")
                         .Bind(UiProperties.Enabled, data => data.CanExport)
-                        .OnClick(ExportReport))).Configure(AddFooterSpace),
+                        .OnClick(() => DataContext?.Export()))).Configure(AddFooterSpace),
             ui.VStack(
                 ui.Text().Named("NavigationStatus").WithRole(LabelRole).BindText(data => data.NavigationStatus),
                 ui.Text().Named("ExportStatus").WithRole(LabelRole).BindText(data => data.ExportStatus)).Configure(AddFooterSpace))
@@ -116,7 +112,7 @@ public sealed class EditorDiagnosticsView : View<IEditorDiagnosticsViewModel>, I
     {
         this.Bind(UiProperties.Visible, this, data => data.IsOpen)
             .ObservePropertyChanged(this, Changed, SynchronizeFromModel);
-        AttachmentChanged += ResetPresentation;
+        AttachmentChanged += DetachScrollSession;
         SynchronizeFromModel();
     }
 
@@ -155,13 +151,6 @@ public sealed class EditorDiagnosticsView : View<IEditorDiagnosticsViewModel>, I
             };
     }
 
-    private void ExportReport()
-    {
-        if (DataContext is not { } model) return;
-        if (_presentationSession is { } ui) ObservePresentation(ui, model);
-        model.Export();
-    }
-
     private void Selected(string? id)
     {
         if (!_synchronizing) DataContext?.Select(id);
@@ -176,10 +165,6 @@ public sealed class EditorDiagnosticsView : View<IEditorDiagnosticsViewModel>, I
         }
 
         if (DataContext is not { } model) return;
-        if (change.PropertyName == nameof(IEditorDiagnosticsViewModel.CanClear))
-            _clear.Refresh();
-        if (change.PropertyName == nameof(IEditorDiagnosticsViewModel.CanRefreshDetails))
-            _refreshDetails.Refresh();
         if ((change.PropertyName is nameof(IEditorDiagnosticsViewModel.Rows) or nameof(IEditorDiagnosticsViewModel.IsOpen)) && model.IsOpen)
             Synchronize(model);
         if (change.PropertyName is nameof(IEditorDiagnosticsViewModel.FollowTail) or nameof(IEditorDiagnosticsViewModel.GroupRepeats) or nameof(IEditorDiagnosticsViewModel.MinimumLevel) or nameof(IEditorDiagnosticsViewModel.Mode) or nameof(IEditorDiagnosticsViewModel.ExportIncludesText))
@@ -189,9 +174,6 @@ public sealed class EditorDiagnosticsView : View<IEditorDiagnosticsViewModel>, I
 
     private void SynchronizeFromModel()
     {
-        _clear.Refresh();
-        _refreshDetails.Refresh();
-        _presentationPending = true;
         if (DataContext is not { } model)
         {
             this.Scroll.CancelScrollToEnd();
@@ -224,18 +206,15 @@ public sealed class EditorDiagnosticsView : View<IEditorDiagnosticsViewModel>, I
         FollowRows(model);
     }
 
-    private void ResetPresentation()
+    private void DetachScrollSession()
     {
-        if (_presentationSession is { } session) session.ViewportChanged -= _viewportChanged;
-        _presentationSession = null;
-        _presentationPending = true;
+        if (_scrollSession is { } session) session.ViewportChanged -= OnViewportChanged;
+        _scrollSession = null;
     }
 
     private void OnViewportChanged(UiViewport _)
     {
-        if (_presentationSession is not { } session || DataContext is not { } model) return;
-        ObservePresentation(session, model);
-        if (model.IsOpen) FollowRows(model);
+        if (DataContext is { IsOpen: true } model) FollowRows(model);
     }
 
     private void Synchronize(IEditorDiagnosticsViewModel model)
@@ -274,26 +253,14 @@ public sealed class EditorDiagnosticsView : View<IEditorDiagnosticsViewModel>, I
         finally { _synchronizing = previous; }
     }
 
-    public bool NeedsFrame => _presentationPending && IsVisible;
+    public bool NeedsFrame => _scrollSession == null && IsVisible;
 
     public void AdvanceFrame(TimeSpan elapsed, IInputContext context)
     {
-        if (context is not UiSession session || DataContext is not { } model) return;
-        if (!ReferenceEquals(_presentationSession, session))
-        {
-            ResetPresentation();
-            _presentationSession = session;
-            session.ViewportChanged += _viewportChanged ??= OnViewportChanged;
-        }
-        _presentationPending = false;
-        ObservePresentation(session, model);
-    }
-
-    private static void ObservePresentation(UiSession ui, IEditorDiagnosticsViewModel model)
-    {
-        var device = (ui.Rendering as IUiRenderDiagnostics)?.DeviceInfo;
-        model.ObservePresentation(ui.Rendering.GetType().FullName ?? ui.Rendering.GetType().Name, ui.Viewport.Width, ui.Viewport.Height, ui.Viewport.Scale,
-            device == null ? null : $"{device.Api} / {device.Name} / {device.Vendor} / {device.Version}");
+        if (context is not UiSession session || ReferenceEquals(_scrollSession, session)) return;
+        DetachScrollSession();
+        _scrollSession = session;
+        session.ViewportChanged += OnViewportChanged;
     }
 
     public override bool HandleInput(UiInput input, IInputContext context)

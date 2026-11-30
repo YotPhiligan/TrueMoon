@@ -124,8 +124,10 @@ public sealed class EditorFullDiagnosticReportTests : IDisposable
     [Fact]
     public void View_ExposesExplicitTextHistoryChoicesCancellationAndActualPresentationValues()
     {
-        var archive = new Archive([]) { Hold = true }; using var model = new EditorDiagnosticsViewModel(null, new(), new(archive, archive)) { IsOpen = true, FollowTail = false, ExportPath = Path.Combine(_directory, "ui.json") };
+        var source = new EditorPresentationSource();
+        var archive = new Archive([]) { Hold = true }; using var model = new EditorDiagnosticsViewModel(null, new(), new(archive, archive)) { ReadPresentation = source.Read, IsOpen = true, FollowTail = false, ExportPath = Path.Combine(_directory, "ui.json") };
         using var view = new EditorDiagnosticsView(model, new EditorDiagnosticsViewStyle()); using var ui = new UiSession(view, new EditorDiagnosticsViewTests.Surface(), new(1280, 360)); ui.Update();
+        source.Present(ui);
         Assert.Equal(1280, model.Snapshot().Presentation!.Width); Assert.False(string.IsNullOrEmpty(model.Snapshot().Presentation!.Backend));
         Assert.False(view.IncludeText.IsChecked); Assert.True(view.IncludeHistory.IsChecked); Assert.False(view.CancelExport.IsEnabled);
         ui.Focus(view.IncludeText); Key(); ui.Update(); Assert.True(model.ExportIncludesText); Assert.Contains("с текстом", view.Export.Value); Assert.Contains("личные пути", view.ExportPrivacy.Value);

@@ -14,6 +14,32 @@ namespace TrueMoon.Aether.Editor.Tests.Hierarchy;
 public sealed class EditorHierarchyViewModelTests
 {
     [Fact]
+    public void CommandsPublishAdmissionAndExecuteWithoutAView()
+    {
+        using var test = new HierarchyFixture();
+        var commands = test.Model.EntityCommands;
+        var root = commands["root"];
+        var find = commands["find"];
+        var rootChanges = new List<bool>();
+        var findChanges = new List<bool>();
+        root.CanExecuteChanged += () => rootChanges.Add(root.CanExecute);
+        find.CanExecuteChanged += () => findChanges.Add(find.CanExecute);
+        Assert.True(root.CanExecute);
+        Assert.False(find.CanExecute);
+        root.Execute();
+        Assert.Null(test.Owner.Document.Read().Content!.Resolved.Entities[DocumentData.Child].ParentId);
+        Assert.Equal(new[] { false }, rootChanges);
+        test.Model.Select(null);
+        test.Model.SearchText = HierarchyFixture.Child;
+        find.Execute();
+        Assert.Equal(HierarchyFixture.Child, test.Model.SelectedId);
+        Assert.Equal(new[] { true }, findChanges);
+        Assert.Same(root, test.Model.EntityCommands["root"]);
+        test.Model.Dispose();
+        Assert.False(find.CanExecute);
+    }
+
+    [Fact]
     public void Hierarchy_MapsResolvedParentsAndComponentKindsAndCachesUnchangedObservations()
     {
         var source = DocumentData.Scene(); var third = new EntityId(DocumentData.Id(3));

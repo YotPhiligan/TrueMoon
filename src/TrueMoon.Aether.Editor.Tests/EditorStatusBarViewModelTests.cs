@@ -72,11 +72,19 @@ public sealed class EditorStatusBarViewModelTests
     {
         using var source = new HeaderFixture();
         using var model = new EditorStatusBarViewModel(source.Model, source.Documents, source.Transform);
+        var cancel = model.CancelCommand;
+        var changes = new List<bool>();
+        cancel.CanExecuteChanged += () => changes.Add(cancel.CanExecute);
         source.Model.Refresh(new(SessionState.Stopped), EditorWorkspaceTests.Status(GameEditorOperation.Build, false));
-        Assert.True(model.CanCancel); DocumentUiFixture.Wait(model.CancelAsync()); DocumentUiFixture.Wait(source.Commands.Pending);
+        Assert.True(model.CanCancel);
+        source.Model.Refresh(new(SessionState.Stopped, Tick: 42), EditorWorkspaceTests.Status(GameEditorOperation.Build, false));
+        Assert.Contains("Tick 42", model.RuntimeDetails);
+        Assert.Equal(new[] { true }, changes);
+        cancel.Execute(); DocumentUiFixture.Wait(source.Commands.Pending);
         Assert.Equal(new[] { EditorCommand.Cancel }, source.RuntimeCalls.ToArray());
         source.Refresh(SessionState.Stopped); Assert.False(model.CanCancel);
-        DocumentUiFixture.Wait(model.CancelAsync()); Assert.Single(source.RuntimeCalls);
+        cancel.Execute(); Assert.Single(source.RuntimeCalls);
+        Assert.Equal(new[] { true, false }, changes);
     }
 
     [Fact]

@@ -212,35 +212,47 @@ public sealed class EditorStatusBarViewTests
     }
 
     [Fact]
-    public void ReplacingDataContext_StatusAndRoutedActionsStillUseTheInjectedModel()
+    public void ReplacingDataContextRoutesStatusCommandsAndOpenPopupToTheCurrentModel()
     {
         using var test = new StatusFixture();
-        using var alternateSource = new HeaderFixture(hasProject: false);
+        using var alternateSource = new HeaderFixture();
         using var alternate = new EditorStatusBarViewModel(alternateSource.Model, alternateSource.Documents, alternateSource.Transform);
-        using var ui = test.Ui(); ui.Update();
-        test.View.DataContext = alternate; ui.Update();
-        Assert.Same(alternate, test.View.DataContext);
-        Assert.NotEqual(alternate.Summary, test.View.SummaryButton.Value);
-        Assert.Equal(test.Model.Summary, test.View.SummaryButton.Value);
-        Assert.Equal(test.Model.PreviewSummary, test.View.PreviewButton.Value);
-        Assert.Equal(test.Model.EntityText, test.View.Entities.Value);
-
-        test.Source.Model.Refresh(new(SessionState.Stopped), EditorWorkspaceTests.Status(GameEditorOperation.Build, false));
+        var originalSubscribers = DocumentUiFixture.Subscribers(test.Model);
+        var alternateSubscribers = DocumentUiFixture.Subscribers(alternate);
+        using var ui = test.Ui();
         ui.Update();
-        Assert.False(alternate.CanCancel);
-        Assert.Equal("Сборка проекта…", test.View.SummaryButton.Value);
-        Assert.Equal(test.View.Theme.Accent, test.View.SummaryButton.Foreground);
+        var summary = test.View.SummaryButton;
+        DocumentUiFixture.Click(ui, summary);
+        ui.Update();
+        var popup = Assert.IsType<EditorStatusPopupView>(test.Overlays.Popup);
+        Assert.Same(test.Model, popup.DataContext);
+
+        alternateSource.Model.Refresh(new(SessionState.Stopped), EditorWorkspaceTests.Status(GameEditorOperation.Build, false));
+        test.View.DataContext = alternate;
+        ui.Update();
+        Assert.Same(summary, test.View.SummaryButton);
+        Assert.Equal(originalSubscribers, DocumentUiFixture.Subscribers(test.Model));
+        Assert.Equal(alternate.Summary, summary.Value);
+        Assert.Equal(alternate.PreviewSummary, test.View.PreviewButton.Value);
+        Assert.Equal(alternate.EntityText, test.View.Entities.Value);
+        Assert.Same(popup, test.Overlays.Popup);
+        Assert.Same(alternate, popup.DataContext);
+        Assert.Contains(DocumentUiFixture.Tree(popup).OfType<Text>(), text => text.Value == alternate.Summary);
+        test.Overlays.Close();
+        ui.Update();
         Assert.True(test.View.Bar.KeepBackdropVisible);
         Assert.True(test.View.CancelButton.IsVisible);
         Assert.True(test.View.CancelButton.IsEnabled);
         DocumentUiFixture.Click(ui, test.View.CancelButton);
-        DocumentUiFixture.Wait(test.Source.Commands.Pending);
-        Assert.Equal(new[] { EditorCommand.Cancel }, test.Source.RuntimeCalls.ToArray());
-        Assert.Empty(alternateSource.RuntimeCalls);
+        DocumentUiFixture.Wait(alternateSource.Commands.Pending);
+        Assert.Equal(new[] { EditorCommand.Cancel }, alternateSource.RuntimeCalls.ToArray());
+        Assert.Empty(test.Source.RuntimeCalls);
 
-        DocumentUiFixture.Click(ui, test.View.DetailsButton); ui.Update();
-        var popup = Assert.IsType<EditorStatusPopupView>(test.Overlays.Popup);
-        Assert.Contains(DocumentUiFixture.Tree(popup).OfType<Text>(), text => text.Value == test.Model.Summary);
+        DocumentUiFixture.Click(ui, test.View.DetailsButton);
+        ui.Update();
+        Assert.Same(alternate, Assert.IsType<EditorStatusPopupView>(test.Overlays.Popup).DataContext);
+        ui.Dispose();
+        Assert.Equal(alternateSubscribers, DocumentUiFixture.Subscribers(alternate));
     }
 
     [Fact]
@@ -511,6 +523,58 @@ public sealed class EditorStatusBarViewTests
         Assert.False(popup.ReimportActions.IsVisible);
     }
 
+    [Fact]
+    public void PopupContextReplacementRebindsRetainedRowsAndReleasesObservers()
+    {
+        var original = new CatalogStatus();
+        var replacement = new CatalogStatus();
+        var opening = DocumentData.Id(100);
+        var source = DocumentData.Id(101);
+        var oldRow = new EditorProjectModelRow(opening, source, "Old", "old.gltf", false, true);
+        var newRow = oldRow with { Name = "New", SourcePath = "new.gltf" };
+        var oldAction = new EditorModelReimportAction(opening, source, 2, "Model", true);
+        var newAction = oldAction with { Generation = 9 };
+        original.Publish(oldRow);
+        original.PublishReimports(oldAction);
+        replacement.Publish(newRow);
+        replacement.PublishReimports(newAction);
+        var popup = new EditorStatusPopupView(original, new EditorStatusPopupViewStyle(), new(false));
+        var host = new Panel().WithChildren(popup);
+        using var ui = DocumentUiFixture.Ui(host);
+        ui.Update();
+        Assert.True(original.Subscribers > 0);
+        var choice = Assert.Single(popup.ModelCatalogRows.Children[0].Children.OfType<CheckBox>());
+        var reimport = Assert.IsAssignableFrom<Button>(Assert.Single(popup.ReimportActions.Children));
+        ui.Focus(reimport);
+
+        popup.DataContext = replacement;
+        ActivateFocused(ui);
+        Assert.Null(original.Reimported);
+        Assert.Null(replacement.Reimported);
+        Assert.Equal(0, original.Subscribers);
+        ui.Update();
+        Assert.Same(choice, Assert.Single(popup.ModelCatalogRows.Children[0].Children.OfType<CheckBox>()));
+        Assert.Same(reimport, Assert.Single(popup.ReimportActions.Children));
+        Assert.Same(reimport, ui.FocusedElement);
+        Assert.Equal("New · new.gltf", choice.Value);
+        ActivateFocused(ui);
+        ui.Focus(choice);
+        ActivateFocused(ui);
+        Assert.Same(newAction, replacement.Reimported);
+        Assert.Same(newRow, replacement.Selected);
+        Assert.Null(original.Selected);
+
+        Assert.True(host.Items.Remove(popup));
+        Assert.Equal(0, replacement.Subscribers);
+        host.Add(popup);
+        ui.Update();
+        Assert.True(replacement.Subscribers > 0);
+        ui.Dispose();
+        Assert.Equal(0, replacement.Subscribers);
+    }
+
+
+
     private static void ActivateFocused(UiSession ui)
     {
         ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.Enter));
@@ -520,6 +584,7 @@ public sealed class EditorStatusBarViewTests
     private sealed class CatalogStatus : IEditorStatusBarViewModel
     {
         public event PropertyChangedEventHandler? PropertyChanged;
+        internal int Subscribers => PropertyChanged?.GetInvocationList().Length ?? 0;
         public IReadOnlyList<EditorProjectModelRow> ProjectModels { get; private set; } = [];
         public IReadOnlyList<EditorModelReimportAction> ModelReimports { get; private set; } = [];
         internal EditorProjectModelRow? Selected { get; private set; }
@@ -550,6 +615,7 @@ public sealed class EditorStatusBarViewTests
         public string ErrorDetails => "";
         public bool HasError => false;
         public bool CanCancel => false;
+        public IUiCommand CancelCommand { get; } = new DelegateUiCommand(() => { }, () => false);
         public bool CanPreview => false;
         public bool CanStopPreview => false;
         public Task CancelAsync() => Task.CompletedTask;

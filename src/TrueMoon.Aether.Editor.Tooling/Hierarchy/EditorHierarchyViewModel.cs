@@ -31,6 +31,7 @@ public sealed partial class EditorHierarchyViewModel : ViewModel, IDisposable
         ArgumentNullException.ThrowIfNull(workspace); ArgumentNullException.ThrowIfNull(commands); ArgumentNullException.ThrowIfNull(transform);
         _workspace = workspace; _commands = commands; _transform = transform;
         _items = workspace.HierarchyItems; _caption = workspace.Scene.Id; _selected = workspace.SelectedId;
+        EntityCommands = CreateCommands();
         workspace.SceneChanged += Changed; workspace.SelectionChanged += Changed;
     }
     /// <summary>Gets immutable hierarchy values, independent of UI controls.</summary>
@@ -71,8 +72,10 @@ public sealed partial class EditorHierarchyViewModel : ViewModel, IDisposable
         if (IsRenaming && (!canMove || _renameId != _selected || !ReferenceEquals(_renameState, state.Document?.Content))) ClearRename();
         canMove &= !IsRenaming;
         Set(ref _canMove, canMove, nameof(CanMove));
-        Set(ref _canRename, canMove && _items.Any(item => item.Id == _selected), nameof(CanRename));
-        Set(ref _canMoveToRoot, canMove && _items.Any(item => item.Id == _selected && item.ParentId != null), nameof(CanMoveToRoot));
+        if (SetProperty(ref _canRename, canMove && _items.Any(item => item.Id == _selected), nameof(CanRename)))
+            EntityCommands["rename"].Refresh();
+        if (SetProperty(ref _canMoveToRoot, canMove && _items.Any(item => item.Id == _selected && item.ParentId != null), nameof(CanMoveToRoot)))
+            EntityCommands["root"].Refresh();
         RefreshEntityActions(document);
         Set(ref _hint, document == null ? "Иерархия · только просмотр" : _transform.CanCancel ? "Завершите правку свойств перед переносом" :
             IsRenaming ? "Имя · Enter сохранить · Esc отменить" : canMove ? "F2 имя · Ctrl+Up/Down порядок" : "Перенос временно недоступен", nameof(Hint));
@@ -142,6 +145,7 @@ public sealed partial class EditorHierarchyViewModel : ViewModel, IDisposable
     {
         if (_disposed) return; _disposed = true;
         _workspace.SceneChanged -= Changed; _workspace.SelectionChanged -= Changed; ClearPropertyChangedSubscribers();
+        foreach (var command in EntityCommands.Values) command.Refresh();
     }
     bool IEditorHierarchyViewModel.Place(string id, string? parent, string? anchor, TrueMoon.Aether.Editor.UI.Hierarchy.EditorEntityPlacement placement)
     {
