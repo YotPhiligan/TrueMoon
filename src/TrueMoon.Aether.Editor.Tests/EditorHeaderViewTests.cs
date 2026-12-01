@@ -511,6 +511,38 @@ public sealed class EditorHeaderViewTests
         Assert.Equal(8, test.Owner.Document.Read().Content!.Document.Revision); Assert.Equal(1, test.Owner.Document.Read().Content!.UndoCount);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ApplyShortcutExecutesOnceInsideHeaderAndLeavesOutsideButtonItsEnter(bool shift)
+    {
+        using var test = new HeaderFixture(openDocument: true);
+        var header = test.Header;
+        var applyCalls = 0;
+        var outsideClicks = 0;
+        using var model = new DynamicMenuModel(header.DataContext!)
+        {
+            ApplyCommand = new DelegateUiCommand(() => applyCalls++)
+        };
+        header.DataContext = model;
+        var outside = new Button("Outside").OnClick(() => outsideClicks++);
+        ((Panel)test.Overlays.Content!).Add(outside);
+        using var ui = test.Ui();
+        ui.Update();
+
+        ui.Focus(header.Menu.MoreButton);
+        Shortcut(ui, UiKey.Enter, shift);
+        Assert.Equal(1, applyCalls);
+        Assert.False(header.Menu.IsExpanded);
+        Assert.Same(header.Menu.MoreButton, ui.FocusedElement);
+
+        ui.Focus(outside);
+        Shortcut(ui, UiKey.Enter, shift);
+        Assert.Equal(1, applyCalls);
+        Assert.Equal(1, outsideClicks);
+        Assert.Same(outside, ui.FocusedElement);
+    }
+
     private static void Shortcut(UiSession ui, UiKey key, bool shift = false)
     { ui.HandleInput(new(InputKind.KeyDown, Key: key, Control: true, Shift: shift)); ui.HandleInput(new(InputKind.KeyUp, Key: key, Control: true, Shift: shift)); }
 
@@ -999,7 +1031,7 @@ public sealed class EditorHeaderViewTests
         public void RequestTheme() => _themeRequested?.Invoke();
         bool IEditorHeaderViewModel.TryExecuteShortcut(UiInput input) => source.TryExecuteShortcut(input);
         bool IEditorHeaderViewModel.DispatchDocumentShortcut(DocumentCommand command) => source.DispatchDocumentShortcut(command);
-        bool IEditorHeaderViewModel.TryApplyShortcut(UiInput input) => source.TryApplyShortcut(input);
+        public IUiCommand ApplyCommand { get; init; } = source.ApplyCommand;
         public void Dispose() { }
     }
 

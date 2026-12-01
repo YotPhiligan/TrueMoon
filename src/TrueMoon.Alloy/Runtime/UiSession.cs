@@ -513,6 +513,13 @@ public sealed partial class UiSession : IUiSession
                 }
             }
         }
+        if (input.Kind == InputKind.KeyDown && target != null && Eligible(target, forInput: true) &&
+            ExecuteFocusShortcut(target, new(input.Key, input.Control, input.Shift)) is { } scope)
+        {
+            status = UiSemanticTargetStatus.Intercepted;
+            routedId = SemanticIdOf(scope);
+            return InputResult(true);
+        }
         if (input.Kind == InputKind.KeyDown && input.Key == UiKey.Tab)
         {
             if (_focus != null && _focus.HandleInput(input, this))
@@ -533,6 +540,18 @@ public sealed partial class UiSession : IUiSession
         }
         return InputResult(handled);
     }
+    private Element? ExecuteFocusShortcut(Element target, UiKeyGesture gesture)
+    {
+        var modal = _dialogStack.TryPeek(out var dialog) && dialog.Policy.Cancel != null ? dialog.Container : null;
+        if (modal != null && !Inside(target, modal)) return null;
+        for (Element? scope = target; scope != null; scope = scope.Parent)
+        {
+            if (FocusShortcuts.TryExecute(scope, gesture)) return scope;
+            if (scope == modal) break;
+        }
+        return null;
+    }
+
     private static bool IsPointer(UiInput input) => input.Kind is InputKind.PointerMove or InputKind.PointerDown or InputKind.PointerUp or InputKind.Wheel;
     private Element? CurrentInputTarget(UiInput input, bool pointer) => pointer ? _capture ?? Hit(Root, input.X, input.Y) : _focus;
     private UiInputResult InputResult(bool handled) => new(handled, _capture != null, _focus != null);

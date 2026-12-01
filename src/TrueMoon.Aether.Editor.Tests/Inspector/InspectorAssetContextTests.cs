@@ -19,6 +19,31 @@ namespace TrueMoon.Aether.Editor.Tests.Inspector;
 
 public sealed class InspectorAssetContextTests
 {
+    [Fact]
+    public void ReplacingMaterialModelWithIdenticalDraftClearsRetainedFieldHistory()
+    {
+        var id = DocumentData.Id(120);
+        using var original = new AssetFixture("materials", id);
+        using var replacement = new AssetFixture("materials", id);
+        original.Model.Materials.Red = "0.1";
+        replacement.Model.Materials.Red = "0.2";
+        var view = EditorInspectorView.Create(original.Model, new EditorInspectorViewStyle());
+        using var ui = InspectorFixture.Ui(view);
+        ui.Update();
+        var editor = view.MaterialRed.Editor;
+        ui.Focus(editor);
+        ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.A, Control: true));
+        ui.HandleInput(new(InputKind.Text, Text: "0.2"));
+        Assert.Equal("0.2", original.Model.Materials.Red);
+
+        view.DataContext = replacement.Model;
+        ui.Update();
+        Assert.Same(editor, ui.FocusedElement);
+        Assert.True(ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.Z, Control: true)).Handled);
+        Assert.Equal("0.2", replacement.Model.Materials.Red);
+        Assert.Equal("0.2", editor.Value);
+    }
+
     [Theory]
     [InlineData("materials", "name", "Original material", "New material", "Edited material")]
     [InlineData("materials", "r", "0.1", "0.2", "0.3")]

@@ -96,10 +96,19 @@ static IEnumerable<bool> Exercise(IUiSession session, DocumentForm view, SaveSce
     session.HandleInput(new(InputKind.PointerLeave));
     yield return true;
     if (!HintStrip(session, region).SequenceEqual(baseline)) throw new InvalidOperationException("Hint survived pointer leave.");
-    Click(session, save);
+    var saveShortcut = new UiInput(InputKind.KeyDown, Key: UiKey.S, Control: true);
+    session.Focus(view.CloseButton);
+    if (session.HandleInput(saveShortcut).Handled || saves.First.Attempts != 0)
+        throw new InvalidOperationException("The name field intercepted Save with focus on Close.");
+    session.HandleInput(saveShortcut with { Kind = InputKind.KeyUp });
+    session.Focus(editor);
+    if (!session.HandleInput(saveShortcut).Handled)
+        throw new InvalidOperationException("The document name shortcut did not handle Save.");
+    session.HandleInput(saveShortcut with { Kind = InputKind.KeyUp });
     var original = view.DataContext!;
     if (original.Save.CanExecute || original.SavedName != null || saves.First.Attempts != 1)
         throw new InvalidOperationException("Save was not admitted as one pending write.");
+    Console.WriteLine("FOCUS_SCOPED_SAVE_SHORTCUT_PASSED");
     saves.First.Release();
     do { yield return true; } while (view.GetRequiredPart<Text>("SaveStatus").Value == "Saving…" || original.SavedName == null);
     if (editor.Value != "Chapter" || original.SavedName != "Chapter" || saves.First.Read() != "Chapter")

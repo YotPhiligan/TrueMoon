@@ -22,8 +22,7 @@ public sealed partial class EditorInspectorView
     {
         if (_materialContext.Set(model?.Materials))
         {
-            _materialInputField = null;
-            foreach (var field in _materialFields) field.Clear();
+            foreach (var field in _materialFields) field.ClearHistory();
             this.MaterialTextureList.IsVisible = false;
             ResetAssetTextHistory(this.MaterialName);
         }

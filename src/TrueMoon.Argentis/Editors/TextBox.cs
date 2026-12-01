@@ -14,6 +14,11 @@ public sealed class TextBox : Element
     public static readonly UiProperty<string> ValueProperty = new("Value", "", Invalidation.Layout, v => v != null && !v.Contains('\r') && !v.Contains('\n'));
     /// <summary>Requests single-line shaping when the renderer provides rich text layout and drawing.</summary>
     public static readonly UiProperty<bool> UseShapedTextProperty = new("UseShapedText", false, Invalidation.Layout);
+    /// <summary>Maximum local undo steps. Zero leaves undo and redo shortcuts to the parent.</summary>
+    public static readonly UiProperty<int> UndoLimitProperty = new("UndoLimit", 0, validate: limit => limit is >= 0 and <= 1000);
+    private List<EditState>? _undo, _redo;
+    private bool _changingValue;
+    private readonly record struct EditState(string Text, int Caret, int Anchor);
     private int _caret, _anchor;
     private float _scrollX, _caretX, _anchorX, _lineHeight, _lineY;
     private Rect _viewport;
@@ -30,7 +35,7 @@ public sealed class TextBox : Element
     public TextBox()
     {
         MinWidth = 160;
-        AttachmentChanged += () => { if (!IsAttached) { _text = null; ReleaseShapedLine(); } };
+        AttachmentChanged += () => { if (!IsAttached) { _text = null; ReleaseShapedLine(); ClearHistory(); } };
     }
     /// <summary>Whether text is selectable/copyable without user edits.</summary>
     public static readonly UiProperty<bool> IsReadOnlyProperty = new("IsReadOnly", false);
@@ -50,13 +55,33 @@ public sealed class TextBox : Element
     protected override bool SupportsValidationIcon => true;
     /// <summary>The editor content.</summary>
     public string Value { get => Get(ValueProperty); set => Set(ValueProperty, value); }
+    /// <summary>Maximum local undo steps for routed text edits, from zero to one thousand.</summary>
+    public int UndoLimit { get => Get(UndoLimitProperty); set => Set(UndoLimitProperty, value); }
+
+    /// <summary>Starts a fresh editing history when the owner reuses this field for another document.</summary>
+    public void ClearHistory()
+    {
+        VerifyAccess();
+        _undo?.Clear();
+        _redo?.Clear();
+    }
     /// <summary>Shares the shaped line between drawing and caret placement on capable renderers. Defaults to false.</summary>
     public bool UseShapedText { get => Get(UseShapedTextProperty); set => Set(UseShapedTextProperty, value); }
     /// <inheritdoc />
     protected override void OnPropertyChanged(object property)
     {
         base.OnPropertyChanged(property);
-        if (ReferenceEquals(property, ValueProperty)) ClampSelection();
+        if (ReferenceEquals(property, ValueProperty))
+        {
+            if (!_changingValue) ClearHistory();
+            _changingValue = false; // Subsequent writes by bindings are external edits.
+            ClampSelection();
+        }
+        else if (ReferenceEquals(property, UndoLimitProperty))
+        {
+            Trim(_undo);
+            Trim(_redo);
+        }
         else if (ReferenceEquals(property, UiProperties.Foreground) && _shapedLine != null)
             GetShapedLine(); // The shaped run carries its own color; its metrics have not changed.
     }
@@ -138,12 +163,47 @@ public sealed class TextBox : Element
         UpdateCaretGeometry();
         Invalidate();
     }
-    private void ReplaceSelection(string replacement)
+    private void ReplaceSelection(string replacement) => Replace(SelectionStart, SelectionLength, replacement);
+
+    private void Replace(int start, int length, string replacement)
     {
-        var start = SelectionStart;
         var singleLine = replacement.Replace("\r", "").Replace("\n", "");
-        Value = Value.Remove(start, SelectionLength).Insert(start, singleLine);
-        _caret = _anchor = start + singleLine.Length;
+        var next = Value.Remove(start, length).Insert(start, singleLine);
+        if (UndoLimit > 0 && next != Value)
+        {
+            Remember(ref _undo);
+            _redo?.Clear();
+        }
+        Apply(new(next, start + singleLine.Length, start + singleLine.Length));
+    }
+
+    private void Trim(List<EditState>? history)
+    {
+        if (history != null && history.Count > UndoLimit) history.RemoveRange(0, history.Count - UndoLimit);
+    }
+
+    private void Remember(ref List<EditState>? history)
+    {
+        (history ??= []).Add(new(Value, _caret, _anchor));
+        Trim(history);
+    }
+
+    private void Replay(List<EditState>? source, ref List<EditState>? destination)
+    {
+        if (IsReadOnly || source is not { Count: > 0 }) return;
+        var next = source[^1];
+        source.RemoveAt(source.Count - 1);
+        Remember(ref destination);
+        Apply(next);
+    }
+
+    private void Apply(EditState state)
+    {
+        _caret = state.Caret;
+        _anchor = state.Anchor;
+        _changingValue = true;
+        try { Value = state.Text; }
+        finally { _changingValue = false; }
         ClampSelection();
         Invalidate(Invalidation.Layout);
     }
@@ -217,6 +277,8 @@ public sealed class TextBox : Element
         {
             switch (input.Key)
             {
+                case UiKey.Z when UndoLimit > 0 && !input.Shift: Replay(_undo, ref _redo); return true;
+                case UiKey.Z or UiKey.Y when UndoLimit > 0: Replay(_redo, ref _undo); return true;
                 case UiKey.A: _anchor = 0; Move(Value.Length, true); return true;
                 case UiKey.C: if (SelectionLength > 0) context.SetClipboardText(Value.Substring(SelectionStart, SelectionLength)); return true;
                 case UiKey.X:
@@ -234,12 +296,11 @@ public sealed class TextBox : Element
             case UiKey.End: Move(Value.Length, input.Shift); return true;
             case UiKey.Backspace:
                 if (IsReadOnly) return true;
-                if (SelectionLength == 0) _anchor = Previous(_caret);
-                ReplaceSelection(""); return true;
+                var start = SelectionLength == 0 ? Previous(_caret) : SelectionStart;
+                Replace(start, Math.Max(_caret, _anchor) - start, ""); return true;
             case UiKey.Delete:
                 if (IsReadOnly) return true;
-                if (SelectionLength == 0) _anchor = Next(_caret);
-                ReplaceSelection(""); return true;
+                Replace(SelectionStart, SelectionLength == 0 ? Next(_caret) - _caret : SelectionLength, ""); return true;
             default: return false;
         }
     }

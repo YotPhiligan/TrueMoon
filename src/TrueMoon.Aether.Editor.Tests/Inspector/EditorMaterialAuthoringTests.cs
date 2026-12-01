@@ -30,6 +30,44 @@ public sealed class EditorMaterialAuthoringTests
     private static string Choice(Guid slot, Guid material) => $"editor.inspector.material.choice.{slot:N}.{material:N}";
 
     [Fact]
+    public void FocusRoutesUndoAndRedoBetweenMaterialDraftAndScene()
+    {
+        using var owner = new DocumentUiFixture(materialCatalog: true);
+        owner.Run(DocumentCommand.Open, "room.aetherscene");
+        var original = owner.Document.Read().Content!.Document;
+        Assert.True(owner.Commands.EditComponents(original, new(DocumentData.Operation(original.Revision),
+            [new(DocumentData.Child, DocumentData.Custom, "flag", PropertyValue.From(true))])).Succeeded);
+        using var inspector = new RoutedInspector(owner, InspectorFixture.Child);
+        inspector.Click(Panel);
+        inspector.Complete();
+        inspector.Click(Panel + ".new");
+        inspector.ReplaceText(Panel + ".r", "0.25");
+        var undo = new UiInput(InputKind.KeyDown, Key: UiKey.Z, Control: true);
+        var redo = new UiInput(InputKind.KeyDown, Key: UiKey.Y, Control: true);
+        var editedScene = owner.Document.Read().Content;
+
+        inspector.Send(Panel + ".r", undo);
+        Assert.Equal("1", inspector.Materials.Red);
+        inspector.Send(Panel + ".r", undo);
+        Assert.Same(editedScene, owner.Document.Read().Content);
+        inspector.Send(Panel + ".r", redo);
+        Assert.Equal("0.25", inspector.Materials.Red);
+        Assert.Same(editedScene, owner.Document.Read().Content);
+
+        inspector.Click(Panel);
+        Assert.Equal(Panel, inspector.Ui.FocusedElement?.SemanticId);
+        Assert.True(inspector.Ui.HandleInput(undo).Handled);
+        Assert.False(SceneFlag());
+        Assert.Equal("0.25", inspector.Materials.Red);
+        Assert.True(inspector.Ui.HandleInput(redo).Handled);
+        Assert.True(SceneFlag());
+        Assert.Equal("0.25", inspector.Materials.Red);
+
+        bool SceneFlag() => owner.Document.Read().Content!.Resolved.Entities[DocumentData.Child]
+            .Components[DocumentData.Custom].Properties["flag"].Value.GetBoolean();
+    }
+
+    [Fact]
     public void SaveAndUndoMaterialDoNotChangeSceneHistory()
     {
         using var owner = new DocumentUiFixture(materialCatalog: true);
@@ -62,9 +100,9 @@ public sealed class EditorMaterialAuthoringTests
         inspector.ReplaceText(Panel + ".r", "1.5");
         Assert.Equal(UiSemanticTargetStatus.Disabled, inspector.Target(Panel + ".save"));
         Assert.Equal("1.5", inspector.Control<TextBox>(Panel + ".r").Value);
-        inspector.Send(Panel + ".r", new(InputKind.KeyDown, Key: UiKey.Z, Control: true), intercepted: true);
+        inspector.Send(Panel + ".r", new(InputKind.KeyDown, Key: UiKey.Z, Control: true));
         Assert.Equal("1", inspector.Control<TextBox>(Panel + ".r").Value);
-        inspector.Send(Panel + ".r", new(InputKind.KeyDown, Key: UiKey.Y, Control: true), intercepted: true);
+        inspector.Send(Panel + ".r", new(InputKind.KeyDown, Key: UiKey.Y, Control: true));
         Assert.Equal("1.5", inspector.Control<TextBox>(Panel + ".r").Value);
         inspector.ReplaceText(Panel + ".r", "0.25");
         inspector.Click(Panel);
@@ -352,6 +390,7 @@ public sealed class EditorMaterialAuthoringTests
         private readonly EditorInspectorView _view;
         private string? _selection;
         public UiSession Ui { get; }
+        public IEditorMaterialsModel Materials => _model.Materials;
 
         public RoutedInspector(DocumentUiFixture owner, string? selected)
         {

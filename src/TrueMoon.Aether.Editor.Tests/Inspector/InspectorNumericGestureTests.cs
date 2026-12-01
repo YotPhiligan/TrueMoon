@@ -155,6 +155,9 @@ public sealed class InspectorNumericGestureTests
         }
         var escaped = test.Ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.Escape)); test.Drain();
         Assert.True(escaped.Handled); Assert.False(escaped.PointerCaptured); Assert.False(box.IsDragging);
+        test.Ui.HandleInput(new(InputKind.KeyUp, Key: UiKey.Escape));
+        test.Ui.HandleInput(new(InputKind.PointerUp, start.X, start.Y));
+        test.Drain();
         Assert.Equal(drafts, test.Fields.Select(field => field.CaptureDraft())); Assert.Equal(new[] { "02.0", "03.0", "05.0" }, test.Fields.Select(field => field.Value));
         Assert.True(test.Owner.Model.HasDraft); Assert.Equal(pendingReset, test.Field("sy").IsReset); Assert.Equal(0, test.Owner.Owner.Document.Read().Content!.UndoCount);
         Assert.Equal(new[] { NumericGestureResult.Cancelled }, results);

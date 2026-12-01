@@ -6,6 +6,7 @@ using TrueMoon.Aether.Editor.Tests.Documents;
 using TrueMoon.Aether.Editor.Tests.DocumentsUi;
 using TrueMoon.Aether.Editor.Tooling;
 using TrueMoon.Aether.Editor.Tooling.Documents;
+using TrueMoon.Aether.Editor.Tooling.Editing;
 using TrueMoon.Aether.Editor.Tooling.Hierarchy;
 using TrueMoon.Aether.Editor.UI;
 using TrueMoon.Aether.Editor.UI.Documents;
@@ -20,6 +21,68 @@ namespace TrueMoon.Aether.Editor.Tests.Inspector;
 
 public sealed class EditorInspectorShellTests
 {
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void DraftShortcutsRunOnceInsideInspectorAndLeaveOutsideInputUnhandled(bool controlOnEscape, bool shift)
+    {
+        using var fixture = new InspectorFixture();
+        using var inspector = new CountingInspectorModel(fixture);
+        inspector.Refresh(InspectorFixture.Child);
+        var workspace = new EditorWorkspace(EditorScene.Demo());
+        workspace.SetDocument(fixture.Owner.Document.Read().Content);
+        workspace.Select(InspectorFixture.Child);
+        using var model = new EditorViewModel(workspace, new((_, _) => Task.CompletedTask, CancellationToken.None), transform: inspector);
+        var shell = new EditorView(model, new EditorViewStyle(), null, null, false, null, false,
+            new Factory<EditorInspectorView>(() => new(inspector, new EditorInspectorViewStyle())));
+        using var ui = InspectorFixture.Ui(shell);
+        var outside = new TextBox();
+        ((Panel)shell.Overlays.Content!).Add(outside);
+        ui.Update();
+        var field = inspector.Fields.Single(field => field.Key == "x");
+        var editor = shell.Inspector!.Properties[(DocumentData.Transform, "x")].Input;
+        var apply = new UiInput(InputKind.KeyDown, Key: UiKey.Enter, Control: true, Shift: shift);
+        var cancel = new UiInput(InputKind.KeyDown, Key: UiKey.Escape, Control: controlOnEscape, Shift: shift);
+
+        field.Value = "17";
+        ui.Focus(outside);
+        Assert.False(Press(apply));
+        Assert.False(Press(cancel));
+        Assert.Equal((0, 0), (inspector.ApplyCalls, inspector.CancelCalls));
+        Assert.Equal("17", field.Value);
+        Assert.Same(outside, ui.FocusedElement);
+
+        ui.Focus(editor);
+        Assert.True(Press(apply));
+        Assert.Equal((1, 0), (inspector.ApplyCalls, inspector.CancelCalls));
+        field.Value = "29";
+        Assert.True(Press(cancel));
+        Assert.Equal((1, 1), (inspector.ApplyCalls, inspector.CancelCalls));
+        Assert.Equal("17", field.Value);
+        Assert.False(inspector.HasDraft);
+        Assert.Equal(1, fixture.Owner.Document.Read().Content!.UndoCount);
+        Assert.Same(editor, ui.FocusedElement);
+
+        bool Press(UiInput key)
+        {
+            var handled = ui.HandleInput(key).Handled;
+            ui.HandleInput(key with { Kind = InputKind.KeyUp });
+            ui.Update();
+            return handled;
+        }
+    }
+
+    private sealed class CountingInspectorModel(InspectorFixture fixture)
+        : EditorInspectorViewModel(fixture.Owner.Commands, fixture.Preview), IEditorInspectorViewModel
+    {
+        public int ApplyCalls { get; private set; }
+        public int CancelCalls { get; private set; }
+        void IEditorInspectorViewModel.Apply() { ApplyCalls++; Apply(); }
+        void IEditorInspectorViewModel.Cancel() { CancelCalls++; Cancel(); }
+    }
+
     [Fact]
     public void Shell_SelectionGenericDraftAndHierarchyMovesShareHistoryAndUseOnlyOneInspector()
     {

@@ -349,6 +349,12 @@ losing window focus cancels recovery.
 `UiKeyGesture` matches normalized key-down input by key, Control and Shift
 and formats the same declaration for display.
 
+Declare `.WithFocusShortcut(new(UiKey.S, Control: true), data => data.Save)`
+on the container that owns the shortcut. A fixed `IUiCommand` also works.
+After input preview, the session checks the focused element and its ancestors up
+to the active modal boundary. The nearest available command handles the key-down
+before the focused control. Each scope may declare multiple distinct gestures.
+
 Use `ui.MenuBar(overlays, groups)` to create a menu through the session's
 `IFactory<MenuBar, MenuBarArguments>`. It copies the ordered menu groups at
 creation and borrows the overlay host in the same UI tree.
@@ -432,6 +438,13 @@ vertical clip stays inside the border rather than inside padding. Horizontal pad
 and validation-badge exclusion remain in effect. Natural height still includes the
 configured padding. A field physically shorter than its font remains bounded by its
 outer rectangle; text is not scaled down.
+
+Set `TextBox.UndoLimit` to a positive number (up to 1000) to retain local text edits
+and their selections. The focused field handles Ctrl+Z, Ctrl+Y and Ctrl+Shift+Z
+even when its history is empty or the field is read-only. The default of zero
+leaves these shortcuts available to its parent. A change to the value from a binding
+or detachment clears the history. Call `ClearHistory()` when reusing the field for
+a different document that can have the same text.
 
 Set `TextBox.UseShapedText = true` to share a single shaped line between drawing,
 line height, caret placement and hit testing. A renderer that implements rich

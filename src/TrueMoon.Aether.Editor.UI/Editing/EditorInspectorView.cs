@@ -18,7 +18,7 @@ public interface IEditorInspectorView : IView<IEditorInspectorViewModel>
 
 
 /// <summary>Schema-driven retained inspector. Borrows one model/style and owns only its control tree and subscriptions.</summary>
-public sealed partial class EditorInspectorView : View<IEditorInspectorViewModel>, IEditorInspectorView, IUiInputObserver, IUiFrameParticipant
+public sealed partial class EditorInspectorView : View<IEditorInspectorViewModel>, IEditorInspectorView, IUiFrameParticipant
 {
     /// <summary>Component section appearance.</summary>
     public static ViewStyleRole<Border> SectionRole { get; } = new("InspectorSection");
@@ -62,6 +62,8 @@ public sealed partial class EditorInspectorView : View<IEditorInspectorViewModel
 
     private IEditorInspectorViewModel? _presentedContext;
     private IEditorInspectorViewModel? _boundContext;
+    private readonly DelegateUiCommand _applyDraft;
+    private readonly DelegateUiCommand _cancelDraft;
     /// <summary>Stable mirror the component binding reads: a section survives while its occurrence id is presented.</summary>
     private readonly List<InspectorComponent> _componentRows = [];
     private InspectorRenderAssetSelection? _shownRenderAssets;
@@ -123,8 +125,16 @@ public sealed partial class EditorInspectorView : View<IEditorInspectorViewModel
     {
         ArgumentNullException.ThrowIfNull(model);
         _tree = new(this, InspectorUpdate.None, static (left, right) => left | right, Synchronize);
+        _applyDraft = new(ApplyDraft, () => DataContext != null);
+        _cancelDraft = new(CancelDraft, CanCancelDraft);
         SemanticId = "editor.inspector";
         Content(model, ui => ui.ScrollViewer().Named("ScrollPart")
+            .WithFocusShortcut(new(UiKey.Enter, Control: true), _applyDraft)
+            .WithFocusShortcut(new(UiKey.Enter, Control: true, Shift: true), _applyDraft)
+            .WithFocusShortcut(new(UiKey.Escape), _cancelDraft)
+            .WithFocusShortcut(new(UiKey.Escape, Shift: true), _cancelDraft)
+            .WithFocusShortcut(new(UiKey.Escape, Control: true), _cancelDraft)
+            .WithFocusShortcut(new(UiKey.Escape, Control: true, Shift: true), _cancelDraft)
             .Bind(UiProperties.TooltipContext, model => model.Selection, static selection => selection)
             .Content(
             ui.VStack(
@@ -685,45 +695,55 @@ public sealed partial class EditorInspectorView : View<IEditorInspectorViewModel
             controls.Source.Parent!.IsVisible = visible;
         }
     }
-    /// <summary>Routes shared actions while leaving text-edit undo to the focused scalar editor.</summary>
+    private void ApplyDraft()
+    {
+        if (DataContext is not { } model || TextureTextHasFocus() || MeshTextHasFocus()) return;
+        if (ReferenceEquals(model, _presentedContext))
+            foreach (var box in NumericEditors()) box.CompleteGesture();
+        model.Apply();
+    }
+
+    private bool CanCancelDraft() => DataContext is { } model &&
+        (model.CanCancel || TextureTextHasFocus() || MeshTextHasFocus() || NumericEditors().Any(box => box.IsDragging));
+
+    private void CancelDraft()
+    {
+        if (TextureTextHasFocus()) CurrentTextures?.Cancel();
+        else if (MeshTextHasFocus()) CurrentMeshes?.Cancel();
+        else if (NumericEditors().FirstOrDefault(box => box.IsDragging) is { } dragging) dragging.CancelGesture();
+        else DataContext?.Cancel();
+    }
+
+    /// <summary>Invokes a shortcut explicitly for this inspector.</summary>
     /// <param name="input">Normalized input.</param><returns>Whether consumed.</returns>
     public bool HandleShortcut(UiInput input)
     {
-        VerifyAccess(); if (input.Kind != InputKind.KeyDown || DataContext is not { } model) return false;
-        if (TextureTextHasFocus())
+        VerifyAccess();
+        if (input.Kind != InputKind.KeyDown) return false;
+        var command = input.Key switch
         {
-            if (input.Key == UiKey.Escape) { CurrentTextures?.Cancel(); return true; }
-            return input.Control && input.Key == UiKey.Enter;
-        }
-        if (MeshTextHasFocus())
-        {
-            if (input.Key == UiKey.Escape) { CurrentMeshes?.Cancel(); return true; }
-            return input.Control && input.Key == UiKey.Enter;
-        }
-        if (input.Key == UiKey.Escape && NumericEditors().FirstOrDefault(box => box.IsDragging) is { } dragging)
-        { dragging.CancelGesture(); return true; }
-        if (input.Control && input.Key == UiKey.Enter && ReferenceEquals(model, _presentedContext))
-            foreach (var box in NumericEditors()) box.CompleteGesture();
-        if (input.Key == UiKey.Escape && model.CanCancel) { model.Cancel(); return true; }
-        if (!input.Control) return false;
-        if (input.Key == UiKey.Enter) { model.Apply(); return true; }
-        if (MaterialTextHasFocus() || AllFields().Any(controls => controls.Input is TextBox or RichTextEditor && controls.Input.IsFocused)) return false;
-        if (input.Key == UiKey.Z) { if (input.Shift) model.Redo(); else model.Undo(); return true; }
-        if (input.Key == UiKey.Y) { model.Redo(); return true; }
-        return false;
+            UiKey.Enter when input.Control => _applyDraft,
+            UiKey.Escape => _cancelDraft,
+            _ => null
+        };
+        if (command == null) return HandleHistoryShortcut(input);
+        if (!command.CanExecute) return false;
+        command.Execute();
+        return true;
     }
-    /// <inheritdoc />
-    public override bool HandleInput(UiInput input, IInputContext context) => HandleShortcut(input);
-    /// <inheritdoc />
-    public bool PreviewInput(UiInput input, IInputContext context)
+
+    private bool HandleHistoryShortcut(UiInput input)
     {
-        if (PreviewMaterialTextInput(input, context)) return true;
-        if (input.Kind != InputKind.KeyDown || !(input.Control && input.Key == UiKey.Enter || input.Key == UiKey.Escape))
-            return false;
-        for (var focused = context.FocusedElement; focused != null; focused = focused.Parent)
-            if (ReferenceEquals(this, focused)) return HandleShortcut(input);
-        return false;
+        if (input is not { Kind: InputKind.KeyDown, Control: true, Key: UiKey.Z or UiKey.Y } ||
+            DataContext is not { } model || TextureTextHasFocus() || MeshTextHasFocus() || MaterialTextHasFocus() ||
+            AllFields().Any(controls => controls.Input is TextBox or RichTextEditor && controls.Input.IsFocused)) return false;
+        if (input.Key == UiKey.Z && !input.Shift) model.Undo();
+        else model.Redo();
+        return true;
     }
+
+    /// <inheritdoc />
+    public override bool HandleInput(UiInput input, IInputContext context) => HandleHistoryShortcut(input);
     /// <inheritdoc />
     public void AdvanceFrame(TimeSpan elapsed, IInputContext context) => FocusRequestedMaterial(context);
     private void Attachment()
@@ -731,8 +751,6 @@ public sealed partial class EditorInspectorView : View<IEditorInspectorViewModel
         if (IsAttached) return;
         _requestMaterialFocus = false;
         _focusMaterialModel = null;
-        _materialInputField = null;
-        _clearMaterialInputQueued = false;
     }
     internal static IconButton Action(UiSymbol symbol, string name)
         => ConfigureAction(new IconButton(symbol, name));

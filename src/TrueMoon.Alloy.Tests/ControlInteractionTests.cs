@@ -450,6 +450,59 @@ public sealed class ControlInteractionTests
         Assert.Equal(0, next.Subscribers);
     }
 
+    [Fact]
+    public void FocusShortcutUsesNearestAvailableCommandAndCurrentContext()
+    {
+        var outer = new CountingCommand();
+        var first = new CountingCommand();
+        var next = new CountingCommand();
+        outer.SetAvailable(true);
+        first.SetAvailable(true);
+        var gesture = new UiKeyGesture(UiKey.S, Control: true);
+        var view = new CommandContext();
+        view.Content(new CommandData(first), ui => ui.VStack(
+            ui.Button("Inside").Named("Inside").WithFocusShortcut(gesture, data => data.Command))
+            .WithFocusShortcut(gesture, outer));
+        using var session = Create(view);
+        session.Update();
+        session.Focus(view.GetRequiredPart<Button>("Inside"));
+        var down = new UiInput(InputKind.KeyDown, Key: UiKey.S, Control: true);
+        Assert.False(session.HandleInput(down with { Shift = true }).Handled);
+        Assert.True(session.HandleInput(down).Handled);
+        Assert.False(session.HandleInput(down with { Kind = InputKind.KeyUp }).Handled);
+        Assert.Equal(1, first.Executions);
+        Assert.Equal(0, outer.Executions);
+
+        view.DataContext = new CommandData(next);
+        Assert.True(session.HandleInput(down).Handled);
+        Assert.Equal(1, outer.Executions);
+        Assert.Equal(0, next.Executions);
+        next.SetAvailable(true);
+        Assert.True(session.HandleInput(down).Handled);
+        Assert.Equal(1, next.Executions);
+        Assert.Equal(1, first.Executions);
+        Assert.Equal(1, outer.Executions);
+    }
+
+    [Fact]
+    public void FocusShortcutOutsideModalDoesNotConsumeDialogInput()
+    {
+        var commands = 0;
+        var clicks = 0;
+        var view = new CommandContext();
+        view.Content(null, ui => ui.VStack(
+                ui.VStack(ui.Button("Cancel").Named("Cancel").OnClick(() => clicks++))
+                    .WithDialogFocus(() => view.GetRequiredPart<Button>("Cancel"), () => { }))
+            .WithFocusShortcut(new(UiKey.Enter, Control: true), new DelegateUiCommand(() => commands++)));
+        using var session = Create(view);
+        session.Update();
+        Assert.Same(view.GetRequiredPart<Button>("Cancel"), session.FocusedElement);
+        session.HandleInput(new(InputKind.KeyDown, Key: UiKey.Enter, Control: true));
+        session.HandleInput(new(InputKind.KeyUp, Key: UiKey.Enter, Control: true));
+        Assert.Equal(0, commands);
+        Assert.Equal(1, clicks);
+    }
+
     private sealed record CommandData(IUiCommand Command);
     private sealed class CommandContext : View<CommandData>;
 
@@ -554,6 +607,59 @@ public sealed class ControlInteractionTests
         Assert.Contains(drawing.Strokes, stroke => stroke.Bounds.Width == 13 && stroke.Color == Theme.Dark.Disabled);
         Assert.Contains(drawing.Fills, fill => fill.Bounds == new Rect(progress.Bounds.X + 1, progress.Bounds.Y + 1, (progress.Bounds.Width - 2) / 2, progress.Bounds.Height - 2) && fill.Color == Theme.Dark.Disabled);
         Assert.Contains(drawing.Fills, fill => fill.Bounds == new Rect(slider.Bounds.X + 8, slider.Bounds.Y + 12, (slider.Bounds.Width - 16) / 2, 4) && fill.Color == Theme.Dark.Disabled);
+    }
+
+    [Fact]
+    public void TextBoxHistoryRestoresSelectionAndStartsFreshAfterExternalValue()
+    {
+        var editor = new TextBox { Value = "abc", UndoLimit = 2 };
+        using var ui = Create(editor);
+        ui.Update();
+        ui.Focus(editor);
+        Key(UiKey.A);
+        Key(UiKey.X);
+        Assert.Equal("", editor.Value);
+        Key(UiKey.Z);
+        Assert.Equal(("abc", 0, 3), (editor.Value, editor.SelectionStart, editor.SelectionLength));
+        Key(UiKey.Z, shift: true);
+        Assert.Equal("", editor.Value);
+
+        Key(UiKey.Z);
+        Assert.True(ui.HandleInput(new(InputKind.Text, Text: "new")).Handled);
+        Key(UiKey.Y);
+        Assert.Equal("new", editor.Value);
+        editor.IsReadOnly = true;
+        Key(UiKey.Z);
+        Assert.Equal("new", editor.Value);
+        editor.IsReadOnly = false;
+        editor.Value = "from binding";
+        Key(UiKey.Z);
+        Key(UiKey.Y);
+        Assert.Equal("from binding", editor.Value);
+
+        void Key(UiKey key, bool shift = false) =>
+            Assert.True(ui.HandleInput(new(InputKind.KeyDown, Key: key, Control: true, Shift: shift)).Handled);
+    }
+
+    [Fact]
+    public void TextBoxUndoLimitBoundsHistoryAndZeroReleasesShortcuts()
+    {
+        var editor = new TextBox { UndoLimit = 1 };
+        using var ui = Create(editor);
+        ui.Update();
+        ui.Focus(editor);
+        ui.HandleInput(new(InputKind.Text, Text: "a"));
+        ui.HandleInput(new(InputKind.Text, Text: "b"));
+        var undo = new UiInput(InputKind.KeyDown, Key: UiKey.Z, Control: true);
+        Assert.True(ui.HandleInput(undo).Handled);
+        Assert.Equal("a", editor.Value);
+        Assert.True(ui.HandleInput(undo).Handled);
+        Assert.Equal("a", editor.Value);
+        editor.UndoLimit = 0;
+        Assert.False(ui.HandleInput(undo with { Key = UiKey.Y }).Handled);
+        editor.UndoLimit = 1;
+        Assert.True(ui.HandleInput(undo with { Key = UiKey.Y }).Handled);
+        Assert.Equal("a", editor.Value);
     }
 
     [Fact]

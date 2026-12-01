@@ -177,6 +177,15 @@ public static class UiBuildExtensions
         /// <summary>Sets the pointer hint independently of the accessible name.</summary>
         public UiControl<TControl, TData> Tooltip(string value) => control.SetValue(UiProperties.Tooltip, value);
 
+        /// <summary>Executes an available command on key-down when this element or a descendant has focus.
+        /// Declare each gesture once per scope. The nearest available binding takes precedence.</summary>
+        public UiControl<TControl, TData> WithFocusShortcut(UiKeyGesture gesture, IUiCommand command)
+        {
+            ArgumentNullException.ThrowIfNull(command);
+            FocusShortcuts.Add(control.Element, gesture, () => command);
+            return control;
+        }
+
         /// <summary>While this dialog is visible, focus its initial control, cycle Tab within it and invoke cancel on Escape.
         /// When it closes, restore the previous control or the optional fallback if it is still available.</summary>
         public UiControl<TControl, TData> WithDialogFocus(Func<Element?> initialFocus, Action cancel, Func<Element?>? returnFallback = null)
@@ -519,6 +528,18 @@ public static class UiBuildExtensions
             where TSource : class
         {
             control.Element.WithCommand(context, selector);
+            return control;
+        }
+    }
+
+    extension<TControl, TData>(UiControl<TControl, TData> control) where TControl : Element where TData : class
+    {
+        /// <summary>Resolves a focus-scoped shortcut from the current view model on each matching key-down.</summary>
+        public UiControl<TControl, TData> WithFocusShortcut(UiKeyGesture gesture, Func<TData, IUiCommand?> selector)
+        {
+            ArgumentNullException.ThrowIfNull(selector);
+            var context = control.Context;
+            FocusShortcuts.Add(control.Element, gesture, () => context.DataContext is { } data ? selector(data) : null);
             return control;
         }
     }

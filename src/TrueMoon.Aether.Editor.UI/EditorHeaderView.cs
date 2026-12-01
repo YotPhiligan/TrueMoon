@@ -23,7 +23,7 @@ public interface IEditorHeaderView : IView<IEditorHeaderViewModel>
 public sealed record EditorHeaderArguments(OverlayHost Overlays, string Title, Action RequestClose);
 
 /// <summary>Retained compact title content, borrowing presentation models and owning controls/subscriptions.</summary>
-public sealed class EditorHeaderView : View<IEditorHeaderViewModel>, IEditorHeaderView, IUiInputObserver, IWindowHeaderActivity
+public sealed class EditorHeaderView : View<IEditorHeaderViewModel>, IEditorHeaderView, IWindowHeaderActivity
 {
     private static readonly IUiCommand InactiveCommand = new DelegateUiCommand(static () => { }, static () => false);
     /// <summary>Smallest laid-out header that shows the file group beside the caption; a narrower header keeps those commands in the menu.</summary>
@@ -57,6 +57,8 @@ public sealed class EditorHeaderView : View<IEditorHeaderViewModel>, IEditorHead
         ArgumentNullException.ThrowIfNull(model);
         ArgumentNullException.ThrowIfNull(overlays);
         Content(model, ui => ui.Grid()
+            .WithFocusShortcut(new(UiKey.Enter, Control: true), static data => data.ApplyCommand)
+            .WithFocusShortcut(new(UiKey.Enter, Control: true, Shift: true), static data => data.ApplyCommand)
             .Configure(grid =>
             {
                 grid.AddRow(GridLength.Auto, minimum: HeaderStripHeight);
@@ -174,18 +176,6 @@ public sealed class EditorHeaderView : View<IEditorHeaderViewModel>, IEditorHead
     public bool DispatchDocumentShortcut(DocumentCommand command) => DataContext?.DispatchDocumentShortcut(command) == true;
 
     void IEditorHeaderView.CloseMenu() => this.Menu.CloseMenu();
-
-    /// <inheritdoc />
-    public bool PreviewInput(UiInput input, IInputContext context) =>
-        Within(this, context.FocusedElement) && DataContext?.TryApplyShortcut(input) == true;
-
-    /// <summary>Whether a live element still hangs under this branch, so a part released with it is not reached.</summary>
-    private static bool Within(Element branch, Element? node)
-    {
-        for (; node is not null; node = node.Parent)
-            if (ReferenceEquals(node, branch)) return true;
-        return false;
-    }
 
     internal sealed class BrandMark : Element
     {

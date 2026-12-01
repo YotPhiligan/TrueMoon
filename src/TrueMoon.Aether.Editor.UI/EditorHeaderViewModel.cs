@@ -27,7 +27,7 @@ public interface IEditorHeaderViewModel : IViewModel, IDisposable
     internal event Action? ThemeToggleRequested;
     internal bool TryExecuteShortcut(UiInput input);
     internal bool DispatchDocumentShortcut(DocumentCommand command);
-    internal bool TryApplyShortcut(UiInput input);
+    internal IUiCommand ApplyCommand { get; }
 }
 
 /// <summary>Caption and close request associated with one editor window.</summary>
@@ -41,7 +41,6 @@ public sealed record EditorHeaderModelArguments(string Title, Action RequestClos
 /// <summary>Owns the menu declarations, commands and caption of one editor window.</summary>
 public sealed class EditorHeaderViewModel : ViewModel, IEditorHeaderViewModel
 {
-    private static readonly UiKeyGesture ApplyGesture = new(UiKey.Enter, Control: true);
     private static readonly UiKeyGesture RedoAlternateGesture = new(UiKey.Z, Control: true, Shift: true);
     private readonly IEditorDocumentViewModel _documentModel;
     private readonly IEditorInspectorViewModel _transformModel;
@@ -69,6 +68,7 @@ public sealed class EditorHeaderViewModel : ViewModel, IEditorHeaderViewModel
         RuntimeModel = model;
         _documentModel = documents;
         _transformModel = transform;
+        ApplyCommand = new DelegateUiCommand(transform.Apply);
         _baseTitle = arguments.Title;
         _caption = _documentModel.GetWindowCaption(_baseTitle);
         _captionDescription = _documentModel.GetWindowCaptionDescription(_baseTitle);
@@ -152,7 +152,8 @@ public sealed class EditorHeaderViewModel : ViewModel, IEditorHeaderViewModel
     }
     bool IEditorHeaderViewModel.TryExecuteShortcut(UiInput input) => TryExecuteShortcut(input);
     bool IEditorHeaderViewModel.DispatchDocumentShortcut(DocumentCommand command) => DispatchDocumentShortcut(command);
-    bool IEditorHeaderViewModel.TryApplyShortcut(UiInput input) => TryApplyShortcut(input);
+    IUiCommand IEditorHeaderViewModel.ApplyCommand => ApplyCommand;
+    private IUiCommand ApplyCommand { get; }
 
     private static Action<Action> CaptureOwnerContext()
     {
@@ -260,7 +261,6 @@ public sealed class EditorHeaderViewModel : ViewModel, IEditorHeaderViewModel
         }
         if (EditorDocumentShortcuts.Find(input) is { } document)
             return DispatchDocumentShortcut(document);
-        if (TryApplyShortcut(input)) return true;
         if (_undo.Shortcut.Matches(input)) { _undo.Command.Execute(); return true; }
         if (_redo.Shortcut.Matches(input with { Shift = false }) || RedoAlternateGesture.Matches(input))
         { _redo.Command.Execute(); return true; }
@@ -270,10 +270,4 @@ public sealed class EditorHeaderViewModel : ViewModel, IEditorHeaderViewModel
     internal bool DispatchDocumentShortcut(DocumentCommand command) =>
         EditorDocumentShortcuts.Dispatch(command, _documentModel, code => DocumentCommands[code].Execute());
 
-    internal bool TryApplyShortcut(UiInput input)
-    {
-        if (!ApplyGesture.Matches(input with { Shift = false })) return false;
-        _transformModel.Apply();
-        return true;
-    }
 }

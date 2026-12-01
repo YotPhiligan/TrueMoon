@@ -19,9 +19,7 @@ public sealed partial class EditorInspectorView
     private Guid? _shownMaterialId, _focusMaterialId;
     private IEditorMaterialsModel? _focusMaterialModel;
     private bool _requestMaterialFocus;
-    private MaterialFieldHistory[] _materialFields = [];
-    private MaterialFieldHistory? _materialInputField;
-    private bool _clearMaterialInputQueued;
+    private TextBox[] _materialFields = [];
 
     internal static ViewStyleRole<RichTextEditor> MaterialStatusRole { get; } = new("InspectorMaterialStatus");
     internal static ViewStyleRole<RichTextEditor> MaterialNameRole { get; } = new("InspectorMaterialName");
@@ -104,6 +102,7 @@ public sealed partial class EditorInspectorView
         ui.Create<NumberBox, string>(prefix).Configure(box =>
         {
             box.Editor.WithRole(InputRole).BindTwoWay(TextBox.ValueProperty, _materialContext, value);
+            box.Editor.UndoLimit = 100;
             box.Editor.SemanticId = MaterialPrefix + "." + suffix;
             box.Editor.AccessibleName = $"Материал · цвет sRGB · {prefix}";
             box.Prefix.WithRole(VectorLabelRole);
@@ -115,23 +114,7 @@ public sealed partial class EditorInspectorView
 
     private void PrepareMaterials()
     {
-        _materialFields =
-        [
-            new(this.MaterialRed.Editor),
-            new(this.MaterialGreen.Editor),
-            new(this.MaterialBlue.Editor)
-        ];
-        foreach (var field in _materialFields)
-            field.Editor.PropertyChanged += (_, key) =>
-            {
-                if (!ReferenceEquals(key, TextBox.ValueProperty)) return;
-                if (ReferenceEquals(_materialInputField, field))
-                {
-                    _materialInputField = null;
-                    field.Record();
-                }
-                else if (!field.IsReplaying) field.Clear();
-            };
+        _materialFields = [this.MaterialRed.Editor, this.MaterialGreen.Editor, this.MaterialBlue.Editor];
         this.MaterialsItems.BindItems(_materialRows, CreateMaterialRow, static item => item.Id,
             (row, item) => ((MaterialActionRow)row).Present(MaterialDisplayName(item), item.Id == _shownMaterialId));
         this.MaterialTextureItems.BindItems(_textureRows, CreateTextureRow, static item => item.Id,
@@ -176,7 +159,7 @@ public sealed partial class EditorInspectorView
         if (_shownMaterialId != model?.SelectedMaterialId)
         {
             _shownMaterialId = model?.SelectedMaterialId;
-            foreach (var field in _materialFields) field.Clear();
+            foreach (var field in _materialFields) field.ClearHistory();
             foreach (var row in this.MaterialsItems.Items.OfType<MaterialActionRow>())
                 row.Highlight(row.AssetId == _shownMaterialId);
         }
@@ -193,7 +176,7 @@ public sealed partial class EditorInspectorView
         }
         var readOnly = model?.CanEditFields != true;
         this.MaterialName.Options = readOnly ? MaterialNameReadOnly : MaterialNameEditable;
-        foreach (var field in _materialFields) field.Editor.IsReadOnly = readOnly;
+        foreach (var field in _materialFields) field.IsReadOnly = readOnly;
         var texture = this.MaterialTexture;
         texture.Value = model?.TextureId is { } id
             ? _textureRows.Find(item => item.Id == id)?.Name ?? $"Недоступная текстура · {id:D}"
@@ -275,73 +258,10 @@ public sealed partial class EditorInspectorView
     {
         if (this.MaterialsPanel.IsVisible && this.MaterialName.IsFocused) return true;
         foreach (var field in _materialFields)
-            if (field.Editor.IsFocused) return true;
+            if (field.IsFocused) return true;
         return false;
     }
 
-    // TextBox has no history of its own. Only accept values changed by routed text/cut/paste/delete,
-    // not canonical values arriving through the two-way binding after a catalog operation.
-    private bool PreviewMaterialTextInput(UiInput input, IInputContext context)
-    {
-        _materialInputField = null;
-        if (input.Kind is not (InputKind.Text or InputKind.KeyDown) ||
-            context.FocusedElement is not TextBox editor || CurrentMaterials is not { } model) return false;
-        foreach (var field in _materialFields)
-        {
-            if (!ReferenceEquals(field.Editor, editor)) continue;
-            if (input is { Kind: InputKind.KeyDown, Control: true, Key: UiKey.Z or UiKey.Y })
-            {
-                if (model.CanEditFields) field.Replay(input.Key == UiKey.Y || input.Shift);
-                return true;
-            }
-            if (model.CanEditFields && (input.Kind == InputKind.Text || input.Key is UiKey.Backspace or UiKey.Delete ||
-                input.Control && input.Key is (UiKey.X or UiKey.V)))
-            {
-                field.Arm();
-                _materialInputField = field;
-                if (!_clearMaterialInputQueued)
-                {
-                    _clearMaterialInputQueued = true;
-                    Dispatch(() => { _clearMaterialInputQueued = false; _materialInputField = null; });
-                }
-            }
-            break;
-        }
-        return false;
-    }
-
-    private sealed class MaterialFieldHistory(TextBox editor)
-    {
-        private Stack<string>? _undo, _redo;
-        private string _before = "";
-        public TextBox Editor { get; } = editor;
-        public bool IsReplaying { get; private set; }
-        public void Arm() => _before = Editor.Value;
-        public void Record()
-        {
-            if (_before == Editor.Value) return;
-            (_undo ??= new()).Push(_before);
-            _redo?.Clear();
-        }
-        public void Replay(bool redo)
-        {
-            var from = redo ? _redo : _undo;
-            if (from is null || !from.TryPop(out var next)) return;
-            var previous = Editor.Value;
-            IsReplaying = true;
-            try { Editor.Value = next; }
-            finally { IsReplaying = false; }
-            if (Editor.Value == previous) { from.Push(next); return; }
-            var to = redo ? (_undo ??= new()) : (_redo ??= new());
-            to.Push(previous);
-        }
-        public void Clear()
-        {
-            _before = "";
-            _undo?.Clear();
-            _redo?.Clear();
-        }
-    }
 
     // RichText uses LF internally; reading a catalog name must not rewrite its original line endings.
     private sealed class MaterialNameConverter : ITwoWayValueConverter<string, string>

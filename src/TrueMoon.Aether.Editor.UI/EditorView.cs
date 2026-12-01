@@ -270,7 +270,8 @@ public sealed class EditorView : View<IEditorViewModel>, IEditorView, IUiInputOb
 
     /// <inheritdoc />
     public override bool HandleInput(UiInput input, IInputContext context) => _documents?.HandleShortcut(input) == true ||
-        _inspector?.HandleShortcut(input) == true || _transform?.HandleShortcut(input) == true;
+        (input is { Kind: InputKind.KeyDown, Control: true, Key: UiKey.Z or UiKey.Y } && _inspector?.HandleShortcut(input) == true) ||
+        _transform?.HandleShortcut(input) == true;
     /// <summary>Routes document shortcuts even when an exposed scene has no focused UI element.</summary>
     public bool PreviewInput(UiInput input, IInputContext context)
     {

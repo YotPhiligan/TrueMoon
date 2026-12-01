@@ -115,6 +115,7 @@ public sealed class DocumentForm : View<DocumentModel>
                 ui.Create<ConditionalContent<int?>>(UiArgument.Named("state", 0),
                         UiArgument.Named("factory", (Func<int?, Element?>)CreateNameEditor))
                     .Bind(ConditionalContent<int?>.StateProperty, data => data.NameFieldRevision)
+                    .WithFocusShortcut(new(UiKey.S, Control: true), static data => data.Save)
                     .WithFocusRecovery(() => this.CloseButton),
                 ui.Button("Close").Named("CloseButton").OnClick(() => DataContext?.ShowConfirmation(true)),
                 ui.HStack(ui.Button("Cancel save").Named("CancelSave").WithCommand(data => data.CancelSave),
