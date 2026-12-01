@@ -106,7 +106,7 @@ public sealed class DocumentForm : View<DocumentModel>
                     .OnSelectionChanged(id =>
                     {
                         if (id != null) DataContext = _documents[id];
-                    })).Width(120))
+                    })).Width(120).Named("DocumentScroll"))
                 .Cell(0, 1, body));
             body.WithChildren(
                 ui.MenuBar(overlays.Element, []).BindGroups(data => data.MenuGroups).Named("DocumentMenu")
@@ -132,6 +132,9 @@ public sealed class DocumentForm : View<DocumentModel>
             return overlays.Element;
         });
     }
+
+    public void FocusNameAfterLayout() =>
+        RequestFocusAfterLayout(this.GetRequiredPart<TextBox>("NameEditor"), onFocused: static editor => editor.SelectAll());
 
     protected override void OnContentPrepared()
     {

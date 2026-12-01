@@ -103,9 +103,13 @@ internal sealed class UiDispatcher(UiDispatchOptions options)
         }
     }
 
-    internal void Drain()
+    internal void Drain() => Drain(options.ActionsPerUpdate, null);
+
+    internal void DrainUntil(Func<bool> done) => Drain(options.Capacity, done);
+
+    private void Drain(int limit, Func<bool>? done)
     {
-        for (var i = 0; i < options.ActionsPerUpdate; i++)
+        for (var i = 0; i < limit && done?.Invoke() != true; i++)
         {
             Work work;
             UiDiagnostics? diagnostics;

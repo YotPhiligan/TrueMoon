@@ -6,7 +6,6 @@ using TrueMoon.Argentis.Styling;
 using TrueMoon.Argentis.Views;
 using System.ComponentModel;
 using System.Linq.Expressions;
-using TrueMoon.Alloy.Runtime;
 using TrueMoon.Argentis;
 using TrueMoon.Diagnostics;
 
@@ -17,7 +16,7 @@ public interface IEditorDiagnosticsView : IView<IEditorDiagnosticsViewModel>;
 
 
 /// <summary>Parent-owned diagnostic console over the current borrowed App model.</summary>
-public sealed class EditorDiagnosticsView : View<IEditorDiagnosticsViewModel>, IEditorDiagnosticsView, IUiFrameParticipant
+public sealed class EditorDiagnosticsView : View<IEditorDiagnosticsViewModel>, IEditorDiagnosticsView
 {
     public static ViewStyleRole<TextBox> FilterRole { get; } = new("DiagnosticFilter");
     public static ViewStyleRole<HStack> RowRole { get; } = new("DiagnosticRow");
@@ -28,7 +27,6 @@ public sealed class EditorDiagnosticsView : View<IEditorDiagnosticsViewModel>, I
 
     private bool _synchronizing;
     private EditorDiagnosticMode _appliedMode;
-    private UiSession? _scrollSession;
 
     /// <summary>Gets the Clear View button through its retained part.</summary>
     public Button Clear => this.ClearButton;
@@ -112,7 +110,6 @@ public sealed class EditorDiagnosticsView : View<IEditorDiagnosticsViewModel>, I
     {
         this.Bind(UiProperties.Visible, this, data => data.IsOpen)
             .ObservePropertyChanged(this, Changed, SynchronizeFromModel);
-        AttachmentChanged += DetachScrollSession;
         SynchronizeFromModel();
     }
 
@@ -176,7 +173,7 @@ public sealed class EditorDiagnosticsView : View<IEditorDiagnosticsViewModel>, I
     {
         if (DataContext is not { } model)
         {
-            this.Scroll.CancelScrollToEnd();
+            this.Scroll.Follow = ScrollFollow.None;
             IsVisible = false;
             this.Events.SetItems([]);
             return;
@@ -203,18 +200,13 @@ public sealed class EditorDiagnosticsView : View<IEditorDiagnosticsViewModel>, I
         };
 
         if (resetScroll) this.Scroll.Offset = 0;
-        FollowRows(model);
-    }
-
-    private void DetachScrollSession()
-    {
-        if (_scrollSession is { } session) session.ViewportChanged -= OnViewportChanged;
-        _scrollSession = null;
-    }
-
-    private void OnViewportChanged(UiViewport _)
-    {
-        if (DataContext is { IsOpen: true } model) FollowRows(model);
+        this.Scroll.Follow = model.Mode switch
+        {
+            _ when !model.FollowTail => ScrollFollow.None,
+            EditorDiagnosticMode.Health => ScrollFollow.None,
+            EditorDiagnosticMode.Structured => ScrollFollow.End,
+            _ => ScrollFollow.Start
+        };
     }
 
     private void Synchronize(IEditorDiagnosticsViewModel model)
@@ -224,20 +216,8 @@ public sealed class EditorDiagnosticsView : View<IEditorDiagnosticsViewModel>, I
         {
             this.Events.SetItems(model.Rows.Select(entry => new TreeItem(entry.Id, null, entry.Label, entry.Warning ? UiSymbol.Warning : UiSymbol.Info)));
             SelectVisible(model);
-            FollowRows(model);
         }
         finally { _synchronizing = false; }
-    }
-
-    private void FollowRows(IEditorDiagnosticsViewModel model)
-    {
-        var scroll = this.Scroll;
-        if (!model.FollowTail || model.Mode == EditorDiagnosticMode.Health)
-            scroll.CancelScrollToEnd();
-        else if (model.Mode == EditorDiagnosticMode.Structured)
-            scroll.ScrollToEnd();
-        else
-            scroll.Offset = 0;
     }
 
     private void SelectVisible(IEditorDiagnosticsViewModel model)
@@ -251,16 +231,6 @@ public sealed class EditorDiagnosticsView : View<IEditorDiagnosticsViewModel>, I
             if (events.SelectedId != target) events.Select(target);
         }
         finally { _synchronizing = previous; }
-    }
-
-    public bool NeedsFrame => _scrollSession == null && IsVisible;
-
-    public void AdvanceFrame(TimeSpan elapsed, IInputContext context)
-    {
-        if (context is not UiSession session || ReferenceEquals(_scrollSession, session)) return;
-        DetachScrollSession();
-        _scrollSession = session;
-        session.ViewportChanged += OnViewportChanged;
     }
 
     public override bool HandleInput(UiInput input, IInputContext context)

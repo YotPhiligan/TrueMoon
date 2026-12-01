@@ -28,6 +28,8 @@ public abstract class Element : PropertiesBase, IElement, IDisposable
     internal Element? PresentationRootForAttach { private get; set; }
     // Session-owned, paint-only hint on the root or window client layer.
     internal Element? PointerHintVisual { get; set; }
+    internal DeferredFocusRequest? PendingFocus { get; set; }
+    internal Element TreeRoot => Parent?.TreeRoot ?? this;
     private Style? _style;
     private Style? _viewStyle;
     private HashSet<object>? _viewStyleRoles;

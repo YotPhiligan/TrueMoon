@@ -18,7 +18,7 @@ public interface IEditorInspectorView : IView<IEditorInspectorViewModel>
 
 
 /// <summary>Schema-driven retained inspector. Borrows one model/style and owns only its control tree and subscriptions.</summary>
-public sealed partial class EditorInspectorView : View<IEditorInspectorViewModel>, IEditorInspectorView, IUiFrameParticipant
+public sealed partial class EditorInspectorView : View<IEditorInspectorViewModel>, IEditorInspectorView
 {
     /// <summary>Component section appearance.</summary>
     public static ViewStyleRole<Border> SectionRole { get; } = new("InspectorSection");
@@ -102,8 +102,6 @@ public sealed partial class EditorInspectorView : View<IEditorInspectorViewModel
     public IReadOnlyDictionary<ComponentId, Button> RestoreButtons => IsDisposed
         ? new Dictionary<ComponentId, Button>()
         : this.RemovedPart.Items.OfType<RestoreRow>().ToDictionary(row => row.Address, row => (Button)row.Restore);
-    /// <inheritdoc />
-    public bool NeedsFrame => _requestMaterialFocus;
 
     /// <summary>Builds a parent-owned inspector on the UI owner thread.</summary>
     /// <param name="model">Borrowed presentation.</param><param name="style">Borrowed scoped appearance.</param>
@@ -193,7 +191,6 @@ public sealed partial class EditorInspectorView : View<IEditorInspectorViewModel
         PrepareMaterials();
         PrepareTextures();
         PrepareMeshes();
-        AttachmentChanged += Attachment;
         _tree.BlocksInput(this.ComponentListPart, this.AddChoicesPart, this.RemovedPart,
             this.MaterialsPanel, this.TexturesPanel, this.MeshesPanel);
         SynchronizeContext();
@@ -744,14 +741,6 @@ public sealed partial class EditorInspectorView : View<IEditorInspectorViewModel
 
     /// <inheritdoc />
     public override bool HandleInput(UiInput input, IInputContext context) => HandleHistoryShortcut(input);
-    /// <inheritdoc />
-    public void AdvanceFrame(TimeSpan elapsed, IInputContext context) => FocusRequestedMaterial(context);
-    private void Attachment()
-    {
-        if (IsAttached) return;
-        _requestMaterialFocus = false;
-        _focusMaterialModel = null;
-    }
     internal static IconButton Action(UiSymbol symbol, string name)
         => ConfigureAction(new IconButton(symbol, name));
     internal static void SetActionName(Button button, string name)
@@ -766,13 +755,6 @@ public sealed partial class EditorInspectorView : View<IEditorInspectorViewModel
         button.Clear(UiProperties.Width); button.Clear(UiProperties.Height); button.Clear(UiProperties.Padding);
         SetActionName(button, button.AccessibleName);
         return button.WithRole(ActionRole).WithRole(IconRole);
-    }
-    /// <inheritdoc />
-    public override void Dispose()
-    {
-        if (IsDisposed) return;
-        AttachmentChanged -= Attachment;
-        base.Dispose();
     }
 
     [Flags]

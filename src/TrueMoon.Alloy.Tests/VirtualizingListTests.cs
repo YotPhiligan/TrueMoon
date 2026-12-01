@@ -196,6 +196,36 @@ public sealed class VirtualizingListTests
     }
 
     [Fact]
+    public void FollowingAnEdgeRealizesItsRowsAndSettlesAfterPanelResize()
+    {
+        var (scroll, list, items, _) = Scene();
+        scroll.Height = 120;
+        scroll.Follow = ScrollFollow.End;
+        using var ui = Create(scroll);
+        Settle();
+        Assert.Equal(Rows - 1, ((Row)list.Items[^1]).Item.Id);
+        items.Add(new(Rows, "last"));
+        list.RefreshItems();
+        Settle();
+        Assert.Equal(Rows, ((Row)list.Items[^1]).Item.Id);
+        scroll.Height = 80;
+        Settle();
+        Assert.Equal(scroll.Extent - 80, scroll.Offset);
+        Assert.Equal(Rows, ((Row)list.Items[^1]).Item.Id);
+        scroll.Follow = ScrollFollow.Start;
+        Settle();
+        Assert.Equal(0, scroll.Offset);
+        Assert.Equal(0, ((Row)list.Items[0]).Item.Id);
+
+        void Settle()
+        {
+            for (var pass = 0; pass < 5 && ui.NeedsUpdate; pass++) ui.Update();
+            Assert.False(ui.NeedsUpdate);
+            Assert.False(ui.Update());
+        }
+    }
+
+    [Fact]
     public void ScrollToEndRealizesTheLastRows()
     {
         var (scroll, list, _, _) = Scene();

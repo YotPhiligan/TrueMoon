@@ -12,6 +12,11 @@ public class ScrollViewer : ContentControl
     private bool _scrollDragging;
     private float _grab;
     private float _measuredViewport;
+    private (ScrollFollow Mode, float Extent, float Height) _arrangedScroll;
+    /// <summary>Edge to follow on geometry changes. By default the user controls the offset.</summary>
+    public static readonly UiProperty<ScrollFollow> FollowProperty = new("Follow", ScrollFollow.None, Invalidation.Layout, Enum.IsDefined);
+    /// <summary>Scrolling remains manual between content or viewport size changes.</summary>
+    public ScrollFollow Follow { get => Get(FollowProperty); set => Set(FollowProperty, value); }
     /// <summary>Shows a square scrollbar when content overflows; setting false preserves a wheel-only viewport.</summary>
     public static readonly UiProperty<bool> ShowScrollBarProperty = new("ShowScrollBar", true, Invalidation.Layout);
     /// <summary>Whether an overflowing viewport reserves a ten-unit track.</summary>
@@ -93,15 +98,18 @@ public class ScrollViewer : ContentControl
         _measuredViewport = available.Height;
         Child?.Measure(new Size(available.Width, float.PositiveInfinity), text);
         Extent = Child?.DesiredSize.Height ?? 0;
-        if (_scrollToEnd && Child is { RealizesScrollWindow: true } windowed)
+        if (Child is { RealizesScrollWindow: true } windowed)
         {
-            // A window follows the offset, so it has to see the requested position before it measures its rows again.
-            // The measure constraint can differ from the viewport arrange hands over, so the exact pin stays in
-            // ArrangeCore and the request stays pending; an ordinary child never needs this estimate at all.
-            _offset = Math.Max(0, Extent - available.Height);
-            windowed.Invalidate(Invalidation.Layout);
-            windowed.Measure(new Size(available.Width, float.PositiveInfinity), text);
-            Extent = windowed.DesiredSize.Height;
+            // Realization reads ViewportHeight. Arrange corrects the estimate if the parent gives us a different slot.
+            _measuredViewport = ViewportHeight;
+            var target = TargetOffset(_measuredViewport);
+            if (float.IsFinite(_measuredViewport) && target != _offset)
+            {
+                _offset = target;
+                windowed.ResetLayoutBelow(this);
+                windowed.Measure(new Size(available.Width, float.PositiveInfinity), text);
+                Extent = windowed.DesiredSize.Height;
+            }
         }
 
         // The narrower track is only worth a second walk when the content really needs those ten units;
@@ -119,18 +127,31 @@ public class ScrollViewer : ContentControl
         // The first measure ran before any arrangement, so it sized the window from the measure constraint; one
         // extra pass aligns it with the viewport the child actually received. An open-ended measure has no viewport
         // to compare against, and only a windowed container cares, so an ordinary child never churns here.
-        if (Child is { RealizesScrollWindow: true } windowed && float.IsFinite(area.Height) && area.Height != _measuredViewport)
+        var target = TargetOffset(area.Height);
+        if (Child is { RealizesScrollWindow: true } windowed && (target != _offset || area.Height != _measuredViewport))
         {
             _measuredViewport = area.Height;
             windowed.Invalidate(Invalidation.Layout);
         }
 
-        var end = Math.Max(0, Extent - area.Height);
-        _offset = _scrollToEnd ? end : Math.Clamp(_offset, 0, end);
+        _offset = target;
+        _arrangedScroll = (Follow, Extent, area.Height);
         _scrollToEnd = false;
         Child?.Arrange(new Rect(area.X, area.Y - _offset, Math.Max(0, area.Width - (HasScrollBar ? 10 : 0)), Math.Max(area.Height, Extent)));
     }
     internal bool IsScrollDragging => _scrollDragging;
+    private float TargetOffset(float height)
+    {
+        var end = Math.Max(0, Extent - height);
+        if (_scrollToEnd) return end;
+        var mode = Follow;
+        if (_arrangedScroll != (mode, Extent, height))
+        {
+            if (mode == ScrollFollow.Start) return 0;
+            if (mode == ScrollFollow.End) return end;
+        }
+        return Math.Clamp(_offset, 0, end);
+    }
     /// <inheritdoc />
     public override bool HandleInput(UiInput input, IInputContext context)
     {

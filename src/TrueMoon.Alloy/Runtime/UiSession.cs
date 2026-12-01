@@ -387,12 +387,13 @@ public sealed partial class UiSession : IUiSession
             AdvanceParticipants();
             SynchronizeDialogs();
             ClearDetachedInput();
-            if (_dirty != 0) RestoreTreeFocus();
+            if (_dirty != 0 && Root.PendingFocus == null) RestoreTreeFocus();
             if (Viewport.IsEmpty || _dirty == 0 && !_tooltip.NeedsUpdate) { completed = true; return false; }
             var work = _dirty; _dirty = 0;
             try
             {
                 if ((work & Geometry) != 0) Layout(diagnostics);
+                ApplyDeferredFocus();
                 var hintChanged = _tooltip.Update(new(Viewport.Width / Viewport.Scale, Viewport.Height / Viewport.Scale), Rendering.TextLayout);
                 if (work == 0 && !hintChanged) { completed = true; return false; }
                 VerifyRendering(); Draw(diagnostics); completed = true; return true;
@@ -445,11 +446,18 @@ public sealed partial class UiSession : IUiSession
         status = UiSemanticTargetStatus.Routed; routedId = null;
         VerifyRendering();
         if (_layingOut) throw new InvalidOperationException("Cannot route input during layout.");
+        var keyboard = semantic == null && input.Kind is InputKind.KeyDown or InputKind.KeyUp or InputKind.Text &&
+            input.Key != UiKey.Tab;
+        // A key can follow activation before the next host update. Deliver bindings already
+        // queued for that request before routing the key to its new editor.
+        if (keyboard && !_updating && Root.PendingFocus is { Ready: false } request)
+            _posted.DrainUntil(() => request.Ready || Root.PendingFocus != request);
         AdvanceParticipants();
         SynchronizeDialogs();
         ClearDetachedInput();
         var pointer = IsPointer(input);
         if (semantic == null && input.Kind != InputKind.FocusLost) PrepareInputLayout();
+        if (keyboard) ApplyDeferredFocus();
         if (semantic is { } expected)
         {
             var beforePreview = CurrentInputTarget(input, pointer);
@@ -535,6 +543,7 @@ public sealed partial class UiSession : IUiSession
         catch (UiClipboardException error) { handled = true; ClipboardFailed?.Invoke(error); }
         if (input.Kind == InputKind.PointerDown && input.Button == 0 && !handled)
         {
+            Root.PendingFocus = null;
             _treeFocus = null;
             SetFocus(null);
         }
@@ -580,8 +589,33 @@ public sealed partial class UiSession : IUiSession
         if (_capture != null && !Eligible(_capture, forInput: true)) { if (!_capture.IsDisposed) _capture.OnInputCancelled(); _capture = null; }
         if (_hover != null && !Eligible(_hover, forInput: true)) { if (!_hover.IsDisposed) _hover.IsHovered = false; _hover = null; }
     }
+    private bool _applyingDeferredFocus;
+    private void ApplyDeferredFocus()
+    {
+        if (_applyingDeferredFocus || Root.PendingFocus is not { Ready: true } request ||
+            Viewport.IsEmpty || (_dirty & Geometry) != 0) return;
+        _applyingDeferredFocus = true;
+        try
+        {
+            if (request.When?.Invoke() != false && Root.PendingFocus == request &&
+                request.Target.Bounds is { Width: > 0, Height: > 0 } && WithinFocusScope(request.Target) &&
+                CanFocus(request.Target))
+            {
+                FocusElement(request.Target);
+                if (Root.PendingFocus == request && _focus == request.Target) request.OnFocused?.Invoke();
+            }
+        }
+        finally
+        {
+            if (Root.PendingFocus == request) Root.PendingFocus = null;
+            _applyingDeferredFocus = false;
+        }
+    }
+
     private void ElementDetaching(Element element)
     {
+        if (Root.PendingFocus is { } request && (request.Owner == element || request.Target == element))
+            Root.PendingFocus = null;
         _tooltip.Detaching(element);
         if (_treeFocus?.Scope == element) _treeFocus = null;
         if (_focus == element) _focus = null; if (_capture == element) _capture = null; if (_hover == element) _hover = null;
@@ -616,6 +650,13 @@ public sealed partial class UiSession : IUiSession
         VerifyRendering();
         ArgumentNullException.ThrowIfNull(element);
         if (!CanFocus(element)) return false;
+        Root.PendingFocus = null;
+        FocusElement(element);
+        return true;
+    }
+
+    private void FocusElement(Element element)
+    {
         RememberTreeFocus(element);
         SetFocus(element);
         var bounds = element.Bounds;
@@ -625,7 +666,6 @@ public sealed partial class UiSession : IUiSession
                 var previous = scroll.Offset; scroll.BringIntoView(bounds);
                 bounds = bounds with { Y = bounds.Y - (scroll.Offset - previous) };
             }
-        return true;
     }
     /// <inheritdoc />
     public void Capture(Element element)
@@ -638,6 +678,7 @@ public sealed partial class UiSession : IUiSession
     public void SetClipboardText(string text) { VerifyRendering(); _clipboard?.SetText(text); }
     private void CancelInput()
     {
+        Root.PendingFocus = null;
         _treeFocus = null;
         _tooltip.Cancel();
         var focus = _focus; var capture = _capture; var hover = _hover;

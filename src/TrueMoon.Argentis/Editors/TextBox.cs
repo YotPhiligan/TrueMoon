@@ -156,6 +156,14 @@ public sealed class TextBox : Element
         var next = Array.BinarySearch(_boundaries, index) + 1;
         return next > 0 && next < _boundaries.Length ? _boundaries[next] : _boundaryText.Length;
     }
+    /// <summary>Selects the entire current value.</summary>
+    public void SelectAll()
+    {
+        VerifyAccess();
+        _anchor = 0;
+        Move(Value.Length, true);
+    }
+
     private void Move(int position, bool select)
     {
         _caret = position;
@@ -279,7 +287,7 @@ public sealed class TextBox : Element
             {
                 case UiKey.Z when UndoLimit > 0 && !input.Shift: Replay(_undo, ref _redo); return true;
                 case UiKey.Z or UiKey.Y when UndoLimit > 0: Replay(_redo, ref _undo); return true;
-                case UiKey.A: _anchor = 0; Move(Value.Length, true); return true;
+                case UiKey.A: SelectAll(); return true;
                 case UiKey.C: if (SelectionLength > 0) context.SetClipboardText(Value.Substring(SelectionStart, SelectionLength)); return true;
                 case UiKey.X:
                     if (IsReadOnly) return true;

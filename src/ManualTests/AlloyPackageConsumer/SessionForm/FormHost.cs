@@ -190,7 +190,9 @@ static IEnumerable<bool> Exercise(IUiSession session, DocumentForm view, SaveSce
     if (menu.Bounds.Width != expanded || !close.IsFocused) throw new InvalidOperationException("Reduced disclosure changed layout or focus.");
     Console.WriteLine("MOTION_DISCLOSURE_REDUCED_PASSED");
     foreach (var frame in saves.Verify(session, view, second, target => Click(session, target))) yield return frame;
+    foreach (var frame in VerifyDeferredFocus(session, view)) yield return frame;
     foreach (var frame in VerifyFocusRecovery(session, view)) yield return frame;
+    foreach (var frame in VerifyScrollFollow(session, view)) yield return frame;
 
     void Tab(Button expected, bool backward)
     {
@@ -201,6 +203,93 @@ static IEnumerable<bool> Exercise(IUiSession session, DocumentForm view, SaveSce
     void MoveToSave() => session.HandleInput(new(InputKind.PointerMove, region.X + region.Width / 2, region.Y + region.Height / 2));
     SKColor[] EditorStrip() => ReadStrip(session, editor.Bounds.X + editor.Bounds.Width / 2,
         editor.Bounds.Y + editor.Bounds.Height / 2);
+}
+
+static IEnumerable<bool> VerifyDeferredFocus(IUiSession session, DocumentForm view)
+{
+    var model = view.DataContext!;
+    var editor = view.GetRequiredPart<TextBox>("NameEditor");
+    session.Focus(view.CloseButton);
+    model.Name = "Pending name";
+    view.FocusNameAfterLayout();
+    if (editor.IsFocused) throw new InvalidOperationException("The request moved focus before layout.");
+    yield return true;
+    if (!editor.IsFocused || editor.Value != model.Name || editor.SelectionLength != model.Name.Length)
+        throw new InvalidOperationException("The current name was not selected after layout.");
+    session.HandleInput(new(InputKind.Text, Text: "Replacement"));
+    if (model.Name != "Replacement") throw new InvalidOperationException("Typing did not replace the selected name.");
+
+    session.Focus(view.CloseButton);
+    view.FocusNameAfterLayout();
+    view.DataContext = null;
+    view.DataContext = model;
+    yield return true;
+    if (!view.CloseButton.IsFocused) throw new InvalidOperationException("A previous model reclaimed focus.");
+    view.FocusNameAfterLayout();
+    session.Focus(view.DocumentList);
+    yield return true;
+    if (!view.DocumentList.IsFocused) throw new InvalidOperationException("The request overrode manual focus.");
+    Console.WriteLine("DEFERRED_FOCUS_SELECTION_AND_CANCEL_PASSED");
+}
+
+static IEnumerable<bool> VerifyScrollFollow(IUiSession session, DocumentForm view)
+{
+    var scroll = view.GetRequiredPart<ScrollViewer>("DocumentScroll");
+    var tree = view.GetRequiredPart<TreeView>("DocumentList");
+    var original = tree.Items.ToArray();
+    var rows = original.ToList();
+    for (var i = 0; i < 30; i++) rows.Add(new($"row-{i}", null, $"Row {i}"));
+    var viewport = session.Viewport;
+    var diagnostics = session.EnableDiagnostics();
+    foreach (var mode in new[] { ScrollFollow.End, ScrollFollow.Start, ScrollFollow.None })
+    {
+        scroll.Follow = mode;
+        scroll.Height = 120;
+        tree.SetItems(rows);
+        yield return true;
+        scroll.Offset = 40;
+        yield return true;
+        Check(40);
+        var oldExtent = scroll.Extent;
+        rows.Add(new($"added-{mode}", null, $"Added {mode}"));
+        tree.SetItems(rows);
+        yield return true;
+        if (scroll.Extent <= oldExtent) throw new InvalidOperationException("The appended row did not enlarge the list.");
+        CheckPositionAndIdle();
+        scroll.Offset = 40;
+        // A paused field already has this offset, so resize in the same step.
+        scroll.Height = 80;
+        yield return true;
+        if (scroll.Bounds.Height != 80 || session.Viewport != viewport)
+            throw new InvalidOperationException("Expected only the list panel to resize.");
+        CheckPositionAndIdle();
+
+        void CheckPositionAndIdle()
+        {
+            Check(mode switch
+            {
+                ScrollFollow.Start => 0,
+                ScrollFollow.End => scroll.Extent - scroll.ViewportHeight,
+                _ => 40
+            });
+            var before = diagnostics.Snapshot;
+            if (session.NeedsUpdate || session.Update() || session.Update() ||
+                diagnostics.Snapshot.Render.Completed != before.Render.Completed ||
+                diagnostics.Snapshot.Present.Completed != before.Present.Completed)
+                throw new InvalidOperationException($"Idle {mode} requested another frame.");
+        }
+    }
+    scroll.Follow = ScrollFollow.None;
+    scroll.Clear(UiProperties.Height);
+    tree.SetItems(original);
+    yield return true;
+    Console.WriteLine("SCROLL_FOLLOW_START_END_PAUSE_IDLE_PASSED");
+
+    void Check(float expected)
+    {
+        if (Math.Abs(scroll.Offset - expected) > 0.01f)
+            throw new InvalidOperationException($"Expected {scroll.Follow} offset {expected}, got {scroll.Offset}.");
+    }
 }
 
 static IEnumerable<bool> VerifyFocusRecovery(IUiSession session, DocumentForm view)

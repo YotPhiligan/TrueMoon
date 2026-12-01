@@ -116,7 +116,7 @@ public sealed partial class EditorHierarchyView : View<IEditorHierarchyViewModel
             nameEditor.FocusChanged -= NameFocusChanged;
             if (DataContext is { IsRenaming: true } model) model.CancelRename();
             CloseContext();
-            _pendingContext = _pendingRenameFocus = false;
+            _pendingContext = false;
         }));
         nameEditor.FocusChanged += NameFocusChanged;
         SynchronizeContext();
@@ -126,7 +126,7 @@ public sealed partial class EditorHierarchyView : View<IEditorHierarchyViewModel
     private void SynchronizeContext()
     {
         _contextVersion++;
-        _treeSyncPending = _pendingContext = _pendingRenameFocus = false;
+        _treeSyncPending = _pendingContext = false;
         RequestContextClose();
         this.Tree.CancelMove();
         SynchronizeItems();
@@ -153,8 +153,7 @@ public sealed partial class EditorHierarchyView : View<IEditorHierarchyViewModel
             if (DataContext is { } current && current.EntityCommands["rename"].CanExecute)
             {
                 current.EntityCommands["rename"].Execute();
-                _pendingRenameFocus = current.IsRenaming;
-                SynchronizeRenameFocus(context);
+                RequestRenameFocus(current);
             }
             return true;
         }

@@ -13,6 +13,8 @@ internal sealed class DataContextState<TData>
             : ReferenceEquals(Value, value);
         if (same) return;
 
+        var root = owner.TreeRoot;
+        if (root.PendingFocus?.Owner == owner) root.PendingFocus = null;
         Value = value;
         if (Changed is not { } handlers) return;
         List<Exception>? errors = null;

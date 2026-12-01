@@ -1,4 +1,5 @@
 using TrueMoon.Argentis.Input;
+using TrueMoon.Argentis.Layout;
 using TrueMoon.Argentis.Styling;
 using System.Text.Json.Nodes;
 using TrueMoon.Aether.Editor.Tests.Documents;
@@ -23,7 +24,12 @@ public sealed class HierarchyMetadataTests
         using var test = new HierarchyFixture(); var view = new EditorHierarchyView(test.Model, new EditorHierarchyViewStyle());
         using var ui = DocumentUiFixture.Ui(view); ui.Update(); ui.Focus(view.Tree);
         Assert.Equal(new TreeRowDetail(1), view.Tree.Items.Single(item => item.Id == HierarchyFixture.Parent).Detail);
-        ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.F2)); ui.Update();
+        Rect? focusedBounds = null;
+        view.NameEditor.FocusChanged += editor => { if (editor.IsFocused) focusedBounds = editor.Bounds; };
+        ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.F2));
+        Assert.Same(view.Tree, ui.FocusedElement);
+        ui.Update();
+        Assert.Equal(view.NameEditor.Bounds, focusedBounds);
         Assert.True(view.NameEditor.IsFocused); Assert.True(test.Model.IsRenaming); Assert.False(view.Tree.MoveEnabled);
         Assert.Equal(view.NameEditor.Value.Length, view.NameEditor.SelectionLength);
         var row = view.Tree.GetItemBounds(HierarchyFixture.Child)!.Value;
@@ -41,6 +47,38 @@ public sealed class HierarchyMetadataTests
         test.Transform.Undo(); test.Synchronize(); ui.Update(); Assert.Null(test.Owner.Document.Read().Content!.Resolved.Entities[DocumentData.Child].Name);
         test.Transform.Redo(); test.Synchronize(); ui.Update(); Assert.Equal("Страж 🛰️", view.Tree.Items.Single(item => item.Id == HierarchyFixture.Child).Text);
         Assert.Equal(new TreeRowDetail(1), view.Tree.Items.Single(item => item.Id == HierarchyFixture.Parent).Detail);
+    }
+
+    [Theory]
+    [InlineData("model")]
+    [InlineData("detach")]
+    [InlineData("manual-focus")]
+    [InlineData("window-focus-lost")]
+    public void PendingRenameFocusIsCancelledBeforeLayout(string cause)
+    {
+        using var test = new HierarchyFixture();
+        var view = new EditorHierarchyView(test.Model, new EditorHierarchyViewStyle());
+        var panel = new Panel();
+        panel.Add(view);
+        using var ui = DocumentUiFixture.Ui(panel);
+        ui.Update();
+        ui.Focus(view.Tree);
+        var focusTransfers = 0;
+        view.NameEditor.FocusChanged += editor => { if (editor.IsFocused) focusTransfers++; };
+        ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.F2));
+        Assert.True(test.Model.IsRenaming);
+        switch (cause)
+        {
+            case "model": view.DataContext = null; view.DataContext = test.Model; break;
+            case "detach": panel.Items.Remove(view); panel.Add(view); break;
+            case "manual-focus": ui.Focus(view.Search); break;
+            case "window-focus-lost": ui.HandleInput(new(InputKind.FocusLost)); break;
+        }
+        for (var i = 0; i < 8 && ui.NeedsUpdate; i++) ui.Update();
+        Assert.Equal(0, focusTransfers);
+        Assert.Equal(0, view.NameEditor.SelectionLength);
+        if (cause == "manual-focus") Assert.Same(view.Search, ui.FocusedElement);
+        if (cause == "window-focus-lost") Assert.Null(ui.FocusedElement);
     }
 
     [Theory]

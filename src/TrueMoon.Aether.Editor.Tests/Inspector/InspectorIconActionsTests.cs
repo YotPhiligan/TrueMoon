@@ -28,7 +28,7 @@ public sealed class InspectorIconActionsTests
         Assert.Equal(transform.ResetPosition.AccessibleName + (pending ? " · сейчас недоступно" : ""),
             Assert.Single(DocumentUiFixture.Tree(test.Hint!).OfType<Text>()).Value);
         Assert.Contains("наследуемым", transform.ResetPosition.AccessibleName); Assert.True(input.IsFocused);
-        Assert.False(test.View.NeedsFrame); Assert.Equal(0, test.Owner.Owner.Document.Read().Content!.UndoCount);
+        Assert.False(test.Ui.NeedsUpdate); Assert.Equal(0, test.Owner.Owner.Document.Read().Content!.UndoCount);
     }
 
     [Fact]
@@ -71,14 +71,14 @@ public sealed class InspectorIconActionsTests
     {
         using var test = new IconsFixture(); var view = test.View; var input = view.Properties[(DocumentData.Transform, "x")].Input;
         test.Ui.Focus(input); test.Hover(view.ApplyPart);
-        Assert.False(view.ApplyPart.IsEnabled); Assert.False(view.NeedsFrame);
+        Assert.False(view.ApplyPart.IsEnabled);
         test.Clock.Advance(499); test.Drain();
-        Assert.Null(test.Hint); Assert.True(input.IsFocused); Assert.False(view.NeedsFrame);
+        Assert.Null(test.Hint); Assert.True(input.IsFocused); Assert.False(test.Ui.NeedsUpdate);
         test.Clock.Advance(1); test.Drain();
         var popup = Assert.IsType<Border>(test.Hint);
         Assert.Equal(view.ApplyPart.AccessibleName + " · сейчас недоступно", Assert.Single(DocumentUiFixture.Tree(popup).OfType<Text>()).Value);
         Assert.Null(test.Host.Popup); Assert.True(input.IsFocused);
-        Assert.False(view.NeedsFrame); Assert.False(test.Ui.Update());
+        Assert.False(test.Ui.NeedsUpdate); Assert.False(test.Ui.Update());
         Assert.Equal(0, test.Owner.Owner.Document.Read().Content!.UndoCount); Assert.False(test.Owner.Model.HasDraft);
     }
 
@@ -88,7 +88,7 @@ public sealed class InspectorIconActionsTests
         using var test = new IconsFixture();
         test.Hover(test.View.ApplyPart); test.Clock.Advance(499); test.Drain();
         test.Hover(test.View.CancelPart); test.Clock.Advance(1); test.Drain();
-        Assert.Null(test.Hint); Assert.False(test.View.NeedsFrame);
+        Assert.Null(test.Hint); Assert.False(test.Ui.NeedsUpdate);
         test.Clock.Advance(498); test.Drain(); Assert.Null(test.Hint);
         test.Clock.Advance(1); test.Drain();
         Assert.Equal(test.View.CancelPart.AccessibleName + " · сейчас недоступно",
@@ -120,7 +120,7 @@ public sealed class InspectorIconActionsTests
         ui.HandleInput(new(InputKind.PointerMove, bounds.X + bounds.Width / 2, bounds.Y + bounds.Height / 2));
         clock.Advance(1000); ui.Update(); ui.Update();
         Assert.Equal(view.ApplyPart.DisabledTooltip, Assert.IsType<Text>(Assert.IsType<Border>(VisibleTooltip(ui)).Child).Value);
-        Assert.False(view.NeedsFrame); Assert.Same(view, ui.Root); Assert.Same(before, owner.Owner.Document.Read().Content);
+        Assert.False(ui.NeedsUpdate); Assert.Same(view, ui.Root); Assert.Same(before, owner.Owner.Document.Read().Content);
         Assert.False(owner.Model.HasDraft); Assert.False(ui.Update());
     }
 
@@ -155,7 +155,7 @@ public sealed class InspectorIconActionsTests
         }
         test.Drain(); test.Clock.Advance(1000); test.Drain();
         if (change == "scroll") Assert.True(test.View.ScrollPart.Offset > initialOffset);
-        Assert.Null(test.Hint); Assert.True(popup.IsDisposed); Assert.False(test.View.NeedsFrame);
+        Assert.Null(test.Hint); Assert.True(popup.IsDisposed); Assert.False(test.Ui.NeedsUpdate);
         Assert.Same(before, test.Owner.Owner.Document.Read().Content); Assert.False(test.Owner.Model.HasDraft);
         Assert.False(test.Host.IsDisposed);
         if (change == "hide")
@@ -172,7 +172,7 @@ public sealed class InspectorIconActionsTests
         var popup = test.Hint!; test.Content.Items.Remove(test.View); test.Drain();
         Assert.Null(test.Hint); Assert.True(popup.IsDisposed); Assert.False(test.View.IsDisposed); Assert.False(test.Host.IsDisposed);
         test.Content.Add(test.View); test.Drain(); test.Clock.Advance(1000); test.Drain();
-        Assert.Null(test.Hint); Assert.False(test.View.NeedsFrame);
+        Assert.Null(test.Hint); Assert.False(test.Ui.NeedsUpdate);
         test.ShowHint(test.View.AddComponentPart);
         Assert.Equal(test.View.AddComponentPart.AccessibleName, Assert.Single(DocumentUiFixture.Tree(test.Hint!).OfType<Text>()).Value);
         test.Content.Items.Remove(test.View); test.Drain(); test.View.Dispose();
@@ -187,7 +187,7 @@ public sealed class InspectorIconActionsTests
         using var test = new IconsFixture(); var foreignOwner = test.Content; var popup = new Text("foreign popup");
         test.Host.Open(foreignOwner, popup, new(500, 10, 10, 10), test.Ui, tooltip: true); test.Drain();
         test.Hover(test.View.ApplyPart); test.Clock.Advance(600); test.Drain();
-        Assert.Null(test.Hint); Assert.Same(popup, test.Host.Popup); Assert.Same(foreignOwner, test.Host.PopupOwner); Assert.False(test.View.NeedsFrame);
+        Assert.Null(test.Hint); Assert.Same(popup, test.Host.Popup); Assert.Same(foreignOwner, test.Host.PopupOwner); Assert.False(test.Ui.NeedsUpdate);
         test.Content.Items.Remove(test.View); test.View.Dispose(); test.Drain();
         Assert.Same(popup, test.Host.Popup); Assert.False(popup.IsDisposed); Assert.False(test.Host.IsDisposed);
     }

@@ -51,6 +51,56 @@ public sealed class ControlInteractionTests
         Assert.Same(focusMoved ? other : fallback, session.FocusedElement);
     }
 
+    [Theory]
+    [InlineData("replace")]
+    [InlineData("tab")]
+    [InlineData("detach-target")]
+    [InlineData("change-model-on-focus")]
+    public void DeferredFocusHonorsLaterIntentAndSelectsOnlyTheCurrentEditor(string action)
+    {
+        var view = new CommandContext();
+        view.Content(null, ui => ui.VStack(ui.Button("Open").Named("Open"),
+            ui.Button("Next").Named("Next"), ui.TextBox().Named("First"), ui.TextBox().Named("Last")).Named("Form"));
+        using var session = Create(view);
+        session.Update();
+        var open = view.GetRequiredPart<Button>("Open");
+        var first = view.GetRequiredPart<TextBox>("First");
+        var last = view.GetRequiredPart<TextBox>("Last");
+        first.Value = "first";
+        last.Value = "last";
+        session.Focus(open);
+        view.RequestEditor(first);
+        Element expected;
+        switch (action)
+        {
+            case "replace":
+                view.RequestEditor(last);
+                expected = last;
+                break;
+            case "tab":
+                session.HandleInput(new(InputKind.KeyDown, Key: UiKey.Tab));
+                expected = view.GetRequiredPart<Button>("Next");
+                break;
+            case "detach-target":
+                var form = view.GetRequiredPart<VStack>("Form");
+                form.Items.Remove(first);
+                form.Add(first);
+                expected = open;
+                break;
+            default:
+                first.FocusChanged += element =>
+                {
+                    if (element.IsFocused) view.DataContext = new CommandData(new DelegateUiCommand(() => { }));
+                };
+                expected = first;
+                break;
+        }
+        session.Update();
+        Assert.Same(expected, session.FocusedElement);
+        Assert.Equal(0, first.SelectionLength);
+        Assert.Equal(action == "replace" ? last.Value.Length : 0, last.SelectionLength);
+    }
+
     [Fact]
     public void TreeUpdateRestoresKeyboardBySemanticIdAndUsesFallbackAfterRemoval()
     {
@@ -504,7 +554,10 @@ public sealed class ControlInteractionTests
     }
 
     private sealed record CommandData(IUiCommand Command);
-    private sealed class CommandContext : View<CommandData>;
+    private sealed class CommandContext : View<CommandData>
+    {
+        internal void RequestEditor(TextBox editor) => RequestFocusAfterLayout(editor, onFocused: static box => box.SelectAll());
+    }
 
     private sealed class CountingCommand : IUiCommand
     {

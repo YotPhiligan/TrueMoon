@@ -11,14 +11,14 @@ public sealed partial class EditorHierarchyView
 {
     private OverlayHost? _contextHost;
     private Func<bool>? _contextIsCurrent;
-    private bool _pendingContext, _pendingRenameFocus;
+    private bool _pendingContext;
     /// <summary>Semantic role for compact hierarchy action icons.</summary>
     public static ViewStyleRole<IconButton> ActionRole { get; } = new("HierarchyAction");
     /// <summary>Shared commands used by action icons, shortcuts and context-menu adapters.</summary>
     public IReadOnlyDictionary<string, DelegateUiCommand> EntityCommands => DataContext?.EntityCommands ??
         System.Collections.ObjectModel.ReadOnlyDictionary<string, DelegateUiCommand>.Empty;
     /// <inheritdoc />
-    public bool NeedsFrame => _pendingContext || _pendingRenameFocus;
+    public bool NeedsFrame => _pendingContext;
     private static MenuAction[] MenuActions(IReadOnlyDictionary<string, DelegateUiCommand> commands) =>
         [
             new("create.empty", "Создать объект", commands["create.empty"], UiSymbol.Add, "Insert"),
@@ -51,16 +51,12 @@ public sealed partial class EditorHierarchyView
     public void AdvanceFrame(TimeSpan elapsed, IInputContext context)
     {
         if (_pendingContext) { _pendingContext = false; OpenContext(context, this.ContextButton.Bounds); }
-        SynchronizeRenameFocus(context);
     }
-    private void SynchronizeRenameFocus(IInputContext context)
+    private void RequestRenameFocus(IEditorHierarchyViewModel model)
     {
-        if (!_pendingRenameFocus) return; _pendingRenameFocus = false;
-        if (DataContext is not { IsRenaming: true } model) return;
-        // Input may arrive before queued bindings. Install the current draft before transferring focus.
-        var nameEditor = this.NameEditor;
-        nameEditor.Value = model.RenameText; nameEditor.IsVisible = true;
-        context.Focus(nameEditor); nameEditor.HandleInput(new(InputKind.KeyDown, Key: UiKey.A, Control: true), context);
+        if (model.RenameId is { } id && model.IsRenaming)
+            RequestFocusAfterLayout(this.NameEditor, () => model.IsRenaming && model.RenameId == id,
+                static editor => editor.SelectAll());
     }
     private bool HandleEntityInput(UiInput input, IInputContext context)
     {
@@ -102,7 +98,7 @@ public sealed partial class EditorHierarchyView
             Command = new DelegateUiCommand(() =>
             {
                 action.Command.Execute();
-                if (action.Id == "rename") _pendingRenameFocus = model.IsRenaming;
+                if (action.Id == "rename") RequestRenameFocus(model);
             }, () => Current() && action.Command.CanExecute)
         });
         var popup = new MenuPopup(actions, () => host.Close());

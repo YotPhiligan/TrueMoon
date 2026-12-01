@@ -204,6 +204,8 @@ function Invoke-SessionForm {
         $casePid = Invoke-DotNet "run-$mode" @($assembly, $documents) 45
         $log = Join-Path $logs "run-$mode.stdout.log"
         if (!(Select-String -LiteralPath $log -Pattern '^SESSION_FORM_PASSED$' -Quiet)) { throw "Form did not complete in $mode host." }
+        if (!(Select-String -LiteralPath $log -Pattern '^DEFERRED_FOCUS_SELECTION_AND_CANCEL_PASSED$' -Quiet)) { throw "Deferred focus did not pass in $mode host." }
+        if (!(Select-String -LiteralPath $log -Pattern '^SCROLL_FOLLOW_START_END_PAUSE_IDLE_PASSED$' -Quiet)) { throw "Scroll follow and idle rendering did not pass in $mode host." }
         if (!(Select-String -LiteralPath $log -Pattern '^TWO_FORMS_ISOLATION_AND_CLOSE_PASSED$' -Quiet)) { throw "Two-form isolation and close did not complete in $mode host." }
         if (!(Select-String -LiteralPath $log -Pattern '^TOOLTIP_DEADLINE_IDLE_PASSED$' -Quiet)) { throw "Tooltip deadline and idle rendering did not pass in $mode host." }
         if (!(Select-String -LiteralPath $log -Pattern '^DOCUMENT_LIST_DRAFTS_PASSED$' -Quiet)) { throw "Document row selection and drafts did not pass in $mode host." }

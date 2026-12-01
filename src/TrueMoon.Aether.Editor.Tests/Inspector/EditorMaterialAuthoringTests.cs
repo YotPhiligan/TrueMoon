@@ -67,6 +67,39 @@ public sealed class EditorMaterialAuthoringTests
             .Components[DocumentData.Custom].Properties["flag"].Value.GetBoolean();
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void PendingMaterialFocusYieldsToModelReplacementOrManualFocus(bool replaceModel)
+    {
+        using var owner = new DocumentUiFixture(materialCatalog: true);
+        using var inspector = new RoutedInspector(owner, null);
+        inspector.Click(Panel);
+        inspector.Complete();
+        var view = Assert.IsType<EditorInspectorView>(inspector.Ui.Root);
+        var create = inspector.Control<Button>(Panel + ".new");
+        inspector.Ui.Focus(create);
+        inspector.Ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.Enter));
+        inspector.Ui.HandleInput(new(InputKind.KeyUp, Key: UiKey.Enter));
+        Assert.True(inspector.Materials.HasDocument);
+        Assert.Same(create, inspector.Ui.FocusedElement);
+        if (replaceModel)
+        {
+            var model = view.DataContext;
+            view.DataContext = null;
+            view.DataContext = model;
+        }
+        else inspector.Ui.Focus(view.MaterialsHeader);
+        for (var i = 0; i < 8 && inspector.Ui.NeedsUpdate; i++) inspector.Ui.Update();
+        if (replaceModel)
+        {
+            Assert.False(create.IsEnabled);
+            Assert.Null(inspector.Ui.FocusedElement);
+        }
+        else Assert.Same(view.MaterialsHeader, inspector.Ui.FocusedElement);
+        Assert.Equal(0, view.MaterialName.SelectionLength);
+    }
+
     [Fact]
     public void SaveAndUndoMaterialDoNotChangeSceneHistory()
     {
@@ -80,8 +113,10 @@ public sealed class EditorMaterialAuthoringTests
         Assert.Empty(Read(catalog).Materials);
         inspector.Click(Panel + ".new");
         Assert.Equal(Panel + ".name", inspector.Ui.FocusedElement?.SemanticId);
-        Assert.Equal("Новый материал", inspector.Control<RichTextEditor>(Panel + ".name").Text);
-        inspector.ReplaceText(Panel + ".name", "Plaster");
+        var name = inspector.Control<RichTextEditor>(Panel + ".name");
+        Assert.Equal("Новый материал", name.SelectedText);
+        inspector.Send(Panel + ".name", new(InputKind.Text, Text: "Plaster"));
+        Assert.Equal("Plaster", name.Text);
         inspector.Click(Panel + ".save");
         inspector.Complete();
         var original = Assert.Single(Read(catalog).Materials);

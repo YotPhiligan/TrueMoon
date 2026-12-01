@@ -2,7 +2,6 @@ using System.Linq.Expressions;
 using TrueMoon.Argentis;
 using TrueMoon.Argentis.Bindings;
 using TrueMoon.Argentis.Editors;
-using TrueMoon.Argentis.Input;
 using TrueMoon.Argentis.Layout;
 using TrueMoon.Argentis.Styling;
 using TrueMoon.Argentis.Views;
@@ -16,9 +15,7 @@ public sealed partial class EditorInspectorView
     private readonly List<InspectorRenderAssetChoice> _materialRows = [];
     private readonly List<InspectorRenderAssetChoice> _textureRows = [];
     private IReadOnlyList<InspectorRenderAssetChoice>? _shownMaterialRows, _shownTextureRows;
-    private Guid? _shownMaterialId, _focusMaterialId;
-    private IEditorMaterialsModel? _focusMaterialModel;
-    private bool _requestMaterialFocus;
+    private Guid? _shownMaterialId;
     private TextBox[] _materialFields = [];
 
     internal static ViewStyleRole<RichTextEditor> MaterialStatusRole { get; } = new("InspectorMaterialStatus");
@@ -237,21 +234,13 @@ public sealed partial class EditorInspectorView
 
     private void RequestMaterialFocus(IEditorMaterialsModel model)
     {
-        _focusMaterialModel = model;
-        _focusMaterialId = model.SelectedMaterialId;
-        _requestMaterialFocus = true;
-        Invalidate(Invalidation.Render);
-    }
+        var id = model.SelectedMaterialId;
+        var readOnly = model.IsReadOnly;
+        bool Current() => ReferenceEquals(CurrentMaterials, model) && model.IsOpen && model.HasDocument &&
+            model.SelectedMaterialId == id && model.IsReadOnly == readOnly;
 
-    private void FocusRequestedMaterial(IInputContext input)
-    {
-        if (!_requestMaterialFocus || input.HasPendingLayout) return;
-        _requestMaterialFocus = false;
-        var model = _focusMaterialModel;
-        _focusMaterialModel = null;
-        if (model == null || !ReferenceEquals(CurrentMaterials, model) || !model.IsOpen || !model.HasDocument ||
-            model.SelectedMaterialId != _focusMaterialId) return;
-        input.TryFocus(model.IsReadOnly ? this.MaterialsHeader : this.MaterialName);
+        if (readOnly) RequestFocusAfterLayout(this.MaterialsHeader, Current);
+        else RequestFocusAfterLayout(this.MaterialName, Current, static editor => editor.SelectAll());
     }
 
     private bool MaterialTextHasFocus()

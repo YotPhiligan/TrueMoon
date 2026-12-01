@@ -8,6 +8,7 @@ using System.ComponentModel;
 using System.Reflection;
 using SkiaSharp;
 using TrueMoon.Aether.Editor.Tooling;
+using TrueMoon.Aether.Editor.Tooling.Diagnostics;
 using TrueMoon.Aether.Editor.UI;
 using TrueMoon.Aether.Editor.UI.Diagnostics;
 using TrueMoon.Alloy.Rendering.Skia;
@@ -20,6 +21,58 @@ namespace TrueMoon.Aether.Editor.Tests.Diagnostics;
 
 public sealed class EditorDiagnosticsViewTests
 {
+    [Theory]
+    [InlineData(EditorDiagnosticMode.Structured, true)]
+    [InlineData(EditorDiagnosticMode.StandardOutput, true)]
+    [InlineData(EditorDiagnosticMode.Structured, false)]
+    public void FollowTracksNewRowsAndPanelHeightWithoutIdleFrames(EditorDiagnosticMode mode, bool follow)
+    {
+        using var records = new DiagnosticConsoleFixture();
+        using var processes = new EditorDiagnosticContextTests.Context();
+        using var model = new EditorDiagnosticsViewModel(records, new() { MaximumProcesses = 64 }, new(), processes, processes)
+            { IsOpen = true, Mode = mode, FollowTail = follow };
+        records.Add(Enumerable.Range(1, 40).Select(i => DiagnosticConsoleFixture.Record(i, $"Event {i}")).ToArray());
+        var rows = Enumerable.Range(1, 40).Select(i => EditorDiagnosticContextTests.Context.Process($"p{i}", "out", "err")).ToList();
+        processes.Batch = new(true, true, rows.ToArray());
+        model.Refresh();
+        var view = new EditorDiagnosticsView(model, new EditorDiagnosticsViewStyle()) { Height = 360 };
+        using var ui = new UiSession(view, new Surface(), new(1280, 720));
+        var diagnostics = ui.EnableDiagnostics();
+        ui.Update();
+        var scroll = view.Scroll;
+        var oldExtent = scroll.Extent;
+        var oldHeight = scroll.ViewportHeight;
+        Assert.True(scroll.Extent - oldHeight > 40);
+        scroll.Offset = 40;
+        ui.Update();
+        records.Add(DiagnosticConsoleFixture.Record(41, "Added event"));
+        rows.Add(EditorDiagnosticContextTests.Context.Process("p41", "new", ""));
+        processes.Batch = new(true, true, rows.ToArray());
+        model.Refresh();
+        ui.Update();
+        Assert.True(scroll.Extent > oldExtent);
+        AssertPositionAndIdle();
+
+        scroll.Offset = 40;
+        ui.Update();
+        Assert.Equal(40, scroll.Offset);
+        view.Height = 300;
+        ui.Update();
+        Assert.True(scroll.ViewportHeight < oldHeight);
+        Assert.Equal(720, ui.Viewport.Height);
+        AssertPositionAndIdle();
+
+        void AssertPositionAndIdle()
+        {
+            var expected = !follow ? 40 : mode == EditorDiagnosticMode.Structured ? scroll.Extent - scroll.ViewportHeight : 0;
+            Assert.Equal(expected, scroll.Offset);
+            var renders = diagnostics.Snapshot.Render.Completed;
+            Assert.False(ui.NeedsUpdate);
+            Assert.False(ui.Update());
+            Assert.Equal(renders, diagnostics.Snapshot.Render.Completed);
+        }
+    }
+
     [Fact]
     public void RefreshFilterAndTheme_PreserveControlsFocusSelectionAndPausedScroll()
     {

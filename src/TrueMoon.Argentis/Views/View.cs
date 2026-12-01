@@ -1,5 +1,6 @@
 using TrueMoon.Argentis.Bindings;
 using TrueMoon.Argentis.Layout;
+using TrueMoon.Argentis.Input;
 using TrueMoon.Argentis.Painting;
 using TrueMoon.Argentis.Styling;
 using System.Diagnostics.CodeAnalysis;
@@ -50,6 +51,27 @@ public abstract class View : Element, IView
     protected override Size MeasureCore(Size available, ITextLayoutService text) { Child?.Measure(available, text); return Child?.DesiredSize ?? default; }
     /// <inheritdoc />
     protected override void ArrangeCore(Rect area) => Child?.Arrange(area);
+
+    /// <summary>Requests focus for a control after queued bindings and layout. A later request,
+    /// focus transfer, model replacement or detachment cancels the request.</summary>
+    /// <param name="target">The control to focus within this view.</param>
+    /// <param name="when">Optional condition checked before transferring focus.</param>
+    /// <param name="onFocused">Optional action, such as selecting text, after focus succeeds.</param>
+    protected void RequestFocusAfterLayout<TControl>(TControl target, Func<bool>? when = null,
+        Action<TControl>? onFocused = null) where TControl : Element
+    {
+        VerifyAccess();
+        ArgumentNullException.ThrowIfNull(target);
+        if (!IsAttached) return;
+        for (Element? node = target; node != this; node = node.Parent)
+            if (node == null) throw new ArgumentException("Focus target must belong to this view.", nameof(target));
+
+        var root = TreeRoot;
+        var request = new DeferredFocusRequest(this, target, when, onFocused == null ? null : () => onFocused(target));
+        root.PendingFocus = request;
+        try { Dispatch(request.AfterBindings); }
+        catch { if (ReferenceEquals(root.PendingFocus, request)) root.PendingFocus = null; throw; }
+    }
 
     /// <summary>Initializes behavior after factory-built content and its named parts are installed.</summary>
     protected virtual void OnContentPrepared() { }

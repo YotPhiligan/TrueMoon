@@ -48,9 +48,10 @@ public sealed partial class UiSession
         SetFocus(null);
     }
 
-    private bool TryRestoreFocus(Element target) =>
-        (!_dialogStack.TryPeek(out var dialog) || dialog.Policy.Cancel == null || Inside(target, dialog.Container)) &&
-        TryFocus(target);
+    private bool WithinFocusScope(Element target) =>
+        !_dialogStack.TryPeek(out var dialog) || dialog.Policy.Cancel == null || Inside(target, dialog.Container);
+
+    private bool TryRestoreFocus(Element target) => WithinFocusScope(target) && TryFocus(target);
 
     private static bool InputBlocked(Element element)
     {

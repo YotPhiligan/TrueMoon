@@ -14,10 +14,22 @@ usual priority. A renderer configured with an explicit file catalog continues to
 use that catalog. Color-theme changes can preserve FontFamily/FontSize/FontWeight/
 FontItalic while replacing the palette.
 
+A view can call `RequestFocusAfterLayout(editor, onFocused: static field => field.SelectAll())`
+after starting an edit. The session applies queued bindings and layout before focusing the target.
+An optional `when` predicate can check that the same item is still being edited. Replacing the
+view's data context, detaching the owner or target, transferring focus, or losing window focus
+cancels the request. Each tree keeps only the most recent request.
+
 `ScrollViewer.ScrollToEnd()` requests a one-shot scroll on the next arrangement,
 using the new content extent and the viewport inside padding. Use
 `CancelScrollToEnd()` to drop the request without moving the current offset.
 Setting `Offset` explicitly also supersedes the pending request.
+
+Set or bind `ScrollViewer.Follow` to `ScrollFollow.Start` or `ScrollFollow.End`
+to follow that edge when the content extent or the panel's inner height changes.
+A manual offset is usable between those changes. Set `ScrollFollow.None` (the
+default) to keep the current offset, clamped to the available range. Following
+an edge runs during layout and does not request frames while the panel is idle.
 
 `VirtualizingStack` inside a `ScrollViewer` realizes only the rows the viewport can show plus
 `Buffer` on each side; rows outside the window are not children, so they cost no construction,
