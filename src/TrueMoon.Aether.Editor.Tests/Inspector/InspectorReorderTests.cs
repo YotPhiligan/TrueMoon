@@ -41,6 +41,8 @@ public sealed class InspectorReorderTests(ITestOutputHelper output)
         Assert.Equal($"{title} {field.Property.Label}", editor.AccessibleName);
         var renamed = view.Properties[address];
         Assert.Equal($"Сбросить {title} · {field.Property.Label} к наследуемому значению или умолчанию", renamed.Reset.AccessibleName);
+        Assert.Equal(renamed.Reset.AccessibleName, renamed.Reset.Tooltip);
+        Assert.Equal(renamed.Reset.AccessibleName + " · сейчас недоступно", renamed.Reset.DisabledTooltip);
         Assert.Same(editor, renamed.Input);
         var nullable = view.Properties[(component.Id, "nullable")];
         Assert.Equal($"Нет значения · {title} nullable", nullable.Null!.AccessibleName);

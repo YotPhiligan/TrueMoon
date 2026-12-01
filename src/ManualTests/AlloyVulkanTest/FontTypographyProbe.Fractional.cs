@@ -146,7 +146,7 @@ internal static partial class FontTypographyProbe
         if (!passed) Environment.ExitCode = 1;
     }
 
-    private static FractionalCapture ExerciseFractional(IRenderBackend backend, UiRenderTarget target, UiViewport viewport, Func<UiSession, byte[]> read)
+    private static FractionalCapture ExerciseFractional(IRenderBackend backend, UiRenderTarget target, UiViewport viewport, Func<IUiSession, byte[]> read)
     {
         var started = Stopwatch.GetTimestamp();
         var theme = Theme.Light;

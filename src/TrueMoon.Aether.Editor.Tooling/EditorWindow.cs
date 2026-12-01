@@ -53,7 +53,7 @@ public sealed class EditorWindow : IDisposable, IAsyncDisposable
         finally { await DisposeAsync().ConfigureAwait(false); }
     }
 
-    internal void Presented(UiSession ui)
+    internal void Presented(IUiSession ui)
     {
         var view = EditorMainWindow.ContractFromRoot(ui.Root).Editor;
         _editor.Present(ui, view);

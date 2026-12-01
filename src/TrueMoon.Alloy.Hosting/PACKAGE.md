@@ -150,7 +150,12 @@ runs after a cleanup attempt including failure; use Completion for success.
 Frame scheduling: `SilkUiWindowOptions.FrameMode` defaults to `UiFrameMode.Automatic`
 (on-demand without FramePresented observers, compatibility polling with observers).
 Choose `OnDemand` or `Continuous` explicitly; `FramesPerSecond` is1–240/default60.
-`HostedUiWindow.RequestFrame()` and `UiSession.RequestFrame()` coalesce dynamic
+`HostedUiWindow.FramePresented` supplies a borrowed `IUiSession` on the owner
+thread. The window disposes it when closing. External hosts resolve
+`IUiSessionFactory` or `IFactory<IUiSession, UiSessionCreation>` and dispose
+their own sessions. Update explicitly typed frame handlers to accept the interface.
+
+`HostedUiWindow.RequestFrame()` and `IUiSession.RequestFrame()` coalesce dynamic
 redraw requests without command capacity. Native expose may present cached pixels;
 minimized/zero-sized windows retain redraw until resume. Live windows still poll
 OS events with a bounded wait. `NeedsRender` guards output freshness independently

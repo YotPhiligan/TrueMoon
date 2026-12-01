@@ -74,7 +74,7 @@ public sealed class EditorViewportAdmissionTests
         using var t=new ViewportInputFixture(wrap:true);t.Start();t.Drag(1);var moved=t.State.Camera;
         switch(change)
         {
-            case "dpi":t.Ui.Resize(new(1920,1200,1.5f));t.Controller.Observe(t.Ui);break;
+            case "dpi":t.Ui.Resize(new(1920,1200,1.5f));Assert.False(t.Controller.IsGesturing);break;
             case "hidden-parent":t.Ui.Root.IsVisible=false;break;
             case "geometry":t.View.Canvas.Arrange(new(12,40,800,500));break;
             case "dispose":t.Controller.Dispose();break;

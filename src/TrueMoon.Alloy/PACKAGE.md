@@ -14,9 +14,11 @@ for Argentis element trees. Requires .NET 11. Alpha API.
 ```
 
 Alloy depends on `TrueMoon.Argentis` and provider-neutral `TrueMoon.Contracts`.
-`IUiSessionFactory` implements `IFactory<UiSession, UiSessionCreation>` while
-preserving the existing Create overload. Factory-created sessions retain explicit
-caller/registry ownership; borrowed aliases do not add disposal owners.
+`IUiSessionFactory.Create` returns the caller-owned `IUiSession` and also supports
+`IFactory<IUiSession, UiSessionCreation>`. Direct hosts can create a factory with
+`IUiSessionFactory.ForBackend(backend)`. The host borrows the backend and disposes
+each session on its owner thread. A successful session owns its root and surface.
+Rebuild consumers and update custom factory return types when upgrading to this API.
 It does not select a graphics backend or
 create a native window. Choose `TrueMoon.Alloy.Rendering.Skia` for rendering,
 `TrueMoon.Alloy.Platform.Silk` for the supported native window integration, or

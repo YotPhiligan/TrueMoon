@@ -46,7 +46,7 @@ internal static class EditorModelBuildSmoke
     private static async Task<(ModelImportProof Proof, GameBuildArtifact OldBuild, GameBuildArtifact NewBuild)> VerifyModelImportsAsync(
         string report, GameBuildArtifact oldBuild, GameBuildArtifact newBuild,
         SceneDocumentSession document, Guid openingId, IFactory<ModelImportLedgerSession, ModelImportLedgerArguments> ledgers,
-        UiSession ui, EditorView view, AetherHost engine, EditorScenePlayback playback, EditorDocumentCommands commands,
+        IUiSession ui, EditorView view, AetherHost engine, EditorScenePlayback playback, EditorDocumentCommands commands,
         PausedPublication? publication, ModelImportWorkerDeployment? worker, string scenePath, bool persist, bool catalog,
         bool placeModel, CancellationToken token)
     {
@@ -525,9 +525,9 @@ internal static class EditorModelBuildSmoke
         cancelReplacement = () => playback.Execute(EditorCommand.Cancel);
         var window = app.Services.Resolve<HostedUiWindow>()!;
         var captures = new List<FrameProof>();
-        var first = new TaskCompletionSource<UiSession>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var first = new TaskCompletionSource<IUiSession>(TaskCreationOptions.RunContinuationsAsynchronously);
         window.FramePresented += OnFirstFrame;
-        void OnFirstFrame(UiSession ui) { window.FramePresented -= OnFirstFrame; first.TrySetResult(ui); }
+        void OnFirstFrame(IUiSession ui) { window.FramePresented -= OnFirstFrame; first.TrySetResult(ui); }
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(authoringAssets ? 270 : materialAuthoring ? 210 : 90));
         var token = timeout.Token;
         IProjectAssetStore? modelStore = null;
@@ -2528,7 +2528,7 @@ internal static class EditorModelBuildSmoke
         {
             var result = new TaskCompletionSource<(PixelMask Mask, ulong Tick, ViewportPixelProof? Pixels, MaterialAuthoringRegion[]? Regions,
                 CameraSurfaceProof? CameraSurface)>(TaskCreationOptions.RunContinuationsAsynchronously);
-            void Presented(UiSession ui)
+            void Presented(IUiSession ui)
             {
                 if (result.Task.IsCompleted) return;
                 try

@@ -13,7 +13,7 @@ using Rgb = AlloyVulkanTest.WindowTransparencyProbe.Rgb;
 
 namespace AlloyVulkanTest;
 
-// No UiSession, Skia context, native Skia, shaders, or CPU upload. Vulkan clears an
+// No IUiSession, Skia context, native Skia, shaders, or CPU upload. Vulkan clears an
 // owned GPU image, and the existing presenter blits it into the GLFW swapchain.
 internal static unsafe class VulkanTransparencyIsolation
 {

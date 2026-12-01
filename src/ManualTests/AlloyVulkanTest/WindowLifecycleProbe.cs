@@ -122,7 +122,7 @@ internal sealed partial class WindowLifecycleProbe
             Chrome = custom ? new WindowChromeOptions() : null, ValidationMessage = validation ? messages.Add : null,
             TitleBarFactory = custom ? _ => new HStack { Height = 30, WindowRegion = WindowRegionRole.Caption }
                 .WithChildren(new Text("Lifecycle"), new Button("Client")) : null };
-        UiSession? session = null; Panel? root = null; TextBox? editor = null; Button? button = null;
+        IUiSession? session = null; Panel? root = null; TextBox? editor = null; Button? button = null;
         nint hwnd = 0; var frames = 0; var phase = 0; var resizes = 0; var minimizations = 0;
         var restored = false; float scale = 0; var closed = 0;
         var window = new HostedUiWindow(options, factory, () =>
@@ -218,7 +218,7 @@ internal sealed partial class WindowLifecycleProbe
         }
     }
 
-    private static void VerifyResize(UiSession ui, TextBox editor, int width, int height, bool focused)
+    private static void VerifyResize(IUiSession ui, TextBox editor, int width, int height, bool focused)
     {
         Require(Math.Abs(ui.Viewport.Width / ui.Viewport.Scale - width) <= 1 / ui.Viewport.Scale
             && Math.Abs(ui.Viewport.Height / ui.Viewport.Scale - height) <= 1 / ui.Viewport.Scale, "Logical client resize mismatch.");

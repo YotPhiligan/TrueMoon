@@ -72,7 +72,7 @@ internal static class SplitViewDemo
         }
     }
 
-    private static void Verify(UiSession ui, SplitViewDemoView view)
+    private static void Verify(IUiSession ui, SplitViewDemoView view)
     {
         var split = view.Columns; var original = split.FirstPaneSize;
         var model = view.DataContext!;

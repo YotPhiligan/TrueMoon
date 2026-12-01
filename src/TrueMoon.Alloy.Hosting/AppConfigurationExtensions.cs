@@ -90,10 +90,10 @@ public static class AppConfigurationExtensions
                     return new HostedUiSessionFactory(resolver.Resolve<IRenderBackend>(), HostedViewCatalog.Bind(resolver, controls), configure);
                 })
                 .Singleton<IUiSessionFactory>(resolver => new BorrowedUiSessionFactory(resolver.Resolve<HostedUiSessionFactory>()));
-            services.Singleton<IFactory<UiSession, UiSessionCreation>>(resolver =>
+            services.Singleton<IFactory<IUiSession, UiSessionCreation>>(resolver =>
             {
-                var factory = (IFactory<UiSession, UiSessionCreation>)resolver.Resolve<IUiSessionFactory>();
-                return new Factory<UiSession, UiSessionCreation>(factory.Create);
+                var factory = (IFactory<IUiSession, UiSessionCreation>)resolver.Resolve<IUiSessionFactory>();
+                return new Factory<IUiSession, UiSessionCreation>(factory.Create);
             });
             if (options.ExternalHost) services.Singleton<IStoppable>(resolver => new AppServiceLifecycle(stoppable: resolver.Resolve<HostedUiSessionFactory>()));
         });

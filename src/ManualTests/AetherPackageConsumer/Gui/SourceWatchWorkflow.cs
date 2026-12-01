@@ -32,7 +32,7 @@ namespace AetherGuiConsumer;
 
 internal static class SourceWatchWorkflow
 {
-    internal static async Task<object> Run(string directory, HostedUiWindow window, UiSession ui, EditorView view, IApp app, CancellationToken token)
+    internal static async Task<object> Run(string directory, HostedUiWindow window, IUiSession ui, EditorView view, IApp app, CancellationToken token)
     {
         var projects = app.Services.Resolve<EditorProjects>()!;
         var documents = app.Services.Resolve<EditorDocumentCommands>()!;
@@ -200,7 +200,7 @@ internal static class SourceWatchWorkflow
         async Task Capture(string name)
         {
             var ready = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            void Frame(UiSession current)
+            void Frame(IUiSession current)
             {
                 if (current.NeedsUpdate) return; window.FramePresented -= Frame;
                 try

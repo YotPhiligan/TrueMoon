@@ -138,7 +138,7 @@ internal static class SettingsPerformanceProbe
         return result;
     }
 
-    private static FrameSample Frame(int index, string mode, SettingsModel model, ProfiledRoot root, UiSession ui, ProfiledSurface surface, Func<IUiRenderSurface, HostSample> host)
+    private static FrameSample Frame(int index, string mode, SettingsModel model, ProfiledRoot root, IUiSession ui, ProfiledSurface surface, Func<IUiRenderSurface, HostSample> host)
     {
         root.Measurement = root.Arrangement = default; surface.Drawing = default;
         var changeStart = PerformanceClock.Begin();

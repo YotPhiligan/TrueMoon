@@ -168,7 +168,7 @@ internal static partial class WindowDpiProbe
         var watch = Stopwatch.StartNew();
         do { window.Window.DoEvents(); window.Render(); Thread.Sleep(5); } while (watch.ElapsedMilliseconds < 60);
     }
-    private static void SelectEditor(UiSession session, TextBox editor)
+    private static void SelectEditor(IUiSession session, TextBox editor)
     {
         session.Focus(editor);
         session.HandleInput(new UiInput(InputKind.KeyDown, Key: UiKey.Home));

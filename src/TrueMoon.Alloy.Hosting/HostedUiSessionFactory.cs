@@ -11,7 +11,7 @@ public sealed class HostedUiSessionFactory : IUiWindowSessionFactory, IStoppable
     private readonly IRenderBackend _backend;
     private readonly IUiControlFactories? _controlFactories;
     private readonly Action<UiPresenters>? _configurePresenters;
-    private readonly HashSet<UiSession> _sessions = [];
+    private readonly HashSet<IUiSession> _sessions = [];
     private readonly object _gate = new();
     private bool _stopRequested, _disposing;
     private int _creating;
@@ -31,7 +31,7 @@ public sealed class HostedUiSessionFactory : IUiWindowSessionFactory, IStoppable
     /// <inheritdoc />
     public bool SupportsWindowGraphics(UiWindowGraphicsApi graphicsApi) => UiRendererCompatibility.SupportsWindow(Renderer, graphicsApi);
     /// <inheritdoc />
-    public UiSession Create(Element root, UiRenderTarget target, UiViewport viewport, IUiClipboard? clipboard = null) =>
+    public IUiSession Create(Element root, UiRenderTarget target, UiViewport viewport, IUiClipboard? clipboard = null) =>
         Create(root, target, viewport, clipboard, null);
 
     /// <summary>Creates a hosted session driven by an explicit frame clock.</summary>
@@ -41,7 +41,7 @@ public sealed class HostedUiSessionFactory : IUiWindowSessionFactory, IStoppable
     /// <param name="clipboard">Borrowed clipboard, if available.</param>
     /// <param name="timeProvider">Borrowed frame clock; null uses the system clock.</param>
     /// <returns>The hosted session on the caller's UI thread.</returns>
-    public UiSession Create(Element root, UiRenderTarget target, UiViewport viewport, IUiClipboard? clipboard, TimeProvider? timeProvider)
+    public IUiSession Create(Element root, UiRenderTarget target, UiViewport viewport, IUiClipboard? clipboard, TimeProvider? timeProvider)
     {
         lock (_gate)
         {
@@ -50,10 +50,10 @@ public sealed class HostedUiSessionFactory : IUiWindowSessionFactory, IStoppable
             try
             {
                 var surface = _backend.CreateSurface(target, viewport);
-                UiSession session;
+                IUiSession session;
                 try
                 {
-                    session = new(root, surface, viewport, clipboard, new UiDispatchOptions(), timeProvider, _controlFactories, _configurePresenters);
+                    session = new UiSession(root, surface, viewport, clipboard, new UiDispatchOptions(), timeProvider, _controlFactories, _configurePresenters);
                 }
                 catch (Exception error) { UiCleanup.Complete(error, surface.Dispose); throw; }
                 session.Disposed += Removed;
@@ -63,7 +63,7 @@ public sealed class HostedUiSessionFactory : IUiWindowSessionFactory, IStoppable
             finally { _creating--; }
         }
     }
-    private void Removed(UiSession session) { lock (_gate) _sessions.Remove(session); }
+    private void Removed(IUiSession session) { lock (_gate) _sessions.Remove(session); }
     /// <summary>Requests shutdown and disposes sessions on their owner thread.</summary>
     /// <remarks>New sessions remain rejected after shutdown is requested. If a guard prevents
     /// disposal, return borrowed frames/leave Update and retry StopAsync or Dispose on the owner.

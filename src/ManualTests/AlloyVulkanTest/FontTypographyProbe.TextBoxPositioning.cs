@@ -216,7 +216,7 @@ internal static partial class FontTypographyProbe
         return (root, number.Editor);
     }
 
-    private static void RenderScrollStep(UiSession ui, TextBox field, float scale, ScrollStep step, Element? widthOwner = null)
+    private static void RenderScrollStep(IUiSession ui, TextBox field, float scale, ScrollStep step, Element? widthOwner = null)
     {
         (widthOwner ?? field).Width = ScrollFieldWidth + (0.75f - step.PhasePx) / scale;
         if (step.Returning)
@@ -232,7 +232,7 @@ internal static partial class FontTypographyProbe
     private static SKRectI ScrollTextRegion(ScrollFrame frame, float scale) =>
         DeviceRect(frame.Clip with { Y = frame.Caret.Y, Height = frame.Caret.Height }, scale);
 
-    private static void MoveToEnd(UiSession ui, TextBox field)
+    private static void MoveToEnd(IUiSession ui, TextBox field)
     {
         ui.HandleInput(new UiInput(InputKind.KeyDown, Key: UiKey.End));
         Require(field.CaretIndex == field.Value.Length && field.SelectionLength == 0, "End did not put the caret at the end of the line.");

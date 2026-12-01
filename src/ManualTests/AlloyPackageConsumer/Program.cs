@@ -89,7 +89,7 @@ try
             // All session calls stay on this thread, with no await inside the ownership scope.
             using (var ui = factory.Create((Element)view, new RasterUiTarget(), new UiViewport(480, 260, 1)))
             {
-                for (var i = 0; i < 6; i++) { ui.Update(); view.VerifyFrame(ui); frames++; }
+                for (var i = 0; i < 6; i++) { ui.Update(); VerifyFrame(ui, view, model); frames++; }
                 ui.Update();
                 using var image = ui.SnapshotRasterImage();
                 if (image.Width != 480 || image.Height != 260) throw new InvalidOperationException("Raster output dimensions are incorrect.");
@@ -112,7 +112,7 @@ try
             window.FramePresented += ui =>
             {
                 view = (IConsumerView)((WindowFrame)ui.Root).Children[1];
-                view.VerifyFrame(ui);
+                VerifyFrame(ui, view, model);
                 if (window.PresentedFrames >= 20) window.Close();
             };
             await app.StartAsync(timeout.Token);
@@ -152,8 +152,19 @@ finally
             Subscriptions = ownedModel?.SubscriptionCount, ProcessId = Environment.ProcessId,
             NativeSkia = SkiaNativeLibrary.LoadedPath, BaseDirectory = AppContext.BaseDirectory,
             Framework = RuntimeInformation.FrameworkDescription, Architecture = RuntimeInformation.ProcessArchitecture.ToString(),
-            Assemblies = new[] { typeof(UiSession).Assembly, typeof(ConsumerView).Assembly, typeof(HostedUiWindow).Assembly }
+            Assemblies = new[] { typeof(IUiSession).Assembly, typeof(ConsumerView).Assembly, typeof(HostedUiWindow).Assembly }
                 .Select(assembly => new { assembly.FullName, assembly.Location }).ToArray()
         }, new JsonSerializerOptions { WriteIndented = true }));
+    }
+}
+
+static void VerifyFrame(IUiSession session, IConsumerView view, ConsumerModel model)
+{
+    switch (view.VerifyFrame())
+    {
+        case 4: session.SetTheme(Theme.Light); break;
+        case 5: session.Post(() => model.Name = "Queued update"); break;
+        case 6 when session.Root is WindowFrame { DefaultTitleBar: null }:
+            throw new InvalidOperationException("Native package consumer did not use the default frame.");
     }
 }

@@ -126,7 +126,7 @@ public static class RasterUiSessionExtensions
     /// <summary>Takes a snapshot after Update has applied all pending changes.</summary>
     /// <param name="session">A live raster session on its creator thread.</param>
     /// <returns>A caller-owned immutable SKImage; dispose it when finished.</returns>
-    public static SKImage SnapshotRasterImage(this UiSession session)
+    public static SKImage SnapshotRasterImage(this IUiSession session)
     {
         ArgumentNullException.ThrowIfNull(session);
         session.VerifyRendering();

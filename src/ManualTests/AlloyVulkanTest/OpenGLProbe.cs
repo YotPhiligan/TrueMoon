@@ -137,7 +137,7 @@ internal static class OpenGLProbe
         internal bool Fail = true;
         internal Action? DuringDraw;
     }
-    private static void VerifyComposition(GL gl, UiSession ui, byte[] source)
+    private static void VerifyComposition(GL gl, IUiSession ui, byte[] source)
     {
         var width = ui.Viewport.Width;
         var height = ui.Viewport.Height;
@@ -157,7 +157,7 @@ internal static class OpenGLProbe
         }
     }
 
-    internal static unsafe byte[] ComposeOnFramebuffer(GL gl, UiSession ui, (SKColor Left, SKColor Right) colors)
+    internal static unsafe byte[] ComposeOnFramebuffer(GL gl, IUiSession ui, (SKColor Left, SKColor Right) colors)
     {
         var width = ui.Viewport.Width; var height = ui.Viewport.Height;
         var texture = gl.GenTexture(); var framebuffer = gl.GenFramebuffer();

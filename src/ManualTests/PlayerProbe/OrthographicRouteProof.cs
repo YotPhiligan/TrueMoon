@@ -118,7 +118,7 @@ internal static class OrthographicRouteProof
             }
             finally { window.FramePresented -= Presented; }
 
-            void Presented(UiSession ui)
+            void Presented(IUiSession ui)
             {
                 if (completed.Task.IsCompleted || ((IPlayerView)ui.Root).Canvas.Drawn is not { } frame ||
                     !ReferenceEquals(frame.Presentation, session.Presentation) ||

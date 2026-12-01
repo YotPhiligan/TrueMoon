@@ -33,7 +33,7 @@ internal static class EditorApplication
             RuntimeStartupSettings.LegacyValidationKey, RuntimeStartupSettings.ValidationKey));
         options = options with { Validation = runtimeSettings.GpuValidation };
         var smoke = options.SmokeDirectory;
-        var narrowHeaderSmoke = options.DocumentSmoke && !visualStates;
+        var narrowHeaderSmoke = (options.DocumentSmoke || options.NavigationSmoke) && !visualStates;
         if (options.LegacyProject && !File.Exists(options.ProjectPath)) throw new FileNotFoundException("Game project not found.", options.ProjectPath);
         if (smoke != null && Directory.Exists(smoke)) throw new IOException("Use a new smoke directory.");
         var directory = Path.GetFullPath(smoke ?? Path.Combine(Path.GetTempPath(), "TrueMoon", "Editor", Guid.NewGuid().ToString("N")));
@@ -93,7 +93,7 @@ internal static class EditorApplication
             workspace.Scene, workspace.SelectedId ?? ""));
         var commands = app.Services.Resolve<EditorCommands>()!;
         var documents = app.Services.Resolve<EditorDocumentCommands>()!;
-        var first = new TaskCompletionSource<UiSession>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var first = new TaskCompletionSource<IUiSession>(TaskCreationOptions.RunContinuationsAsynchronously);
         EditorView? view = null; ProjectSession? selectedProject = null;
         window.FramePresented += ui => { view ??= EditorMainWindow.FromRoot(ui.Root).EditorView; first.TrySetResult(ui); };
         try

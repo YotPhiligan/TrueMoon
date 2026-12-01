@@ -117,7 +117,7 @@ internal static class OutpostHudProof
             }
         }
 
-        async Task OnFrame(Action<UiSession> action)
+        async Task OnFrame(Action<IUiSession> action)
         {
             var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             window.FramePresented += Presented;
@@ -128,7 +128,7 @@ internal static class OutpostHudProof
             }
             finally { window.FramePresented -= Presented; }
 
-            void Presented(UiSession ui)
+            void Presented(IUiSession ui)
             {
                 if (completion.Task.IsCompleted) return;
                 try { action(ui); completion.TrySetResult(); }
@@ -137,7 +137,7 @@ internal static class OutpostHudProof
         }
     }
 
-    private static void Key(UiSession ui, UiKey key, bool down) =>
+    private static void Key(IUiSession ui, UiKey key, bool down) =>
         ui.HandleInput(new UiInput(down ? InputKind.KeyDown : InputKind.KeyUp, Key: key));
 
     private static void Check(bool condition, string message)

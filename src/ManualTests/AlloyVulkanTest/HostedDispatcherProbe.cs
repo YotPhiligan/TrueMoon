@@ -107,7 +107,7 @@ internal static partial class HostedDispatcherProbe
         var messages = new List<string>();
         var closed = 0;
         var owner = 0;
-        UiSession? session = null;
+        IUiSession? session = null;
         VulkanTextureLease? lease = null;
         var window = new HostedUiWindow(new SilkUiWindowOptions { Width = 320, Height = 200,
             FrameMode = UiFrameMode.OnDemand, ValidationMessage = validation ? messages.Add : null },
@@ -158,7 +158,7 @@ internal static partial class HostedDispatcherProbe
             var messages = new List<string>();
             using var sessions = new HostedUiSessionFactory(openGL ? new SkiaOpenGLRenderBackend() : new SkiaVulkanRenderBackend());
             await using var scope = new HostedUiDispatcher();
-            var firstFrame = new TaskCompletionSource<UiSession>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var firstFrame = new TaskCompletionSource<IUiSession>(TaskCreationOptions.RunContinuationsAsynchronously);
             var editedFrame = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             var owner = 0;
             var requestedAfter = -1;
@@ -290,7 +290,7 @@ internal static partial class HostedDispatcherProbe
         internal int Owner;
         internal nint Handle;
         internal nint Context;
-        internal UiSession? Session;
+        internal IUiSession? Session;
         internal Live(HostedUiSessionFactory factory, bool openGL, HostedUiDispatcher scope, string title, Action<string>? validation)
         {
             Window = new HostedUiWindow(new SilkUiWindowOptions

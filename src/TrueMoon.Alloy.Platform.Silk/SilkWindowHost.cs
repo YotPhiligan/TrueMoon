@@ -44,6 +44,8 @@ public sealed class SilkWindowHost : IWindowAppearanceHost, IWindowChromeHost, I
     private readonly WindowCallbackBoundary _callbacks;
     private readonly Action<double>? _renderHandler;
     private readonly Action<bool>? _focusHandler;
+    private readonly global::Silk.NET.GLFW.GlfwCallbacks.CursorEnterCallback? _cursorBoundary;
+    private readonly global::Silk.NET.GLFW.GlfwCallbacks.CursorEnterCallback? _previousCursorBoundary;
     private readonly Action<Vector2D<int>>? _resizeHandler;
     private readonly Action<WindowState>? _stateHandler;
     private bool _manualLoop;
@@ -163,6 +165,15 @@ public sealed class SilkWindowHost : IWindowAppearanceHost, IWindowChromeHost, I
             Resize(width, height);
             NativeWindow.IsVisible = true;
             _input = NativeWindow.CreateInput();
+            if (_glfw != null && NativeWindow.Native?.Glfw is { } inputWindow)
+            {
+                _cursorBoundary = (window, entered) => _callbacks.Execute(() =>
+                {
+                    _previousCursorBoundary?.Invoke(window, entered);
+                    if (!entered) Input?.Invoke(new UiInput(InputKind.PointerLeave));
+                });
+                _previousCursorBoundary = _glfw.SetCursorEnterCallback((global::Silk.NET.GLFW.WindowHandle*)inputWindow, _cursorBoundary);
+            }
             if (OperatingSystem.IsWindows() && NativeWindow.Native?.Win32 is { } win32)
                 _windowsClipboard = new Win32Clipboard(win32.Hwnd, Win32ClipboardApi.Instance);
             Action render = () => RenderRequested?.Invoke();
@@ -376,13 +387,15 @@ public sealed class SilkWindowHost : IWindowAppearanceHost, IWindowChromeHost, I
         _disposed = true;
         UiCleanup.Complete(null, DetachWindowHandlers, () => _input.Dispose(), () => _transparency?.Dispose(), () => _chrome?.Dispose(), () => _dpi?.Dispose(), NativeWindow.Dispose, () => _glfw?.Dispose());
     }
-    private void DetachWindowHandlers()
+    private unsafe void DetachWindowHandlers()
     {
         // GLFW's platform may retain its last disposed native window. Its managed events must not root this host.
         if (_renderHandler != null) NativeWindow.Render -= _renderHandler;
         if (_focusHandler != null) NativeWindow.FocusChanged -= _focusHandler;
         if (_resizeHandler != null) NativeWindow.FramebufferResize -= _resizeHandler;
         if (_stateHandler != null) NativeWindow.StateChanged -= _stateHandler;
+        if (_cursorBoundary != null && NativeWindow.Native?.Glfw is { } window)
+            _glfw!.SetCursorEnterCallback((global::Silk.NET.GLFW.WindowHandle*)window, _previousCursorBoundary);
         if (_dpi != null) _dpi.RefreshRequested = null;
     }
 }

@@ -39,7 +39,7 @@ internal static class EditorAuthoringAssetsSmoke
     private static readonly uint[] PaletteB = [0x2194D5FF, 0x7B730CFF, 0x304D90FF, 0x6D18AAFF];
 
     internal static async Task RunAsync(bool reopen, string root, string output, string compiler, string scenePath,
-        HostedUiWindow window, UiSession ui, EditorView view, AetherHost engine, NativeRuntimeFactory native,
+        HostedUiWindow window, IUiSession ui, EditorView view, AetherHost engine, NativeRuntimeFactory native,
         EditorDocumentCommands commands, EditorScenePlayback playback, EditorSession editor,
         IFactory<ModelImportLedgerSession, ModelImportLedgerArguments> ledgers, CancellationToken token)
     {
@@ -419,7 +419,7 @@ internal static class EditorAuthoringAssetsSmoke
             var expected = document.Read();
             var file = Path.Combine(output, name + ".png");
             var completion = new TaskCompletionSource<FrameProof>(TaskCreationOptions.RunContinuationsAsynchronously);
-            void Presented(UiSession current)
+            void Presented(IUiSession current)
             {
                 if (completion.Task.IsCompleted || current.NeedsRender) return;
                 try

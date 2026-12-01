@@ -16,7 +16,7 @@ internal sealed class RuntimeViewportBinding : IFactory<IGameViewportTransport, 
     internal RuntimeViewportBinding(bool enabled = true) => _enabled = enabled;
     private HostedUiWindow _window = null!;
     private FrameSession _engine = null!;
-    private WeakReference<UiSession>? _ui;
+    private WeakReference<IUiSession>? _ui;
     private WeakReference<IEditorView>? _view;
     private GpuOpenGlContext _context = null!;
     private GpuAdapterId _adapter = null!;
@@ -25,7 +25,7 @@ internal sealed class RuntimeViewportBinding : IFactory<IGameViewportTransport, 
     private readonly TaskCompletionSource _ready = new(TaskCreationOptions.RunContinuationsAsynchronously);
     internal Task Ready => _enabled ? _ready.Task : Task.CompletedTask;
     public IGameViewportTransport Create(GpuResourceHost gpu) => new GpuViewportTransport(gpu, () => (_adapter, _context), Consume, runtime => (NativeRuntimeLease)runtime);
-    internal void Observe(UiSession ui, IEditorView view)
+    internal void Observe(IUiSession ui, IEditorView view)
     {
         if(view.ViewportController?.IsActive==false)return;
         if (_ui == null) _ui = new(ui); else _ui.SetTarget(ui);

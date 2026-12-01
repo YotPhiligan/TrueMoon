@@ -347,7 +347,6 @@ public sealed class EditorSceneScenarioTests(ITestOutputHelper output)
         {
             model.Refresh(new(SessionState.Stopped), EditorWorkspaceTests.Status(GameEditorOperation.Idle, false));
             ui.Update();
-            view.Documents!.SynchronizeFocus(ui);
             ui.Update();
         }
 

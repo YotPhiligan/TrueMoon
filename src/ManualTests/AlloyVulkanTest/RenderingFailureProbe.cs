@@ -62,7 +62,7 @@ internal static class RenderingFailureProbe
         Console.WriteLine("Rendering failure passed: raster/OpenGL/Vulkan terminal injection, blocked input/export/update, explicit shared-model recreation, borrowed lease protection/return, Vulkan result classification, registry best-effort cleanup, OpenGL/Vulkan Completion/StopAsync and cleanup errors, explicit new windows. Vulkan validation: 0 errors, 0 warnings, including teardown. Physical device/context loss was not induced.");
     }
 
-    private static void Exercise(IRenderBackend backend, UiRenderTarget target, Func<UiSession, byte[]> read)
+    private static void Exercise(IRenderBackend backend, UiRenderTarget target, Func<IUiSession, byte[]> read)
     {
         var model = new SettingsModel { Name = "Сохранено 👩‍💻" }; model.AddRow(); model.Rows[0].Name = "Строка Б"; var row = model.Rows[0];
         var view = new View1(model); var root = new FailingRoot(view); using var ui = UiSession.Create(root, backend, target, Viewport, null, new UiDispatchOptions(), configurePresenters: ConfigurePresenters);
@@ -86,7 +86,7 @@ internal static class RenderingFailureProbe
     private static async Task WindowAsync(bool openGL, bool validation, bool external)
     {
         var model = new SettingsModel { Name = "До отказа" }; var primary = Failure(); var cleanup = new Exception("controlled tree cleanup"); var close = new Exception("controlled close callback");
-        var messages = new List<string>(); var closed = 0; var reports = 0; FailingRoot? root = null; View1? view = null; UiSession? oldSession = null;
+        var messages = new List<string>(); var closed = 0; var reports = 0; FailingRoot? root = null; View1? view = null; IUiSession? oldSession = null;
         using var factory = new HostedUiSessionFactory(openGL ? new SkiaOpenGLRenderBackend() : new SkiaVulkanRenderBackend(), configurePresenters: ConfigurePresenters);
         var options = Options(openGL, validation, messages);
         var window = new HostedUiWindow(options, factory, () =>

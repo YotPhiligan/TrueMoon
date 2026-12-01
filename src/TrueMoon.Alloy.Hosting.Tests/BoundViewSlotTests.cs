@@ -110,7 +110,7 @@ public sealed class BoundViewSlotTests
         context.UseAlloy(options => options.UseSkiaRaster().UseExternalHost());
     });
 
-    private static UiSession Open(IApp app, Element root) =>
+    private static IUiSession Open(IApp app, Element root) =>
         Assert.IsAssignableFrom<IUiSessionFactory>(app.Services.GetService(typeof(IUiSessionFactory)))
             .Create(root, new RasterUiTarget(), new UiViewport(240, 120));
 

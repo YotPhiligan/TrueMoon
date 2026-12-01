@@ -109,7 +109,7 @@ internal static class Program
         async Task Capture(string name)
         {
             var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            void Presented(TrueMoon.Alloy.Runtime.UiSession ui)
+            void Presented(TrueMoon.Alloy.Runtime.IUiSession ui)
             {
                 if (((IPlayerView)ui.Root).Canvas.Drawn is not {} drawn ||
                     !ReferenceEquals(drawn.Presentation, session.Presentation) ||

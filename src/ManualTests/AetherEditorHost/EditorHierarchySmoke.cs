@@ -28,7 +28,7 @@ namespace TrueMoon.ManualTests.AetherEditorHost;
 // Directed input in this owned UI tree and disposable fixture; no global input or application settings.
 internal static class EditorHierarchySmoke
 {
-    internal static async Task ClickItemAsync(UiSession ui, EditorView view, string id, CancellationToken token)
+    internal static async Task ClickItemAsync(IUiSession ui, EditorView view, string id, CancellationToken token)
     {
         await ui.InvokeAsync(() =>
         {
@@ -46,7 +46,7 @@ internal static class EditorHierarchySmoke
         await EditorHeaderSmoke.UntilAsync(ui, () => !ui.NeedsUpdate, token);
         await ui.InvokeAsync(() => ClickItem(ui, view, id)).WaitAsync(token);
     }
-    internal static void ClickItem(UiSession ui, EditorView view, string id)
+    internal static void ClickItem(IUiSession ui, EditorView view, string id)
     {
         if (view.Hierarchy is not EditorHierarchyView hierarchy) { EditorHeaderSmoke.Click(ui, view.Entities[id]); return; }
         var items = hierarchy.Tree.Items.ToDictionary(item => item.Id);
@@ -56,7 +56,7 @@ internal static class EditorHierarchySmoke
         ui.HandleInput(new(InputKind.PointerDown, bounds.X + Math.Max(1, bounds.Width - 4), bounds.Y + bounds.Height / 2));
         ui.HandleInput(new(InputKind.PointerUp, bounds.X + Math.Max(1, bounds.Width - 4), bounds.Y + bounds.Height / 2));
     }
-    internal static async Task RunAsync(string directory, HostedUiWindow window, UiSession ui, EditorView view,
+    internal static async Task RunAsync(string directory, HostedUiWindow window, IUiSession ui, EditorView view,
         EditorWorkspace workspace, EditorDocumentCommands commands, SceneDocumentSession document, ISceneDocumentStore store,
         EditorPreview preview, AetherHost engine, NativeRuntimeFactory runtime)
     {
@@ -190,7 +190,7 @@ internal static class EditorHierarchySmoke
         async Task Capture(string name, bool requireFrame = false)
         {
             var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            void Presented(UiSession current)
+            void Presented(IUiSession current)
             {
                 if (current.NeedsUpdate || requireFrame && (view.Canvas.DrawnFrame is not { } frame ||
                     engine.Preview.Describe(frame)?.Document != preview.Read().Presented)) return;

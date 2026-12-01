@@ -11,6 +11,7 @@
     <ItemGroup>
         <InternalsVisibleTo Include="TrueMoon.Alloy" />
         <InternalsVisibleTo Include="TrueMoon.Alloy.Hosting" />
+        <InternalsVisibleTo Include="AetherEditorHost" />
         <ProjectReference Include="..\TrueMoon.Contracts\TrueMoon.Contracts.csproj" />
         <ProjectReference Include="..\TrueMoon.Argentis.Generator\TrueMoon.Argentis.Generator.csproj"
                           ReferenceOutputAssembly="false" OutputItemType="Analyzer" PrivateAssets="all" />

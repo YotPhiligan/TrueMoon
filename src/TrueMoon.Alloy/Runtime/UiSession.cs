@@ -1,5 +1,6 @@
 using TrueMoon.Argentis.Input;
 using TrueMoon.Argentis.Layout;
+using TrueMoon.Argentis.Menus;
 using TrueMoon.Argentis.Styling;
 using TrueMoon.Argentis.Views;
 using TrueMoon.Argentis;
@@ -8,7 +9,7 @@ using TrueMoon.Alloy.Runtime.Semantics;
 namespace TrueMoon.Alloy.Runtime;
 
 /// <summary>Owns one retained UI tree and render surface. Post, InvokeAsync and RequestFrame accept calls from any thread.</summary>
-public sealed class UiSession : IDisposable, IInputContext
+public sealed partial class UiSession : IUiSession
 {
     private static long _nextId;
     private volatile UiDiagnostics? _diagnostics;
@@ -18,6 +19,7 @@ public sealed class UiSession : IDisposable, IInputContext
     private readonly UiPresenters _presenters;
     private Element? _focus, _capture, _hover;
     private readonly TimeProvider _time;
+    private readonly PointerTooltip _tooltip;
     private long _lastTime;
     private bool _participantsDirty = true;
     private IUiFrameParticipant[] _participants = [];
@@ -59,7 +61,7 @@ public sealed class UiSession : IDisposable, IInputContext
     {
         get
         {
-            if (_dirty != 0 || _posted.HasPending) return true;
+            if (_dirty != 0 || _posted.HasPending || _tooltip.NeedsUpdate) return true;
             foreach (var participant in _participants) if (CanAdvance(participant)) return true;
             return false;
         }
@@ -77,7 +79,7 @@ public sealed class UiSession : IDisposable, IInputContext
     /// <summary>Whether the host must explicitly recreate this session.</summary>
     public bool IsFaulted => _renderingFailure != null;
     /// <summary>Raised after disposal; hosting removes the session from its registry.</summary>
-    public event Action<UiSession>? Disposed;
+    public event Action<IUiSession>? Disposed;
     /// <summary>Raised on the owner thread after a changed viewport has been applied, before its next layout.</summary>
     /// <remarks>Equal viewports and failed surface resizes do not notify. Handler errors propagate after the resize commits.</remarks>
     public event Action<UiViewport>? ViewportChanged;
@@ -104,6 +106,7 @@ public sealed class UiSession : IDisposable, IInputContext
         if (root.Parent != null || root.IsAttached || root.IsDisposed) throw new ArgumentException("Root is already owned or disposed.", nameof(root));
         Root = root; Rendering = rendering; Viewport = viewport; _clipboard = clipboard;
         _time = timeProvider ?? TimeProvider.System; _lastTime = _time.GetTimestamp();
+        _tooltip = new(root, _time, _posted.SignalUpdate, () => Invalidated(Invalidation.Render));
         _presenters = UiPresenters.Create(configurePresenters);
         try
         {
@@ -136,7 +139,8 @@ public sealed class UiSession : IDisposable, IInputContext
     /// the next Update redraws dynamic content even when the tree has not changed. A suspended
     /// session retains invalidation until it has a nonempty viewport. Closed/faulted sessions reject requests.</summary>
     public void RequestFrame() => _posted.RequestFrame();
-    internal void SetUpdateSignal(Action? signal) => _posted.SetUpdateSignal(signal);
+    /// <inheritdoc />
+    public void SetUpdateSignal(Action? signal) => _posted.SetUpdateSignal(signal);
     /// <summary>Runs a synchronous callback immediately on the owner, or queues it from another thread.
     /// The returned task observes completion, rejection and callback errors. Cancellation removes pending
     /// work but cannot interrupt a started callback. Owner execution bypasses the queue and its budget.
@@ -324,6 +328,8 @@ public sealed class UiSession : IDisposable, IInputContext
     {
         if (!_participantsDirty) return;
         var nodes = Descendants(Root).ToArray();
+        _dialogs = nodes.Where(element => element.Get(DialogFocus.Property) != null).ToArray();
+        _tooltip.Overlays = nodes.OfType<OverlayHost>().ToArray();
         _participants = nodes.OfType<IUiFrameParticipant>().ToArray();
         _inputObservers = nodes.OfType<IUiInputObserver>().OrderByDescending(p => p.InputPriority).ToArray(); _participantsDirty = false;
     }
@@ -342,7 +348,7 @@ public sealed class UiSession : IDisposable, IInputContext
         VerifyRendering(); viewport.Validate(); if (viewport == Viewport) return;
         try { Rendering.VerifyAvailable(); Rendering.Resize(viewport); }
         catch (UiRenderingException error) { ReportRenderingFailure(error); throw; }
-        Viewport = viewport; Invalidated(Invalidation.Layout);
+        Viewport = viewport; _tooltip.Cancel(); Invalidated(Invalidation.Layout);
         SetDiagnosticState(_diagnostics);
         ViewportChanged?.Invoke(viewport);
     }
@@ -362,16 +368,19 @@ public sealed class UiSession : IDisposable, IInputContext
             _posted.Drain();
             if (_posted.TakeFrameRequest()) _dirty |= Invalidation.Render;
             VerifyRendering();
-            ClearDetachedInput();
             AdvanceParticipants();
-            if (Viewport.IsEmpty || _dirty == 0) { completed = true; return false; }
+            SynchronizeDialogs();
+            ClearDetachedInput();
+            if (Viewport.IsEmpty || _dirty == 0 && !_tooltip.NeedsUpdate) { completed = true; return false; }
             var work = _dirty; _dirty = 0;
             try
             {
                 if ((work & Geometry) != 0) Layout(diagnostics);
+                var hintChanged = _tooltip.Update(new(Viewport.Width / Viewport.Scale, Viewport.Height / Viewport.Scale), Rendering.TextLayout);
+                if (work == 0 && !hintChanged) { completed = true; return false; }
                 VerifyRendering(); Draw(diagnostics); completed = true; return true;
             }
-            catch { _dirty |= work; throw; }
+            catch { _dirty |= work | Invalidation.Render; throw; }
         }
         catch (UiRenderingException error) { ReportRenderingFailure(error); throw; }
         finally { _updating = false; diagnostics?.End(UiPhase.Update, started, completed); }
@@ -419,8 +428,9 @@ public sealed class UiSession : IDisposable, IInputContext
         status = UiSemanticTargetStatus.Routed; routedId = null;
         VerifyRendering();
         if (_layingOut) throw new InvalidOperationException("Cannot route input during layout.");
-        ClearDetachedInput();
         AdvanceParticipants();
+        SynchronizeDialogs();
+        ClearDetachedInput();
         var pointer = IsPointer(input);
         if (semantic == null && input.Kind != InputKind.FocusLost) PrepareInputLayout();
         if (semantic is { } expected)
@@ -430,14 +440,34 @@ public sealed class UiSession : IDisposable, IInputContext
             if (outcome != UiSemanticTargetStatus.Ready)
             { status = outcome; routedId = SemanticIdOf(beforePreview); return InputResult(false); }
         }
+        if (input.Kind == InputKind.PointerMove && !Viewport.IsEmpty && _capture == null)
+            _tooltip.Move(input.X, input.Y);
+        else _tooltip.Cancel();
+        if (input.Kind == InputKind.KeyDown && input.Key is UiKey.Tab or UiKey.Escape &&
+            _dialogStack.TryPeek(out var dialog) && dialog.Policy.Cancel is { } cancel)
+        {
+            if (input.Key == UiKey.Escape) cancel();
+            else MoveTabFocus(dialog.Container, input.Shift);
+            status = UiSemanticTargetStatus.Intercepted;
+            routedId = SemanticIdOf(dialog.Container);
+            return InputResult(true);
+        }
+        // A window leave updates hover observers without moving a captured drag.
+        var previewInput = input.Kind == InputKind.PointerLeave ? new UiInput(InputKind.PointerMove, -1, -1) : input;
+        if (input.Kind == InputKind.PointerLeave && _hover is { } hovered)
+        {
+            _hover = null;
+            hovered.IsHovered = false;
+        }
         foreach (var observer in _inputObservers)
-            if (observer is Element element && Eligible(element, forInput: true) && observer.PreviewInput(input, this))
+            if (observer is Element element && Eligible(element, forInput: true) && observer.PreviewInput(previewInput, this))
             {
                 status = UiSemanticTargetStatus.Intercepted;
                 if (semantic != null) routedId = SemanticIdOf(element);
                 return InputResult(true);
             }
         if (input.Kind == InputKind.FocusLost) { CancelInput(); return new(false, false, false); }
+        if (input.Kind == InputKind.PointerLeave) return InputResult(false);
         if (Viewport.IsEmpty) return new(false, false, _focus != null);
         // A non-consuming preview may have moved or replaced the target.
         if (semantic == null && _inputObservers.Length != 0) PrepareInputLayout();
@@ -469,11 +499,7 @@ public sealed class UiSession : IDisposable, IInputContext
         {
             if (_focus != null && _focus.HandleInput(input, this))
                 return new(true, _capture != null, true);
-            var items = Descendants(Root).Where(e => e.Focusable && Eligible(e, forInput: true)).ToArray();
-            if (items.Length == 0) return new(false, _capture != null, false);
-            var index = Array.IndexOf(items, _focus); if (index < 0 && input.Shift) index = 0;
-            Focus(items[(index + (input.Shift ? items.Length - 1 : 1) + items.Length) % items.Length]);
-            return new(true, _capture != null, true);
+            return InputResult(MoveTabFocus(Root, input.Shift));
         }
         var handled = false;
         try
@@ -515,6 +541,7 @@ public sealed class UiSession : IDisposable, IInputContext
     }
     private void ElementDetaching(Element element)
     {
+        _tooltip.Detaching(element);
         if (_focus == element) _focus = null; if (_capture == element) _capture = null; if (_hover == element) _hover = null;
     }
     private void SetFocus(Element? element)
@@ -559,7 +586,7 @@ public sealed class UiSession : IDisposable, IInputContext
     }
     /// <inheritdoc />
     public void Capture(Element element)
-    { VerifyRendering(); if (!Eligible(element, forInput: true)) throw new ArgumentException("Element cannot capture input."); if (_capture != element) _capture?.OnInputCancelled(); _capture = element; }
+    { VerifyRendering(); if (!Eligible(element, forInput: true)) throw new ArgumentException("Element cannot capture input."); _tooltip.Cancel(); if (_capture != element) _capture?.OnInputCancelled(); _capture = element; }
     /// <inheritdoc />
     public void ReleaseCapture(Element element) { VerifyRendering(); if (_capture == element) _capture = null; }
     /// <inheritdoc />
@@ -568,6 +595,7 @@ public sealed class UiSession : IDisposable, IInputContext
     public void SetClipboardText(string text) { VerifyRendering(); _clipboard?.SetText(text); }
     private void CancelInput()
     {
+        _tooltip.Cancel();
         var focus = _focus; var capture = _capture; var hover = _hover;
         _focus = null; _capture = null; _hover = null;
         UiCleanup.Complete(null,
@@ -593,11 +621,12 @@ public sealed class UiSession : IDisposable, IInputContext
         Release(CancelInput); _posted.Close(); Root.Invalidated -= Invalidated;
         Release(Root.Dispose); Release(_presenters.Dispose); Release(Rendering.Dispose);
         _disposed = true; _disposing = false;
-        _participants = []; _inputObservers = [];
+        _participants = []; _inputObservers = []; _tooltip.Overlays = [];
+        _dialogs = []; _dialogStack.Clear();
         SetDiagnosticState(_diagnostics);
         var handlers = Disposed; Disposed = null; ClipboardFailed = null; RenderingFailed = null;
         ViewportChanged = null;
-        if (handlers != null) foreach (Action<UiSession> handler in handlers.GetInvocationList()) Release(() => handler(this));
+        if (handlers != null) foreach (Action<IUiSession> handler in handlers.GetInvocationList()) Release(() => handler(this));
         if (errors.Count != 0) throw new AggregateException("UI session cleanup failed.", errors);
     }
 }

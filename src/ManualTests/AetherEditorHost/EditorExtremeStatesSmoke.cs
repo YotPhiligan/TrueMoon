@@ -28,11 +28,11 @@ internal static class EditorExtremeStatesSmoke
     private const string ValidDraft = "25";
     private const string LongDiagnostic = "Расстояние выходит за пределы числового диапазона проекции.";
 
-    internal static Task RunRasterAsync(UiSession ui, EditorInspectorView inspector, ComponentId camera,
+    internal static Task RunRasterAsync(IUiSession ui, EditorInspectorView inspector, ComponentId camera,
         Func<SceneAuthoringState?> readDocument, Theme theme, string name, string directory) =>
         RunAsync(ui, inspector, camera, readDocument, theme, name, "raster", directory);
 
-    private static async Task RunAsync(UiSession ui, EditorInspectorView inspector, ComponentId camera,
+    private static async Task RunAsync(IUiSession ui, EditorInspectorView inspector, ComponentId camera,
         Func<SceneAuthoringState?> readDocument, Theme theme, string themeName, string backend, string directory)
     {
         Directory.CreateDirectory(directory);

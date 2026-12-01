@@ -61,8 +61,8 @@ internal static class EditorProfile
         SceneAuthoringState? baseline = null; byte[] savedBytes = [];
         var definition = new EntityDefinition(new(Guid.NewGuid()), new EntityPatch());
         var firstEntity = new EntityInstance(new(Guid.NewGuid()), definition.Id);
-        var firstFrame = new TaskCompletionSource<UiSession>(TaskCreationOptions.RunContinuationsAsynchronously);
-        void Presented(UiSession ui) => firstFrame.TrySetResult(ui);
+        var firstFrame = new TaskCompletionSource<IUiSession>(TaskCreationOptions.RunContinuationsAsynchronously);
+        void Presented(IUiSession ui) => firstFrame.TrySetResult(ui);
         window.FramePresented += Presented;
         Exception? failure = null; EditorView? view = null; object? pixelProof = null;
         try
@@ -171,10 +171,10 @@ internal static class EditorProfile
         void Require(bool condition, string name) { if (!condition) throw new InvalidOperationException(name); checks.Add(name); }
         async Task Wait(Func<bool> condition)
         { while (!condition()) { token.ThrowIfCancellationRequested(); await Task.Delay(20, token); } }
-        async Task<object> Capture(UiSession ui, EditorView currentView)
+        async Task<object> Capture(IUiSession ui, EditorView currentView)
         {
             var done = new TaskCompletionSource<object>(TaskCreationOptions.RunContinuationsAsynchronously);
-            void Readback(UiSession current)
+            void Readback(IUiSession current)
             {
                 if (currentView.Canvas.DrawnFrame is not { } drawn || !ReferenceEquals(drawn.Presentation, engine.Frames.Presentation)) return;
                 try

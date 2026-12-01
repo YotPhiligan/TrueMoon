@@ -211,7 +211,7 @@ internal static unsafe class WindowTransparencyProbe
     {
         internal IWindow Window { get; }
         internal Scene Scene { get; } = new();
-        internal UiSession Session { get; } = null!;
+        internal IUiSession Session { get; } = null!;
         internal VulkanWindowPresenter? Presenter { get; }
         private readonly VulkanDevice? _device;
         private readonly GL? _gl;

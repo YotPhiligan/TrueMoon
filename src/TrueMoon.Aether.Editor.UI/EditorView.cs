@@ -25,7 +25,8 @@ public interface IEditorView : IView<IEditorViewModel>
     IEditorViewportController? ViewportController { get; }
     void EnsureViewportController(IFactory<IEditorViewportController, EditorViewportArguments> factory);
     bool AreDocumentToolsVisible { get; }
-    void SynchronizeDocumentFocus(IInputContext context);
+    [Obsolete("Dialog focus is managed by Argentis.")]
+    void SynchronizeDocumentFocus(IInputContext context) { }
 }
 
 
@@ -84,7 +85,6 @@ public sealed class EditorView : View<IEditorViewModel>, IEditorView, IUiInputOb
     public EditorHeaderView? Header { get => _header as EditorHeaderView; internal set => _header = value; }
     void IEditorView.SetHeader(IEditorHeaderView header) => _header = header;
     bool IEditorView.AreDocumentToolsVisible => _documents is Element { IsVisible: true };
-    void IEditorView.SynchronizeDocumentFocus(IInputContext context) => _documents?.SynchronizeFocus(context);
     /// <summary>The compact footer, when configured and prepared.</summary>
     public EditorStatusBarView? StatusBar => _statusBar as EditorStatusBarView;
     /// <summary>The hierarchical explorer, when configured and prepared.</summary>

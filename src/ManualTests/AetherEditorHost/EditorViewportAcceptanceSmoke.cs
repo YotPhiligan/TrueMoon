@@ -26,7 +26,7 @@ namespace TrueMoon.ManualTests.AetherEditorHost;
 // Directed native/GPU lifecycle acceptance. Windows input is observed separately by EditorNativeInputSmoke.
 internal static class EditorViewportAcceptanceSmoke
 {
-    internal static async Task RunAsync(string directory,HostedUiWindow window,UiSession ui,EditorView view,EditorWorkspace workspace,
+    internal static async Task RunAsync(string directory,HostedUiWindow window,IUiSession ui,EditorView view,EditorWorkspace workspace,
         EditorDocumentCommands commands,AetherHost engine,NativeRuntimeFactory runtime,EditorSession editor,EditorPreview preview,EditorViewportState state,EditorScenePlayback playback)
     {
         using var deadline=new CancellationTokenSource(TimeSpan.FromMinutes(6));var token=deadline.Token;
@@ -146,7 +146,7 @@ internal static class EditorViewportAcceptanceSmoke
         async Task Capture(string name)
         {
             var done=new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            void Frame(UiSession current)
+            void Frame(IUiSession current)
             {
                 var r=editor.ReadPresentedView(view);if(r==null||current.NeedsRender)return;
                 window.FramePresented-=Frame;

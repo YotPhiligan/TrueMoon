@@ -149,7 +149,7 @@ public sealed class SkiaVulkanSurface : IUiRenderSurface, IUiRenderDiagnostics
 public static class VulkanUiSessionExtensions
 {
     /// <summary>Borrows the current rendered UI texture; call Update before the first acquisition.</summary>
-    public static VulkanTextureLease AcquireVulkanTexture(this UiSession session)
+    public static VulkanTextureLease AcquireVulkanTexture(this IUiSession session)
     {
         session.VerifyRendering();
         if (session.NeedsRender) throw new InvalidOperationException("Update UI before acquiring its texture.");

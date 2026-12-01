@@ -40,6 +40,7 @@ public sealed class EditorDocumentCommands : IDisposable, IAsyncDisposable
     private DocumentCommand _operation;
     private GameEditorOperation _runtimeOperation;
     private Exception? _error;
+    private long _attemptId;
     private Exception? _cancellationError;
     private bool _busy, _exiting;
     private volatile bool _closed;
@@ -85,7 +86,7 @@ public sealed class EditorDocumentCommands : IDisposable, IAsyncDisposable
             var project = _projects.Active;
             return new(_operation, _busy, _decision != null, _exiting, _closed, project?.Documents?.Read(),
                 project?.Project.ScenesDirectory, _error, !_closed && BindingReady && _canTransition())
-                { Project = project, ProjectReady = BindingReady, ProjectSwitchEnabled = _selectProject != null, RuntimeOperation = _runtimeOperation,
+                { AttemptId = _attemptId, Project = project, ProjectReady = BindingReady, ProjectSwitchEnabled = _selectProject != null, RuntimeOperation = _runtimeOperation,
                     ModelCatalog = _modelCatalog is { } catalog && ReferenceEquals(catalog.Project, project) ? catalog.Items : null };
         }
     }
@@ -319,7 +320,8 @@ public sealed class EditorDocumentCommands : IDisposable, IAsyncDisposable
             }
             cancellation = CancellationTokenSource.CreateLinkedTokenSource(_lifetime);
             completion = new(TaskCreationOptions.RunContinuationsAsynchronously);
-            _cancellation = cancellation; _pending = completion.Task; _busy = true; _operation = command; _error = null; _cancellationError = null;
+            _cancellation = cancellation; _pending = completion.Task; _busy = true; _operation = command; _cancellationError = null;
+            ClearErrorForNewAttempt();
         }
         _ = Task.Run(async () =>
         {
@@ -454,7 +456,8 @@ public sealed class EditorDocumentCommands : IDisposable, IAsyncDisposable
             cancellation = CancellationTokenSource.CreateLinkedTokenSource(caller, _lifetime);
             completion = new(TaskCreationOptions.RunContinuationsAsynchronously);
             _pending = completion.Task; _cancellation = cancellation; _busy = true; _operation = DocumentCommand.None;
-            _runtimeOperation = operation; _error = _cancellationError = null;
+            _runtimeOperation = operation; _cancellationError = null;
+            ClearErrorForNewAttempt();
         }
         _ = Task.Run(async () =>
         {
@@ -606,7 +609,8 @@ public sealed class EditorDocumentCommands : IDisposable, IAsyncDisposable
                 return Task.FromResult(false);
             }
             if (force) _closed = true;
-            _exiting = true; _busy = true; _error = null; work = _pending; _operation = DocumentCommand.Exit;
+            _exiting = true; _busy = true; work = _pending; _operation = DocumentCommand.Exit;
+            ClearErrorForNewAttempt();
             completion = new(TaskCreationOptions.RunContinuationsAsynchronously); _exit = completion.Task;
             if (_runtimeOperation == GameEditorOperation.Replace && !work.IsCompleted)
             {
@@ -659,6 +663,12 @@ public sealed class EditorDocumentCommands : IDisposable, IAsyncDisposable
     }
 
     private bool BindingReady => _projectReady && (_selectProject == null || ReferenceEquals(_boundProject, _projects.Active));
+
+    private void ClearErrorForNewAttempt()
+    {
+        _error = null;
+        _attemptId++;
+    }
 
     private Exception? CancelWork()
     { try { _cancellation?.Cancel(); return null; } catch (Exception error) { return error; } }

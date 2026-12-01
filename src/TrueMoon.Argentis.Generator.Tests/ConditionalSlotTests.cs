@@ -5,6 +5,24 @@ namespace TrueMoon.Argentis.Generator.Tests;
 public class ConditionalSlotTests
 {
     [Fact]
+    public void WidthRuleFindsOptionalPartsInNamedContentFactory()
+    {
+        var (run, output) = TestHelper.Generate("""
+            using TrueMoon.Argentis;
+            using TrueMoon.Argentis.Views;
+            namespace App;
+            public sealed class Form : View<object>
+            {
+                public Form() => Content(null, ui => ui.WhenWidthAtLeast(this, 100,
+                    focusFallback: () => null, content: BuildActions).Element);
+                private Element BuildActions() => BuildSubtree(ui => ui.Button("Save").NamedOptional("Save").Element);
+            }
+            """);
+        Assert.Contains("Button? Save", TestHelper.GeneratedFile(run, "Form.ViewParts.g.cs"));
+        Assert.DoesNotContain(output.GetDiagnostics(), item => item.Severity == Microsoft.CodeAnalysis.DiagnosticSeverity.Error);
+    }
+
+    [Fact]
     public void NamedPartInsideConditionalFactoryLambdaIsRecognized()
     {
         var run = TestHelper.Verify("""

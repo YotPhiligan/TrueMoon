@@ -18,6 +18,73 @@ public sealed class ControlInteractionTests
 {
     private static UiSession Create(Element root) => new(root, new Surface(), new UiViewport(240, 140));
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ClosingDialogUsesAvailableFallbackAndRespectsLaterFocus(bool focusMoved)
+    {
+        var view = new CommandContext();
+        view.Content(null, ui => ui.VStack(
+            ui.Button("Open").Named("Open"), ui.Button("Fallback").Named("Fallback"), ui.Button("Other").Named("Other"),
+            ui.VStack(ui.Button("Disabled").SetValue(UiProperties.Enabled, false),
+                    ui.Button("Cancel").Named("Cancel"))
+                .Named("Dialog").SetValue(UiProperties.Visible, false)
+                .WithDialogFocus(() => view.GetRequiredPart<Button>("Cancel"),
+                    () => view.GetRequiredPart<VStack>("Dialog").IsVisible = false,
+                    () => view.GetRequiredPart<Button>("Fallback"))));
+        using var session = Create(view);
+        session.Update();
+        var opener = view.GetRequiredPart<Button>("Open");
+        var cancel = view.GetRequiredPart<Button>("Cancel");
+        var other = view.GetRequiredPart<Button>("Other");
+        var fallback = view.GetRequiredPart<Button>("Fallback");
+        session.Focus(opener);
+        view.GetRequiredPart<VStack>("Dialog").IsVisible = true;
+        session.Update();
+        Assert.Same(cancel, session.FocusedElement);
+        opener.IsEnabled = false;
+        session.HandleInput(new(InputKind.KeyDown, Key: UiKey.Tab, Shift: true));
+        Assert.Same(cancel, session.FocusedElement);
+        session.HandleInput(new(InputKind.KeyDown, Key: UiKey.Escape));
+        if (focusMoved) session.Focus(other);
+        session.Update();
+        Assert.Same(focusMoved ? other : fallback, session.FocusedElement);
+    }
+
+    [Fact]
+    public void NestedDialogsReturnFocusToEachInvokerInOrder()
+    {
+        var view = new CommandContext();
+        view.Content(null, ui => ui.VStack(
+            ui.Button("Open").Named("Open"),
+            ui.VStack(ui.Button("Inner opener").Named("InnerOpener"),
+                    ui.VStack(ui.Button("Inner cancel").Named("InnerCancel"))
+                        .Named("Inner").SetValue(UiProperties.Visible, false)
+                        .WithDialogFocus(() => view.GetRequiredPart<Button>("InnerCancel"),
+                            () => view.GetRequiredPart<VStack>("Inner").IsVisible = false))
+                .Named("Outer").SetValue(UiProperties.Visible, false)
+                .WithDialogFocus(() => view.GetRequiredPart<Button>("InnerOpener"),
+                    () => view.GetRequiredPart<VStack>("Outer").IsVisible = false)));
+        using var session = Create(view);
+        session.Update();
+        var opener = view.GetRequiredPart<Button>("Open");
+        var innerOpener = view.GetRequiredPart<Button>("InnerOpener");
+        session.Focus(opener);
+        view.GetRequiredPart<VStack>("Outer").IsVisible = true;
+        session.Update();
+        Assert.Same(innerOpener, session.FocusedElement);
+        view.GetRequiredPart<VStack>("Inner").IsVisible = true;
+        session.Update();
+        session.HandleInput(new(InputKind.KeyDown, Key: UiKey.Tab));
+        Assert.Same(view.GetRequiredPart<Button>("InnerCancel"), session.FocusedElement);
+        session.HandleInput(new(InputKind.KeyDown, Key: UiKey.Escape));
+        session.Update();
+        Assert.Same(innerOpener, session.FocusedElement);
+        session.HandleInput(new(InputKind.KeyDown, Key: UiKey.Escape));
+        session.Update();
+        Assert.Same(opener, session.FocusedElement);
+    }
+
     [Fact]
     public void TryFocus_UnavailableTargetsDoNotStealFocusAndReenabledTargetsReceiveKeyboardInput()
     {

@@ -83,7 +83,7 @@ internal static partial class FontTypographyProbe
                 Compare("raster", raster, "vulkan", vulkan, 1);
                 Compare("opengl", openGl, "vulkan", vulkan, 0);
 
-                EmojiFrame Capture(string backend, IRenderBackend renderer, UiRenderTarget target, Func<UiSession, byte[]> read)
+                EmojiFrame Capture(string backend, IRenderBackend renderer, UiRenderTarget target, Func<IUiSession, byte[]> read)
                 {
                     var stem = $"{backend}-{(int)(scale * 100)}";
                     var frame = ExerciseEmoji(viewport, renderer, target, read, block, control, output, stem);
@@ -125,7 +125,7 @@ internal static partial class FontTypographyProbe
         finally { block.Clear(); control.Clear(); }
     }
 
-    private static EmojiFrame ExerciseEmoji(UiViewport viewport, IRenderBackend backend, UiRenderTarget target, Func<UiSession, byte[]> read,
+    private static EmojiFrame ExerciseEmoji(UiViewport viewport, IRenderBackend backend, UiRenderTarget target, Func<IUiSession, byte[]> read,
         TextBlock reference, TextBlock controlReference, string output, string stem)
     {
         var theme = Theme.Light;

@@ -58,7 +58,7 @@ internal sealed class InspectorFixture : IDisposable
     public static void ConfigureRaster(IAppConfigurationContext context) =>
         context.UseAlloy(options => options.UseSkiaRaster(Fonts.Value).UseExternalHost().ConfigurePresenters(EditorPresenters.Register));
 
-    public static UiSession HostedUi(IApp app, Element root, int width = 1280, int height = 800, TimeProvider? clock = null) =>
+    public static IUiSession HostedUi(IApp app, Element root, int width = 1280, int height = 800, TimeProvider? clock = null) =>
         app.Services.Resolve<HostedUiSessionFactory>()!.Create(root, new RasterUiTarget(), new(width, height), null, clock);
 
     public static SceneDocument WithIndependentEntity(bool empty)

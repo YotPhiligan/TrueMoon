@@ -126,7 +126,7 @@ public sealed class InterfaceViewCompositionTests
 
     private static T Required<T>(IApp app) => Assert.IsAssignableFrom<T>(app.Services.GetService(typeof(T)));
 
-    private static UiSession Attach(IApp app, View root) =>
+    private static IUiSession Attach(IApp app, View root) =>
         Required<IUiSessionFactory>(app).Create(root, new RasterUiTarget(), new UiViewport(240, 120));
 
     internal interface IPanelModel : IViewModel { string Caption { get; } }

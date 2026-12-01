@@ -1,5 +1,8 @@
 # TrueMoon: общий статус
 
+**UI, 01.12.2026.** Независимая форма проверена через `IUiSession` в прямом хосте и в окне Hosting на `1.2612.1.1-alpha`. На `1.2612.1.2-alpha` заголовок Aether использует правило ширины Argentis, viewport редактора наблюдает геометрию на время подключения к дереву. Будущая проверка видеомодуля
+согласована с переходом Studio в TrueMoon.Tales.Editor. [План UIA6](alloy/PLAN.md#uia6-runtime).
+
 **UI, 29.11.2026.** [UIA5](alloy/PLAN.md#uia5-view-composition) завершён на
 `1.2611.29.1-alpha`: интерфейсные View, динамический слот и миграция потребителей.
 [Проверки поставки](alloy/HISTORY.md#uia55-acceptance) ·

@@ -16,7 +16,7 @@ namespace TrueMoon.ManualTests.AetherEditorHost;
 // Directed acceptance only drives this owned UI tree; no global/native input injection.
 internal static class EditorStatusBarSmoke
 {
-    internal static async Task VerifyAsync(string directory, HostedUiWindow window, UiSession ui, EditorView view, CancellationToken token)
+    internal static async Task VerifyAsync(string directory, HostedUiWindow window, IUiSession ui, EditorView view, CancellationToken token)
     {
         var footer = view.StatusBar ?? throw new InvalidOperationException("Status bar was not composed.");
         var captures = new List<string>();
@@ -76,8 +76,10 @@ internal static class EditorStatusBarSmoke
             ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.Escape));
             Require(view.Overlays.Popup == null && footer.DetailsButton.IsFocused, "Esc did not return details focus.");
             ui.SetTheme(theme);
-            EditorHeaderSmoke.Click(ui, footer.PreviewButton);
         }).WaitAsync(token);
+        await EditorHeaderSmoke.UntilAsync(ui, () => footer.PreviewButton.IsHovered && !ui.NeedsUpdate, token,
+            () => EditorHeaderSmoke.Move(ui, footer.PreviewButton));
+        await ui.InvokeAsync(() => EditorHeaderSmoke.Click(ui, footer.PreviewButton)).WaitAsync(token);
         await Until(() => view.Overlays.Popup is EditorStatusPopupView && !ui.NeedsUpdate);
         await Capture("status-preview.png");
         await ui.InvokeAsync(() =>
@@ -118,7 +120,7 @@ internal static class EditorStatusBarSmoke
         async Task Capture(string name)
         {
             var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            void Presented(UiSession current)
+            void Presented(IUiSession current)
             {
                 if (current.NeedsUpdate) return;
                 window.FramePresented -= Presented;

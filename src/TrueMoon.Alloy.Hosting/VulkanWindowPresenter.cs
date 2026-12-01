@@ -165,7 +165,7 @@ public sealed unsafe class VulkanWindowPresenter : IDisposable
     }
 
     /// <summary>Presents the current UI texture. Returns false while suspended or requiring recreation.</summary>
-    public bool Present(UiSession session)
+    public bool Present(IUiSession session)
     {
         session.VerifyRendering();
         var viewport = session.Viewport;

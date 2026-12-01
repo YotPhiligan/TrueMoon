@@ -19,7 +19,7 @@ internal sealed class EditorGpuViewportBinding(Func<IRuntimeLease, NativeRuntime
 {
     private HostedUiWindow _window = null!;
     private AetherHost _host = null!;
-    private UiSession _ui = null!;
+    private IUiSession _ui = null!;
     private GpuOpenGlContext _context = null!;
     private GpuAdapterId _adapter = null!;
     private int _thread;
@@ -32,7 +32,7 @@ internal sealed class EditorGpuViewportBinding(Func<IRuntimeLease, NativeRuntime
     internal GpuAdapterId Adapter => _adapter;
     internal int ImportReadbacks => Volatile.Read(ref _importReadbacks);
     internal IGameViewportTransport CreateTransport(GpuResourceHost gpu) => new GpuViewportTransport(gpu, () => (_adapter, _context), Consume, native);
-    internal void Observe(UiSession ui) => _ui = ui;
+    internal void Observe(IUiSession ui) => _ui = ui;
     private void Consume(GpuViewportImage source)
     {
         if (!ReferenceEquals(_host.Frames.Presentation, source.Frame.Presentation)) return;

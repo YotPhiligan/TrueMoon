@@ -27,7 +27,7 @@ namespace TrueMoon.ManualTests.AetherEditorHost;
 
 internal static class EditorTranslationSmoke
 {
-    internal static async Task RunAsync(string directory, HostedUiWindow window, UiSession ui, EditorView view, EditorWorkspace workspace,
+    internal static async Task RunAsync(string directory, HostedUiWindow window, IUiSession ui, EditorView view, EditorWorkspace workspace,
         EditorDocumentCommands commands, SceneDocumentSession document, AetherHost engine, NativeRuntimeFactory runtime,
         EditorSession editor, EditorPreview coordinator)
     {
@@ -92,7 +92,7 @@ internal static class EditorTranslationSmoke
         async Task Capture(string name, long revision, bool outline = false, bool committed = false)
         {
             var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            void Presented(UiSession current)
+            void Presented(IUiSession current)
             {
                 var receipt = editor.ReadPresentedView(view);
                 if ((!outline && current.NeedsUpdate) || receipt?.State.Context.SceneRevision != revision || !engine.Preview.IsCurrent(receipt)) return;

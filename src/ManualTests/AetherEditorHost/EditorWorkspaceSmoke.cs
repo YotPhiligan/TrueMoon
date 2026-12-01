@@ -17,12 +17,12 @@ namespace TrueMoon.ManualTests.AetherEditorHost;
 
 internal static class EditorWorkspaceSmoke
 {
-    internal static async Task RunAsync(string directory, HostedUiWindow window, UiSession ui, EditorView view,
+    internal static async Task RunAsync(string directory, HostedUiWindow window, IUiSession ui, EditorView view,
         EditorWorkspace workspace, AetherHost engine, NativeRuntimeFactory factory)
     {
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(30));
         var presented = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        void Capture(UiSession current)
+        void Capture(IUiSession current)
         {
             if (current.NeedsUpdate) return;
             window.FramePresented -= Capture;

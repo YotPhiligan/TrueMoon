@@ -148,7 +148,7 @@ public sealed class EditorWindowLifecycleTests
     private sealed class NoWindowSessions : IUiWindowSessionFactory
     {
         public bool SupportsWindowGraphics(UiWindowGraphicsApi graphicsApi) => true;
-        public UiSession Create(Element root, UiRenderTarget target, UiViewport viewport, IUiClipboard? clipboard = null) => throw new Exception("No native session expected");
+        public IUiSession Create(Element root, UiRenderTarget target, UiViewport viewport, IUiClipboard? clipboard = null) => throw new Exception("No native session expected");
     }
 }
 
@@ -160,7 +160,7 @@ internal sealed class EditorCloseFixture : IDisposable
     private readonly EditorPreview _preview;
     private readonly EditorTransformViewModel _transform;
     private readonly EditorHeaderView _header;
-    private readonly UiSession _headerUi;
+    private readonly IUiSession _headerUi;
     internal EditorWindowNeverRuntime Runtime { get; } = new();
     internal AetherHost Engine { get; }
     internal EditorMainWindow Root { get; }
@@ -207,6 +207,6 @@ internal sealed class EditorCloseFixture : IDisposable
     private sealed class Sessions : IUiWindowSessionFactory
     {
         public bool SupportsWindowGraphics(UiWindowGraphicsApi graphicsApi) => true;
-        public UiSession Create(Element root, UiRenderTarget target, UiViewport viewport, IUiClipboard? clipboard = null) => throw new Exception("No native session expected");
+        public IUiSession Create(Element root, UiRenderTarget target, UiViewport viewport, IUiClipboard? clipboard = null) => throw new Exception("No native session expected");
     }
 }

@@ -20,7 +20,7 @@ internal sealed class VulkanRetirementProbe
     private readonly List<WeakReference> _released = [];
     private readonly Publisher _publisher = new();
     private readonly Stopwatch _elapsed = Stopwatch.StartNew();
-    private UiSession? _ui;
+    private IUiSession? _ui;
     private Button? _button;
     private VulkanHostCompositor? _compositor;
     private UiViewport _sceneSize;

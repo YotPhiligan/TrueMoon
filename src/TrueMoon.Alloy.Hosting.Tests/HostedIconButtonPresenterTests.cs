@@ -194,7 +194,7 @@ public sealed class HostedIconButtonPresenterTests
         public Presenter Painter { get; } = new();
         public UiDiagnostics Diagnostics { get; }
         public int Clicks { get; private set; }
-        private readonly UiSession _session;
+        private readonly IUiSession _session;
         private readonly UiFramePump _pump;
 
         public RasterWindow(UiOwnerLoop loop)
@@ -222,7 +222,7 @@ public sealed class HostedIconButtonPresenterTests
 
     private static T Required<T>(IApp app) => Assert.IsAssignableFrom<T>(app.Services.GetService(typeof(T)));
 
-    private static UiSession Create(IUiSessionFactory sessions) =>
+    private static IUiSession Create(IUiSessionFactory sessions) =>
         sessions.Create(new IconButton(UiSymbol.Stop, "Stop"), new RasterUiTarget(), new UiViewport(32, 32));
 
     private sealed class Presenter : IElementPresenter<IconButtonPaintState>, IDisposable

@@ -78,7 +78,7 @@ internal static class SceneInputProbe
         host = app.Services.Resolve<AetherHost>()!; var window = app.Services.Resolve<HostedUiWindow>()!;
         var model = app.Services.Resolve<IViewportViewModel>()!;
         var sessions = app.Services.Resolve<HostedUiSessionFactory>()!; var windowId = window.Id;
-        UiSession ui = null!; var owner = 0; Pending? pending = null; Exception? failure = null; var passed = false;
+        IUiSession ui = null!; var owner = 0; Pending? pending = null; Exception? failure = null; var passed = false;
         SilkWindowHost nativeWindow = null!; var rawKeys = 0;
         var shown = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         window.FramePresented += session =>
@@ -119,7 +119,7 @@ internal static class SceneInputProbe
             var result = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             window.PostWindow(w => { try { nativeWindow = w; action(); result.TrySetResult(); } catch (Exception error) { result.TrySetException(error); } }); return result.Task;
         }
-        // Probe only: exercise the actual Silk -> UiKey -> hosted UiSession callback without sending OS keystrokes.
+        // Probe only: exercise the actual Silk -> UiKey -> hosted IUiSession callback without sending OS keystrokes.
         void Key(NativeKey key, bool down)
         {
             const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;

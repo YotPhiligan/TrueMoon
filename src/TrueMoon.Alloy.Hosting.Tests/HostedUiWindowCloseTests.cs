@@ -43,7 +43,7 @@ public sealed class HostedUiWindowCloseTests
     private sealed class NoSessions : IUiWindowSessionFactory
     {
         public bool SupportsWindowGraphics(UiWindowGraphicsApi graphicsApi) => true;
-        public UiSession Create(Element root, UiRenderTarget target, UiViewport viewport, IUiClipboard? clipboard = null)
+        public IUiSession Create(Element root, UiRenderTarget target, UiViewport viewport, IUiClipboard? clipboard = null)
             => throw new Exception("Session allocated");
     }
 }

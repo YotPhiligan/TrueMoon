@@ -62,6 +62,8 @@ internal static class InspectorTransformEditorFactory
                 boxes[i].Prefix.WithRole(VectorLabelRole);
                 var reset = Action(UiSymbol.Undo, "Сбросить " + component.Title + " · " + property.Label + " к наследуемому значению или умолчанию")
                     .Bind(UiProperties.AccessibleName, binding, p => p.ResetAccessibleName)
+                    .Bind(UiProperties.Tooltip, binding, p => p.ResetAccessibleName)
+                    .Bind(UiProperties.DisabledTooltip, binding, p => p.ResetAccessibleName, UnavailableAction)
                     .WithRole(ResetRole).Bind(UiProperties.Enabled, binding, p => p.CanReset).OnClick(binding.Reset);
                 var source = new Text().WithRole(MetadataRole).BindText(binding, p => p.SourceText);
                 reset.IsVisible = false; source.IsVisible = false;

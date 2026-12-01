@@ -1,4 +1,4 @@
-﻿using TrueMoon.Argentis.Painting;
+using TrueMoon.Argentis.Painting;
 using TrueMoon.Argentis.Styling;
 using TrueMoon.Argentis.Windows;
 
@@ -22,7 +22,14 @@ public static class UiProperties
     /// <summary>Accessible semantic name; no operating-system accessibility bridge is implied.</summary>
     public static readonly UiProperty<string> AccessibleName = new("AccessibleName", "", validate: value => value != null);
     /// <summary>Optional pointer hint content, independent of the accessible name.</summary>
-    public static readonly UiProperty<string> TooltipText = new("TooltipText", "", validate: value => value != null);
+    public static readonly UiProperty<string> Tooltip = new("Tooltip", "", validate: value => value != null);
+    /// <summary>Optional replacement hint when the control or an ancestor is disabled.</summary>
+    public static readonly UiProperty<string?> DisabledTooltip = new("DisabledTooltip", null);
+    /// <summary>Inherited identity of the data described by stock tooltips. A change cancels the current hover.</summary>
+    public static readonly UiProperty<object?> TooltipContext = new("TooltipContext", null);
+    /// <inheritdoc cref="Tooltip"/>
+    [Obsolete("Use Tooltip instead.")]
+    public static readonly UiProperty<string> TooltipText = Tooltip;
     /// <summary>Optional session-unique semantic target ID. Use a stable key without display text or user data.</summary>
     public static readonly UiProperty<string?> SemanticId = new("SemanticId", null, Invalidation.Tree,
         value => value == null || value.Length is > 0 and <= 128 &&

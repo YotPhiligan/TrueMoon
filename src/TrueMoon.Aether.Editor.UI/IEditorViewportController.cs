@@ -11,11 +11,11 @@ public interface IEditorViewportController : IDisposable
     bool IsActive { get; }
     bool IsGesturing { get; }
     bool CanPresent { get; }
-    bool NeedsFrame { get; }
     bool IsTranslating { get; }
     TranslationPosition? TranslationCandidate { get; }
     bool Activate();
-    void Observe(UiSession ui);
+    void ObserveGeometry(IUiViewportGeometry geometry);
+    void ValidateGesture();
     bool PreviewInput(UiInput input, IInputContext context);
     bool HandleInput(UiInput input, IInputContext context);
     void CancelInput();

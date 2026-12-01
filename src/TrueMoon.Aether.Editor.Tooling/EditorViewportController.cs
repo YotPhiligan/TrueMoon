@@ -24,13 +24,12 @@ public sealed partial class EditorViewportController : TrueMoon.Aether.Editor.UI
     private readonly EditorViewModel _model;
     private readonly EditorPreview _coordinator;
     private readonly ScenePreview _preview;
-    private UiSession? _ui;
+    private IUiViewportGeometry? _geometry;
     private Element? _outerRoot;
     private IInputContext? _capture;
     private PreviewPresentedView? _start;
     private PreviewCamera? _original;
     private UiViewport _viewport;
-    private UiViewport _observed;
     private ulong _selection;
     private float _x,_y;
     private Gesture _gesture;
@@ -51,8 +50,7 @@ public sealed partial class EditorViewportController : TrueMoon.Aether.Editor.UI
         _element = arguments.View as Element ?? throw new ArgumentException("Expected an Argentis View.", nameof(arguments));
         _view=arguments.View;_state=state;_workspace=workspace;_documents=documents;_model=model;_coordinator=coordinator;_preview=preview;
         _element.VerifyAccess(); _view.Canvas.AttachController(this);
-        _view.Canvas.AttachmentChanged+=Attachment;_view.Canvas.FocusChanged+=FocusChanged;
-        _element.Invalidated+=OverlayChanged;_workspace.SceneChanged+=SceneChanged;
+        _view.Canvas.AttachmentChanged+=Attachment;
         Attachment();
     }
     /// <summary>Fresh identity of this UI factory product.</summary>
@@ -62,34 +60,71 @@ public sealed partial class EditorViewportController : TrueMoon.Aether.Editor.UI
     public bool CanPresent => IsActive && _state.IsVisible;
     /// <summary>Whether this product owns a pointer gesture.</summary>
     public bool IsGesturing => _gesture!=Gesture.None;
-    public bool NeedsFrame => IsGesturing || IsActive&&_ui!=null&&_ui.Viewport!=_observed;
     public bool Activate() => !_disposed && _view.Canvas.IsAttached && _state.TryAcquire(ViewId);
-    public void Observe(UiSession ui)
+    public void ObserveGeometry(IUiViewportGeometry geometry)
     {
-        if(_disposed)return;_element.VerifyAccess();_ui=ui;_observed=ui.Viewport;Activate();
-        ObserveRoot(ui.Root);
-        _view.Canvas.ObserveViewport(ui.Viewport);ObserveVisibility();
-        if(IsGesturing&&!GestureCurrent())End(true);
+        ArgumentNullException.ThrowIfNull(geometry);
+        if (_disposed || !_view.Canvas.IsAttached) return;
+        _element.VerifyAccess();
+        Activate();
+        if (ReferenceEquals(_geometry, geometry))
+        {
+            ObserveVisibility();
+            return;
+        }
+        End(false);
+        DisconnectGeometry();
+        _geometry = geometry;
+        geometry.ViewportChanged += GeometryChanged;
+        GeometryChanged(geometry.Viewport);
     }
+
+    private void GeometryChanged(UiViewport _)
+    {
+        // Earlier resize listeners may have detached or rebound the viewport.
+        if (_geometry is not { } current) return;
+        _view.Canvas.ObserveViewport(current.Viewport);
+        ObserveVisibility();
+        ValidateGesture();
+    }
+
+    public void ValidateGesture()
+    {
+        if (IsGesturing && !GestureCurrent()) End(true);
+    }
+
+    private void DisconnectGeometry()
+    {
+        if (_geometry != null) _geometry.ViewportChanged -= GeometryChanged;
+        _geometry = null;
+    }
+
     private void Attachment()
     {
-        if(_view.Canvas.IsAttached){Activate();return;}
-        End(false); if(_state.Release(ViewId))_ = _coordinator.StopAsync(); ObserveRoot(null);_ui=null;
+        if (!_view.Canvas.IsAttached) { Disconnect(); return; }
+        Activate();
+        _outerRoot = Root();
+        _outerRoot.Invalidated += OverlayChanged;
+        _workspace.SceneChanged += SceneChanged;
+        _view.Canvas.FocusChanged += FocusChanged;
     }
-    private void ObserveRoot(Element? root)
+
+    private void Disconnect()
     {
-        if(ReferenceEquals(root,_element))root=null;
-        if(ReferenceEquals(root,_outerRoot))return;
-        if(_outerRoot!=null)_outerRoot.Invalidated-=OverlayChanged;
-        _outerRoot=root;
-        if(_outerRoot!=null)_outerRoot.Invalidated+=OverlayChanged;
+        DisconnectGeometry();
+        if (_outerRoot != null) _outerRoot.Invalidated -= OverlayChanged;
+        _outerRoot = null;
+        _workspace.SceneChanged -= SceneChanged;
+        _view.Canvas.FocusChanged -= FocusChanged;
+        End(false);
+        if (_state.Release(ViewId)) _ = _coordinator.StopAsync();
     }
     private void FocusChanged(Element _) { if(!_view.Canvas.IsFocused)End(true); }
     private void OverlayChanged(Invalidation _) { ObserveVisibility();if(IsGesturing&&Blocked())End(true); }
     private void ObserveVisibility()
     {
-        if(!IsActive||_ui==null)return;
-        var visible=!_ui.Viewport.IsEmpty&&_view.Canvas.Bounds.Width>0&&_view.Canvas.Bounds.Height>0;
+        if(!IsActive||_geometry==null)return;
+        var visible=!_geometry.Viewport.IsEmpty&&_view.Canvas.Bounds.Width>0&&_view.Canvas.Bounds.Height>0;
         for(Element? e=_view.Canvas;e!=null;e=e.Parent)visible&=e.IsVisible&&e.Opacity>0;
         var changed=_state.IsVisible!=visible;
         _state.SetVisible(ViewId,visible);
@@ -111,7 +146,7 @@ public sealed partial class EditorViewportController : TrueMoon.Aether.Editor.UI
 
     private PreviewPresentedView? Ready()
     {
-        if(!CanPresent||_ui==null||_ui.Viewport.IsEmpty||!DocumentReady()||Blocked())return null;
+        if(!CanPresent||_geometry==null||_geometry.Viewport.IsEmpty||!DocumentReady()||Blocked())return null;
         var receipt=_preview.PresentedView;
         return receipt!=null&&MatchesPreview(receipt.State.Context)&&_preview.IsCurrent(receipt)&&
             _view.Canvas.DrawnFrame?.Metadata.PreviewView==receipt.State.Stamp&&
@@ -121,7 +156,7 @@ public sealed partial class EditorViewportController : TrueMoon.Aether.Editor.UI
     private bool GestureCurrent(bool interaction=true)
     {
         var receipt=_start;
-        if(receipt==null||!IsActive||_ui==null||_ui.Viewport!=_viewport||!DocumentReady()||interaction&&Blocked()||
+        if(receipt==null||!IsActive||_geometry==null||_geometry.Viewport!=_viewport||!DocumentReady()||interaction&&Blocked()||
             !_state.Matches(ViewId,receipt.State.Context)||_preview.Document?.Runtime!=receipt.Frame.Presentation.Surface.Identity||
             !ReferenceEquals(_preview.PresentedView?.Frame.Presentation,receipt.Frame.Presentation)||
             !_view.Canvas.MatchesPresentedLayout(receipt.ImageBounds,receipt.ClipBounds,receipt.LayoutRevision))return false;
@@ -131,7 +166,6 @@ public sealed partial class EditorViewportController : TrueMoon.Aether.Editor.UI
     }
     public bool PreviewInput(UiInput input,IInputContext context)
     {
-        if(context is UiSession ui)Observe(ui);
         if(!IsGesturing)return false;
         if(!GestureCurrent()){End(false);return false;}
         if(input.Kind==InputKind.FocusLost){End(true);return false;}
@@ -142,7 +176,6 @@ public sealed partial class EditorViewportController : TrueMoon.Aether.Editor.UI
     public bool HandleInput(UiInput input,IInputContext context)
     {
         if(_disposed)return false;
-        if(context is UiSession ui)Observe(ui);
         if(IsGesturing)
         {
             if(!GestureCurrent()){End(false);return false;}
@@ -185,7 +218,7 @@ public sealed partial class EditorViewportController : TrueMoon.Aether.Editor.UI
             context.Focus(_view.Canvas);
             _gesture=input.Button==0?Gesture.Click:input.Button==1?Gesture.Orbit:Gesture.Pan;
             _workspace.ViewportGestureOwner=ViewId;
-            _start=receipt;_original=_state.Camera;_viewport=_ui!.Viewport;_selection=_workspace.SelectionRevision;_x=input.X;_y=input.Y;_capture=context;
+            _start=receipt;_original=_state.Camera;_viewport=_geometry!.Viewport;_selection=_workspace.SelectionRevision;_x=input.X;_y=input.Y;_capture=context;
             try{context.Capture(_view.Canvas);}catch{End(false);throw;}
             return true;
         }
@@ -215,7 +248,7 @@ public sealed partial class EditorViewportController : TrueMoon.Aether.Editor.UI
         var valid=GestureCurrent()&&DistanceSquared(x,y)<=16&&Inside(receipt,x,y);
         var result=valid?receipt.Picks.Pick(receipt.Projection,receipt.ImageBounds,x,y):default;
         End(false); // Release capture before any selection callbacks, then repeat admission.
-        if(!valid||_ui?.Viewport!=viewport||_workspace.SelectionRevision!=selection||Ready() is not {} current||
+        if(!valid||_geometry?.Viewport!=viewport||_workspace.SelectionRevision!=selection||Ready() is not {} current||
             current.State!=receipt.State||current.LayoutRevision!=receipt.LayoutRevision||!_preview.IsCurrent(receipt))return;
         if(result.Kind==PreviewPickKind.Hit&&result.Entity is {} id&&_workspace.EntityIds.Contains(id.Value.ToString("D")))_model.Select(id.Value.ToString("D"));
         else if(result.Kind==PreviewPickKind.Miss)_model.ClearSelection();
@@ -251,9 +284,10 @@ public sealed partial class EditorViewportController : TrueMoon.Aether.Editor.UI
     /// <summary>Releases capture/subscriptions immediately. App-owned coordinator retains and drains asynchronous stop work.</summary>
     public void Dispose()
     {
-        if(_disposed)return;End(false);_disposed=true;
-        _view.Canvas.AttachmentChanged-=Attachment;_view.Canvas.FocusChanged-=FocusChanged;_element.Invalidated-=OverlayChanged;_workspace.SceneChanged-=SceneChanged;
-        _view.Canvas.DetachController(this);ObserveRoot(null);_ui=null;
-        if(_state.Release(ViewId))_ = _coordinator.StopAsync();
+        if (_disposed) return;
+        _disposed = true;
+        _view.Canvas.AttachmentChanged -= Attachment;
+        Disconnect();
+        _view.Canvas.DetachController(this);
     }
 }

@@ -1,12 +1,12 @@
 [CmdletBinding()]
-param([string] $RunDirectory, [string] $PackageVersion, [switch] $PresentersOnly, [switch] $ViewCompositionOnly)
+param([string] $RunDirectory, [string] $PackageVersion, [switch] $PresentersOnly, [switch] $ViewCompositionOnly, [switch] $SessionFormOnly)
 . (Join-Path $PSScriptRoot '../BuildProfile.ps1')
 $trueMoonBuildProfile = Get-TrueMoonBuildProfile -Workspace ([IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../..')))
 
 
 
 $ErrorActionPreference = 'Stop'
-if ($PresentersOnly -and $ViewCompositionOnly) { throw 'Select only one package smoke profile.' }
+if (([int]$PresentersOnly.IsPresent + [int]$ViewCompositionOnly.IsPresent + [int]$SessionFormOnly.IsPresent) -gt 1) { throw 'Select only one package smoke profile.' }
 $workspace = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../..'))
 $allowedRoot = [IO.Path]::GetFullPath((Join-Path $workspace 'TestResults/AlloyPackages')) + [IO.Path]::DirectorySeparatorChar
 $run = if ($RunDirectory) { [IO.Path]::GetFullPath($RunDirectory) } else {
@@ -25,7 +25,7 @@ $logs = Join-Path $run 'logs'
 foreach ($directory in @($run, $feed, $cache, $logs)) { [IO.Directory]::CreateDirectory($directory) | Out-Null }
 $summary = [ordered]@{
     Completed = $false; Version = $PackageVersion; RunDirectory = $run
-    Profile = $(if ($ViewCompositionOnly) { 'view-composition' } elseif ($PresentersOnly) { 'presenters-raster' } else { 'full' })
+    Profile = $(if ($SessionFormOnly) { 'session-form' } elseif ($ViewCompositionOnly) { 'view-composition' } elseif ($PresentersOnly) { 'presenters-raster' } else { 'full' })
     TimestampUtc = [DateTime]::UtcNow.ToString('O'); Sdk = (& dotnet --version).Trim()
     OS = [Environment]::OSVersion.VersionString
     Architecture = [Runtime.InteropServices.RuntimeInformation]::ProcessArchitecture.ToString()
@@ -136,14 +136,14 @@ function Copy-Consumer([string] $Destination) {
     Write-NuGetConfig $Destination
     Remember (Join-Path $Destination 'NuGet.Config')
 }
-function Verify-Assets([string] $Consumer, [bool] $Direct = $false) {
+function Verify-Assets([string] $Consumer, [bool] $Direct = $false, [switch] $Form) {
     $assetsPath = Join-Path $Consumer 'obj/project.assets.json'
     $assets = Get-Content -LiteralPath $assetsPath -Raw | ConvertFrom-Json -AsHashtable
     if (@($assets.libraries.Values | Where-Object type -ne 'package').Count) { throw 'Consumer has non-package dependencies.' }
     if (@($assets.libraries.Keys | Where-Object { $_ -match '^(Microsoft.CodeAnalysis|TrueMoon.Cobalt.Generator/)' }).Count) { throw 'Build-only Roslyn or standalone generator dependency.' }
     $local = @($assets.libraries.Keys | Where-Object { $_ -match '^TrueMoon(?:\.|/)' })
     $directPackages = @('TrueMoon.Alloy', 'TrueMoon.Alloy.Rendering.Skia', 'TrueMoon.Argentis', 'TrueMoon.Contracts')
-    $expected = if ($Direct) { $directPackages } else {
+    $expected = if ($Form) { @('TrueMoon.Argentis', 'TrueMoon.Contracts') } elseif ($Direct) { $directPackages } else {
         $directPackages + @('TrueMoon', 'TrueMoon.Cobalt', 'TrueMoon.Extensions.DependencyInjection', 'TrueMoon.Alloy.Hosting', 'TrueMoon.Alloy.Platform.Silk')
     }
     if (@(Compare-Object $expected @($local | ForEach-Object { ($_ -split '/')[0] })).Count) {
@@ -158,6 +158,52 @@ function Verify-Assets([string] $Consumer, [bool] $Direct = $false) {
     }
     $summary.Libraries += @{ Consumer = [IO.Path]::GetRelativePath($run, $Consumer); Packages = $local }
     Remember $assetsPath
+}
+function Invoke-SessionForm {
+    $formSources = Join-Path $PSScriptRoot 'SessionForm'
+    foreach ($mode in @('form', 'direct', 'hosted')) {
+        $directory = Join-Path $run $mode
+        [IO.Directory]::CreateDirectory($directory) | Out-Null
+        foreach ($name in @('Directory.Build.props', 'Directory.Packages.props')) {
+            Copy-Item -LiteralPath (Join-Path $PSScriptRoot $name) -Destination $directory
+        }
+        Export-TrueMoonConsumerFrameworks -Profile $trueMoonBuildProfile -Directory $directory
+        '<Project />' | Set-Content -LiteralPath (Join-Path $directory 'Directory.Build.targets')
+        Write-NuGetConfig $directory
+        $properties = @($versionProperty)
+        if ($mode -eq 'form') {
+            $projectName = 'Form'
+            $code = 'DocumentForm.cs'
+        } else {
+            $projectName = 'FormHost'
+            $code = 'FormHost.cs'
+            $properties += "-p:FormAssembly=$formAssembly"
+            if ($mode -eq 'hosted') { $properties += '-p:HostedForm=true' }
+            Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'ConsumerFonts.cs') -Destination $directory
+            Copy-Fonts $directory
+        }
+        $project = Join-Path $directory "$projectName.csproj"
+        Copy-Item -LiteralPath (Join-Path $formSources "$projectName.csproj") -Destination $project
+        Copy-Item -LiteralPath (Join-Path $formSources $code) -Destination $directory
+        Invoke-DotNet "restore-$mode" (@('restore', $project, '--configfile', (Join-Path $directory 'NuGet.Config'), '--packages', $cache) + $properties) | Out-Null
+        Verify-Assets $directory ($mode -eq 'direct') -Form:($mode -eq 'form')
+        Invoke-DotNet "build-$mode" (@('build', $project, '-c', 'Release', '--no-restore') + $properties) | Out-Null
+        $output = Join-Path $directory "bin/Release/$($trueMoonBuildProfile.Framework)"
+        $assembly = Join-Path $output "$projectName.dll"
+        Remember $assembly
+        if ($mode -eq 'form') { $formAssembly = $assembly; continue }
+        Verify-Delivery $output
+        $formCopy = Join-Path $output 'Form.dll'
+        if ((Get-FileHash $formCopy).Hash -ne (Get-FileHash $formAssembly).Hash) { throw "Different form in $mode host." }
+        Remember $formCopy
+        $casePid = Invoke-DotNet "run-$mode" @($assembly) 45
+        $log = Join-Path $logs "run-$mode.stdout.log"
+        if (!(Select-String -LiteralPath $log -Pattern '^SESSION_FORM_PASSED$' -Quiet)) { throw "Form did not complete in $mode host." }
+        if (!(Select-String -LiteralPath $log -Pattern '^TOOLTIP_SHOWN_LEAVE_DETACH_PASSED$' -Quiet)) { throw "Tooltip did not complete in $mode host." }
+        if (!(Select-String -LiteralPath $log -Pattern '^DIALOG_FOCUS_TAB_ESCAPE_PASSED$' -Quiet)) { throw "Dialog focus did not complete in $mode host." }
+        Remember $log
+        $summary.Cases += @{ Name = $mode; ProcessId = $casePid; FormSha256 = (Get-FileHash $formCopy).Hash }
+    }
 }
 function Verify-Generation([string] $Consumer, [string] $Configuration, [bool] $Cobalt) {
     $list = Join-Path $Consumer "obj/$Configuration/$($trueMoonBuildProfile.Framework)/resolved-analyzers.txt"
@@ -284,7 +330,7 @@ try {
     if ($packageNative -ne $expectedNative) { throw 'Source/package native SHA mismatch.' }
     $expectedFonts = @{}
     foreach ($name in $fontNames) { $expectedFonts[$name] = (Get-FileHash -LiteralPath (Join-Path $fontSource $name)).Hash }
-    $variants = if (!$PresentersOnly) { @('generated', 'di-only') }
+    $variants = if (!$PresentersOnly -and !$SessionFormOnly) { @('generated', 'di-only') }
     foreach ($variant in $variants) {
         $cobalt = $variant -eq 'generated'
         $consumer = Join-Path $run $variant
@@ -326,7 +372,9 @@ try {
             }
         }
     }
-    if ($ViewCompositionOnly) {
+    if ($SessionFormOnly) {
+        Invoke-SessionForm
+    } elseif ($ViewCompositionOnly) {
         if ($summary.Cases.Count -ne 6) { throw 'Incomplete view composition matrix.' }
     } else {
     # Direct renderer: no App/Hosting, with the same explicit font snapshots.

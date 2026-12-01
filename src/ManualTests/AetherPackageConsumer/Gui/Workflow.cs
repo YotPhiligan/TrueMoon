@@ -41,7 +41,7 @@ namespace AetherGuiConsumer;
 
 internal static class Workflow
 {
-    internal static async Task<object> Run(string directory, HostedUiWindow window, UiSession ui, EditorView view, IApp app, CancellationToken token,
+    internal static async Task<object> Run(string directory, HostedUiWindow window, IUiSession ui, EditorView view, IApp app, CancellationToken token,
         Func<Task<bool>>? requestClose = null)
     {
         var projects = app.Services.Resolve<EditorProjects>()!;
@@ -755,7 +755,7 @@ internal static class Workflow
         {
             Progress("Capture " + name);
             var captured = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            void CaptureConsole(UiSession current)
+            void CaptureConsole(IUiSession current)
             {
                 if (current.NeedsUpdate) return;
                 window.FramePresented -= CaptureConsole;
@@ -773,7 +773,7 @@ internal static class Workflow
         async Task Capture(string name, float x, bool game = false)
         {
             var ready = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            void CaptureFrame(UiSession current)
+            void CaptureFrame(IUiSession current)
             {
                 if (current.NeedsUpdate || view.Canvas.DrawnFrame is not { } frame) return;
                 if (game ? !ReferenceEquals(frame.Presentation, engine.Frames.Presentation) : engine.Preview.Describe(frame)?.Document != preview.Read().Presented) return;

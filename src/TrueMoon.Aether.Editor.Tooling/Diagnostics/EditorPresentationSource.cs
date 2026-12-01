@@ -6,10 +6,10 @@ namespace TrueMoon.Aether.Editor.Tooling.Diagnostics;
 /// <summary>Samples the current editor surface when a diagnostic snapshot is requested on the UI owner.</summary>
 internal sealed class EditorPresentationSource
 {
-    private readonly WeakReference<UiSession> _current = new(null!);
+    private readonly WeakReference<IUiSession> _current = new(null!);
     private volatile bool _stopped;
 
-    public void Present(UiSession ui) => _current.SetTarget(ui);
+    public void Present(IUiSession ui) => _current.SetTarget(ui);
     public void Stop() => _stopped = true;
 
     public EditorDiagnosticPresentation? Read()

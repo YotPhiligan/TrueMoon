@@ -67,7 +67,7 @@ public sealed class EditorHeaderConfigurationTests
         Assert.NotSame(first, second); Assert.NotSame(firstMenu, secondMenu); Assert.NotSame(firstRun, secondRun);
         Assert.Equal(2, style.Configurations);
         Assert.Equal("First project", first.Caption.Value); Assert.Equal("Second project", second.Caption.Value);
-        Assert.Equal(firstModel.CaptionDescription, first.Caption.TooltipText);
+        Assert.Equal(firstModel.CaptionDescription, first.Caption.Tooltip);
         Assert.Same(firstModel.RunCommand, firstMenu.Groups.Single(group => group.Id == "simulation").Actions[0].Command);
         source.Refresh(SessionState.Stopped, candidate: true); ui1.Update(); ui2.Update();
         Assert.True(firstRun.IsEnabled); Assert.True(secondRun.IsEnabled);

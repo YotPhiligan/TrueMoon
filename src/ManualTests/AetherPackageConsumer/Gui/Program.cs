@@ -80,7 +80,7 @@ internal static class Program
         var hostId = BuildIdentity.ForRuntime(selectedRuntime.RuntimeAssemblyPath);
         var capture = new EditorViewReference();
         var windowProbe = new WindowRootProbe(); SilkUiWindowOptions? configuredWindow = null;
-        var ready = new TaskCompletionSource<UiSession>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var ready = new TaskCompletionSource<IUiSession>(TaskCreationOptions.RunContinuationsAsynchronously);
         var app = App.Builder(c => { if (microsoft) c.UseDI(); }).Setup(c =>
         {
             c.UseDiagnostics(new DiagnosticPipelineOptions { JsonDirectory = Path.Combine(report, "diagnostics", "editor"), JsonUseRunDirectories = true });
@@ -144,7 +144,7 @@ internal static class Program
         var documents = app.Services.Resolve<EditorDocumentCommands>()!;
         var factory = (NativeRuntimeFactory)app.Services.Resolve<TrueMoon.Aether.Runtime.Sessions.IRuntimeFactory>()!;
         using var startup = CancellationTokenSource.CreateLinkedTokenSource(token);
-        void Presented(UiSession ui)
+        void Presented(IUiSession ui)
         {
             capture.View ??= EditorMainWindow.FromRoot(ui.Root).EditorView;
             if (embedded) editor.Present(ui, capture.View);
@@ -286,7 +286,7 @@ internal static class Program
 
     private sealed class FailingStyle : IViewStyle<EditorView>
     { public void Configure(IViewStyleBuilder<EditorView> styles) => throw new IOException("Acceptance: view startup failure"); }
-    private sealed class FirstPresentation(Task<UiSession> ready) : IStartable
+    private sealed class FirstPresentation(Task<IUiSession> ready) : IStartable
     {
         public async Task StartAsync(CancellationToken cancellationToken = default)
         { cancellationToken.ThrowIfCancellationRequested(); await ready.WaitAsync(cancellationToken); }

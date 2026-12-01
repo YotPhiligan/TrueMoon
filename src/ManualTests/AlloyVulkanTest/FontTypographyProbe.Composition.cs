@@ -74,7 +74,7 @@ internal static partial class FontTypographyProbe
             Compare("opengl", openGl, "vulkan", vulkan, 0);
 
             Dictionary<TextComposition, ComposedText> Capture(string backend, IRenderBackend renderer, UiRenderTarget target,
-                Func<UiSession, byte[]> read, Func<UiSession, byte[]> compose)
+                Func<IUiSession, byte[]> read, Func<IUiSession, byte[]> compose)
             {
                 var result = new Dictionary<TextComposition, ComposedText>();
                 foreach (var composition in Enum.GetValues<TextComposition>())
@@ -147,7 +147,7 @@ internal static partial class FontTypographyProbe
     private static string CompositionName(TextComposition composition) => composition.ToString().ToLowerInvariant();
 
     private static ComposedText ExerciseComposition(IRenderBackend backend, UiRenderTarget target, UiViewport viewport,
-        TextComposition composition, Func<UiSession, byte[]> read, Func<UiSession, byte[]> compose)
+        TextComposition composition, Func<IUiSession, byte[]> read, Func<IUiSession, byte[]> compose)
     {
         var started = Stopwatch.GetTimestamp();
         var theme = Theme.Light;
@@ -262,7 +262,7 @@ internal static partial class FontTypographyProbe
         return maximum;
     }
 
-    private static byte[] ComposeRasterTypography(UiSession ui)
+    private static byte[] ComposeRasterTypography(IUiSession ui)
     {
         var width = ui.Viewport.Width;
         var height = ui.Viewport.Height;
@@ -276,7 +276,7 @@ internal static partial class FontTypographyProbe
         return RasterProbe.ReadSnapshot(composed);
     }
 
-    private static byte[] ReadVulkanText(UiSession ui, Func<VulkanTextureInfo, Action<ImageLayout>, byte[]> read)
+    private static byte[] ReadVulkanText(IUiSession ui, Func<VulkanTextureInfo, Action<ImageLayout>, byte[]> read)
     {
         var lease = ui.AcquireVulkanTexture();
         var layout = (ImageLayout)lease.Info.Layout;

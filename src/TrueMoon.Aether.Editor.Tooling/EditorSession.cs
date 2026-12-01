@@ -79,14 +79,14 @@ public sealed class EditorSession : IStartable, IStoppable
     /// <summary>Updates a borrowed editor view after presentation, including frame acknowledgement and document focus.</summary>
     /// <param name="ui">The parent-owned UI session.</param>
     /// <param name="view">A live view created by this App's editor factory.</param>
-    public void Present(UiSession ui, IEditorView view)
+    public void Present(IUiSession ui, IEditorView view)
     {
         ArgumentNullException.ThrowIfNull(ui); ArgumentNullException.ThrowIfNull(view);
         if (view is not TrueMoon.Argentis.Views.View visual) throw new ArgumentException("Expected an Argentis View.", nameof(view));
         visual.VerifyAccess();
         if (!ReferenceEquals(view.DataContext, _model)) throw new ArgumentException("View belongs to another editor App.", nameof(view));
         if(_controllers!=null)view.EnsureViewportController(_controllers);
-        view.ViewportController?.Observe(ui);
+        view.ViewportController?.ObserveGeometry(ui);
         var active=view.ViewportController?.IsActive!=false;
         if (active)
         {
@@ -121,7 +121,6 @@ public sealed class EditorSession : IStartable, IStoppable
         }
         view.Canvas.EmptyText = _projects.Active?.Documents?.Read().Content == null
             ? "Соберите проект и запустите сцену" : "Откройте Edit Preview в строке состояния";
-        view.SynchronizeDocumentFocus(ui);
         view.ViewportController?.TranslationPresentationChanged();
     }
 

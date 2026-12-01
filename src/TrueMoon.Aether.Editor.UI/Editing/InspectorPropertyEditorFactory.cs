@@ -59,7 +59,7 @@ internal static class InspectorPropertyEditorFactory
         controls.Input.AccessibleName = InputName(component, property);
         row.Editor.Label.Value = property.Label;
         if (row.Number is { } number) number.AccessibleName = property.Label + GestureHint;
-        if (controls.Reset is IconButton) controls.Reset.AccessibleName = ResetLabel(component, property);
+        if (controls.Reset is IconButton reset) SetActionName(reset, ResetLabel(component, property));
         if (controls.Null != null) controls.Null.AccessibleName = NullName(component, property);
         row.Editor.Empty.AccessibleName = EmptyName(component, property);
     }

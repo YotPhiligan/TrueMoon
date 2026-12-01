@@ -68,7 +68,7 @@ public static class GpuViewportProbe
             c.UsePresentation(static _ => new GpuViewportView(), o => { o.ConfigurePresenters(ProbePresenters.Configure).UseSkiaOpenGL(fonts); o.UseSilkWindow(w => { w.Width = 640; w.Height = 280; w.Title = "TrueMoon ENG4d GPU viewport"; w.EnableDiagnostics = true; }); });
         });
         var host = app.Services.Resolve<AetherHost>()!; var window = app.Services.Resolve<HostedUiWindow>()!; var sessions = app.Services.Resolve<HostedUiSessionFactory>()!;
-        var shown = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously); UiSession ui = null!; GpuViewportView view = null!;
+        var shown = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously); IUiSession ui = null!; GpuViewportView view = null!;
         window.FramePresented += s => { ui = s; view = (GpuViewportView)s.Root; shown.TrySetResult(); };
         var cases = new List<string>(); var captures = new List<object>(); var owner = 0; Action current = null!; GpuOpenGlContext context = null!; GpuAdapterId adapter = null!;
         TaskCompletionSource? presented = null; Exception? failure = null; var passed = false; Task shutdown = Task.CompletedTask; var copies = 0; var checkedEarlyReturn = false;

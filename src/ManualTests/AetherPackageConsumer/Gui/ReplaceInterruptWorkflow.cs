@@ -32,7 +32,7 @@ namespace AetherGuiConsumer;
 // RestoreCheckpoint holds a bounded file barrier; the framework has no acceptance hooks.
 internal static class ReplaceInterruptWorkflow
 {
-    internal static async Task<object> Run(string directory, HostedUiWindow window, UiSession ui,
+    internal static async Task<object> Run(string directory, HostedUiWindow window, IUiSession ui,
         EditorView view, IApp app, string scenario, CancellationToken token)
     {
         var parts = scenario.Split('-'); var phase = parts[1]; var action = parts[2];

@@ -316,12 +316,27 @@ the last measure pass. The styled `ITextLayoutService.Measure(ReadOnlySpan<char>
 overload forwards to the existing string overload by default. Skia measures the
 range directly.
 
-Set `TooltipText` to opt a control into pointer hints within a scope registered
-through `OverlayHost.RegisterTooltips`. Supply a fresh popup factory and keep
-its registration owned by the scope. Tooltip text is independent of
-`AccessibleName` and may describe a disabled control. `Theme.TooltipDelay` is
-sampled on pointer entry. A tooltip does not take focus. Existing menus take
-priority, and invalidated anchors or detach discard pending hints.
+Declare a pointer hint with `ui.Button("Save").Tooltip("Save the document name")`.
+The session samples `Theme.TooltipDelay` on entry, wakes the host at the deadline
+and draws the hint above the content. Keyboard focus stays with the current
+editor. Leaving the control or detaching it cancels both pending and visible
+hints. A menu takes priority. `Tooltip` is independent of `AccessibleName`.
+Set `DisabledTooltip` to explain why an action is unavailable. The displayed
+text follows the control's effective enabled state, including its ancestors.
+Bind `UiProperties.TooltipContext` on a container when its retained controls
+describe a changing selection. A different value cancels a pending or visible
+hint in that subtree. The next hover starts the theme delay again.
+`TooltipText` remains an obsolete alias of `Tooltip` for existing consumers.
+An explicit `OverlayHost.RegisterTooltips` registration overrides the stock
+hint within its scope.
+
+On a dialog container, declare `.WithDialogFocus(() => cancelButton, cancelAction)`
+and bind its visibility to the model. The session focuses the initial control when
+the dialog opens, cycles Tab and Shift+Tab through eligible descendants, and sends
+Escape to the declared action. When the dialog closes, the previous control regains
+focus if available. An optional third argument selects a fallback. A later explicit
+focus change takes precedence. For a modeless path prompt, `.WithFocusOnShow(() => pathInput)`
+focuses the available field and preserves normal keyboard routing.
 
 `UiKeyGesture` matches normalized key-down input by key, Control and Shift
 and formats the same declaration for display.

@@ -7,6 +7,6 @@ namespace TrueMoon.Alloy.Hosting;
 internal sealed class BorrowedUiSessionFactory(HostedUiSessionFactory owner) : IUiWindowSessionFactory
 {
     public bool SupportsWindowGraphics(UiWindowGraphicsApi graphicsApi) => owner.SupportsWindowGraphics(graphicsApi);
-    public UiSession Create(Element root, UiRenderTarget target, UiViewport viewport, IUiClipboard? clipboard = null)
+    public IUiSession Create(Element root, UiRenderTarget target, UiViewport viewport, IUiClipboard? clipboard = null)
         => owner.Create(root, target, viewport, clipboard);
 }

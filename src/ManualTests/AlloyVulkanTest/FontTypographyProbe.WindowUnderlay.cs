@@ -13,7 +13,7 @@ internal static partial class FontTypographyProbe
     internal static bool UseWindowUnderlayScene { get; set; }
 
     private static Capture ExerciseWindowUnderlay(IRenderBackend backend, UiRenderTarget target, UiViewport viewport,
-        bool light, Func<UiSession, byte[]> read)
+        bool light, Func<IUiSession, byte[]> read)
     {
         var theme = light ? Theme.Light : Theme.Dark;
         var gradient = theme.WindowGradient!;

@@ -70,7 +70,7 @@ internal static partial class FontTypographyProbe
             Compare("raster", raster, "vulkan", vulkan, 1);
             Compare("opengl", openGl, "vulkan", vulkan, 0);
 
-            ToolbarFrames Capture(string backend, IRenderBackend renderer, UiRenderTarget target, Func<UiSession, byte[]> read)
+            ToolbarFrames Capture(string backend, IRenderBackend renderer, UiRenderTarget target, Func<IUiSession, byte[]> read)
             {
                 var frame = ExerciseEditorIcons(viewport, theme, renderer, target, read);
                 var first = frame.Buttons[0];
@@ -143,7 +143,7 @@ internal static partial class FontTypographyProbe
     }
 
     private static ToolbarFrames ExerciseEditorIcons(UiViewport viewport, Theme theme, IRenderBackend backend, UiRenderTarget target,
-        Func<UiSession, byte[]> read)
+        Func<IUiSession, byte[]> read)
     {
         var stack = new VStack { Margin = new(8), Spacing = 4 };
         var root = new OverlayHost(stack) { Background = theme.Surface };

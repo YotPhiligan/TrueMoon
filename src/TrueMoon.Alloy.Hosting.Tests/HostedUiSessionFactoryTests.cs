@@ -22,9 +22,9 @@ public sealed class HostedUiSessionFactoryTests
         using var root = new Text("typed session");
         var target = new Target(); var viewport = new UiViewport(320, 240, 1.5f);
         var clipboard = new Clipboard();
-        IFactory<UiSession, UiSessionCreation> typed = factory;
+        IFactory<IUiSession, UiSessionCreation> typed = factory;
         var arguments = new UiSessionCreation(root, target, viewport, clipboard);
-        using var session = genericBridge ? ((IFactory<UiSession>)typed).Create<object>(arguments)! : typed.Create(arguments);
+        using var session = genericBridge ? ((IFactory<IUiSession>)typed).Create<object>(arguments)! : typed.Create(arguments);
         Assert.Same(root, session.Root); Assert.True(root.IsAttached);
         Assert.Same(target, backend.LastTarget); Assert.Equal(viewport, backend.LastViewport); Assert.Equal(viewport, session.Viewport);
         session.SetClipboardText("through bridge");
@@ -46,8 +46,8 @@ public sealed class HostedUiSessionFactoryTests
     {
         var backend = new Backend(); using var factory = new HostedUiSessionFactory(backend);
         using var root = new Text("unowned");
-        IFactory<UiSession, UiSessionCreation> typed = factory;
-        IFactory<UiSession> bridge = typed;
+        IFactory<IUiSession, UiSessionCreation> typed = factory;
+        IFactory<IUiSession> bridge = typed;
         switch (invalid)
         {
             case "typed-null": Assert.Equal("arguments", Assert.Throws<ArgumentNullException>(() => typed.Create(null!)).ParamName); break;
@@ -609,7 +609,7 @@ public sealed class HostedUiSessionFactoryTests
         var timeout = TimeSpan.FromSeconds(5);
         var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var sibling = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        UiSession first = null!, second = null!;
+        IUiSession first = null!, second = null!;
         var firstPump = new UiFramePump(UiFrameMode.OnDemand, 60, loop.Wake);
         var secondPump = new UiFramePump(UiFrameMode.OnDemand, 60, loop.Wake);
         var clicks = 0;
@@ -681,7 +681,7 @@ public sealed class HostedUiSessionFactoryTests
         public override void Dispose() { Disposals++; base.Dispose(); }
     }
 
-    private static UiSession Create(HostedUiSessionFactory factory, Element? root = null)
+    private static IUiSession Create(HostedUiSessionFactory factory, Element? root = null)
         => factory.Create(root ?? new Text("session"), new Target(), new(100, 100));
 
     private static void AssertCreateBlocked(HostedUiSessionFactory factory, Backend backend)

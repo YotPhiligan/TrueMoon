@@ -23,7 +23,7 @@ public sealed class RuntimeEditorWindow : IAsyncDisposable
         if (!_attached) { _window.FramePresented += Presented; _window.Closing += ClosingAsync; _attached = true; }
         return Task.CompletedTask;
     }
-    private void Presented(UiSession ui)
+    private void Presented(IUiSession ui)
     {
         _editor.Present(ui, (IEditorView)ui.Root);
         lock (_gate)

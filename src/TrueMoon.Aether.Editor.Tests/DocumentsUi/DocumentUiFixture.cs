@@ -82,7 +82,7 @@ internal sealed class DocumentUiFixture : IDisposable, IAsyncDisposable
     public static void ConfigureHeadless(IAppConfigurationContext context) =>
         context.UseAlloy(options => options.UseRenderer(() => new HeadlessBackend()).UseExternalHost());
 
-    public static UiSession HostedUi(IApp app, Element root) =>
+    public static IUiSession HostedUi(IApp app, Element root) =>
         app.Services.Resolve<IUiSessionFactory>()!.Create(root, new HeadlessTarget(), new(1280, 800));
 
     private sealed class HeadlessTarget : UiRenderTarget;
@@ -95,7 +95,7 @@ internal sealed class DocumentUiFixture : IDisposable, IAsyncDisposable
     { yield return root; foreach (var child in root.Children) foreach (var item in Tree(child)) yield return item; }
     public static Button CommandButton(EditorDocumentView view, DocumentCommand command) =>
         Assert.Single(Tree(view).OfType<Button>(), button => button.SemanticId == $"editor.document.command.{command}");
-    public static void Click(UiSession ui, Button button)
+    public static void Click(IUiSession ui, Button button)
     { var b = button.Bounds; ui.HandleInput(new(InputKind.PointerDown, b.X + 4, b.Y + 4)); ui.HandleInput(new(InputKind.PointerUp, b.X + 4, b.Y + 4)); }
     public static int Subscribers(Bindable model) => ((MulticastDelegate?)typeof(Bindable)
         .GetField(nameof(Bindable.PropertyChanged), BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(model))?.GetInvocationList().Length ?? 0;

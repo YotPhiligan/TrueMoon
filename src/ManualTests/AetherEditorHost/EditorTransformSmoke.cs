@@ -32,7 +32,7 @@ namespace TrueMoon.ManualTests.AetherEditorHost;
 // Directed acceptance uses only the current app tree and a disposable external project; never global input/settings.
 internal static class EditorTransformSmoke
 {
-    internal static async Task RunAsync(string directory, HostedUiWindow window, UiSession ui, EditorView view,
+    internal static async Task RunAsync(string directory, HostedUiWindow window, IUiSession ui, EditorView view,
         EditorWorkspace workspace, EditorDocumentCommands commands, SceneDocumentSession document, ISceneDocumentStore store,
         EditorPreview preview, AetherHost engine, NativeRuntimeFactory runtime)
     {
@@ -227,7 +227,7 @@ internal static class EditorTransformSmoke
         {
             File.AppendAllText(Path.Combine(directory, "progress.log"), "Capture " + name + Environment.NewLine);
             var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            void Presented(UiSession current)
+            void Presented(IUiSession current)
             {
                 if (current.NeedsUpdate || view.Canvas.DrawnFrame is not { } frame || engine.Preview.Describe(frame)?.Document != preview.Read().Presented) return;
                 window.FramePresented -= Presented;

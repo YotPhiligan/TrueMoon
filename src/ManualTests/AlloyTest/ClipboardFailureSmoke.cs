@@ -11,17 +11,17 @@ internal sealed class ClipboardFailureSmoke
 {
     private readonly Clipboard _clipboard = new();
     private bool _verified;
-    private UiSession? _session;
+    private IUiSession? _session;
     internal sealed class Sessions(HostedUiSessionFactory inner, ClipboardFailureSmoke smoke) : IUiSessionFactory
     {
-        public UiSession Create(Element root, UiRenderTarget target, UiViewport viewport, IUiClipboard? clipboard = null)
+        public IUiSession Create(Element root, UiRenderTarget target, UiViewport viewport, IUiClipboard? clipboard = null)
         {
             var session = inner.Create(root, target, viewport, smoke._clipboard);
             smoke._session = session;
             return session;
         }
     }
-    internal void Frame(UiSession ui)
+    internal void Frame(IUiSession ui)
     {
         if (_verified) return;
         var editor = ((View1)ui.Root).NameEditor;

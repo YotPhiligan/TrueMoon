@@ -473,7 +473,7 @@ public sealed class WindowComponentBindingTests
     {
         public int Creates;
         public bool SupportsWindowGraphics(UiWindowGraphicsApi graphicsApi) => true;
-        public UiSession Create(Element root, UiRenderTarget target, UiViewport viewport, IUiClipboard? clipboard = null)
+        public IUiSession Create(Element root, UiRenderTarget target, UiViewport viewport, IUiClipboard? clipboard = null)
         { Creates++; throw new Exception("Session must not be allocated"); }
     }
     private sealed class CaptionModel : INotifyPropertyChanged, IDisposable

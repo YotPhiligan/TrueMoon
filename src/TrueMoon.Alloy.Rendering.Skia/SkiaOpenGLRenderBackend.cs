@@ -249,7 +249,7 @@ public sealed class SkiaOpenGLSurface : IUiRenderSurface, IUiRenderDiagnostics
 /// <summary>OpenGL output helpers for backend-independent sessions.</summary>
 public static class OpenGLUiSessionExtensions
 {
-    private static SkiaOpenGLSurface Surface(UiSession session)
+    private static SkiaOpenGLSurface Surface(IUiSession session)
     {
         ArgumentNullException.ThrowIfNull(session); session.VerifyRendering();
         if (session.NeedsRender) throw new InvalidOperationException("Update UI before using its OpenGL output.");
@@ -261,7 +261,7 @@ public static class OpenGLUiSessionExtensions
     /// <param name="stencilBits">Actual destination stencil bits.</param>
     /// <param name="sampleCount">Actual destination sample count.</param>
     /// <param name="clear">Whether to clear the destination first.</param>
-    public static void PresentOpenGL(this UiSession session, uint framebuffer = 0, int stencilBits = 8, int sampleCount = 0, bool clear = true)
+    public static void PresentOpenGL(this IUiSession session, uint framebuffer = 0, int stencilBits = 8, int sampleCount = 0, bool clear = true)
     {
         try { Surface(session).PresentFramebuffer(framebuffer, stencilBits, sampleCount, clear); }
         catch (UiRenderingException error) { session.ReportRenderingFailure(error); throw; }
@@ -269,7 +269,7 @@ public static class OpenGLUiSessionExtensions
     /// <summary>Reads UI pixels to an independent caller-owned CPU image for diagnostics.</summary>
     /// <param name="session">Updated OpenGL session.</param>
     /// <returns>Dispose the returned image when finished.</returns>
-    public static SKImage ReadbackOpenGLImage(this UiSession session)
+    public static SKImage ReadbackOpenGLImage(this IUiSession session)
     {
         try { return Surface(session).ReadbackImage(); }
         catch (UiRenderingException error) { session.ReportRenderingFailure(error); throw; }

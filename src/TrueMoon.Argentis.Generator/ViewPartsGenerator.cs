@@ -100,6 +100,7 @@ public sealed partial class ViewPartsGenerator : IIncrementalGenerator
         var typedView = compilation.GetTypeByMetadataName("TrueMoon.Argentis.Views.View`1");
         var typedWindow = compilation.GetTypeByMetadataName("TrueMoon.Argentis.Windows.Window`1");
         var conditionalSlot = compilation.GetTypeByMetadataName("TrueMoon.Argentis.Layout.ConditionalContent`1");
+        var uiBuildExtensions = compilation.GetTypeByMetadataName("TrueMoon.Argentis.Views.UiBuildExtensions");
         var roots = ImmutableArray.CreateBuilder<SyntaxNode>();
         var seen = new HashSet<SyntaxNode>();
         var diagnostics = ImmutableArray.CreateBuilder<Diagnostic>();
@@ -161,6 +162,15 @@ public sealed partial class ViewPartsGenerator : IIncrementalGenerator
             {
                 if (index < declaredCount && OwnerMethod(model, call.Expression, owner, cancellation) is { } callee)
                     AddRoot(MethodBody(callee, cancellation));
+                if (call.Expression is MemberAccessExpressionSyntax { Name.Identifier.ValueText: "WhenWidthAtLeast" } &&
+                    model.GetMemberGroup(call.Expression, cancellation).OfType<IMethodSymbol>().Any(method =>
+                        method.ReducedFrom != null && SymbolEqualityComparer.Default.Equals(method.ContainingType, uiBuildExtensions)))
+                {
+                    var arguments = call.ArgumentList.Arguments;
+                    var content = arguments.FirstOrDefault(static arg => arg.NameColon?.Name.Identifier.ValueText == "content")
+                        ?? arguments.ElementAtOrDefault(2);
+                    if (content != null) AddRoot(FactoryBody(content.Expression, model, owner, cancellation));
+                }
                 if (call.Expression is (IdentifierNameSyntax { Identifier.ValueText: "BuildSubtree" } or
                     MemberAccessExpressionSyntax { Name.Identifier.ValueText: "BuildSubtree" }) &&
                     call.ArgumentList.Arguments is [{ Expression: var subtreeFactory }] &&

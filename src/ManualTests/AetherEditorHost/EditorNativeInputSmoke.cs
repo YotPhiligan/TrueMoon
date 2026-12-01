@@ -21,7 +21,7 @@ namespace TrueMoon.ManualTests.AetherEditorHost;
 // This observer never injects input. SilkWindowHost.Input is raised only by the native window input path.
 internal static class EditorNativeInputSmoke
 {
-    internal static async Task RunAsync(string directory,HostedUiWindow window,UiSession ui,EditorView view,EditorWorkspace workspace,
+    internal static async Task RunAsync(string directory,HostedUiWindow window,IUiSession ui,EditorView view,EditorWorkspace workspace,
         EditorDocumentCommands commands,AetherHost engine,NativeRuntimeFactory runtime,EditorSession editor,EditorPreview preview,EditorViewportState camera)
     {
         var inspector=view.Inspector?.DataContext??throw new InvalidOperationException("Inspector missing.");
@@ -41,7 +41,7 @@ internal static class EditorNativeInputSmoke
                 input.Kind is InputKind.PointerDown or InputKind.PointerUp?":"+input.Button:"");
             counts[key]=counts.GetValueOrDefault(key)+1;events++;captureEver|=view.ViewportController!.IsGesturing;
         }
-        void Frame(UiSession current)
+        void Frame(IUiSession current)
         {
             var content=commands.Read().Document?.Content;
             if(content!=null)unchanged&=ReferenceEquals(content.Document,original.Document)&&content.UndoCount==original.UndoCount&&!commands.Read().Document!.IsDirty;

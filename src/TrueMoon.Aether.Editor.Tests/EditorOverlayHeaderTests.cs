@@ -1,4 +1,5 @@
-﻿using TrueMoon.Argentis.Input;
+using TrueMoon.Argentis.Input;
+using TrueMoon.Argentis.Layout;
 using TrueMoon.Argentis.Painting;
 using TrueMoon.Argentis.Styling;
 using TrueMoon.Argentis.Windows;
@@ -9,6 +10,7 @@ using TrueMoon.Aether.Editor.UI.Documents;
 using TrueMoon.Alloy.Runtime;
 using TrueMoon.Argentis;
 using Xunit;
+using static TrueMoon.ManualTests.AetherEditorHost.UiQaProbe;
 
 namespace TrueMoon.Aether.Editor.Tests;
 
@@ -67,16 +69,16 @@ public sealed class EditorOverlayHeaderTests
         using var ui = test.Ui(); ui.Update(); ui.Focus(test.Header.Menu.MoreButton);
         var body = test.Frame.Content.Bounds; var caption = test.Header.Caption.Bounds;
         ui.HandleInput(new(InputKind.PointerMove, caption.X + caption.Width / 2, caption.Y + caption.Height / 2));
-        test.Clock.Advance(499); ui.Update(); Assert.Null(test.Overlays.Popup);
+        test.Clock.Advance(499); ui.Update(); Assert.Null(VisibleTooltip(ui));
         test.Clock.Advance(1); ui.Update();
-        var popup = Assert.IsAssignableFrom<Element>(test.Overlays.Popup);
-        Assert.Same(test.Header, test.Overlays.PopupOwner); Assert.True(test.Header.Menu.MoreButton.IsFocused);
+        var popup = Assert.IsType<Border>(VisibleTooltip(ui));
+        Assert.Null(test.Overlays.Popup); Assert.True(test.Header.Menu.MoreButton.IsFocused);
         Assert.Contains(test.Owner.Files.ScenePath, string.Join("\n", DocumentUiFixture.Tree(popup).OfType<Text>().Select(text => text.Value)));
         Assert.True(popup.Bounds.Y >= test.Frame.DefaultTitleBar!.Bounds.Y + test.Frame.DefaultTitleBar.Bounds.Height);
         Assert.Equal(body, test.Frame.Content.Bounds); Assert.Equal(caption, test.Header.Caption.Bounds);
-        Assert.True(((IWindowHeaderActivity)test.Header).KeepsTitleBarActive);
+        Assert.Equal(1, test.Frame.DefaultTitleBar.OverlayReveal);
         ui.HandleInput(new(InputKind.PointerMove, body.X + body.Width / 2, 400)); test.Clock.Advance(160); ui.Update();
-        Assert.Null(test.Overlays.Popup); Assert.Equal(body, test.Frame.Content.Bounds);
+        Assert.Null(VisibleTooltip(ui)); Assert.Equal(body, test.Frame.Content.Bounds);
     }
 
     [Fact]
@@ -88,11 +90,11 @@ public sealed class EditorOverlayHeaderTests
         var fullText = test.Header.Caption.Value + "\r\nC:\\Scenes\\" +
             string.Concat(Enumerable.Repeat("Мир/🛰️/e\u0301/👩‍💻/", 20)) + "scene.aetherscene";
         Assert.NotEqual(fullText, test.Header.Caption.AccessibleName);
-        test.Header.Caption.TooltipText = fullText; ui.Update();
+        test.Header.Caption.Tooltip = fullText; ui.Update();
         var body = test.Frame.Content.Bounds; var caption = test.Header.Caption.Bounds;
         ui.HandleInput(new(InputKind.PointerMove, caption.X + caption.Width / 2, caption.Y + caption.Height / 2));
         test.Clock.Advance(500); ui.Update();
-        var popup = Assert.IsAssignableFrom<Element>(test.Overlays.Popup);
+        var popup = Assert.IsType<Border>(VisibleTooltip(ui));
         var hint = Assert.Single(DocumentUiFixture.Tree(popup).OfType<Text>());
         Assert.Equal(fullText, hint.Value); Assert.InRange(popup.Bounds.Width, 1f, 574f);
         Assert.True(popup.Bounds.Height > hint.FontSize + 14);

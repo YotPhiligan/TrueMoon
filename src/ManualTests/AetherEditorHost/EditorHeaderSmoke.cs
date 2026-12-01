@@ -1,4 +1,5 @@
 using TrueMoon.Argentis.Input;
+using TrueMoon.Argentis.Layout;
 using TrueMoon.Argentis.Menus;
 using TrueMoon.Argentis.Styling;
 using TrueMoon.Argentis.Windows;
@@ -20,7 +21,7 @@ namespace TrueMoon.ManualTests.AetherEditorHost;
 // Directed input and framebuffer readback affect only this application's UI session.
 internal static partial class EditorHeaderSmoke
 {
-    internal static async Task VerifyAsync(string directory, HostedUiWindow window, UiSession ui, EditorView view, CancellationToken token,
+    internal static async Task VerifyAsync(string directory, HostedUiWindow window, IUiSession ui, EditorView view, CancellationToken token,
         bool verifyNarrow = false)
     {
         var header = view.Header ?? throw new InvalidOperationException("Compact header was not composed.");
@@ -112,7 +113,8 @@ internal static partial class EditorHeaderSmoke
             Require(header.Menu.MoreButton.IsFocused && !header.Menu.IsExpanded && view.Overlays.Popup == null, "Esc did not dismiss and restore focus.");
             Move(ui, header.RunButton);
         }).WaitAsync(token);
-        await UntilAsync(ui, () => ReferenceEquals(view.Overlays.PopupOwner, header) && !ui.NeedsUpdate, token, () => Move(ui, header.RunButton));
+        await UntilAsync(ui, () => UiQaProbe.VisibleTooltip(ui) is Border { Child: Text hint } &&
+            hint.Value.Contains(header.RunButton.AccessibleName) && !ui.NeedsUpdate, token, () => Move(ui, header.RunButton));
         await Capture("header-tooltip.png");
         await ui.InvokeAsync(() => { Move(ui, view.Canvas); ui.HandleInput(new(InputKind.FocusLost)); }).WaitAsync(token);
         await UntilAsync(ui, () => header.Menu.RevealProgress == 0 && view.Overlays.Popup == null && !ui.NeedsUpdate, token);
@@ -225,7 +227,7 @@ internal static partial class EditorHeaderSmoke
         async Task Capture(string name)
         {
             var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            void Presented(UiSession current)
+            void Presented(IUiSession current)
             {
                 if (current.NeedsUpdate) return;
                 window.FramePresented -= Presented;
@@ -241,7 +243,7 @@ internal static partial class EditorHeaderSmoke
         }
     }
     // Only the owned HWND is messaged on its owner thread; the user's cursor, focus and OS settings are untouched.
-    internal static Task NativeCaptionMoveAsync(HostedUiWindow window, UiSession ui, EditorHeaderView header, CancellationToken token)
+    internal static Task NativeCaptionMoveAsync(HostedUiWindow window, IUiSession ui, EditorHeaderView header, CancellationToken token)
     {
         var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         window.PostWindow(host =>
@@ -286,7 +288,7 @@ internal static partial class EditorHeaderSmoke
     [StructLayout(LayoutKind.Sequential)] private struct NativePoint { internal int X, Y; }
     [LibraryImport("user32.dll", SetLastError = true)] private static partial int ClientToScreen(nint window, ref NativePoint point);
     [LibraryImport("user32.dll")] private static partial nint SendMessageW(nint window, uint message, nuint wparam, nint lparam);
-    internal static async Task ClickActionAsync(UiSession ui, EditorView view, string group, string action, CancellationToken token, bool confirmPath = true)
+    internal static async Task ClickActionAsync(IUiSession ui, EditorView view, string group, string action, CancellationToken token, bool confirmPath = true)
     {
         MenuBar menu = null!;
         await ui.InvokeAsync(() =>
@@ -298,18 +300,19 @@ internal static partial class EditorHeaderSmoke
         await UntilAsync(ui, () => menu.RevealProgress == 1 && !ui.NeedsRender, token,
             () => { if (!menu.IsExpanded) ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.F10)); });
         await ui.InvokeAsync(() => Click(ui, menu.Headings[group])).WaitAsync(token);
-        await UntilAsync(ui, () => menu.IsMenuOpen && view.Overlays.Popup!.Children.OfType<MenuItem>().Any(item => item.ActionId == action) && !ui.NeedsRender, token,
-            () => HoldGroup(ui, menu, view.Overlays, group));
-        await ui.InvokeAsync(() =>
+        await UntilAsync(ui, () =>
         {
-            var item = view.Overlays.Popup!.Children.OfType<MenuItem>().Single(row => row.ActionId == action);
+            if (!menu.IsMenuOpen || ui.NeedsRender ||
+                view.Overlays.Popup?.Children.OfType<MenuItem>().SingleOrDefault(row => row.ActionId == action) is not { } item)
+                return false;
             Require(item.IsEnabled && item.Bounds.Width > 0 && item.Bounds.Height > 0, "Menu action is unavailable: " + action);
             Click(ui, item);
-        }).WaitAsync(token);
+            return true;
+        }, token, () => HoldGroup(ui, menu, view.Overlays, group));
         if (confirmPath && (action is "document.Open" or "document.Save" or "document.SaveAs"))
             await ConfirmDocumentPathAsync(ui, view, token);
     }
-    internal static async Task ConfirmDocumentPathAsync(UiSession ui, EditorView view, CancellationToken token)
+    internal static async Task ConfirmDocumentPathAsync(IUiSession ui, EditorView view, CancellationToken token)
     {
         var requested = false;
         await ui.InvokeAsync(() => requested = view.Documents?.DataContext is EditorDocumentViewModel { IsPathPromptOpen: true }).WaitAsync(token);
@@ -319,13 +322,13 @@ internal static partial class EditorHeaderSmoke
     }
     // Native focus changes can legitimately dismiss an owned popup between directed gestures.
     // Retry only opening this group; never repeat an application command.
-    private static void HoldGroup(UiSession ui, MenuBar menu, OverlayHost overlays, string group)
+    private static void HoldGroup(IUiSession ui, MenuBar menu, OverlayHost overlays, string group)
     {
         if (overlays.Popup != null) return;
         if (!menu.IsExpanded) ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.F10));
         if (menu.RevealProgress == 1) Click(ui, menu.Headings[group]);
     }
-    internal static async Task UntilAsync(UiSession ui, Func<bool> condition, CancellationToken token, Action? holdInput = null)
+    internal static async Task UntilAsync(IUiSession ui, Func<bool> condition, CancellationToken token, Action? holdInput = null)
     {
         while (true)
         {
@@ -333,9 +336,9 @@ internal static partial class EditorHeaderSmoke
             if (ready) return; await Task.Delay(10, token);
         }
     }
-    internal static void Move(UiSession ui, Element element) => ui.HandleInput(new(InputKind.PointerMove,
+    internal static void Move(IUiSession ui, Element element) => ui.HandleInput(new(InputKind.PointerMove,
         element.Bounds.X + element.Bounds.Width / 2, element.Bounds.Y + element.Bounds.Height / 2));
-    internal static void Click(UiSession ui, Element element)
+    internal static void Click(IUiSession ui, Element element)
     {
         var bounds = element.Bounds; var x = bounds.X + bounds.Width / 2; var y = bounds.Y + bounds.Height / 2;
         ui.HandleInput(new(InputKind.PointerDown, x, y)); ui.HandleInput(new(InputKind.PointerUp, x, y));

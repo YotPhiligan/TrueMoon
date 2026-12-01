@@ -5,7 +5,6 @@ using TrueMoon.Argentis.Painting;
 using TrueMoon.Argentis.Styling;
 using TrueMoon.Argentis.Views;
 using TrueMoon.Argentis.Windows;
-using TrueMoon.Alloy.Runtime;
 using TrueMoon.Aether.Editor.UI.Documents;
 using TrueMoon.Argentis;
 using System.Collections.ObjectModel;
@@ -24,7 +23,7 @@ public interface IEditorHeaderView : IView<IEditorHeaderViewModel>
 public sealed record EditorHeaderArguments(OverlayHost Overlays, string Title, Action RequestClose);
 
 /// <summary>Retained compact title content, borrowing presentation models and owning controls/subscriptions.</summary>
-public sealed class EditorHeaderView : View<IEditorHeaderViewModel>, IEditorHeaderView, IUiFrameParticipant, IUiInputObserver, IWindowHeaderActivity
+public sealed class EditorHeaderView : View<IEditorHeaderViewModel>, IEditorHeaderView, IUiInputObserver, IWindowHeaderActivity
 {
     private static readonly IUiCommand InactiveCommand = new DelegateUiCommand(static () => { }, static () => false);
     /// <summary>Smallest laid-out header that shows the file group beside the caption; a narrower header keeps those commands in the menu.</summary>
@@ -41,21 +40,6 @@ public sealed class EditorHeaderView : View<IEditorHeaderViewModel>, IEditorHead
     private const float CaptionGap = 10;
     private const float BrandWidth = 28;
 
-    /// <summary>Which action group the laid-out header can show.</summary>
-    private enum HeaderWidth
-    {
-        /// <summary>Only the menu and the simulation actions fit.</summary>
-        Narrow,
-        /// <summary>The file group fits between the caption and the simulation actions.</summary>
-        Wide,
-    }
-
-    private ConditionalContent<HeaderWidth>? _fileGroup;
-    private HeaderWidth _width = HeaderWidth.Wide;
-    private bool _widthPending;
-
-    private readonly OverlayHost _overlays;
-
     /// <summary>Gets the command shared by the Run icon and simulation menu.</summary>
     public IUiCommand RunCommand => DataContext?.RunCommand ?? InactiveCommand;
     /// <summary>Gets shared runtime commands by existing action identity.</summary>
@@ -65,17 +49,13 @@ public sealed class EditorHeaderView : View<IEditorHeaderViewModel>, IEditorHead
     public IReadOnlyDictionary<DocumentCommand, IUiCommand> DocumentCommands =>
         DataContext?.DocumentCommands ?? ReadOnlyDictionary<DocumentCommand, IUiCommand>.Empty;
     /// <inheritdoc />
-    public bool NeedsFrame => _widthPending;
-    /// <inheritdoc />
-    public bool KeepsTitleBarActive => IsAttached &&
-        (this.Menu.IsExpanded || this.Menu.IsMenuOpen || ReferenceEquals(_overlays.PopupOwner, this));
+    public bool KeepsTitleBarActive => IsAttached && (this.Menu.IsExpanded || this.Menu.IsMenuOpen);
 
     /// <summary>Composes a header with a borrowed model and overlay host from the same window.</summary>
     public EditorHeaderView(IEditorHeaderViewModel model, OverlayHost overlays)
     {
         ArgumentNullException.ThrowIfNull(model);
         ArgumentNullException.ThrowIfNull(overlays);
-        _overlays = overlays;
         Content(model, ui => ui.Grid()
             .Configure(grid =>
             {
@@ -98,7 +78,7 @@ public sealed class EditorHeaderView : View<IEditorHeaderViewModel>, IEditorHead
                 ui.Create<CaptionText, string>(DataContext?.Caption ?? "").Fill()
                     .Configure(ObserveCaption)
                     .Element.Named<Text>("Caption")))
-            .Cell(0, 1, ui.Adopt(CreateFileGroup()))
+            .Cell(0, 1, ui.WhenWidthAtLeast(this, WideHeaderWidth, CreateFileActions, () => this.Menu.MoreButton))
             .Cell(0, 2, ui.HStack(
                 Action(ui, static data => data.Run).Named("RunButton"),
                 Action(ui, static data => data.Pause).Named("PauseButton"),
@@ -113,7 +93,7 @@ public sealed class EditorHeaderView : View<IEditorHeaderViewModel>, IEditorHead
             var model = DataContext;
             caption.Value = model?.Caption ?? "";
             caption.AccessibleName = model?.CaptionDescription ?? "";
-            caption.TooltipText = caption.AccessibleName;
+            caption.Tooltip = caption.AccessibleName;
         }
 
         caption.ObservePropertyChanged(this, (_, _) => Synchronize(), Synchronize);
@@ -135,20 +115,12 @@ public sealed class EditorHeaderView : View<IEditorHeaderViewModel>, IEditorHead
             var action = context.DataContext is { } data ? select(data) : null;
             if (action != null) button.Symbol = action.Icon;
             button.AccessibleName = action?.AccessibleLabel ?? "";
-            button.TooltipText = action?.Hint ?? "";
+            button.Tooltip = action?.Hint ?? "";
+            button.DisabledTooltip = action is null ? null : $"{button.Tooltip} · сейчас недоступно";
         }
     }
 
-    /// <summary>Opens the slot that owns the file actions, so a width change swaps one branch for the next.</summary>
-    private ConditionalContent<HeaderWidth> CreateFileGroup() =>
-        _fileGroup = new(_width, CreateFileActions);
-
-    /// <summary>Builds the file group for a wide header, or leaves the slot empty when the header is narrow.</summary>
-    /// <remarks>
-    /// The menu offers these commands at every width, so a narrow header repeats nothing instead of squeezing the
-    /// caption. The branch is built fresh on every state change and disposed by the slot when it is replaced.
-    /// </remarks>
-    private Element? CreateFileActions(HeaderWidth width) => width == HeaderWidth.Narrow ? null :
+    private Element CreateFileActions() =>
         BuildSubtree(ui => ui.HStack(
                 Action(ui, static data => data.Open)
                     .SemanticId("editor.header.open-scene").NamedOptional("OpenButton"),
@@ -162,21 +134,6 @@ public sealed class EditorHeaderView : View<IEditorHeaderViewModel>, IEditorHead
 
     /// <inheritdoc />
     protected override void OnContentPrepared()
-    {
-        ConnectTheme();
-        Own(_overlays.RegisterTooltips(this, EditorHeaderHintView.Factory, static target =>
-            target.TooltipText + (target.IsEffectivelyEnabled ? "" : " · сейчас недоступно")));
-    }
-
-    /// <inheritdoc />
-    protected override void ArrangeCore(Rect area)
-    {
-        base.ArrangeCore(area);
-        // Only mark the decision here; changing the branch or handing off focus waits for AdvanceFrame.
-        _widthPending = LayoutWidth != _width;
-    }
-
-    private void ConnectTheme()
     {
         IEditorHeaderViewModel? subscribed = null;
         Action? handler = null;
@@ -227,39 +184,6 @@ public sealed class EditorHeaderView : View<IEditorHeaderViewModel>, IEditorHead
     /// <inheritdoc />
     public bool PreviewInput(UiInput input, IInputContext context) =>
         Within(this, context.FocusedElement) && DataContext?.TryApplyShortcut(input) == true;
-
-    /// <inheritdoc />
-    public void AdvanceFrame(TimeSpan elapsed, IInputContext context)
-    {
-        if (_widthPending) ObserveWidth(context);
-    }
-    /// <summary>Chooses the action group the laid-out header can show; the caption column absorbs the rest.</summary>
-    /// <remarks>
-    /// The width is read from live bounds only after a completed layout, so a resize never compares the previous frame.
-    /// A branch that is leaving hands its focus to the menu, which kept the same commands at every width.
-    /// </remarks>
-    private void ObserveWidth(IInputContext context)
-    {
-        if (context is UiSession { Viewport.IsEmpty: true })
-        {
-            _widthPending = false;
-            Invalidate(Invalidation.Layout);
-            return;
-        }
-        if (context.HasPendingLayout) return;
-        _widthPending = false;
-        var next = LayoutWidth;
-        if (next == _width) return;
-        if (_fileGroup is { } group)
-        {
-            if (this.FileActions is { } branch && Within(branch, context.FocusedElement))
-                context.TryFocus(this.Menu.MoreButton);
-            group.State = next;
-        }
-        _width = next;
-    }
-
-    private HeaderWidth LayoutWidth => Bounds.Width >= WideHeaderWidth ? HeaderWidth.Wide : HeaderWidth.Narrow;
 
     /// <summary>Whether a live element still hangs under this branch, so a part released with it is not reached.</summary>
     private static bool Within(Element branch, Element? node)

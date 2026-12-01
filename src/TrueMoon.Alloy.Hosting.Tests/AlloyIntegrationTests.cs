@@ -209,7 +209,7 @@ public sealed class AlloyIntegrationTests
     private sealed class CustomBackend : IRenderBackend
     { public IUiRenderSurface CreateSurface(UiRenderTarget target, UiViewport viewport) => throw new Exception("Unexpected native allocation"); }
     private sealed class UnknownFactory : IUiSessionFactory
-    { public UiSession Create(Element root, UiRenderTarget target, UiViewport viewport, IUiClipboard? clipboard = null) => throw new Exception("Unexpected Create"); }
+    { public IUiSession Create(Element root, UiRenderTarget target, UiViewport viewport, IUiClipboard? clipboard = null) => throw new Exception("Unexpected Create"); }
     private sealed class Context : IAppConfigurationContext
     {
         internal readonly List<Action<IServicesRegistrationContext>> Registrations = [];

@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>$(TF)</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <DefineConstants Condition="'$(HostedForm)' == 'true'">$(DefineConstants);HOSTED_FORM</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="FormHost.cs;ConsumerFonts.cs" />
+    <Reference Include="Form" HintPath="$(FormAssembly)" />
+    <PackageReference Include="TrueMoon.Alloy.Rendering.Skia" Version="$(TrueMoonPackageVersion)" />
+    <PackageReference Include="TrueMoon.Alloy.Hosting" Version="$(TrueMoonPackageVersion)" Condition="'$(HostedForm)' == 'true'" />
+    <PackageReference Include="TrueMoon" Version="$(TrueMoonPackageVersion)" Condition="'$(HostedForm)' == 'true'" />
+    <PackageReference Include="TrueMoon.Extensions.DependencyInjection" Version="$(TrueMoonPackageVersion)" Condition="'$(HostedForm)' == 'true'" />
+    <Content Include="Assets/Fonts/*" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

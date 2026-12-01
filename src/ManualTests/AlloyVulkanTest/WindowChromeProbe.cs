@@ -146,7 +146,7 @@ internal static partial class WindowChromeProbe
                     new IconButton(UiSymbol.Maximize, "Maximize") { Width = 40 }.OnClick(commands.Maximize),
                     new IconButton(UiSymbol.Close, "Close") { Width = 40 }.OnClick(commands.Close)) };
             await using var window = new HostedUiWindow(options, sessions, () => root = new Panel { Background = new Color(30, 40, 50) });
-            UiSession? sessionsForInput = null;
+            IUiSession? sessionsForInput = null;
             var rendered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             window.FramePresented += ui =>
             { if (ui.Root is not WindowFrame) throw new InvalidOperationException("Missing composed frame."); sessionsForInput = ui; rendered.TrySetResult(); };
@@ -205,7 +205,7 @@ internal static partial class WindowChromeProbe
                 ValidationMessage = validation ? message => { Interlocked.Increment(ref messages); Console.Error.WriteLine(message); } : null };
             var gallery = new AlloyTest.DefaultStyleGallery();
             await using var window = new HostedUiWindow(options, sessions, () => gallery);
-            var ready = new TaskCompletionSource<UiSession>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var ready = new TaskCompletionSource<IUiSession>(TaskCreationOptions.RunContinuationsAsynchronously);
             window.FramePresented += ui => ready.TrySetResult(ui);
             var closeCalls = 0; var save = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
             var saving = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);

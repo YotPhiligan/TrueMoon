@@ -124,12 +124,17 @@ public sealed partial class OverlayHost : ElementList, IUiInputObserver, IUiFram
         if (_popup == null) return;
         var left = Math.Min(area.Width, PopupInsets.Left); var top = Math.Min(area.Height, PopupInsets.Top);
         area = new(area.X + left, area.Y + top, Math.Max(0, area.Width - left - PopupInsets.Right), Math.Max(0, area.Height - top - PopupInsets.Bottom));
-        var width = Math.Min(area.Width, _popup.DesiredSize.Width); var height = Math.Min(area.Height, _popup.DesiredSize.Height);
-        var x = Math.Clamp(_anchor.X, area.X, Math.Max(area.X, area.X + area.Width - width));
-        var below = _anchor.Y + _anchor.Height;
-        var y = below + height <= area.Y + area.Height ? below : _anchor.Y - height;
+        _popup.Arrange(PlacePopup(area, _anchor, _popup.DesiredSize));
+    }
+
+    internal static Rect PlacePopup(Rect area, Rect anchor, Size desired)
+    {
+        var width = Math.Min(area.Width, desired.Width); var height = Math.Min(area.Height, desired.Height);
+        var x = Math.Clamp(anchor.X, area.X, Math.Max(area.X, area.X + area.Width - width));
+        var below = anchor.Y + anchor.Height;
+        var y = below + height <= area.Y + area.Height ? below : anchor.Y - height;
         y = Math.Clamp(y, area.Y, Math.Max(area.Y, area.Y + area.Height - height));
-        _popup.Arrange(new(x, y, width, height));
+        return new(x, y, width, height);
     }
     /// <inheritdoc />
     public override void Dispose()

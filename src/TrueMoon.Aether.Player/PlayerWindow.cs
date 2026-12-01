@@ -31,7 +31,7 @@ public sealed class PlayerWindow:IStartable,IStoppable,IAsyncDisposable
     private readonly Lock _stopGate=new();
     private Task _loop=Task.CompletedTask,_ack=Task.CompletedTask;
     private Task? _stop;
-    private UiSession? _ui;
+    private IUiSession? _ui;
     private SilkWindowHost? _native;
     private GpuOpenGlContext? _context;
     private Action? _current;
@@ -212,7 +212,7 @@ public sealed class PlayerWindow:IStartable,IStoppable,IAsyncDisposable
         }
         finally { _window.FramePresented -= OnScenarioPresented; }
 
-        void OnScenarioPresented(UiSession ui)
+        void OnScenarioPresented(IUiSession ui)
         {
             if (presented.Task.IsCompleted || expected is not {} drawn ||
                 !ReferenceEquals(drawn, _viewport.Drawn)) return;
@@ -236,7 +236,7 @@ public sealed class PlayerWindow:IStartable,IStoppable,IAsyncDisposable
         catch{image.Dispose();throw;}
         _window.RequestFrame();
     }
-    private void OnPresented(UiSession ui)
+    private void OnPresented(IUiSession ui)
     {
         if(Volatile.Read(ref _closing)!=0)return;
         _ui=ui;

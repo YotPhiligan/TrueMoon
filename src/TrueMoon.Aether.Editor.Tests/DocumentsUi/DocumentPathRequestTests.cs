@@ -130,19 +130,53 @@ public sealed class DocumentPathRequestTests
         Assert.Empty(owner.Store.Reads); Assert.Empty(owner.Store.Writes); Assert.Null(model.Document!.Content);
     }
 
-    [Fact]
-    public void DismissedError_DoesNotHideARepeatedFailureFromANewAcceptedAttempt()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void DismissedError_DoesNotHideARepeatedFailureFromANewAcceptedAttempt(bool refreshWhileSaving)
     {
         using var owner = new DocumentUiFixture(); owner.Run(DocumentCommand.Open, "room.aetherscene");
-        using var model = new EditorDocumentViewModel(owner.Commands); model.Refresh();
-        owner.Store.Write = (_, _, _, _) => Task.FromException<SceneFileStamp>(new IOException("same destination unavailable"));
-        model.Request(DocumentCommand.Save); owner.Complete(); model.Refresh();
-        Assert.True(model.IsToolsVisible); Assert.Contains("same destination unavailable", model.ErrorText);
-        var document = model.Document!.Content; model.CancelPath(); model.Refresh();
-        Assert.False(model.IsToolsVisible); Assert.Same(document, model.Document!.Content);
-        model.Request(DocumentCommand.Save); owner.Complete(); model.Refresh();
-        Assert.True(model.IsToolsVisible); Assert.Contains("same destination unavailable", model.ErrorText);
-        Assert.Equal(2, owner.Store.Writes.Count); Assert.Same(document, model.Document!.Content);
+        using var model = new EditorDocumentViewModel(owner.Commands);
+        var view = new EditorDocumentView(model, new EditorDocumentViewStyle(), compactHeader: true);
+        using var ui = DocumentUiFixture.Ui(view);
+        var document = model.Document!.Content;
+        var failure = new IOException("same destination unavailable");
+        owner.Store.Write = (_, _, _, _) => Task.FromException<SceneFileStamp>(failure);
+        model.Request(DocumentCommand.Save);
+        owner.Complete(); model.Refresh(); ui.Update();
+        Assert.True(view.IsVisible);
+        var message = view.Error.Value;
+        Assert.Contains(failure.Message, message);
+
+        DocumentUiFixture.Click(ui, view.DismissTools);
+        model.Refresh(); ui.Update();
+        Assert.False(view.IsVisible);
+        Assert.Single(owner.Store.Writes);
+
+        if (refreshWhileSaving)
+        {
+            var write = new TaskCompletionSource<SceneFileStamp>(TaskCreationOptions.RunContinuationsAsynchronously);
+            owner.Store.Write = (_, _, _, _) => write.Task;
+            try
+            {
+                model.Request(DocumentCommand.Save);
+                model.Refresh(); ui.Update();
+                Assert.True(model.IsBusy);
+                Assert.False(view.IsVisible);
+            }
+            finally { write.SetException(failure); }
+            owner.Complete();
+        }
+        else
+        {
+            // Both admission and failure happen between presentation snapshots.
+            owner.Run(DocumentCommand.Save);
+        }
+        model.Refresh(); ui.Update();
+        Assert.True(view.IsVisible);
+        Assert.Equal(message, view.Error.Value);
+        Assert.Equal(2, owner.Store.Writes.Count);
+        Assert.Same(document, model.Document!.Content);
     }
 
     [Fact]

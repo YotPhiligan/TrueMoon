@@ -190,20 +190,20 @@ public sealed class ProjectPickerTests
         using var h = new Fixture(); using var model = new EditorDocumentViewModel(h.Commands);
         var tools = new EditorDocumentView(model, new EditorDocumentViewStyle(), compactHeader: true);
         var trigger = new Button("Project"); var content = new VStack().WithChildren(trigger, tools);
-        using var ui = DocumentUiFixture.Ui(content); ui.Update(); ui.Focus(trigger); tools.SynchronizeFocus(ui);
+        using var ui = DocumentUiFixture.Ui(content); ui.Update(); ui.Focus(trigger);
         var tree = DocumentUiFixture.Tree(tools).ToArray(); var field = tools.PathInput;
         model.PathDraft = "scene-draft.aetherscene"; model.ProjectPathDraft = h.Next.Manifest;
-        model.Request(DocumentCommand.OpenProject); ui.Update(); tools.SynchronizeFocus(ui);
+        model.Request(DocumentCommand.OpenProject); ui.Update();
         Assert.True(field.IsFocused); Assert.True(field.IsEnabled); Assert.Equal(h.Next.Manifest, field.Value);
         Assert.Equal("Путь проекта", field.AccessibleName); Assert.Contains(".aetherproj", tools.Title.Value);
         ui.SetTheme(Theme.Light); ui.Update(); Assert.Same(field, tools.PathInput);
-        ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.Escape)); ui.Update(); tools.SynchronizeFocus(ui);
+        ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.Escape)); ui.Update();
         Assert.True(trigger.IsFocused); Assert.Equal(h.Next.Manifest, model.ProjectPathDraft);
         Assert.Equal("scene-draft.aetherscene", model.PathDraft);
         model.Request(DocumentCommand.Open); ui.Update(); Assert.Equal("scene-draft.aetherscene", field.Value);
         model.CancelPath(); h.Metadata.Project = h.NextProject;
-        model.Request(DocumentCommand.OpenProject); ui.Update(); tools.SynchronizeFocus(ui);
-        ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.Enter)); h.Complete(); model.Refresh(); ui.Update(); tools.SynchronizeFocus(ui);
+        model.Request(DocumentCommand.OpenProject); ui.Update();
+        ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.Enter)); h.Complete(); model.Refresh(); ui.Update();
         Assert.Null(model.Document!.Content); Assert.Same(h.NextProject, model.Project!.Project);
         Assert.Equal(tree, DocumentUiFixture.Tree(tools).ToArray()); Assert.True(trigger.IsFocused);
     }
@@ -242,11 +242,11 @@ public sealed class ProjectPickerTests
         header.Menu.OpenGroup("project", ui); ui.Update();
         var item = DocumentUiFixture.Tree(overlays.Popup!).OfType<MenuItem>().Single(row => row.ActionId == "document.OpenProject");
         Assert.Same(header.DocumentCommands[DocumentCommand.OpenProject], item.Command);
-        DocumentUiFixture.Click(ui, item); ui.Update(); tools.SynchronizeFocus(ui);
+        DocumentUiFixture.Click(ui, item); ui.Update();
         Assert.Null(overlays.Popup); Assert.True(tools.PathInput.IsFocused); Assert.Empty(h.Files.Reads);
         h.Metadata.Project = h.NextProject; tools.PathInput.Value = h.Next.Manifest;
         DocumentUiFixture.Click(ui, tools.ConfirmPath); h.Complete();
-        docs.Refresh(); ui.Update(); tools.SynchronizeFocus(ui);
+        docs.Refresh(); ui.Update();
         Assert.Contains("Second project", header.Caption.Value); Assert.Equal(h.Next.Manifest, docs.ProjectPathDraft);
         Assert.Same(h.Projects.Active, docs.Project); Assert.True(header.DocumentCommands[DocumentCommand.CloseProject].CanExecute);
     }

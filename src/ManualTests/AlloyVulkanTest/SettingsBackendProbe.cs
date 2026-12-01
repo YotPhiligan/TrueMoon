@@ -60,7 +60,7 @@ internal static class SettingsBackendProbe
             Renderer = gl.GetStringS(StringName.Renderer), Version = gl.GetStringS(StringName.Version) });
     }
 
-    private static Result Exercise(IRenderBackend backend, UiRenderTarget target, UiViewport viewport, Func<UiSession, byte[]> read,
+    private static Result Exercise(IRenderBackend backend, UiRenderTarget target, UiViewport viewport, Func<IUiSession, byte[]> read,
         SettingsGoldenProbe? golden, string backendName)
     {
         var model = new SettingsModel { UseSquareOpaqueAppearance = golden != null }; var view = new View1(model); var script = new SettingsFormSmoke();

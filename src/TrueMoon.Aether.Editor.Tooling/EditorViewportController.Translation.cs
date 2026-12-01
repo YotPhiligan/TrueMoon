@@ -54,7 +54,7 @@ public sealed partial class EditorViewportController
         if (Ready() is not { } current || current.State != receipt.State || current.LayoutRevision != receipt.LayoutRevision ||
             selection != _workspace.SelectionRevision || !_model.CanTranslateViewport) return true;
         _translationTarget = target; _translationDrag = drag; _translationPosition = target!.Original; _translationDelta = default;
-        _gesture = Gesture.Translate; _start = receipt; _viewport = _ui!.Viewport; _selection = selection; _capture = context;
+        _gesture = Gesture.Translate; _start = receipt; _viewport = _geometry!.Viewport; _selection = selection; _capture = context;
         _workspace.ViewportGestureOwner = ViewId;
         try { context.Capture(_view.Canvas); _view.Canvas.Invalidate(); }
         catch { End(false); throw; }
@@ -85,7 +85,7 @@ public sealed partial class EditorViewportController
             var target = _translationTarget!; var position = _translationPosition; var receipt = _start!;
             var selection = _selection; var viewport = _viewport;
             End(false); // Release before callbacks, then repeat every semantic admission fence.
-            if (valid && _ui?.Viewport == viewport && _workspace.SelectionRevision == selection &&
+            if (valid && _geometry?.Viewport == viewport && _workspace.SelectionRevision == selection &&
                 ReferenceEquals(_workspace.Document?.Document, target.Document) && _model.CanTranslateViewport &&
                 Ready() is { } current && current.State == receipt.State && current.LayoutRevision == receipt.LayoutRevision)
                 _model.CommitViewportTranslation(target, position);

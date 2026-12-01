@@ -26,6 +26,8 @@ public abstract class Element : PropertiesBase, IElement, IDisposable
     internal void BeginTreeLock() => _treeLockDepth++;
     internal void EndTreeLock() => _treeLockDepth--;
     internal Element? PresentationRootForAttach { private get; set; }
+    // Session-owned, paint-only hint on the root or window client layer.
+    internal Element? PointerHintVisual { get; set; }
     private Style? _style;
     private Style? _viewStyle;
     private HashSet<object>? _viewStyleRoles;
@@ -165,8 +167,16 @@ public abstract class Element : PropertiesBase, IElement, IDisposable
     /// <summary>Semantic name for icon-only controls and future accessibility adapters.</summary>
     [FluentSetter]
     public string AccessibleName { get => Get(UiProperties.AccessibleName); set => Set(UiProperties.AccessibleName, value); }
-    /// <summary>Pointer hint text for an overlay's registered tooltip scope.</summary>
-    public string TooltipText { get => Get(UiProperties.TooltipText); set => Set(UiProperties.TooltipText, value); }
+    /// <summary>Pointer hint shown by the session after the theme's hover delay.</summary>
+    public string Tooltip { get => Get(UiProperties.Tooltip); set => Set(UiProperties.Tooltip, value); }
+    /// <summary>Optional explanation for a disabled control. Null uses its ordinary tooltip.</summary>
+    public string? DisabledTooltip { get => Get(UiProperties.DisabledTooltip); set => Set(UiProperties.DisabledTooltip, value); }
+    /// <inheritdoc cref="UiProperties.TooltipContext"/>
+    public object? TooltipContext { get => Get(UiProperties.TooltipContext); set => Set(UiProperties.TooltipContext, value); }
+    internal string EffectiveTooltip => DisabledTooltip is { } disabled && !IsEffectivelyEnabled ? disabled : Tooltip;
+    /// <inheritdoc cref="Tooltip"/>
+    [Obsolete("Use Tooltip instead.")]
+    public string TooltipText { get => Tooltip; set => Tooltip = value; }
     /// <summary>Explicit stable target identity for semantic snapshots in the owning UI session.</summary>
     public string? SemanticId { get => Get(UiProperties.SemanticId); set => Set(UiProperties.SemanticId, value); }
     /// <summary>Effective corner radius.</summary>
@@ -210,6 +220,9 @@ public abstract class Element : PropertiesBase, IElement, IDisposable
     /// <summary>Raised after the entire subtree attachment changes. Queue follow-up tree mutations through the host.</summary>
     public event Action? AttachmentChanged;
 
+    internal bool HasArrangedBounds => _arrangeValid;
+    internal event Action<float>? WidthArranged;
+
     /// <summary>Gets a local, element-styled, view-styled, themed, or default value in that order.</summary>
     public T Get<T>(UiProperty<T> property)
     {
@@ -221,6 +234,7 @@ public abstract class Element : PropertiesBase, IElement, IDisposable
         if (SupportsValidationIcon && Parent?.SharesValidationWithEditors == true &&
             (ReferenceEquals(property, UiProperties.HasError) || ReferenceEquals(property, UiProperties.ErrorMessage)))
             return Parent.Get(property);
+        if (ReferenceEquals(property, UiProperties.TooltipContext) && Parent != null) return Parent.Get(property);
         if (ReferenceEquals(property, UiProperties.Background)) return (T)(object)ThemeBackground;
         if (ReferenceEquals(property, UiProperties.Backdrop)) return (T)(object?)ThemeBackdrop!;
         if (ReferenceEquals(property, UiProperties.Shadow)) return (T)(object?)ThemeShadow!;
@@ -666,6 +680,7 @@ public abstract class Element : PropertiesBase, IElement, IDisposable
         Bounds = new Rect(area.X + Align(area.Width - width, HorizontalAlignment), area.Y + Align(area.Height - height, VerticalAlignment), width, height);
         ArrangeCore(Bounds.Deflate(Padding));
         _arrangedFor = slot; _arrangeValid = true;
+        WidthArranged?.Invoke(width);
     }
     private static float Align(float extra, LayoutAlignment alignment) => alignment switch { LayoutAlignment.Center => extra / 2, LayoutAlignment.End => extra, _ => 0 };
     // A bounded layout pass can remeasure its descendants without scheduling another UI frame.

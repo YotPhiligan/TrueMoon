@@ -93,7 +93,7 @@ public sealed class RuntimeEditorSession : IStoppable, IAsyncDisposable
     }
 
     /// <summary>Called by an embedded or standard host on the UI owner, after actual presentation.</summary>
-    public void Present(UiSession ui, IEditorView view)
+    public void Present(IUiSession ui, IEditorView view)
     {
         ArgumentNullException.ThrowIfNull(ui); ArgumentNullException.ThrowIfNull(view);
         if (view is not TrueMoon.Argentis.Views.View visual) throw new ArgumentException("Expected an Argentis View.", nameof(view));

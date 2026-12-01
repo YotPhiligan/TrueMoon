@@ -14,8 +14,6 @@ public sealed class EditorInspectorViewStyle : IViewStyle<EditorInspectorView>
     internal const float MaterialListMaxHeight = 134;
     internal static Style MaterialRowAction { get; } = new Style().With(UiProperties.FontSize, ActionFontSize)
         .With(UiProperties.Height, ActionHeight).With(UiProperties.Padding, ActionPadding);
-    internal static Style HintBorder { get; } = new Style().With(UiProperties.Padding, new Thickness(7)).With(UiProperties.BorderWidth, 1f);
-    internal static Style HintText { get; } = new Style().With(UiProperties.FontSize, 12f);
     /// <inheritdoc />
     public void Configure(IViewStyleBuilder<EditorInspectorView> styles)
     {

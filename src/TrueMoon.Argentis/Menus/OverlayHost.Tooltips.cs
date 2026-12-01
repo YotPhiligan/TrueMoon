@@ -11,7 +11,7 @@ public sealed partial class OverlayHost
     private string? _shownTooltipText;
     private bool _shownTooltipEnabled;
 
-    /// <summary>Shows pointer hints for elements with <see cref="Element.TooltipText"/> in the supplied scope.</summary>
+    /// <summary>Shows pointer hints for elements with <see cref="Element.Tooltip"/> in the supplied scope.</summary>
     /// <param name="scope">Borrowed owner in the same UI tree. The scope may contain disabled hint targets.</param>
     /// <param name="factory">Creates an unparented popup. The overlay owns a successfully adopted popup.</param>
     /// <param name="formatText">Optional text transformation, for example an explanation for a disabled action.</param>
@@ -53,10 +53,10 @@ public sealed partial class OverlayHost
         var layoutPending = context.HasPendingLayout;
         if (!layoutPending && !TooltipIsCurrent()) { CancelTooltip(); return; }
         if (!_hoverTooltip.Advance(elapsed, layoutPending) || Popup != null) return;
-        var text = scope.FormatText?.Invoke(target) ?? target.TooltipText;
+        var text = scope.FormatText?.Invoke(target) ?? target.EffectiveTooltip;
         var popup = scope.Factory.Create(text) ?? throw new InvalidOperationException("Tooltip factory returned null.");
         _tooltipPopup = popup;
-        _shownTooltipText = target.TooltipText;
+        _shownTooltipText = target.EffectiveTooltip;
         _shownTooltipEnabled = target.IsEffectivelyEnabled;
         try { Open(scope.Owner, popup, target.Bounds, context, tooltip: true); }
         catch (Exception original)
@@ -72,7 +72,7 @@ public sealed partial class OverlayHost
     {
         var (scope, target) = TooltipAt(_hoverTooltip.X, _hoverTooltip.Y);
         return ReferenceEquals(scope, _tooltipScope) && _hoverTooltip.IsCurrent(target) &&
-            (_tooltipPopup == null || target is not null && target.TooltipText == _shownTooltipText &&
+            (_tooltipPopup == null || target is not null && target.EffectiveTooltip == _shownTooltipText &&
                 target.IsEffectivelyEnabled == _shownTooltipEnabled);
     }
 
@@ -98,17 +98,26 @@ public sealed partial class OverlayHost
         }
     }
 
-    private static Element? TooltipIn(Element node, float x, float y)
+    internal bool HandlesTooltip(Element target)
     {
-        if (!node.IsVisible || node.IsDisposed || !node.Bounds.Contains(x, y)) return null;
+        if (Popup != null) return true;
+        foreach (var scope in _tooltipScopes)
+            for (Element? node = target; node != null; node = node.Parent)
+                if (ReferenceEquals(node, scope.Owner)) return true;
+        return false;
+    }
+
+    internal static Element? TooltipIn(Element node, float x, float y)
+    {
+        if (!node.IsAttached || !node.IsVisible || node.IsInputBlocked || node.IsDisposed || !node.Bounds.Contains(x, y)) return null;
         if (node.ChildClipBounds.Contains(x, y))
             for (var i = node.Children.Count - 1; i >= 0; i--)
             {
                 var child = node.Children[i];
                 if (child.IsVisible && child.Bounds.Contains(x, y))
-                    return TooltipIn(child, x, y) ?? (node.TooltipText.Length == 0 ? null : node);
+                    return TooltipIn(child, x, y) ?? (node.EffectiveTooltip.Length == 0 ? null : node);
             }
-        return node.TooltipText.Length == 0 ? null : node;
+        return node.EffectiveTooltip.Length == 0 ? null : node;
     }
 
     private void CancelTooltip()

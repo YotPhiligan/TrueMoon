@@ -35,6 +35,14 @@ public static class UiTreeRenderer
             else DrawSurface(node, context, overBackdrop, presenters);
         }
         finally { context.Restore(); }
+        if (node.PointerHintVisual is not { } hint) return;
+        context.Save();
+        try
+        {
+            if (node.Parent != null) context.Clip(node.Bounds);
+            DrawNode(hint, context, false, presenters);
+        }
+        finally { context.Restore(); }
     }
 
     private static void DrawSurface(Element node, IDrawingContext context, bool overBackdrop, UiPresenters presenters)

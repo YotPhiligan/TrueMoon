@@ -23,7 +23,7 @@ namespace TrueMoon.ManualTests.AetherEditorHost;
 // Directed input targets only this application's tree. No global pointer/keyboard or Windows settings changes.
 internal static class EditorSmoke
 {
-    internal static async Task RunAsync(string directory, HostedUiWindow window, UiSession ui, EditorView view,
+    internal static async Task RunAsync(string directory, HostedUiWindow window, IUiSession ui, EditorView view,
         EditorWorkspace workspace, EditorCommands commands, AetherHost engine, NativeRuntimeFactory factory)
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(3)); var token = timeout.Token;
@@ -76,7 +76,7 @@ internal static class EditorSmoke
         async Task Capture(string name)
         {
             var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            void Presented(UiSession current)
+            void Presented(IUiSession current)
             {
                 if (current.NeedsUpdate || view.Canvas.DrawnFrame is not { } frame || !ReferenceEquals(engine.Frames.Presentation, frame.Presentation)) return;
                 window.FramePresented -= Presented;

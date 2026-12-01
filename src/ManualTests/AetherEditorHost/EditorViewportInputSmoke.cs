@@ -21,17 +21,18 @@ using TrueMoon.Argentis;
 
 namespace TrueMoon.ManualTests.AetherEditorHost;
 
-// Directed UiSession input on a real native/GPU window. Physical host input is a separate ED5a.4 gate.
+// Directed IUiSession input on a real native/GPU window. Physical host input is a separate ED5a.4 gate.
 internal static class EditorViewportInputSmoke
 {
-    internal static async Task RunAsync(string directory,HostedUiWindow window,UiSession ui,EditorView view,EditorWorkspace workspace,
+    internal static async Task RunAsync(string directory,HostedUiWindow window,IUiSession ui,EditorView view,EditorWorkspace workspace,
         EditorDocumentCommands commands,SceneDocumentSession document,AetherHost engine,NativeRuntimeFactory runtime,EditorSession editor,
         EditorPreview coordinator,EditorViewportState state)
     {
         using var deadline=new CancellationTokenSource(TimeSpan.FromMinutes(2));var token=deadline.Token;
         await ui.InvokeAsync(()=>Require(commands.Execute(DocumentCommand.Open,"Transform.aetherscene"),"Open rejected."));
         await commands.Pending.WaitAsync(token);if(commands.Read().Error is {} error)throw error;
-        await ui.InvokeAsync(()=>{editor.Present(ui,view);Require(coordinator.Show(document.Read().Content!.Resolved),"Show rejected.");});
+        await EditorHeaderSmoke.UntilAsync(ui, () => view.Inspector!.DataContext.CanPreview, token);
+        await ui.InvokeAsync(() => view.Inspector!.DataContext.ShowPreview());
         await coordinator.Pending.WaitAsync(token);if(coordinator.Read().Error is {} showError)throw showError;
         var original=document.Read().Content!;var epoch=document.Read().OpeningId;
         var pid=engine.Supervisor.Status.ProcessId;var generation=engine.Supervisor.Status.Identity!.Generation;
@@ -86,7 +87,7 @@ internal static class EditorViewportInputSmoke
         async Task Capture(string name)
         {
             var done=new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            void Presented(UiSession current)
+            void Presented(IUiSession current)
             {
                 var receipt=editor.ReadPresentedView(view);if(current.NeedsUpdate||receipt?.State.Camera!=state.Camera||!engine.Preview.IsCurrent(receipt))return;
                 window.FramePresented-=Presented;

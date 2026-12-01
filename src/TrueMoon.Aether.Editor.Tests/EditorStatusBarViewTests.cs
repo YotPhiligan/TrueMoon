@@ -17,6 +17,7 @@ using TrueMoon.Alloy.Runtime;
 using TrueMoon.Argentis;
 using TrueMoon.Dependencies;
 using Xunit;
+using static TrueMoon.ManualTests.AetherEditorHost.UiQaProbe;
 
 namespace TrueMoon.Aether.Editor.Tests;
 
@@ -209,6 +210,31 @@ public sealed class EditorStatusBarViewTests
         Assert.Equal(new[] { EditorCommand.Cancel }, test.Source.RuntimeCalls.ToArray());
         test.Source.Refresh(SessionState.Stopped); ui.Update();
         Assert.False(test.View.CancelButton.IsVisible); Assert.False(test.View.CancelButton.IsEnabled);
+    }
+
+    [Fact]
+    public void CancelTooltipKeepsFocusAndYieldsToStatusDetails()
+    {
+        using var test = new StatusFixture();
+        using var ui = test.Ui();
+        ui.SetTheme(Theme.Dark with { TooltipDelay = TimeSpan.Zero });
+        test.Source.Model.Refresh(new(SessionState.Stopped), EditorWorkspaceTests.Status(GameEditorOperation.Build, false));
+        test.Settle(ui);
+        ui.Focus(test.BodyButton);
+        var cancel = test.View.CancelButton;
+        var hover = new UiInput(InputKind.PointerMove, cancel.Bounds.X + 3, cancel.Bounds.Y + 3);
+        ui.HandleInput(hover); test.Settle(ui);
+        var hint = Assert.IsType<Border>(VisibleTooltip(ui));
+        Assert.Equal("Отменить текущую операцию", Assert.IsType<Text>(hint.Child).Value);
+        Assert.Same(test.BodyButton, ui.FocusedElement);
+
+        DocumentUiFixture.Click(ui, test.View.DetailsButton); test.Settle(ui);
+        var popup = Assert.IsType<EditorStatusPopupView>(test.Overlays.Popup);
+        var focus = ui.FocusedElement;
+        Assert.NotNull(focus);
+        ui.HandleInput(hover); test.Settle(ui);
+        Assert.Null(VisibleTooltip(ui)); Assert.Same(popup, test.Overlays.Popup);
+        Assert.Same(focus, ui.FocusedElement);
     }
 
     [Fact]

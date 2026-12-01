@@ -21,7 +21,7 @@ internal static class EditorVisualStatesSmoke
     private const string Invalid = "Введите конечное число с точкой";
     private static readonly string LongDraft = new string('0', 80) + "12.5";
 
-    internal static async Task RunNativeAsync(string directory, HostedUiWindow window, UiSession ui, EditorView view,
+    internal static async Task RunNativeAsync(string directory, HostedUiWindow window, IUiSession ui, EditorView view,
         Func<int> undoCount, CancellationToken token)
     {
         var inspector = view.Inspector ?? throw new InvalidOperationException("Inspector is missing.");
@@ -59,10 +59,10 @@ internal static class EditorVisualStatesSmoke
             });
         }
 
-        async Task NextFrame(Func<UiSession, bool> step)
+        async Task NextFrame(Func<IUiSession, bool> step)
         {
             var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            void Presented(UiSession current)
+            void Presented(IUiSession current)
             {
                 if (current.NeedsUpdate) return;
                 try
@@ -79,7 +79,7 @@ internal static class EditorVisualStatesSmoke
         }
     }
 
-    internal static Task RunRasterAsync(UiSession ui, EditorInspectorView inspector, Theme theme, string name, string directory) =>
+    internal static Task RunRasterAsync(IUiSession ui, EditorInspectorView inspector, Theme theme, string name, string directory) =>
         RunAsync(ui, inspector, theme, name, "raster", directory, requireWrap: true, (act, inspect) =>
         {
             act();
@@ -89,7 +89,7 @@ internal static class EditorVisualStatesSmoke
             return Task.CompletedTask;
         });
 
-    private static async Task RunAsync(UiSession ui, EditorInspectorView inspector, Theme theme, string themeName, string backend,
+    private static async Task RunAsync(IUiSession ui, EditorInspectorView inspector, Theme theme, string themeName, string backend,
         string directory, bool requireWrap, Func<Action, Action<SKImage>, Task> frame)
     {
         Directory.CreateDirectory(directory);

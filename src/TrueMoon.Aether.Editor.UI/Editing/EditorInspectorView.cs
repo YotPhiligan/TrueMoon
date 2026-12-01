@@ -1,7 +1,6 @@
 using TrueMoon.Argentis.Editors;
 using TrueMoon.Argentis.Input;
 using TrueMoon.Argentis.Layout;
-using TrueMoon.Argentis.Menus;
 using TrueMoon.Argentis.Painting;
 using TrueMoon.Argentis.Styling;
 using TrueMoon.Argentis.Views;
@@ -88,9 +87,6 @@ public sealed partial class EditorInspectorView : View<IEditorInspectorViewModel
     public IReadOnlyDictionary<ComponentId, TransformEditor> TransformEditors =>
         Sections().Where(section => section.Transform != null)
             .ToDictionary(section => section.Address, section => section.Transform!);
-    private DelayedHoverHint _hint;
-    private OverlayHost? _hintHost;
-    private readonly List<Element> _hintAncestors = [];
     /// <summary>Gets retained component parts.</summary>
     public IReadOnlyDictionary<ComponentId, InspectorComponentControls> Components =>
         Sections().ToDictionary(section => section.Address, section => section.Controls);
@@ -107,7 +103,7 @@ public sealed partial class EditorInspectorView : View<IEditorInspectorViewModel
         : this.RemovedPart.Items.OfType<RestoreRow>().ToDictionary(row => row.Address, row => (Button)row.Restore);
     /// <inheritdoc />
     public bool NeedsFrame => (_focusBeforeContextChange != null || _assetFocusBeforeContextChange != null) && !_tree.IsPending ||
-        _requestMaterialFocus || _hint.IsPending || _hint.Target != null && !HintIsCurrent();
+        _requestMaterialFocus;
 
     /// <summary>Builds a parent-owned inspector on the UI owner thread.</summary>
     /// <param name="model">Borrowed presentation.</param><param name="style">Borrowed scoped appearance.</param>
@@ -130,7 +126,9 @@ public sealed partial class EditorInspectorView : View<IEditorInspectorViewModel
         ArgumentNullException.ThrowIfNull(model);
         _tree = new(this, InspectorUpdate.None, static (left, right) => left | right, Synchronize);
         SemanticId = "editor.inspector";
-        Content(model, ui => ui.ScrollViewer().Named("ScrollPart").Content(
+        Content(model, ui => ui.ScrollViewer().Named("ScrollPart")
+            .Bind(UiProperties.TooltipContext, model => model.Selection, static selection => selection)
+            .Content(
             ui.VStack(
                 ui.Text().Named("EmptyPart")
                     .BindText(model => model.Selection, InspectorSelectionText.Describe)
@@ -198,7 +196,7 @@ public sealed partial class EditorInspectorView : View<IEditorInspectorViewModel
         // Bindings can switch immediately. Structural changes wait for the attachment-scoped queue.
         var model = DataContext;
         var rebind = IsAttached && !ReferenceEquals(_boundContext, model);
-        RequestInspectorUpdate(InspectorUpdate.All | InspectorUpdate.CloseHint, rebind);
+        RequestInspectorUpdate(InspectorUpdate.All, rebind);
         if (rebind)
         {
             var components = model?.Components.ToDictionary(component => component.Id);
@@ -216,7 +214,7 @@ public sealed partial class EditorInspectorView : View<IEditorInspectorViewModel
     {
         var update = change.PropertyName switch
         {
-            null or "" => InspectorUpdate.All | InspectorUpdate.CloseHint,
+            null or "" => InspectorUpdate.All,
             nameof(IEditorInspectorViewModel.Components) or nameof(IEditorInspectorViewModel.AddableTypes) or
                 nameof(IEditorInspectorViewModel.RemovedComponents) => InspectorUpdate.All,
             nameof(IEditorInspectorViewModel.CanChangeComponents) or nameof(IEditorInspectorViewModel.HasDraft) or
@@ -226,7 +224,6 @@ public sealed partial class EditorInspectorView : View<IEditorInspectorViewModel
             nameof(IEditorInspectorViewModel.Materials) => InspectorUpdate.Materials,
             nameof(IEditorInspectorViewModel.Textures) => InspectorUpdate.Textures,
             nameof(IEditorInspectorViewModel.Meshes) => InspectorUpdate.Meshes,
-            nameof(IEditorInspectorViewModel.HasSelection) => InspectorUpdate.CloseHint,
             _ => InspectorUpdate.None
         };
         RequestInspectorUpdate(update);
@@ -235,7 +232,6 @@ public sealed partial class EditorInspectorView : View<IEditorInspectorViewModel
     private void Synchronize(InspectorUpdate update)
     {
         VerifyAccess();
-        if ((update & InspectorUpdate.CloseHint) != 0) CloseHint();
 
         var model = DataContext;
         if (!IsAttached) _boundContext = model;
@@ -727,23 +723,6 @@ public sealed partial class EditorInspectorView : View<IEditorInspectorViewModel
             _focusBeforeContextChange = null;
             _assetFocusBeforeContextChange = null;
         }
-        if (input.Kind == InputKind.PointerMove && !NumericEditors().Any(box => box.IsDragging))
-        {
-            var hint = IconAt(this, input.X, input.Y);
-            if (!ReferenceEquals(hint, _hint.Target))
-            {
-                CloseHint();
-                if (hint != null && FindOverlay() is { Popup: null } host)
-                {
-                    _hint.Start(hint, input.X, input.Y, TimeSpan.FromMilliseconds(500));
-                    _hintHost = host;
-                    host.Closed += HintClosed;
-                    for (Element? node = this; node != null; node = node.Parent)
-                    { _hintAncestors.Add(node); node.PropertyChanged += HintAncestorChanged; }
-                }
-            }
-        }
-        else if (input.Kind is InputKind.PointerDown or InputKind.KeyDown or InputKind.FocusLost or InputKind.Wheel) CloseHint();
         if (PreviewMaterialTextInput(input, context)) return true;
         if (input.Kind != InputKind.KeyDown || !(input.Control && input.Key == UiKey.Enter || input.Key == UiKey.Escape))
             return false;
@@ -761,43 +740,6 @@ public sealed partial class EditorInspectorView : View<IEditorInspectorViewModel
         }
         RestoreAssetFocus(context);
         FocusRequestedMaterial(context);
-        if (_hint.Target is not { } target) return;
-        var layoutPending = context.HasPendingLayout;
-        if (!layoutPending && !HintIsCurrent()) { CloseHint(); return; }
-        if (!_hint.Advance(elapsed, layoutPending)) return;
-        if (_hintHost!.Popup != null) { CloseHint(); return; }
-        var popup = new HintSurface { Style = EditorInspectorViewStyle.HintBorder }.Content(
-            new Text(target.AccessibleName + (target.IsEffectivelyEnabled ? "" : " · сейчас недоступно")) { Style = EditorInspectorViewStyle.HintText });
-        try { _hintHost.Open(this, popup, target.Bounds, context, tooltip: true); }
-        catch { if (popup.Parent == null && !popup.IsDisposed) popup.Dispose(); throw; }
-    }
-    private bool HintIsCurrent() => ReferenceEquals(FindOverlay(), _hintHost) &&
-        _hint.IsCurrent(IconAt(this, _hint.X, _hint.Y));
-    private OverlayHost? FindOverlay()
-    { for (var node = Parent; node != null; node = node.Parent) if (node is OverlayHost host) return host; return null; }
-    private static IconButton? IconAt(Element node, float x, float y)
-    {
-        if (!node.IsVisible || node.IsDisposed || !node.Bounds.Contains(x, y)) return null;
-        if (node is IconButton icon) return icon;
-        if (!node.ChildClipBounds.Contains(x, y)) return null;
-        for (var i = node.Children.Count - 1; i >= 0; i--)
-            if (IconAt(node.Children[i], x, y) is { } found) return found;
-        return null;
-    }
-    private void CloseHint()
-    {
-        var host = _hintHost;
-        ForgetHint();
-        if (host is { IsDisposed: false } && ReferenceEquals(host.PopupOwner, this)) host.Close(false);
-    }
-    private void HintAncestorChanged(Element sender, object property)
-    { if (ReferenceEquals(property, UiProperties.Visible) || ReferenceEquals(property, UiProperties.Enabled)) CloseHint(); }
-    private void HintClosed() => ForgetHint();
-    private void ForgetHint()
-    {
-        if (_hintHost != null) _hintHost.Closed -= HintClosed;
-        foreach (var node in _hintAncestors) node.PropertyChanged -= HintAncestorChanged;
-        _hintAncestors.Clear(); _hint.Reset(); _hintHost = null;
     }
     private void Attachment()
     {
@@ -808,13 +750,20 @@ public sealed partial class EditorInspectorView : View<IEditorInspectorViewModel
         _focusMaterialModel = null;
         _materialInputField = null;
         _clearMaterialInputQueued = false;
-        ForgetHint();
     }
     internal static IconButton Action(UiSymbol symbol, string name)
         => ConfigureAction(new IconButton(symbol, name));
+    internal static void SetActionName(Button button, string name)
+    {
+        button.AccessibleName = name;
+        button.Tooltip = name;
+        button.DisabledTooltip = UnavailableAction(name);
+    }
+    internal static string UnavailableAction(string name) => name + " · сейчас недоступно";
     internal static IconButton ConfigureAction(IconButton button)
     {
         button.Clear(UiProperties.Width); button.Clear(UiProperties.Height); button.Clear(UiProperties.Padding);
+        SetActionName(button, button.AccessibleName);
         return button.WithRole(ActionRole).WithRole(IconRole);
     }
     /// <inheritdoc />
@@ -822,7 +771,7 @@ public sealed partial class EditorInspectorView : View<IEditorInspectorViewModel
     {
         if (IsDisposed) return;
         AttachmentChanged -= Attachment;
-        ForgetHint(); base.Dispose();
+        base.Dispose();
     }
 
     [Flags]
@@ -832,7 +781,6 @@ public sealed partial class EditorInspectorView : View<IEditorInspectorViewModel
         Structure = 1,
         EditorState = 2,
         RenderAssets = 4,
-        CloseHint = 8,
         Materials = 16,
         Textures = 32,
         Meshes = 64,
@@ -872,7 +820,7 @@ public sealed partial class EditorInspectorView : View<IEditorInspectorViewModel
         internal void Present(InspectorRemovedComponent removed, bool enabled)
         {
             Removed = removed;
-            Restore.AccessibleName = RestoreName(removed);
+            SetActionName(Restore, RestoreName(removed));
             Title.Value = removed.Title;
             Restore.IsEnabled = enabled;
         }
@@ -940,8 +888,8 @@ public sealed partial class EditorInspectorView : View<IEditorInspectorViewModel
             Header.AccessibleName = component.Title + " · свернуть или раскрыть";
             Metadata.Value = component.SourceText + " · v" + component.SchemaVersion + " · " + component.Id.Value.ToString("D")[..8];
             Metadata.AccessibleName = $"Type {component.TypeId.Value:D}; component {component.Id.Value:D}; schema {component.SchemaVersion}";
-            Details.AccessibleName = DetailsName(component);
-            Remove.AccessibleName = RemoveName(component);
+            SetActionName(Details, DetailsName(component));
+            SetActionName(Remove, RemoveName(component));
         }
         private static string DetailsName(InspectorComponent component) => "Сведения и сброс значений · " + component.Title;
         private static string RemoveName(InspectorComponent component) => "Удалить компонент " + component.Title;
@@ -969,10 +917,6 @@ public sealed partial class EditorInspectorView : View<IEditorInspectorViewModel
 
 
 
-    private sealed class HintSurface : Border
-    {
-        protected override Color ThemeBackground => Theme.Control;
-    }
 
     internal sealed class ComponentHeader : Button
     {

@@ -14,6 +14,17 @@ namespace TrueMoon.Argentis.Views;
 /// <summary>Fluent composition and contextual bindings for deferred view content.</summary>
 public static class UiBuildExtensions
 {
+    /// <summary>Shows an owned branch when the arranged width of its container reaches the minimum.
+    /// If hiding the branch removes keyboard focus, the supplied fallback receives focus.</summary>
+    public static UiControl<ContentControl, TData> WhenWidthAtLeast<TData>(this IUiBuildContext<TData> ui,
+        Element container, float minimumWidth, Func<Element> content, Func<Element?>? focusFallback = null)
+    {
+        ArgumentNullException.ThrowIfNull(container);
+        ArgumentNullException.ThrowIfNull(content);
+        if (!float.IsFinite(minimumWidth) || minimumWidth < 0) throw new ArgumentOutOfRangeException(nameof(minimumWidth));
+        return ui.Adopt<ContentControl>(new WidthConditionalContent(container, minimumWidth, content, focusFallback));
+    }
+
     extension<TData>(IUiBuildContext<TData> ui)
     {
         /// <summary>Creates a text label through the registered factory.</summary>
@@ -164,7 +175,28 @@ public static class UiBuildExtensions
         }
 
         /// <summary>Sets the pointer hint independently of the accessible name.</summary>
-        public UiControl<TControl, TData> TooltipText(string value) => control.SetValue(UiProperties.TooltipText, value);
+        public UiControl<TControl, TData> Tooltip(string value) => control.SetValue(UiProperties.Tooltip, value);
+
+        /// <summary>While this dialog is visible, focus its initial control, cycle Tab within it and invoke cancel on Escape.
+        /// When it closes, restore the previous control or the optional fallback if it is still available.</summary>
+        public UiControl<TControl, TData> WithDialogFocus(Func<Element?> initialFocus, Action cancel, Func<Element?>? returnFallback = null)
+        {
+            ArgumentNullException.ThrowIfNull(initialFocus);
+            ArgumentNullException.ThrowIfNull(cancel);
+            return control.SetValue(DialogFocus.Property, new DialogFocus(initialFocus, cancel, returnFallback));
+        }
+
+        /// <summary>Focus a modeless prompt's target while the prompt and target are available.
+        /// Hiding the prompt restores its invoker. Tab and Escape keep their ordinary routing.</summary>
+        public UiControl<TControl, TData> WithFocusOnShow(Func<Element?> initialFocus)
+        {
+            ArgumentNullException.ThrowIfNull(initialFocus);
+            return control.SetValue(DialogFocus.Property, new DialogFocus(initialFocus, null, null));
+        }
+
+        /// <inheritdoc cref="Tooltip(string)"/>
+        [Obsolete("Use Tooltip instead.")]
+        public UiControl<TControl, TData> TooltipText(string value) => control.Tooltip(value);
 
         /// <summary>Sets the background.</summary>
         public UiControl<TControl, TData> Background(Color color) => control.SetValue(UiProperties.Background, color);

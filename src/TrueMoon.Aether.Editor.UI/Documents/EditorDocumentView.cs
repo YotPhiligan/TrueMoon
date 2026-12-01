@@ -13,16 +13,14 @@ public interface IEditorDocumentView : IView<IEditorDocumentViewModel>
 {
     bool HandleShortcut(UiInput input);
     bool DispatchShortcut(DocumentCommand command);
-    void SynchronizeFocus(IInputContext context);
+    [Obsolete("Dialog focus is managed by Argentis.")]
+    void SynchronizeFocus(IInputContext context) { }
 }
 
 
 /// <summary>Retained document path/actions and an inline Save/Discard/Cancel decision, borrowing model/style.</summary>
 public sealed class EditorDocumentView : View<IEditorDocumentViewModel>, IEditorDocumentView, IUiInputObserver
 {
-    private bool _shown;
-    private Element? _previousFocus;
-    private bool _toolsShown, _pathShown;
     /// <summary>Whether idle tools collapse into the window header instead of reserving a document toolbar.</summary>
     public bool CompactHeader { get; }
 
@@ -49,6 +47,7 @@ public sealed class EditorDocumentView : View<IEditorDocumentViewModel>, IEditor
                             .Bind(UiProperties.Enabled, x => x.CanConfirmPath).OnClick(() => DataContext?.ConfirmPath()),
                         ui.Button("Отмена").Named("CancelPath").OnClick(() => DataContext?.CancelPath()))
                         .Bind(UiProperties.Visible, x => x.IsPathPromptOpen)
+                        .WithFocusOnShow(() => this.PathInput)
                     : ui.HStack(ui.Text("Сцена:"), path,
                         Command(ui, DocumentCommand.New, "Новая", x => x.CanNew),
                         Command(ui, DocumentCommand.Open, "Открыть", x => x.CanOpen),
@@ -75,7 +74,9 @@ public sealed class EditorDocumentView : View<IEditorDocumentViewModel>, IEditor
                             ui.Button("Не сохранять").Named("DiscardChoice").OnClick(() => DataContext?.Choose(EditorDocumentCloseChoice.Discard)),
                             ui.Button("Отмена").Named("CancelChoice").OnClick(() => DataContext?.Choose(EditorDocumentCloseChoice.Cancel)))
                             .WithRole(EditorDocumentViewRoles.Choices)))
-                        .Bind(UiProperties.Visible, x => x.AwaitingDecision));
+                        .Bind(UiProperties.Visible, x => x.AwaitingDecision)
+                        .WithDialogFocus(() => this.CancelChoice, () => DataContext?.Choose(EditorDocumentCloseChoice.Cancel),
+                            () => compactHeader ? null : this.PathInput));
                 if (compactHeader)
                     content.WithChildren(ui.Button("Закрыть").Named("DismissTools")
                         .Bind(UiProperties.Visible, x => x.CanDismissTools).OnClick(() => DataContext?.CancelPath()));
@@ -146,38 +147,7 @@ public sealed class EditorDocumentView : View<IEditorDocumentViewModel>, IEditor
         return false;
     }
 
-    /// <summary>Moves focus to safe Cancel after bindings show a decision and restores live prior focus on completion.</summary>
-    /// <param name="context">Borrowed current session's focus service, used only for this call.</param>
-    public void SynchronizeFocus(IInputContext context)
-    {
-        VerifyAccess(); ArgumentNullException.ThrowIfNull(context);
-        if (!IsAttached) return;
-        var model = DataContext;
-        if (CompactHeader)
-        {
-            var visible = model?.IsToolsVisible == true;
-            if (IsVisible != visible) return;
-            if (visible && !_toolsShown) { _previousFocus = context.FocusedElement; _toolsShown = true; }
-            if (model?.AwaitingDecision == true && !_shown && context.TryFocus(this.CancelChoice))
-            { _shown = true; _pathShown = false; }
-            else if (model?.IsPathPromptOpen == true && !_pathShown && context.TryFocus(this.PathInput))
-            { _pathShown = true; _shown = false; }
-            else if (!visible && _toolsShown)
-            {
-                var target = _previousFocus; _previousFocus = null; _toolsShown = _pathShown = _shown = false;
-                if (target != null) context.TryFocus(target);
-            }
-            return;
-        }
-        if (model == null) { _shown = false; _previousFocus = null; return; }
-        if (this.Decision.IsVisible != model.AwaitingDecision) return; // Wait for queued visibility binding.
-        if (model.AwaitingDecision && !_shown) _shown = context.TryFocus(this.CancelChoice);
-        else if (!model.AwaitingDecision && _shown)
-        {
-            if (!(_previousFocus is { } target && context.TryFocus(target)) && !context.TryFocus(this.PathInput)) return;
-            _shown = false;
-            _previousFocus = null;
-        }
-        if (!_shown) _previousFocus = context.FocusedElement ?? _previousFocus;
-    }
+    /// <summary>Retained for previously compiled hosts. The session now applies dialog focus automatically.</summary>
+    [Obsolete("Dialog focus is managed by Argentis.")]
+    public void SynchronizeFocus(IInputContext context) { }
 }

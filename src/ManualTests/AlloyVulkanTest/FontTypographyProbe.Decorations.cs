@@ -18,7 +18,7 @@ internal static partial class FontTypographyProbe
     internal static bool UseControlGlassScene { get; set; }
     internal static bool OmitDecorationBlur { get; set; }
     private static Capture ExerciseDecorations(IRenderBackend backend, UiRenderTarget target, UiViewport viewport, bool light,
-        Func<UiSession, byte[]> read, bool lowerRichTextHint)
+        Func<IUiSession, byte[]> read, bool lowerRichTextHint)
     {
         var theme = light ? Theme.Light : Theme.Dark;
         if (lowerRichTextHint) theme = theme with { EditorCornerRadius = 0, ControlTintAlpha = 255 };

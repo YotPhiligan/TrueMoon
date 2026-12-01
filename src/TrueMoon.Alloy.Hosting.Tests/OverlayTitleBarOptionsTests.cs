@@ -104,7 +104,7 @@ public sealed class OverlayTitleBarOptionsTests
 
     private sealed class NoNativeFactory : IUiSessionFactory
     {
-        public UiSession Create(Element root, UiRenderTarget target, UiViewport viewport, IUiClipboard? clipboard = null) =>
+        public IUiSession Create(Element root, UiRenderTarget target, UiViewport viewport, IUiClipboard? clipboard = null) =>
             throw new InvalidOperationException("Validation must precede native allocation.");
     }
     private sealed class Context : IAppConfigurationContext

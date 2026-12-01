@@ -25,7 +25,7 @@ internal sealed class ConsumerViewport : IFactory<IGameViewportTransport, GpuRes
 {
     private HostedUiWindow? _window;
     private AetherHost? _engine;
-    private UiSession? _ui;
+    private IUiSession? _ui;
     private EditorViewReference? _view;
     private GpuOpenGlContext _context = null!;
     private GpuAdapterId _adapter = null!;
@@ -36,7 +36,7 @@ internal sealed class ConsumerViewport : IFactory<IGameViewportTransport, GpuRes
     public IGameViewportTransport Create(GpuResourceHost arguments)
         => new GpuViewportTransport(arguments, () => (_adapter, _context), Consume, lease => (NativeRuntimeLease)lease);
 
-    internal async Task Initialize(HostedUiWindow window, AetherHost engine, UiSession ui,
+    internal async Task Initialize(HostedUiWindow window, AetherHost engine, IUiSession ui,
         EditorViewReference view, string hostId, CancellationToken token)
     {
         _window = window; _engine = engine; _ui = ui; _view = view;

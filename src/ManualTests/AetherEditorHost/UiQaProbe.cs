@@ -5,6 +5,7 @@ using TrueMoon.Alloy.Runtime;
 using TrueMoon.Alloy.Runtime.Semantics;
 using TrueMoon.Argentis;
 using TrueMoon.Argentis.Input;
+using TrueMoon.Argentis.Menus;
 
 namespace TrueMoon.ManualTests.AetherEditorHost;
 
@@ -14,11 +15,13 @@ internal static class UiQaProbe
 {
     internal static readonly JsonSerializerOptions ReportJson = new(JsonSerializerDefaults.Web) { WriteIndented = true };
 
-    internal static UiSemanticTargetResult Target(UiSession ui, string id) => ui.FindSemanticTarget(ui.CaptureSemantics(), id);
+    internal static Element? VisibleTooltip(IUiSession ui) => PointerTooltip.Layer(ui.Root).PointerHintVisual;
 
-    internal static string? Focused(UiSession ui) => ui.CaptureSemantics().Nodes.SingleOrDefault(node => node.IsFocused)?.Id;
+    internal static UiSemanticTargetResult Target(IUiSession ui, string id) => ui.FindSemanticTarget(ui.CaptureSemantics(), id);
 
-    internal static void Click(UiSession ui, string id)
+    internal static string? Focused(IUiSession ui) => ui.CaptureSemantics().Nodes.SingleOrDefault(node => node.IsFocused)?.Id;
+
+    internal static void Click(IUiSession ui, string id)
     {
         var target = Target(ui, id);
         Require(target.Status == UiSemanticTargetStatus.Ready, $"{id}: {target.Status}.");
@@ -28,15 +31,15 @@ internal static class UiQaProbe
         Route(ui, id, Pointer(InputKind.PointerUp, b), requireHandled: target.Node.Role != UiSemanticRole.TextInput);
     }
 
-    internal static void SelectAll(UiSession ui, string id) => Route(ui, id, new(InputKind.KeyDown, Key: UiKey.A, Control: true));
+    internal static void SelectAll(IUiSession ui, string id) => Route(ui, id, new(InputKind.KeyDown, Key: UiKey.A, Control: true));
 
-    internal static void Type(UiSession ui, string id, string value)
+    internal static void Type(IUiSession ui, string id, string value)
     {
         SelectAll(ui, id);
         Route(ui, id, new(InputKind.Text, Text: value));
     }
 
-    internal static void Route(UiSession ui, string id, UiInput input, bool requireHandled = true)
+    internal static void Route(IUiSession ui, string id, UiInput input, bool requireHandled = true)
     {
         var result = ui.HandleSemanticInput(ui.CaptureSemantics(), id, input);
         Require(result.Status == UiSemanticTargetStatus.Routed && (!requireHandled || result.Input.Handled),
@@ -46,14 +49,14 @@ internal static class UiQaProbe
     /// <summary>Sends a View-level keyboard shortcut to an ID.</summary>
     /// <remarks>The inspector consumes Ctrl+Enter and Esc in its preview observer, so the semantic route reports
     /// Intercepted while the input is still handled; ordinary routed input stays strict through <see cref="Route"/>.</remarks>
-    internal static void Shortcut(UiSession ui, string id, UiInput input)
+    internal static void Shortcut(IUiSession ui, string id, UiInput input)
     {
         var result = ui.HandleSemanticInput(ui.CaptureSemantics(), id, input);
         Require(result.Status is UiSemanticTargetStatus.Routed or UiSemanticTargetStatus.Intercepted && result.Input.Handled,
             $"{id} {input.Kind}/{input.Key}: {result.Status}, handled={result.Input.Handled}, hit={result.HitTargetId}.");
     }
 
-    internal static void RejectApply(UiSession ui, string id)
+    internal static void RejectApply(IUiSession ui, string id)
     {
         var snapshot = ui.CaptureSemantics();
         var target = ui.FindSemanticTarget(snapshot, id);
@@ -113,7 +116,7 @@ internal static class UiQaProbe
         return count;
     }
 
-    internal static void Snapshot(string directory, UiSession ui, SKImage image, string id, string[] targetIds,
+    internal static void Snapshot(string directory, IUiSession ui, SKImage image, string id, string[] targetIds,
         string? diagnostic, Action<SKBitmap> check, List<Checkpoint> checkpoints)
     {
         var path = Path.Combine(directory, id + ".png");

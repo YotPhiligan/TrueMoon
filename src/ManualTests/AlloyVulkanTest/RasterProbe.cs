@@ -83,7 +83,7 @@ internal static class RasterProbe
         }
     }
     internal sealed record Frame(UiViewport Viewport, Rect Panel, Rect Button, UiInputResult Input, byte[] Pixels);
-    internal static List<Frame> RenderFrames(IRenderBackend backend, UiRenderTarget target, Func<UiSession, byte[]> read)
+    internal static List<Frame> RenderFrames(IRenderBackend backend, UiRenderTarget target, Func<IUiSession, byte[]> read)
     {
         var hud = new BackendHudView(); var clicks = 0;
         hud.Action.Click += () => { clicks++; hud.Metrics.Value = $"Actions: {clicks}"; };

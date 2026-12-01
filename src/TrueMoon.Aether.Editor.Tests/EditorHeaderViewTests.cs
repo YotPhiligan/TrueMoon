@@ -24,6 +24,7 @@ using TrueMoon.Aether.Tooling.Scenes;
 using TrueMoon.Alloy.Runtime;
 using TrueMoon.Argentis;
 using Xunit;
+using static TrueMoon.ManualTests.AetherEditorHost.UiQaProbe;
 
 namespace TrueMoon.Aether.Editor.Tests;
 
@@ -271,6 +272,28 @@ public sealed class EditorHeaderViewTests
         if (offset >= 0)
             foreach (var button in actions)
                 Assert.True(button!.Bounds.X + button.Bounds.Width <= test.Header.RunButton.Bounds.X);
+    }
+
+    [Fact]
+    public void FirstLayoutAfterSuspensionUsesAvailableWidthAndKeepsFocusOutsideTheFileGroup()
+    {
+        using var test = new HeaderFixture(openDocument: true);
+        using var ui = test.Ui(0, 0);
+        ui.Update();
+        Assert.Equal(default, test.Header.Bounds);
+        ui.Resize(new(420, 800));
+        Settle(ui);
+        Assert.Null(test.Header.FileActions);
+        var menu = test.Header.Menu.MoreButton;
+        ui.Focus(menu);
+        ui.Resize(new(1280, 800));
+        Settle(ui);
+        Assert.NotNull(test.Header.SaveButton);
+        Assert.Same(menu, ui.FocusedElement);
+        ui.Resize(new(420, 800));
+        Settle(ui);
+        Assert.Null(test.Header.SaveButton);
+        Assert.Same(menu, ui.FocusedElement);
     }
 
     [Fact]
@@ -535,7 +558,7 @@ public sealed class EditorHeaderViewTests
         using var test = new HeaderFixture(false); using var ui = test.Ui(); ui.Update();
         ui.HandleInput(new(InputKind.PointerMove, test.Header.RunButton.Bounds.X + 3, test.Header.RunButton.Bounds.Y + 3));
         test.Clock.Advance(500); ui.Update();
-        var text = Assert.Single(DocumentUiFixture.Tree(test.Overlays.Popup!).OfType<Text>());
+        var text = Assert.IsType<Text>(Assert.IsType<Border>(VisibleTooltip(ui)).Child);
         text.Value = "AAAA BBBB CCCC"; text.FontFamily = "typography-family"; text.FontSize = 14; text.FontWeight = 600; text.FontItalic = true;
         var probe = new TypographyRecordingContext();
         using var presenters = UiPresenters.Create(EditorPresenters.Register);
@@ -552,13 +575,13 @@ public sealed class EditorHeaderViewTests
         using var test = new HeaderFixture(false); using var ui = test.Ui(); ui.Update();
         ui.Focus(test.Header.Menu.MoreButton); var button = test.Header.RunButton.Bounds;
         ui.HandleInput(new(InputKind.PointerMove, button.X + 3, button.Y + 3)); test.Clock.Advance(499); ui.Update();
-        Assert.Null(test.Overlays.Popup); Assert.True(test.Overlays.NeedsFrame); Assert.True(test.Header.Menu.MoreButton.IsFocused);
+        Assert.Null(VisibleTooltip(ui)); Assert.True(test.Header.Menu.MoreButton.IsFocused);
         test.Clock.Advance(1); ui.Update();
-        var popup = Assert.IsAssignableFrom<Element>(test.Overlays.Popup);
-        Assert.Contains(DocumentUiFixture.Tree(popup).OfType<Text>(), text => text.Value.Contains("сейчас недоступно", StringComparison.Ordinal));
-        Assert.Same(test.Header, test.Overlays.PopupOwner); Assert.True(test.Header.Menu.MoreButton.IsFocused); Assert.False(test.Overlays.NeedsFrame);
+        var popup = Assert.IsType<Border>(VisibleTooltip(ui));
+        Assert.Equal(test.Header.RunButton.Tooltip + " · сейчас недоступно", Assert.IsType<Text>(popup.Child).Value);
+        Assert.Null(test.Overlays.Popup); Assert.True(test.Header.Menu.MoreButton.IsFocused);
         ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.Escape)); ui.Update();
-        Assert.Null(test.Overlays.Popup); Assert.True(popup.IsDisposed); Assert.True(test.Header.Menu.MoreButton.IsFocused);
+        Assert.Null(VisibleTooltip(ui)); Assert.True(popup.IsDisposed); Assert.True(test.Header.Menu.MoreButton.IsFocused);
     }
 
     [Fact]
@@ -574,20 +597,20 @@ public sealed class EditorHeaderViewTests
         Assert.Equal(button.IsEnabled, save.Command.CanExecute);
         Assert.Equal(save.Text, button.AccessibleName);
         Assert.Equal("Ctrl+S", save.Shortcut);
-        Assert.Equal($"{save.Text} · {save.Shortcut}", button.TooltipText);
+        Assert.Equal($"{save.Text} · {save.Shortcut}", button.Tooltip);
 
         ui.Focus(test.Header.Menu.MoreButton);
         test.Clock.Advance(125);
         ui.Update();
-        Assert.Null(test.Overlays.Popup);
+        Assert.Null(VisibleTooltip(ui));
         ui.HandleInput(new(InputKind.PointerMove, button.Bounds.X + 3, button.Bounds.Y + 3));
         test.Clock.Advance(124);
         ui.Update();
-        Assert.Null(test.Overlays.Popup);
+        Assert.Null(VisibleTooltip(ui));
         test.Clock.Advance(1);
         Settle(ui);
-        var popup = Assert.IsAssignableFrom<Element>(test.Overlays.Popup);
-        Assert.StartsWith(button.TooltipText, Assert.Single(DocumentUiFixture.Tree(popup).OfType<Text>()).Value);
+        var popup = Assert.IsType<Border>(VisibleTooltip(ui));
+        Assert.Equal(button.IsEnabled ? button.Tooltip : button.Tooltip + " · сейчас недоступно", Assert.IsType<Text>(popup.Child).Value);
         Assert.Same(test.Header.Menu.MoreButton, ui.FocusedElement);
     }
 
@@ -600,8 +623,7 @@ public sealed class EditorHeaderViewTests
         var opening = test.Header.OpenButton!;
         var bounds = opening.Bounds;
         ui.HandleInput(new(InputKind.PointerMove, bounds.X + 4, bounds.Y + 4));
-        Assert.True(test.Overlays.NeedsFrame);
-        Assert.Null(test.Overlays.Popup);
+        Assert.Null(VisibleTooltip(ui));
 
         ui.Resize(new(420, 800));
         if (!delayExpiresWithResize) ui.Update();
@@ -613,8 +635,7 @@ public sealed class EditorHeaderViewTests
         Assert.Null(test.Header.OpenButton);
         // The slot owns the branch it replaces, so the hovered action is released with it and cannot be reused.
         Assert.True(opening.IsDisposed);
-        Assert.False(test.Header.NeedsFrame);
-        Assert.Null(test.Overlays.Popup);
+        Assert.Null(VisibleTooltip(ui));
         Assert.False(ui.NeedsUpdate);
 
         ui.Resize(new(1280, 800)); Settle(ui);
@@ -622,7 +643,7 @@ public sealed class EditorHeaderViewTests
         Assert.NotSame(opening, reopened);
         ui.HandleInput(new(InputKind.PointerMove, reopened.Bounds.X + 4, reopened.Bounds.Y + 4));
         test.Clock.Advance(500); ui.Update();
-        var popup = Assert.IsAssignableFrom<Element>(test.Overlays.Popup);
+        var popup = Assert.IsType<Border>(VisibleTooltip(ui));
         Assert.StartsWith(reopened.AccessibleName, Assert.Single(DocumentUiFixture.Tree(popup).OfType<Text>()).Value);
     }
 
@@ -633,9 +654,13 @@ public sealed class EditorHeaderViewTests
         var button = test.Header.RunButton.Bounds;
         ui.HandleInput(new(InputKind.PointerMove, button.X + 3, button.Y + 3));
         ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.F10)); ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.Down)); ui.Update();
-        var popup = test.Overlays.Popup; test.Clock.Advance(600); ui.Update();
+        var popup = test.Overlays.Popup;
+        var focus = Assert.IsType<MenuItem>(ui.FocusedElement);
+        ui.HandleInput(new(InputKind.PointerMove, button.X + 3, button.Y + 3));
+        test.Clock.Advance(600); ui.Update();
+        Assert.Null(VisibleTooltip(ui)); Assert.Same(focus, ui.FocusedElement);
         Assert.NotNull(popup); Assert.Same(popup, test.Overlays.Popup); Assert.Same(test.Header.Menu, test.Overlays.PopupOwner);
-        Assert.False(test.Header.NeedsFrame);
+        Assert.False(ui.NeedsUpdate);
     }
 
     [Fact]
@@ -792,24 +817,23 @@ public sealed class EditorHeaderViewTests
     }
 
     [Fact]
-    public void HintRebindsItsTextAcrossAttachment()
+    public void VisibleCommandTooltipTracksAvailabilityUnderStationaryPointer()
     {
-        var hint = new EditorHeaderHintView("Original");
-        var panel = new Panel().WithChildren(hint);
-        using var ui = DocumentUiFixture.Ui(panel);
-        ui.Update();
-        var label = Assert.IsAssignableFrom<Text>(hint.Child);
-        Assert.Equal("Original", label.Value);
-        hint.DataContext = "Attached";
-        Assert.Equal("Attached", label.Value);
-
-        Assert.True(panel.Items.Remove(hint));
-        hint.DataContext = "Detached";
-        Assert.Equal("Attached", label.Value);
-        panel.Add(hint);
-        ui.Update();
-        Assert.Same(label, hint.Child);
-        Assert.Equal("Detached", label.Value);
+        using var test = new HeaderFixture();
+        using var ui = test.Ui();
+        Settle(ui);
+        var button = test.Header.PauseButton;
+        Assert.False(button.IsEnabled);
+        ui.Focus(test.Header.Menu.MoreButton);
+        ui.HandleInput(new(InputKind.PointerMove, button.Bounds.X + 3, button.Bounds.Y + 3));
+        test.Clock.Advance(500); Settle(ui);
+        var label = Assert.IsType<Text>(Assert.IsType<Border>(VisibleTooltip(ui)).Child);
+        Assert.Equal(button.Tooltip + " · сейчас недоступно", label.Value);
+        test.Refresh(SessionState.Playing, candidate: true); Settle(ui);
+        Assert.True(button.IsEnabled);
+        Assert.Same(label, Assert.IsType<Border>(VisibleTooltip(ui)).Child);
+        Assert.Equal(button.Tooltip, label.Value);
+        Assert.Same(test.Header.Menu.MoreButton, ui.FocusedElement);
     }
 
     [Fact]

@@ -31,7 +31,7 @@ namespace TrueMoon.ManualTests.AetherEditorHost;
 // Directed acceptance in one owned window and disposable project; no global input/settings.
 internal static class EditorInspectorSmoke
 {
-    internal static async Task RunAsync(string directory, HostedUiWindow window, UiSession ui, EditorView view,
+    internal static async Task RunAsync(string directory, HostedUiWindow window, IUiSession ui, EditorView view,
         EditorWorkspace workspace, EditorDocumentCommands commands, SceneDocumentSession document, ISceneDocumentStore store,
         EditorPreview preview, AetherHost engine, NativeRuntimeFactory runtime)
     {
@@ -63,12 +63,12 @@ internal static class EditorInspectorSmoke
                     "Inspector actions are not compact icon-only buttons.");
                 EditorHeaderSmoke.Move(ui, panel.ApplyPart);
             }).WaitAsync(token);
-            await EditorHeaderSmoke.UntilAsync(ui, () => ReferenceEquals(view.Overlays.PopupOwner, panel) && !ui.NeedsUpdate, token,
+            await EditorHeaderSmoke.UntilAsync(ui, () => UiQaProbe.VisibleTooltip(ui) != null && !ui.NeedsUpdate, token,
                 () => EditorHeaderSmoke.Move(ui, panel.ApplyPart));
             await ui.InvokeAsync(() =>
             {
-                Require(view.Overlays.Popup is Border { Child: Text hint } && hint.Value.Contains(panel.ApplyPart.AccessibleName) &&
-                    hint.Value.Contains("недоступно"), "Disabled icon did not expose its action Tooltip.");
+                Require(view.Overlays.Popup == null && UiQaProbe.VisibleTooltip(ui) is Border { Child: Text hint } &&
+                    hint.Value == panel.ApplyPart.AccessibleName + " · сейчас недоступно", "Disabled icon did not expose its action tooltip.");
             }).WaitAsync(token);
             await Capture("inspector-tooltip.png");
             await ui.InvokeAsync(() =>
@@ -225,10 +225,9 @@ internal static class EditorInspectorSmoke
             Require(view.Canvas.Bounds == viewport, "Hover reframed the scene.");
             await Capture("viewport-chrome-hover.png", true);
             await ui.InvokeAsync(() => EditorHeaderSmoke.Move(ui, view.Header!.Caption)).WaitAsync(token);
-            await EditorHeaderSmoke.UntilAsync(ui, () => ReferenceEquals(view.Overlays.PopupOwner, view.Header) && !ui.NeedsUpdate, token,
+            await EditorHeaderSmoke.UntilAsync(ui, () => UiQaProbe.VisibleTooltip(ui) is Border { Child: Text captionHint } &&
+                captionHint.Value.Contains(document.Read().Path!) && !ui.NeedsUpdate, token,
                 () => EditorHeaderSmoke.Move(ui, view.Header!.Caption));
-            Require(view.Overlays.Popup is Border { Child: Text captionHint } && captionHint.Value.Contains(document.Read().Path!),
-                "Caption Tooltip did not show the full scene path.");
             await Capture("viewport-caption-tooltip.png", true);
             await ui.InvokeAsync(() => EditorHeaderSmoke.Move(ui, view.Canvas)).WaitAsync(token);
             var footer = view.StatusBar!;
@@ -324,7 +323,7 @@ internal static class EditorInspectorSmoke
         {
             Trace("Capture " + name);
             var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            void Presented(UiSession current)
+            void Presented(IUiSession current)
             {
                 if (current.NeedsUpdate || frame && (view.Canvas.DrawnFrame is not { } shown || engine.Preview.Describe(shown)?.Document != preview.Read().Presented)) return;
                 window.FramePresented -= Presented;

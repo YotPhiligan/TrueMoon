@@ -101,6 +101,13 @@ public class ConditionalContent<TState> : ContentControl
         if (errors is { Count: > 1 }) throw new AggregateException("Conditional content preparation, notifications or cleanup failed.", errors);
     }
 
+    // Called at the runtime's tree-update boundary. Focus handoff needs the committed branch.
+    private protected void ApplyState(TState state)
+    {
+        State = state;
+        Apply();
+    }
+
     private bool IsAncestor(Element candidate)
     {
         for (Element? node = this; node != null; node = node.Parent)

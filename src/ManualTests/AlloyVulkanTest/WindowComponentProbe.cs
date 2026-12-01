@@ -28,7 +28,7 @@ internal static class WindowComponentProbe
             using var sessions = new HostedUiSessionFactory(api == UiWindowGraphicsApi.OpenGL
                 ? new SkiaOpenGLRenderBackend() : new SkiaVulkanRenderBackend());
             await using var dispatcher = new HostedUiDispatcher();
-            ProbeWindow? view = null; UiSession? ui = null; var owner = 0;
+            ProbeWindow? view = null; IUiSession? ui = null; var owner = 0;
             var presented = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             await using var host = new HostedUiWindow(new SilkUiWindowOptions
             {
@@ -62,7 +62,7 @@ internal static class WindowComponentProbe
             if (api == UiWindowGraphicsApi.OpenGL)
             {
                 var captured = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-                void Capture(UiSession current)
+                void Capture(IUiSession current)
                 {
                     host.FramePresented -= Capture;
                     try

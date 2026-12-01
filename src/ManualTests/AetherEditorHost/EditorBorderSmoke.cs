@@ -14,7 +14,7 @@ namespace TrueMoon.ManualTests.AetherEditorHost;
 // Directed HWND notifications only; never calls SetFocus, moves the cursor or changes OS personalization.
 internal static partial class EditorBorderSmoke
 {
-    internal static async Task VerifyAsync(string directory, HostedUiWindow window, UiSession ui, EditorView view, CancellationToken token)
+    internal static async Task VerifyAsync(string directory, HostedUiWindow window, IUiSession ui, EditorView view, CancellationToken token)
     {
         var frame = (WindowFrame)ui.Root;
         Color? accent = null; var originalActive = false; var settingsSignal = false;
@@ -83,7 +83,7 @@ internal static partial class EditorBorderSmoke
         async Task Capture(string name, Color expected)
         {
             var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            void Presented(UiSession current)
+            void Presented(IUiSession current)
             {
                 if (current.NeedsUpdate) return;
                 window.FramePresented -= Presented;

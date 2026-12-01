@@ -99,7 +99,7 @@ internal static partial class FrameSchedulingProbe
     private sealed class Live : IAsyncDisposable
     {
         internal readonly HostedUiWindow Window;
-        internal UiSession? Session;
+        internal IUiSession? Session;
         internal nint Handle;
         internal int Frames;
         private readonly TaskCompletionSource _ready = new(TaskCreationOptions.RunContinuationsAsynchronously);

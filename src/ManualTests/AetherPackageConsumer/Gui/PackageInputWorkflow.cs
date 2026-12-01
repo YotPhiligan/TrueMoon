@@ -31,7 +31,7 @@ namespace AetherGuiConsumer;
 // No timing hook or production barrier is needed: only owned consumer inputs change.
 internal static class PackageInputWorkflow
 {
-    internal static async Task<object> Run(string directory, HostedUiWindow window, UiSession ui,
+    internal static async Task<object> Run(string directory, HostedUiWindow window, IUiSession ui,
         EditorView view, IApp app, string scenario, CancellationToken token)
     {
         var parts = scenario.Split('-'); var operation = parts[1]; var change = parts[2];

@@ -80,7 +80,7 @@ internal static partial class FontTypographyProbe
             else if (UseIconCatalogScene) Console.WriteLine($"Icon catalog {suffix}: all symbols visible on 3 backends, matching layout and idle.");
             else Console.WriteLine($"Typography {suffix}: 3 backends, identical logical layout, font-weight update, selection/input/idle/cleanup passed.");
 
-            Capture CaptureBackend(string backend, IRenderBackend renderer, UiRenderTarget target, Func<UiSession, byte[]> read)
+            Capture CaptureBackend(string backend, IRenderBackend renderer, UiRenderTarget target, Func<IUiSession, byte[]> read)
             {
                 var started = Stopwatch.GetTimestamp();
                 var capture = Exercise(renderer, target, viewport, light, read, decorations, lowerRichTextHint);
@@ -171,7 +171,7 @@ internal static partial class FontTypographyProbe
     }
 
     private static Capture Exercise(IRenderBackend backend, UiRenderTarget target, UiViewport viewport, bool light,
-        Func<UiSession, byte[]> read, bool decorations, bool lowerRichTextHint)
+        Func<IUiSession, byte[]> read, bool decorations, bool lowerRichTextHint)
     {
         if (UseIconCatalogScene) return ExerciseIconCatalog(backend, target, viewport, light, read);
         if (UseWindowUnderlayScene) return ExerciseWindowUnderlay(backend, target, viewport, light, read);

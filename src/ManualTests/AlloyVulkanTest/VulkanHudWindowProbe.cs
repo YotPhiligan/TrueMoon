@@ -21,7 +21,7 @@ internal sealed class VulkanHudWindowProbe
     private readonly bool _interactive;
     private readonly bool _rawHandles;
     private readonly Stopwatch _elapsed = Stopwatch.StartNew();
-    private UiSession _ui = null!;
+    private IUiSession _ui = null!;
     private HudView _hud = null!;
     private VulkanHostCompositor? _compositor;
     private UiViewport _sceneSize;

@@ -8,7 +8,7 @@ using TrueMoon.Argentis.Input;
 using TrueMoon.Argentis.Layout;
 using TrueMoon.Argentis.Painting;
 using TrueMoon.Argentis.Styling;
-using TrueMoon.Argentis.Views;
+using static TrueMoon.ManualTests.AetherEditorHost.UiQaProbe;
 using Xunit;
 
 namespace TrueMoon.Aether.Editor.Tests;
@@ -27,8 +27,7 @@ public sealed class EditorHeaderHintRasterTests
         using var test = new HeaderFixture(false);
         using var ui = RasterUi(test);
         var popup = ShowHint(test, ui, theme);
-        Assert.Same(test.Overlays, popup.Parent);
-        Assert.Same(test.Header, test.Overlays.PopupOwner);
+        Assert.Null(test.Overlays.Popup);
         Assert.Equal(theme.MenuBackdrop, popup.Backdrop);
         Assert.Equal(theme.Border, popup.BorderColor);
         Assert.Equal(1, popup.BorderWidth);
@@ -44,7 +43,7 @@ public sealed class EditorHeaderHintRasterTests
         var withoutShadow = theme with { MenuShadow = null };
         ui.SetTheme(withoutShadow);
         Settle(ui);
-        Assert.Same(popup, test.Overlays.Popup);
+        Assert.Same(popup, VisibleTooltip(ui));
         Assert.Null(popup.Shadow);
         Assert.Equal(bounds, popup.Bounds);
         Assert.Equal(textBounds, content.Bounds);
@@ -67,7 +66,7 @@ public sealed class EditorHeaderHintRasterTests
         using var after = SKBitmap.FromImage(styled);
         var referencePixels = before.Pixels;
         Assert.True(referencePixels.AsSpan().SequenceEqual(noShadow.Pixels),
-            "Moving surface properties to a style changed the frame even with the shadow disabled.");
+            "The stock tooltip differs from the reference frame with shadows disabled.");
 
         var pixels = after.Pixels;
         var reach = MathF.Ceiling(3 * shadow.BlurSigma) + 2;
@@ -118,9 +117,8 @@ public sealed class EditorHeaderHintRasterTests
         Settle(ui);
         var value = string.Concat(Enumerable.Repeat("Ёж e\u0301 🙂 auto layout ", 9)) + "\r\n\nLast line";
         var anchor = test.Header.RunButton.Bounds;
-        var current = ViewCreation.Prepare(new EditorHeaderHintView(value), EditorHeaderHintViewStyle.Default);
-        test.Overlays.Open(test.Header, current, anchor, ui, tooltip: true);
-        Settle(ui);
+        test.Header.RunButton.DisabledTooltip = value;
+        var current = ShowHint(test, ui, test.Header.Theme);
         var content = Assert.IsType<Text>(current.Child);
         var measured = content.DesiredSize;
         var bounds = current.Bounds;
@@ -146,7 +144,7 @@ public sealed class EditorHeaderHintRasterTests
         Assert.True(actual.Pixels.AsSpan().SequenceEqual(expected.Pixels));
     }
 
-    private static Element ShowHint(HeaderFixture test, UiSession ui, Theme theme)
+    private static Border ShowHint(HeaderFixture test, UiSession ui, Theme theme)
     {
         test.Overlays.Content!.Background = theme.Surface;
         ui.SetTheme(theme);
@@ -155,7 +153,7 @@ public sealed class EditorHeaderHintRasterTests
         ui.HandleInput(new(InputKind.PointerMove, anchor.X + 4, anchor.Y + 4));
         test.Clock.Advance(500);
         Settle(ui);
-        return Assert.IsAssignableFrom<Element>(test.Overlays.Popup);
+        return Assert.IsType<Border>(VisibleTooltip(ui));
     }
 
     private static UiSession RasterUi(HeaderFixture test)

@@ -62,7 +62,7 @@ internal static class Program
         var session = app.Services.Resolve<RuntimeEditorSession>()!; var engine = app.Services.Resolve<RuntimeEngine>()!;
         var window = app.Services.Resolve<HostedUiWindow>()!; var adapter = app.Services.Resolve<RuntimeEditorWindow>()!;
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(90)); var token = deadline.Token;
-        var checks = 0; int? pid = null; var captures = new List<object>(); Exception? failure = null; UiSession? windowSession = null;
+        var checks = 0; int? pid = null; var captures = new List<object>(); Exception? failure = null; IUiSession? windowSession = null;
         void Check(bool condition, string message) { if (!condition) throw new InvalidOperationException(message); checks++; }
         try
         {
@@ -107,7 +107,7 @@ internal static class Program
         async Task OnUi(Action<EditorView> action)
         {
             var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            void Presented(UiSession ui)
+            void Presented(IUiSession ui)
             {
                 window.FramePresented -= Presented;
                 try { windowSession = ui; action((EditorView)ui.Root); done.TrySetResult(); } catch (Exception error) { done.TrySetException(error); }

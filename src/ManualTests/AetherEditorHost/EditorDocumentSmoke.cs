@@ -27,7 +27,7 @@ namespace TrueMoon.ManualTests.AetherEditorHost;
 // Directed input stays inside this app's tree; fixtures live in a disposable external project.
 internal static class EditorDocumentSmoke
 {
-    internal static async Task RunAsync(string directory, HostedUiWindow window, UiSession ui, EditorView view,
+    internal static async Task RunAsync(string directory, HostedUiWindow window, IUiSession ui, EditorView view,
         EditorWorkspace workspace, EditorDocumentCommands commands, SceneDocumentSession document,
         ISceneDocumentStore store, AetherHost engine, NativeRuntimeFactory factory)
     {
@@ -77,10 +77,26 @@ internal static class EditorDocumentSmoke
 
             await Click(DocumentCommand.New);
             var firstNew = document.Read().Content!.Document.Id;
-            await Begin(DocumentCommand.Close); await Decision();
+            Button opener = null!;
+            await ui.InvokeAsync(() =>
+            {
+                opener = view.Header!.Menu.MoreButton;
+                ui.Focus(opener);
+                Require(ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.W, Control: true)).Handled, "Close shortcut was not routed.");
+            }).WaitAsync(token);
+            actions.Add("Ctrl+W");
+            await Decision();
             await Capture("documents-unsaved-light.png", 0);
-            await ui.InvokeAsync(() => ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.Escape))).WaitAsync(token);
+            await ui.InvokeAsync(() =>
+            {
+                ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.Tab));
+                Require(panel.SavePathInput.IsFocused, "Tab left the dialog instead of wrapping to its first field.");
+                ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.Tab, Shift: true));
+                Require(panel.CancelChoice.IsFocused, "Shift+Tab did not return to Cancel.");
+                ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.Escape));
+            }).WaitAsync(token);
             await commands.Pending.WaitAsync(token);
+            await Until(() => !panel.Decision.IsVisible && opener.IsFocused);
             Require(document.Read().IsDirty && document.Read().Content!.Document.Id == firstNew, "Cancel lost unsaved document.");
             await Until(() => panel.PathInput.IsEnabled);
             await PathDraft("../Escape.aetherscene"); await Shortcut(UiKey.S);
@@ -132,6 +148,7 @@ internal static class EditorDocumentSmoke
             {
                 Passed = true, Commands = actions, Captures = captures, WindowId = windowId, OwnerThread = owner,
                 NotificationThreads = threads.ToArray(), Presentations = presentations, OriginalScene = scene.Id.Value, ExitScene = exiting.Value,
+                DialogTabCycle = true, EscapeRestoredFocus = true,
                 Children = factory.Leases.Count, CompilerStarted = engine.Builds.ProcessId != null,
                 SavedFiles = new[] { "Copied.aetherscene", "Recovered.aetherscene", "New.aetherscene", "BeforeOpen.aetherscene", "Exit.aetherscene" }
             }, new JsonSerializerOptions { WriteIndented = true }));
@@ -200,7 +217,7 @@ internal static class EditorDocumentSmoke
         async Task Capture(string name, int expectedEntities)
         {
             var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            void Presented(UiSession current)
+            void Presented(IUiSession current)
             {
                 if (current.NeedsUpdate) return;
                 var shell = (EditorViewModel)view.DataContext!;

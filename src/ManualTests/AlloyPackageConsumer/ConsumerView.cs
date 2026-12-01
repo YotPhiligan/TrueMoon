@@ -8,7 +8,6 @@ using TrueMoon.Argentis.Windows;
 using System.ComponentModel;
 using System.Collections.ObjectModel;
 using TrueMoon.Argentis.Bindings;
-using TrueMoon.Alloy.Runtime;
 using TrueMoon.Argentis;
 
 namespace AlloyPackageConsumer;
@@ -94,7 +93,7 @@ internal sealed class ConsumerRowStyle : IViewStyle<ConsumerRow>
 
 internal interface IConsumerView : IView<ConsumerModel>
 {
-    void VerifyFrame(UiSession session);
+    int VerifyFrame();
     void VerifyClosed();
 }
 
@@ -146,14 +145,13 @@ internal sealed class ConsumerView : View<ConsumerModel>, IConsumerView
                 ui.Grid().Named("SecondSharedGrid").WithRows("Auto").WithColumns("Auto, *")
                     .Configure(grid => grid.Columns[0].SharedSizeGroup = "Label")
                     .Cell(0, 0, ui.Text("Wider label")).Cell(0, 1, ui.Text("Second")))),
-            ui.Button("Rename").WithRole(ConsumerViewRoles.PrimaryAction).Named("RenameButton").TooltipText("Rename the item")
+            ui.Button("Rename").WithRole(ConsumerViewRoles.PrimaryAction).Named("RenameButton").Tooltip("Rename the item")
                 .OnClick(() => model.Name = "Button update"))
             .Padding(16));
     }
 
     /// <summary>Exercises binding, layout, theme and queued changes on the UI owner thread.</summary>
-    /// <param name="session">The active UI session.</param>
-    public void VerifyFrame(UiSession session)
+    public int VerifyFrame()
     {
         switch (++_step)
         {
@@ -164,7 +162,7 @@ internal sealed class ConsumerView : View<ConsumerModel>, IConsumerView
                     "Packaged text did not use the measured wrapped lines.");
                 Require(this.TypedTree.Items.Count == 1 && this.TypedTree.Items[0].Detail == new TreeRowDetail(1),
                     "Packaged tree row projection did not preserve its typed count.");
-                Require(this.RenameButton.TooltipText == "Rename the item" &&
+                Require(this.RenameButton.Tooltip == "Rename the item" &&
                     new UiKeyGesture(UiKey.S, Control: true).Matches(new(InputKind.KeyDown, Key: UiKey.S, Control: true)),
                     "Packaged tooltip or key gesture contract is missing.");
                 Require(_editor.Bounds.Width > 0 && _editor.Bounds.Height > 0, "Editor was not laid out.");
@@ -234,19 +232,17 @@ internal sealed class ConsumerView : View<ConsumerModel>, IConsumerView
                 _model.Selected = null;
                 Require(_second.IsDisposed && ReferenceEquals(_rows.Items.Single(), _first), "Removing a typed row retained its tree or disturbed its neighbor.");
                 Require(_richEditor.Undo() && _richEditor.Text == "Rich text from NuGet", "Rich document undo failed.");
-                session.SetTheme(Theme.Light);
                 break;
             case 5:
                 Require(_slot.Child == null && _dynamic is { IsDisposed: true } && _model.DisposeCalls == 0,
                     "Clearing the slot did not release the branch or disposed its borrowed model.");
-                session.Post(() => _model.Name = "Queued update");
                 break;
             case 6:
                 Require(_editor.Value == "Queued update", "Queued change did not reach the view.");
                 Require(_editor.Background == Theme.Light.Input && _editor.Value == "Queued update", "Packaged theme switch lost editor state.");
-                if (session.Root is WindowFrame windowFrame) Require(windowFrame.DefaultTitleBar != null, "Native package consumer did not use the default frame.");
                 break;
         }
+        return _step;
     }
 
     /// <summary>Checks that this consumer completed its interaction sequence and released the tree.</summary>

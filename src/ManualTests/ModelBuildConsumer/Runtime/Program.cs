@@ -100,7 +100,7 @@ try
         }
         finally { window.FramePresented -= Presented; }
 
-        void Presented(UiSession ui)
+        void Presented(IUiSession ui)
         {
             if (result.Task.IsCompleted || ((IPlayerView)ui.Root).Canvas.Drawn is not { } drawn ||
                 !ReferenceEquals(drawn.Presentation, session.Presentation) ||

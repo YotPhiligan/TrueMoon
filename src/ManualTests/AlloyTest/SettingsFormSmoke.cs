@@ -63,7 +63,7 @@ internal sealed class SettingsFormSmoke(bool verifyClipboard = false, bool trace
         while (_trace.Count > 128) _trace.TryDequeue(out _);
     }
 
-    public void Frame(UiSession ui, View1? settingsView = null)
+    public void Frame(IUiSession ui, View1? settingsView = null)
     {
         if (_tree == null)
         {
@@ -365,7 +365,7 @@ internal sealed class SettingsFormSmoke(bool verifyClipboard = false, bool trace
             Require(_statusNeighbor!.IsFocused && _statusNeighbor.SelectionStart == _statusSelectionStart && _statusNeighbor.SelectionLength == _statusSelectionLength,
                 "Appearance lost neighboring focus or selection.");
     }
-    private void VerifyTextEditing(UiSession ui, TextBox editor)
+    private void VerifyTextEditing(IUiSession ui, TextBox editor)
     {
         var previousClipboard = verifyClipboard ? ui.GetClipboardText() : null;
         if (verifyClipboard && previousClipboard != ClipboardFixture)
@@ -417,7 +417,7 @@ internal sealed class SettingsFormSmoke(bool verifyClipboard = false, bool trace
                 "Conditional replacement lost neighboring focus or selection.");
         _previousBranch = _statusRegion.Child;
     }
-    private static void Click(UiSession ui, Element control, float fraction = .5f)
+    private static void Click(IUiSession ui, Element control, float fraction = .5f)
     {
         var bounds = control.Bounds;
         Require(bounds.Width > 0 && bounds.Height > 0, "An interactive control has empty bounds.");

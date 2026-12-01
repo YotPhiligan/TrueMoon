@@ -24,7 +24,7 @@ namespace AetherGuiConsumer;
 /// <summary>Scoped native OpenGL acceptance. Routed input and optional Windows input have separate evidence.</summary>
 internal static class NumericWorkflow
 {
-    internal static async Task<object> Run(string directory, HostedUiWindow window, UiSession ui, EditorView view,
+    internal static async Task<object> Run(string directory, HostedUiWindow window, IUiSession ui, EditorView view,
         IApp app, bool windowsInput, bool windowsArrows, CancellationToken token)
     {
         var projects = app.Services.Resolve<EditorProjects>()!;
@@ -215,7 +215,7 @@ internal static class NumericWorkflow
         async Task Capture(string name)
         {
             var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            void Presented(UiSession current)
+            void Presented(IUiSession current)
             {
                 if (current.NeedsUpdate) return;
                 window.FramePresented -= Presented;

@@ -10,7 +10,7 @@ internal static partial class FontTypographyProbe
     internal static bool UseIconCatalogScene { get; set; }
 
     private static Capture ExerciseIconCatalog(IRenderBackend backend, UiRenderTarget target, UiViewport viewport,
-        bool light, Func<UiSession, byte[]> read)
+        bool light, Func<IUiSession, byte[]> read)
     {
         var theme = light ? Theme.Light : Theme.Dark;
         var gallery = new IconCatalog { Background = theme.Surface };

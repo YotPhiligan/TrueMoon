@@ -129,7 +129,7 @@ internal static partial class AsyncCloseProbe
     {
         internal readonly HostedUiWindow Window;
         internal readonly Panel Root;
-        internal UiSession? Session;
+        internal IUiSession? Session;
         internal nint Handle;
         internal int Owner, CleanupOwner;
         private readonly TaskCompletionSource _ready = new(TaskCreationOptions.RunContinuationsAsynchronously);

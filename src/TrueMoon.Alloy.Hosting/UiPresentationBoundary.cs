@@ -5,7 +5,7 @@ namespace TrueMoon.Alloy.Hosting;
 
 internal static class UiPresentationBoundary
 {
-    internal static bool Run(UiSession session, Func<bool> output)
+    internal static bool Run(IUiSession session, Func<bool> output)
     {
         var diagnostics = session.Diagnostics;
         if (diagnostics == null) return output();

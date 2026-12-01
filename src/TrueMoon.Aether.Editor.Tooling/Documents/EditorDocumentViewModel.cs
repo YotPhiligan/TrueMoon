@@ -232,7 +232,7 @@ public sealed class EditorDocumentViewModel : ViewModel, IDisposable, IEditorDoc
         var previousRoot = _root;
         SetProperty(ref _root, next.ScenesDirectory ?? "Проект не открыт", nameof(ScenesRoot));
         if (previousRoot != _root) OnPropertyChanged(nameof(PathHint));
-        if (next.Error == null) _dismissedError = null;
+        if (next.Error == null || next.AttemptId != previous?.AttemptId) _dismissedError = null;
         var errorText = next.Error switch
         {
             null => "",

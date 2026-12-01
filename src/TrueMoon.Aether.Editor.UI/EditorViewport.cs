@@ -30,10 +30,10 @@ public sealed class EditorViewport : Element, IUiFrameParticipant
     /// <inheritdoc />
     public override void OnInputCancelled()=>_controller?.CancelInput();
     /// <inheritdoc />
-    public bool NeedsFrame=>_controller?.NeedsFrame==true;
+    public bool NeedsFrame=>_controller?.IsGesturing==true;
     /// <inheritdoc />
     public void AdvanceFrame(TimeSpan elapsed,IInputContext context)
-    {if(context is UiSession ui)_controller?.Observe(ui);}
+        => _controller?.ValidateGesture();
     private SkiaImageSource? _image;
     private ViewportFrame? _frame;
     private Func<bool>? _current;

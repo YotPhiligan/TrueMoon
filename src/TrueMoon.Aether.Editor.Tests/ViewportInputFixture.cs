@@ -90,7 +90,7 @@ internal sealed class ViewportInputFixture : IDisposable
         Model=new(Workspace,Commands,Documents,Inspector);View=new(Model,new EditorViewStyle());
         Ui=InspectorFixture.Ui(wrap?new OverlayHost(View):View);Ui.Update();
         ((IEditorView)View).EnsureViewportController(new Factory<EditorViewportController,EditorViewportArguments>(a=>new(a,State,Workspace,Owner.Commands,Model,Coordinator,Preview)));
-        Controller.Observe(Ui);Ui.Update();
+        Controller.ObserveGeometry(Ui);Ui.Update();
     }
     internal void SyncSource()=>Workspace.SetDocument(Content,Owner.Document.Read().OpeningId);
     internal ViewportFrame Issue(PreviewViewState state)=>Frames.Presentation!.Issue(new(0,++_frame,0,0,1){PreviewView=state.Stamp});
@@ -128,7 +128,7 @@ internal sealed class ViewportInputFixture : IDisposable
     }
     internal bool DrawAndAck(ViewportFrame frame,bool acknowledge=true)
     {
-        Ui.Update();Controller.Observe(Ui);
+        Ui.Update();
         var surface=frame.Presentation;
         View.Canvas.Upload(SkiaImageSource.CopyBgraPixels(surface.Surface.Width,surface.Surface.Height,new byte[surface.Surface.Width*surface.Surface.Height*4]),frame,()=>ReferenceEquals(Frames.Presentation,surface));
         UiTreeRenderer.Draw(View.Canvas, Drawing, Presenters);

@@ -93,12 +93,13 @@ public sealed class DocumentViewTests
         using var owner = new DocumentUiFixture(); owner.Run(DocumentCommand.New);
         using var model = new EditorDocumentViewModel(owner.Commands) { PathDraft = "open-target.aetherscene", SavePathDraft = "saved-original.aetherscene" };
         var view = new EditorDocumentView(model, new EditorDocumentViewStyle()); using var ui = DocumentUiFixture.Ui(view); ui.Update();
-        ui.Focus(view.PathInput); view.SynchronizeFocus(ui);
-        DocumentUiFixture.Click(ui, DocumentUiFixture.CommandButton(view, DocumentCommand.Close)); owner.Decision(); model.Refresh(); ui.Update(); view.SynchronizeFocus(ui);
+        ui.Focus(view.PathInput);
+        Assert.True(ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.W, Control: true)).Handled);
+        owner.Decision(); model.Refresh(); ui.Update();
         Assert.True(view.Decision.IsVisible); Assert.True(view.CancelChoice.IsFocused); Assert.True(model.NeedsSavePath);
         Assert.Equal("saved-original.aetherscene", view.SavePathInput.Value); Assert.False(view.PathInput.IsEnabled);
         DocumentUiFixture.Click(ui, choice switch { DocumentCloseChoice.Save => view.SaveChoice, DocumentCloseChoice.Discard => view.DiscardChoice, _ => view.CancelChoice });
-        owner.Complete(); model.Refresh(); ui.Update(); view.SynchronizeFocus(ui);
+        owner.Complete(); model.Refresh(); ui.Update();
         Assert.False(view.Decision.IsVisible); Assert.True(view.PathInput.IsFocused); Assert.Equal("open-target.aetherscene", view.PathInput.Value);
         Assert.Equal("saved-original.aetherscene", view.SavePathInput.Value); Assert.Empty(model.ErrorText);
         if (choice == DocumentCloseChoice.Save)

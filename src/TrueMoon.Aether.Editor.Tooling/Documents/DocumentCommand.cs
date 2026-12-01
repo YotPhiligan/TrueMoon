@@ -18,6 +18,8 @@ namespace TrueMoon.Aether.Editor.Tooling.Documents;
 public sealed record EditorDocumentCommandState(DocumentCommand Operation, bool Busy, bool AwaitingDecision,
     bool Exiting, bool Closed, SceneDocumentState? Document, string? ScenesDirectory, Exception? Error, bool RuntimeIdle)
 {
+    // Changes when an accepted operation clears the shared diagnostic, even if the UI misses that snapshot.
+    internal long AttemptId { get; init; }
     /// <summary>Borrowed active project identity for coherent presentation.</summary>
     public ProjectSession? Project { get; init; }
     /// <summary>Whether its runtime build context has been bound successfully.</summary>

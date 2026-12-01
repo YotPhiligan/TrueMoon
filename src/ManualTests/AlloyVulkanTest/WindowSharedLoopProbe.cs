@@ -148,7 +148,7 @@ internal static partial class WindowSharedLoopProbe
     private sealed class LiveWindow : IDisposable
     {
         internal readonly SilkWindowHost Host;
-        internal readonly UiSession Session;
+        internal readonly IUiSession Session;
         internal readonly TextBox Editor;
         internal readonly nint Handle;
         private readonly uint _owner;

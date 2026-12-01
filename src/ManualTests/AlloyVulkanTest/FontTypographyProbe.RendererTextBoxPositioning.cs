@@ -95,7 +95,7 @@ internal static partial class FontTypographyProbe
             CompareBackends("opengl", openGl, "vulkan", vulkan, 0);
 
             Dictionary<RendererScrollCase, RendererScrollFrame> Capture(string backend, Func<bool?, IRenderBackend> createBackend,
-                UiRenderTarget target, Func<UiSession, byte[]> read)
+                UiRenderTarget target, Func<IUiSession, byte[]> read)
             {
                 var frames = new Dictionary<RendererScrollCase, RendererScrollFrame>();
                 foreach (var sample in samples)
@@ -269,7 +269,7 @@ internal static partial class FontTypographyProbe
         if (!passed) Environment.ExitCode = 1;
     }
 
-    private static RendererScrollFrame CheckRendererCaretAndSelection(UiSession ui, TextBox editor, Func<UiSession, byte[]> read,
+    private static RendererScrollFrame CheckRendererCaretAndSelection(IUiSession ui, TextBox editor, Func<IUiSession, byte[]> read,
         UiViewport viewport, ScrollGeometry geometry, byte[] pixels, double glyphCenter, int glyphStart, string context)
     {
         var x = geometry.GlyphLeft;

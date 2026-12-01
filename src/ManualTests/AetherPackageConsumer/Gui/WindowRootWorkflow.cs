@@ -25,7 +25,7 @@ internal sealed class WindowRootProbe : IViewStyle<EditorMainWindow>
 
 internal static class WindowRootWorkflow
 {
-    internal static async Task<object> Run(string directory, HostedUiWindow window, UiSession ui, EditorView view,
+    internal static async Task<object> Run(string directory, HostedUiWindow window, IUiSession ui, EditorView view,
         IApp app, WindowRootProbe probe, bool embedded, CancellationToken token)
     {
         var documents = app.Services.Resolve<EditorDocumentViewModel>()!;
@@ -75,7 +75,7 @@ internal static class WindowRootWorkflow
             });
             await initial.Task.WaitAsync(token);
         }
-        void Observe(UiSession current)
+        void Observe(IUiSession current)
         {
             if (embedded) return;
             Program.Check(Environment.CurrentManagedThreadId == owner && ReferenceEquals(EditorMainWindow.FromRoot(current.Root), root) &&

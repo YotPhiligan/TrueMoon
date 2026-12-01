@@ -67,7 +67,7 @@ public sealed class EditorStatusBarView : View<IEditorStatusBarViewModel>, IEdit
                 .Element.Named<Button>("SummaryButton");
             const string cancelHint = "Отменить текущую операцию";
             var cancel = ui.Create<SegmentButton, (UiSymbol Symbol, string Name)>((UiSymbol.Close, cancelHint))
-                .Value("Отмена").TooltipText(cancelHint)
+                .Value("Отмена").Tooltip(cancelHint)
                 .Bind(UiProperties.Visible, x => x.CanCancel).WithCommand(static data => data.CancelCommand)
                 .Element.Named<Button>("CancelButton");
             var entities = ui.Create<SegmentLabel, UiSymbol>(UiSymbol.Objects).Bind(Text.ValueProperty, x => x.EntityText)
@@ -114,7 +114,6 @@ public sealed class EditorStatusBarView : View<IEditorStatusBarViewModel>, IEdit
             AttachmentChanged -= Attachment;
         }));
         this.ObservePropertyChanged(this, Changed, SynchronizeContext);
-        Own(_overlays.RegisterTooltips(this, EditorHeaderHintView.Factory));
     }
     private void Changed(object? sender, PropertyChangedEventArgs args)
     {

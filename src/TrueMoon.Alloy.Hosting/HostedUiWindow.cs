@@ -31,7 +31,7 @@ public sealed class HostedUiWindow : IStartable, IStoppable, IAsyncDisposable, I
     private SilkWindowHost? _window;
     private VulkanDevice? _device;
     private VulkanWindowPresenter? _presenter;
-    private UiSession? _session;
+    private IUiSession? _session;
     private DefaultWindowFrameBinding? _defaultFrame;
     private WindowFrame? _windowFrame;
     private WindowComponentBinding? _component;
@@ -61,7 +61,7 @@ public sealed class HostedUiWindow : IStartable, IStoppable, IAsyncDisposable, I
     /// RequestCloseAsync or its dispatcher StopAsync from a handler: cleanup depends on that handler completing.</remarks>
     public event Func<UiCloseReason, Task<bool>>? Closing;
     /// <summary>Runs on the UI thread after presentation; handlers may update the session.</summary>
-    public event Action<UiSession>? FramePresented;
+    public event Action<IUiSession>? FramePresented;
     /// <summary>Number of successfully presented frames.</summary>
     public int PresentedFrames { get; private set; }
     /// <summary>Number of created swapchain generations.</summary>
@@ -236,7 +236,7 @@ public sealed class HostedUiWindow : IStartable, IStoppable, IAsyncDisposable, I
                 size => { _options.Chrome?.ValidateSize(size); _window.Resize((int)size.Width, (int)size.Height); });
         AppearanceCapabilities = _window.AppearanceCapabilities;
         ChromeCapabilities = _window.ChromeCapabilities;
-        UiSession session;
+        IUiSession session;
         if (openGL)
         {
             var gl = _window.NativeWindow.GLContext ?? throw new NotSupportedException("Silk did not create an OpenGL context.");
@@ -407,7 +407,7 @@ public sealed class HostedUiWindow : IStartable, IStoppable, IAsyncDisposable, I
             catch { _retryingCleanup = false; throw; }
         }
     }
-    private UiSession CreateSession(Element root, UiRenderTarget target, SilkWindowHost window)
+    private IUiSession CreateSession(Element root, UiRenderTarget target, SilkWindowHost window)
     {
         var presentationRoot = root;
         Element? title = null;
@@ -443,12 +443,12 @@ public sealed class HostedUiWindow : IStartable, IStoppable, IAsyncDisposable, I
         }
     }
 
-    internal static UiSession CreateValidatedSession(IUiSessionFactory sessions, UiSessionCreation creation, Element presentationRoot)
+    internal static IUiSession CreateValidatedSession(IUiSessionFactory sessions, UiSessionCreation creation, Element presentationRoot)
     {
         var root = creation.Root;
         // Validate after Content has run with the session's factories, before any attach notifications.
         root.PresentationRootForAttach = presentationRoot;
-        try { return ((IFactory<UiSession, UiSessionCreation>)sessions).Create(creation); }
+        try { return ((IFactory<IUiSession, UiSessionCreation>)sessions).Create(creation); }
         finally { root.PresentationRootForAttach = null; }
     }
     private void Execute(Action operation)

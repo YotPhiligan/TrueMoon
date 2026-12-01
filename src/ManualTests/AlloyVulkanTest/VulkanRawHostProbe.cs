@@ -96,7 +96,7 @@ internal static unsafe class VulkanRawHostProbe
         using var app = builder.Build();
         app.StartAsync().GetAwaiter().GetResult();
         var factory = (HostedUiSessionFactory)app.Services.GetService(typeof(IUiSessionFactory))!;
-        UiSession? last = null;
+        IUiSession? last = null;
         for (var cycle = 0; cycle < 2; cycle++)
         {
             var root = new Panel();

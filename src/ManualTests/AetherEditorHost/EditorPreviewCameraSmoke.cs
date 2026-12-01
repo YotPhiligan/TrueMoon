@@ -23,7 +23,7 @@ namespace TrueMoon.ManualTests.AetherEditorHost;
 // Exercises explicit engine/API updates. Directed orbit/pan/select input remains ED5a.3.
 internal static class EditorPreviewCameraSmoke
 {
-    internal static async Task RunAsync(string directory, HostedUiWindow window, UiSession ui, EditorView view,
+    internal static async Task RunAsync(string directory, HostedUiWindow window, IUiSession ui, EditorView view,
         EditorWorkspace workspace, EditorDocumentCommands commands, SceneDocumentSession document, AetherHost engine, NativeRuntimeFactory runtime, EditorSession editor)
     {
         using var deadline=new CancellationTokenSource(TimeSpan.FromMinutes(2)); var token=deadline.Token;
@@ -73,7 +73,7 @@ internal static class EditorPreviewCameraSmoke
         async Task Capture(string name, PreviewViewState expected, PreviewPresentedView? old)
         {
             var completion=new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            void Presented(UiSession current)
+            void Presented(IUiSession current)
             {
                 var receipt=editor.ReadPresentedView(view);
                 if (current.NeedsUpdate || receipt?.State!=expected || !engine.Preview.IsCurrent(receipt) || !ReferenceEquals(receipt.Frame,view.Canvas.DrawnFrame)) return;

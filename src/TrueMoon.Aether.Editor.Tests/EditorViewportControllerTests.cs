@@ -1,4 +1,5 @@
 using TrueMoon.Argentis.Input;
+using TrueMoon.Argentis.Menus;
 using TrueMoon.Argentis.Views;
 using System.Numerics;
 using TrueMoon.Aether.Editor.Tests.Documents;
@@ -13,6 +14,56 @@ namespace TrueMoon.Aether.Editor.Tests;
 
 public sealed class EditorViewportControllerTests
 {
+    [Fact]
+    public void GeometryObservationFollowsAttachmentAndCancelsCapturedGestureOnResize()
+    {
+        using var t = new ViewportInputFixture(wrap: true);
+        var first = new Geometry(t.Ui.Viewport);
+        t.Controller.ObserveGeometry(first);
+        t.Controller.ObserveGeometry(first);
+        Assert.Equal(1, first.Subscribers);
+        t.Start();
+        t.Drag(1);
+        Assert.True(t.Controller.IsGesturing);
+        first.Resize(new(0, 0));
+        Assert.False(t.Controller.IsGesturing);
+        Assert.False(t.State.IsVisible);
+        Assert.False(t.Input(InputKind.PointerUp, t.Center.X, t.Center.Y, 1).PointerCaptured);
+
+        var root = Assert.IsType<OverlayHost>(t.Ui.Root);
+        root.Items.Remove(t.View);
+        Assert.Equal(0, first.Subscribers);
+        Assert.Equal(Guid.Empty, t.State.ActiveView);
+        t.Controller.ObserveGeometry(first);
+        Assert.Equal(0, first.Subscribers);
+
+        root.Items.Add(t.View);
+        t.Ui.Update();
+        var next = new Geometry(t.Ui.Viewport);
+        t.Controller.ObserveGeometry(next);
+        Assert.True(t.Controller.IsActive);
+        Assert.True(t.State.IsVisible);
+        Assert.Equal(1, next.Subscribers);
+        first.Resize(new(0, 1));
+        Assert.True(t.State.IsVisible);
+        next.Resize(new(0, 0));
+        Assert.False(t.State.IsVisible);
+        t.Controller.Dispose();
+        Assert.Equal(0, next.Subscribers);
+    }
+
+    private sealed class Geometry(UiViewport initial) : IUiViewportGeometry
+    {
+        public UiViewport Viewport { get; private set; } = initial;
+        public event Action<UiViewport>? ViewportChanged;
+        internal int Subscribers => ViewportChanged?.GetInvocationList().Length ?? 0;
+        internal void Resize(UiViewport value)
+        {
+            Viewport = value;
+            ViewportChanged?.Invoke(value);
+        }
+    }
+
     [Fact]
     public void RenderResize_UsesNewProjectionAndRejectsLetterboxAndForeignCapture()
     {
@@ -138,7 +189,7 @@ public sealed class EditorViewportControllerTests
     public void DpiResizeAndHide_RequireFreshDrawBeforeInputAndKeepRetainedTree(float scale)
     {
         using var t=new ViewportInputFixture(wrap:true);t.Start();var canvas=t.View.Canvas;var old=t.Preview.PresentedView!;
-        t.Ui.Resize(new((int)(1280*scale)+2,(int)(800*scale),scale));t.Controller.Observe(t.Ui);
+        t.Ui.Resize(new((int)(1280*scale)+2,(int)(800*scale),scale));
         Assert.False(canvas.MatchesPresentedLayout(old.ImageBounds,old.ClipBounds,old.LayoutRevision));
         var p=t.Center;Assert.False(t.Input(InputKind.PointerDown,p.X,p.Y,1).PointerCaptured);
         t.Present();Assert.Same(canvas,t.View.Canvas);Assert.True(t.Preview.PresentedView!.LayoutRevision>old.LayoutRevision);

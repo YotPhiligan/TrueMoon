@@ -88,7 +88,7 @@ internal static partial class WindowCallbackProbe
         using var factory = new HostedUiSessionFactory(openGL ? new SkiaOpenGLRenderBackend() : new SkiaVulkanRenderBackend());
         var expected = new InvalidOperationException("hosted input subscriber");
         var cleanup = new InvalidOperationException("controlled close cleanup");
-        var ready = new TaskCompletionSource<UiSession>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var ready = new TaskCompletionSource<IUiSession>(TaskCreationOptions.RunContinuationsAsynchronously);
         TextBox? editor = null; Panel? root = null; var closed = 0; nint hwnd = 0;
         var window = new HostedUiWindow(options, factory, () =>
         {

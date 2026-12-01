@@ -10,7 +10,7 @@ internal sealed class UiFramePump : IDisposable
     private readonly TimeProvider _clock;
     private readonly TimeSpan _interval;
     private readonly Action _wake;
-    private UiSession? _session;
+    private IUiSession? _session;
     private int _work = 1, _presentation = 1, _render, _disposed;
     private long? _lastAttempt;
     internal bool UpdatedLastTick { get; private set; }
@@ -28,7 +28,7 @@ internal sealed class UiFramePump : IDisposable
         if (framesPerSecond is < 1 or > 240) throw new ArgumentOutOfRangeException(nameof(framesPerSecond));
     }
 
-    internal void Attach(UiSession session)
+    internal void Attach(IUiSession session)
     {
         session.VerifyRendering();
         if (_session != null || Volatile.Read(ref _disposed) != 0) throw new InvalidOperationException("Frame pump is already attached or disposed.");
