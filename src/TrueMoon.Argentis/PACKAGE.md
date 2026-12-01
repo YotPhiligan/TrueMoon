@@ -338,6 +338,14 @@ focus if available. An optional third argument selects a fallback. A later expli
 focus change takes precedence. For a modeless path prompt, `.WithFocusOnShow(() => pathInput)`
 focuses the available field and preserves normal keyboard routing.
 
+On a retained container of editable rows, declare `.WithFocusRecovery(() => addButton)`
+and give each focusable field a stable `SemanticId`. After a tree update the session
+restores keyboard focus to the field with that ID in the same scope, even when the
+control was recreated. Removing the field transfers focus to the available fallback.
+Pass a second selector such as `() => selectedAssetId` when the same field can edit
+different records. A change of record selects the fallback. Detaching the scope or
+losing window focus cancels recovery.
+
 `UiKeyGesture` matches normalized key-down input by key, Control and Shift
 and formats the same declaration for display.
 

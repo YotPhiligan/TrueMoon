@@ -36,6 +36,14 @@ namespace TrueMoon.Alloy.Hosting
     {
         internal Func<IRenderBackend>? BackendFactory { get; private set; }
         internal bool ExternalHost { get; private set; }
+        internal TimeProvider? SessionClock { get; private set; }
+        /// <summary>Uses the borrowed clock for timers and transitions in sessions created by this application.</summary>
+        public AlloyOptions UseSessionClock(TimeProvider timeProvider)
+        {
+            ArgumentNullException.ThrowIfNull(timeProvider);
+            SessionClock = timeProvider;
+            return this;
+        }
         internal Action<UiPresenters>? PresenterConfiguration { get; private set; }
         private List<Func<IServiceResolver, Action<UiPresenters>>>? _presenterFactories;
         private Dictionary<(Type Control, Type? Arguments), Func<IServiceResolver, object>>? _controlFactories;
@@ -151,7 +159,7 @@ namespace TrueMoon.Alloy.Hosting
         }
         internal AlloyOptions Snapshot() => new()
         {
-            BackendFactory = BackendFactory, Renderer = Renderer, ExternalHost = ExternalHost, Window = Window?.Snapshot(),
+            BackendFactory = BackendFactory, Renderer = Renderer, ExternalHost = ExternalHost, Window = Window?.Snapshot(), SessionClock = SessionClock,
             PresenterConfiguration = PresenterConfiguration, _bindsIconButton = _bindsIconButton,
             _presenterFactories = _presenterFactories is null ? null : [.. _presenterFactories],
             _controlFactories = _controlFactories is null ? null : new(_controlFactories)

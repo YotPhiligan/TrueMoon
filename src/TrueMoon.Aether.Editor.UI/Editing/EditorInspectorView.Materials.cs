@@ -53,7 +53,8 @@ public sealed partial class EditorInspectorView
                 MaterialCommand(ui, "Обновить материалы", "reload", model => model.CanReload, model => model.Reload()).Fill())
                 .WithRole(RowRole),
             ui.Text("Нет авторских материалов").Named("MaterialsEmpty").WithRole(MetadataRole),
-            ui.ScrollViewer(ui.VStack().Named("MaterialsItems").WithRole(StackRole))
+            ui.ScrollViewer(ui.VStack().Named("MaterialsItems").WithRole(StackRole)
+                .WithFocusRecovery(() => this.MaterialsHeader))
                 .Named("MaterialsList").WithRole(MaterialListRole).Configure(ConfigureMaterialList),
             ui.VStack(
                 ui.Text("Имя").WithRole(MetadataRole),
@@ -85,6 +86,7 @@ public sealed partial class EditorInspectorView
                 MaterialCommand(ui, "Отменить изменение материала", "undo", model => model.CanUndo, model => model.Undo()),
                 MaterialCommand(ui, "Повторить изменение материала", "redo", model => model.CanRedo, model => model.Redo()))
                 .Named("MaterialEditor").WithRole(StackRole)
+                .WithFocusRecovery(() => this.MaterialsHeader, () => _materialContext.DataContext?.SelectedMaterialId)
                 .Bind(UiProperties.Visible, _materialContext, model => model.HasDocument))
             .Named("MaterialsBody").WithRole(StackRole).Bind(UiProperties.Visible, _materialContext, model => model.IsOpen))
         .WithRole(StackRole)).Named("MaterialsPanel").WithRole(SectionRole).Configure(panel => panel.IsVisible = false);

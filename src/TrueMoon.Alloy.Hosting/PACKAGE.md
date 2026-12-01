@@ -155,6 +155,9 @@ thread. The window disposes it when closing. External hosts resolve
 `IUiSessionFactory` or `IFactory<IUiSession, UiSessionCreation>` and dispose
 their own sessions. Update explicitly typed frame handlers to accept the interface.
 
+`UseSessionClock(timeProvider)` on Alloy options supplies a borrowed clock for UI
+timers and transitions in each session. The native window keeps its own frame pacing.
+
 `HostedUiWindow.RequestFrame()` and `IUiSession.RequestFrame()` coalesce dynamic
 redraw requests without command capacity. Native expose may present cached pixels;
 minimized/zero-sized windows retain redraw until resume. Live windows still poll

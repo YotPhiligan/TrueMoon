@@ -13,7 +13,7 @@ public sealed class MenuBar : ElementList, IMenu, IUiFrameParticipant, IUiInputO
     private readonly OverlayHost _overlays;
     private MenuGroup[] _groups;
     private readonly Dictionary<string, Button> _headings = new(StringComparer.Ordinal);
-    private readonly ScalarTransition _reveal = new();
+    private readonly UiTransition _reveal;
     private readonly MoreTrigger _more;
     private TimeSpan _closeRemaining;
     private int _open = -1;
@@ -29,6 +29,7 @@ public sealed class MenuBar : ElementList, IMenu, IUiFrameParticipant, IUiInputO
     public MenuBar(OverlayHost overlays, IEnumerable<MenuGroup> groups)
     {
         ArgumentNullException.ThrowIfNull(overlays);
+        _reveal = new(this, Invalidation.Layout);
         _overlays = overlays; _groups = SnapshotGroups(groups);
         WindowRegion = WindowRegionRole.Client;
         _more = new(this) { IsEnabled = _groups.Length != 0 }; Add(_more);
@@ -200,8 +201,13 @@ public sealed class MenuBar : ElementList, IMenu, IUiFrameParticipant, IUiInputO
     /// <inheritdoc />
     public void AdvanceFrame(TimeSpan elapsed, IInputContext context)
     {
-        if (_closeRemaining > TimeSpan.Zero) { _closeRemaining -= elapsed; if (_closeRemaining <= TimeSpan.Zero) Expand(false); }
-        if (_reveal.Advance(elapsed)) Invalidate(Invalidation.Layout);
+        if (_closeRemaining > TimeSpan.Zero && (_closeRemaining -= elapsed) <= TimeSpan.Zero)
+        {
+            var overdue = -_closeRemaining;
+            Expand(false);
+            _reveal.AdvanceBy(overdue);
+        }
+        else _reveal.AdvanceFrame(elapsed);
         OpenFirstIfReady(context);
     }
     private void OpenFirstIfReady(IInputContext context)

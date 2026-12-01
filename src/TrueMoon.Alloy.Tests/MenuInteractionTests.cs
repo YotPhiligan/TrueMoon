@@ -145,6 +145,28 @@ public sealed class MenuInteractionTests
     }
 
     [Fact]
+    public void ReducedMotionKeepsPointerLeaveGraceAndClickFocus()
+    {
+        using var fixture = new Fixture();
+        fixture.Ui.SetTheme(fixture.Menu.Theme with { ReduceMotion = true });
+        fixture.Ui.Themes.ToggleLightDark();
+        fixture.Move(fixture.Menu.MoreButton);
+        Assert.Equal(1, fixture.Menu.RevealProgress);
+        Assert.False(fixture.Menu.NeedsFrame);
+        fixture.Move(700, 180);
+        fixture.Tick(239);
+        Assert.Equal(1, fixture.Menu.RevealProgress);
+        fixture.Tick(1);
+        Assert.Equal(0, fixture.Menu.RevealProgress);
+        Assert.False(fixture.Ui.NeedsUpdate);
+        fixture.Click(fixture.Menu.MoreButton);
+        fixture.Ui.Update();
+        Assert.True(fixture.Menu.IsMenuOpen);
+        Assert.True(fixture.Rows[1].IsFocused);
+        Assert.Equal(0, fixture.Open.Executions);
+    }
+
+    [Fact]
     public void HoverDisclosure_HasLeaveGraceAndReversesFromCurrentPresentation()
     {
         using var fixture = new Fixture();
@@ -153,7 +175,8 @@ public sealed class MenuInteractionTests
         fixture.Move(700, 180); fixture.Tick(239);
         Assert.True(fixture.Menu.IsExpanded);
         fixture.Tick(1); Assert.False(fixture.Menu.IsExpanded);
-        fixture.Tick(89); var shrinking = fixture.Menu.RevealProgress;
+        Assert.Equal(1, fixture.Menu.RevealProgress);
+        fixture.Tick(90); var shrinking = fixture.Menu.RevealProgress;
         Assert.Equal(.5f, shrinking, 4);
         fixture.Move(fixture.Menu.MoreButton);
         Assert.Equal(shrinking, fixture.Menu.RevealProgress);

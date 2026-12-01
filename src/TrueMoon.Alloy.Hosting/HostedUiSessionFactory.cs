@@ -19,6 +19,7 @@ public sealed class HostedUiSessionFactory : IUiWindowSessionFactory, IStoppable
     public int ActiveSessionCount { get { lock (_gate) return _sessions.Count; } }
     /// <summary>Built-in renderer compatibility, or Custom when the backend owns its target contract.</summary>
     public UiRendererKind Renderer { get; }
+    internal TimeProvider? SessionClock { get; init; }
     /// <summary>Creates a session factory without allocating graphics resources. Each session owns the presenters created from its registrations.</summary>
     public HostedUiSessionFactory(IRenderBackend backend, IUiControlFactories? controlFactories = null,
         Action<UiPresenters>? configurePresenters = null)
@@ -32,7 +33,7 @@ public sealed class HostedUiSessionFactory : IUiWindowSessionFactory, IStoppable
     public bool SupportsWindowGraphics(UiWindowGraphicsApi graphicsApi) => UiRendererCompatibility.SupportsWindow(Renderer, graphicsApi);
     /// <inheritdoc />
     public IUiSession Create(Element root, UiRenderTarget target, UiViewport viewport, IUiClipboard? clipboard = null) =>
-        Create(root, target, viewport, clipboard, null);
+        Create(root, target, viewport, clipboard, SessionClock);
 
     /// <summary>Creates a hosted session driven by an explicit frame clock.</summary>
     /// <param name="root">Unowned root; ownership transfers only after successful attachment.</param>

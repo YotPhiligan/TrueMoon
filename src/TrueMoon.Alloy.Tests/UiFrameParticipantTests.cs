@@ -10,6 +10,57 @@ namespace TrueMoon.Alloy.Tests;
 public sealed class UiFrameParticipantTests
 {
     [Fact]
+    public void ElementTransitionWakesAfterIdleReversesAndStopsOnDetachOrReducedMotion()
+    {
+        var time = new ManualTime();
+        var child = new Button();
+        var root = new Panel().WithChildren(child);
+        using var ui = Create(root, new Surface(), time);
+        var transition = new UiTransition(child);
+        var duration = TimeSpan.FromMilliseconds(200);
+        ui.Update();
+        time.Advance(TimeSpan.FromMinutes(10));
+        transition.MoveTo(1, duration);
+        Assert.True(ui.NeedsUpdate);
+        ui.Update();
+        Assert.Equal(0, transition.Value);
+        time.Advance(duration / 2);
+        Assert.True(ui.Update());
+        Assert.Equal(.5f, transition.Value);
+        transition.MoveTo(1, duration);
+        time.Advance(duration / 2);
+        Assert.True(ui.Update());
+        Assert.Equal(1, transition.Value);
+        Assert.False(ui.NeedsUpdate);
+
+        transition.MoveTo(0, duration);
+        time.Advance(duration / 2);
+        ui.Update();
+        transition.MoveTo(1, duration);
+        Assert.Equal(.5f, transition.Value);
+        time.Advance(duration / 2);
+        ui.Update();
+        Assert.Equal(.75f, transition.Value);
+        ui.SetTheme(root.Theme with { ReduceMotion = true });
+        Assert.Equal(1, transition.Value);
+        transition.MoveTo(0, duration);
+        Assert.Equal(0, transition.Value);
+        ui.Update();
+        Assert.False(ui.NeedsUpdate);
+
+        ui.SetTheme(root.Theme with { ReduceMotion = false });
+        transition.MoveTo(1, duration);
+        Assert.True(root.Items.Remove(child));
+        Assert.False(transition.IsRunning);
+        Assert.Equal(1, transition.Value);
+        ui.Update();
+        Assert.False(ui.NeedsUpdate);
+        root.Add(child);
+        ui.Update();
+        Assert.False(ui.NeedsUpdate);
+    }
+
+    [Fact]
     public void ActiveFrames_UseInjectedMonotonicTimeOnTheOwnerThenBecomeIdle()
     {
         var time = new ManualTime(); var participant = new Participant(); var surface = new Surface();

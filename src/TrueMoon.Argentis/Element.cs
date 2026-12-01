@@ -54,6 +54,9 @@ public abstract class Element : PropertiesBase, IElement, IDisposable
     public Size DesiredSize { get; private set; }
     /// <summary>The current host theme.</summary>
     public Theme Theme { get; private set; } = Theme.Dark;
+    /// <summary>Borrowed theme commands for the attached session. Null outside a managed attachment.</summary>
+    public IUiThemeManager? Themes { get; private set; }
+    internal UiTransitionClock? TransitionClock { get; private set; }
     /// <summary>Whether a UI session currently owns this element.</summary>
     public bool IsAttached => _verifyAccess != null;
     /// <summary>Whether resources and subscriptions have been released.</summary>
@@ -461,7 +464,7 @@ public abstract class Element : PropertiesBase, IElement, IDisposable
         child.DependencyOwnership?.Release(child);
         FindScope()?.CommitPartChange(child, added: true);
         child.ApplyThemeCore(Theme, change);
-        if (_verifyAccess != null) child.AttachCore(_verifyAccess, _post!, _detaching, _controlFactories, change);
+        if (_verifyAccess != null) child.AttachCore(_verifyAccess, _post!, _detaching, _controlFactories, Themes, TransitionClock, change);
         change.ScheduleInvalidation(this, Invalidation.Tree | Invalidation.Layout);
     }
     internal void Orphan(Element child, TreeChange change)
@@ -482,6 +485,10 @@ public abstract class Element : PropertiesBase, IElement, IDisposable
     /// <param name="detaching">Clears host references after attachment ends and before user detach notifications.</param>
     /// <param name="controlFactories">Borrowed factory registry for declared view content and later insertions.</param>
     public void Attach(Action verifyAccess, Action<Action> post, Action<Element>? detaching, IUiControlFactories? controlFactories = null)
+        => Attach(verifyAccess, post, detaching, controlFactories, null, null);
+
+    internal void Attach(Action verifyAccess, Action<Action> post, Action<Element>? detaching,
+        IUiControlFactories? controlFactories, IUiThemeManager? themes, UiTransitionClock? transitions)
     {
         ArgumentNullException.ThrowIfNull(verifyAccess);
         ArgumentNullException.ThrowIfNull(post);
@@ -494,7 +501,7 @@ public abstract class Element : PropertiesBase, IElement, IDisposable
         if (PresentationRootForAttach is { } presentationRoot)
             Window.ValidatePresentationTree(this, presentationRoot);
         using var change = TreeChange.Acquire(this);
-        AttachCore(verifyAccess, post, detaching, controlFactories, change);
+        AttachCore(verifyAccess, post, detaching, controlFactories, themes, transitions, change);
         change.Complete();
     }
 
@@ -521,7 +528,7 @@ public abstract class Element : PropertiesBase, IElement, IDisposable
     }
     private static void ReleaseSubtreeRange(int start) => _subtreeScratch!.RemoveRange(start, _subtreeScratch.Count - start);
     private void AttachCore(Action verifyAccess, Action<Action> post, Action<Element>? detaching,
-        IUiControlFactories? controlFactories, TreeChange change)
+        IUiControlFactories? controlFactories, IUiThemeManager? themes, UiTransitionClock? transitions, TreeChange change)
     {
         var start = _subtreeScratch?.Count ?? 0;
         var end = CollectSubtree(this, onlyAttached: false);
@@ -535,6 +542,8 @@ public abstract class Element : PropertiesBase, IElement, IDisposable
                 node._post = post;
                 node._detaching = detaching;
                 node._controlFactories = controlFactories;
+                node.Themes = themes;
+                node.TransitionClock = transitions;
                 Interlocked.Increment(ref node._attachmentVersion);
             }
             for (var index = end - 1; index >= start; index--) change.Notify(scratch[index].AttachmentChanged);
@@ -570,6 +579,9 @@ public abstract class Element : PropertiesBase, IElement, IDisposable
                 node._post = null;
                 node._detaching = null;
                 node._controlFactories = null;
+                node.Themes = null;
+                node.TransitionClock?.Complete(node);
+                node.TransitionClock = null;
                 Interlocked.Increment(ref node._attachmentVersion);
                 var focused = node._focused;
                 node._hovered = node._focused = false;
@@ -616,6 +628,7 @@ public abstract class Element : PropertiesBase, IElement, IDisposable
             var (node, style) = pending[index];
             node.Theme = theme;
             node._viewStyle = style;
+            if (theme.ReduceMotion) node.TransitionClock?.Complete(node);
         }
 
         for (var index = pending.Count - 1; index >= 0; index--) change.ScheduleInvalidation(pending[index].Node, Invalidation.Layout);

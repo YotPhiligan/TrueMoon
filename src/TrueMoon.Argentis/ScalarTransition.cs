@@ -13,12 +13,16 @@ public sealed class ScalarTransition
     /// <summary>Changes target without jumping from the current value. Zero duration completes immediately.</summary>
     /// <param name="target">Finite target.</param><param name="duration">Nonnegative duration.</param>
     public void MoveTo(float target, TimeSpan duration)
+        => Retarget(target, duration);
+
+    internal bool Retarget(float target, TimeSpan duration)
     {
         if (!float.IsFinite(target)) throw new ArgumentOutOfRangeException(nameof(target));
         if (duration < TimeSpan.Zero) throw new ArgumentOutOfRangeException(nameof(duration));
-        if (_target == target && _duration == duration) return;
+        if (_target == target && _duration == duration) return false;
         _from = Value; _target = target; _duration = duration; _elapsed = 0;
         if (duration == TimeSpan.Zero) Value = target;
+        return true;
     }
     /// <summary>Advances a smoothstep transition; no overshoot, including after a long/suspended frame.</summary>
     /// <param name="elapsed">Nonnegative monotonic elapsed time.</param><returns>Whether the value changed.</returns>

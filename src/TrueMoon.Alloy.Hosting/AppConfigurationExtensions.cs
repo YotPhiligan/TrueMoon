@@ -87,7 +87,8 @@ public static class AppConfigurationExtensions
                     var configure = options.BindPresenters(resolver, ReferenceEquals(icon, StockPresenters.StockIconFactory) ? null : icon);
                     var controls = new HostedControlFactories(options.BindControlFactoryOverrides(resolver),
                         resolver.Resolve<IUiControlFactories>(), resolver);
-                    return new HostedUiSessionFactory(resolver.Resolve<IRenderBackend>(), HostedViewCatalog.Bind(resolver, controls), configure);
+                    return new HostedUiSessionFactory(resolver.Resolve<IRenderBackend>(), HostedViewCatalog.Bind(resolver, controls), configure)
+                        { SessionClock = options.SessionClock };
                 })
                 .Singleton<IUiSessionFactory>(resolver => new BorrowedUiSessionFactory(resolver.Resolve<HostedUiSessionFactory>()));
             services.Singleton<IFactory<IUiSession, UiSessionCreation>>(resolver =>

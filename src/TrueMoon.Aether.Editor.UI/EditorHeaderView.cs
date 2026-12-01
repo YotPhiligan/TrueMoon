@@ -162,18 +162,12 @@ public sealed class EditorHeaderView : View<IEditorHeaderViewModel>, IEditorHead
             subscribed = next;
             handler = () =>
             {
-                if (IsAttached && ReferenceEquals(DataContext, next)) ToggleTheme();
+                if (ReferenceEquals(DataContext, next)) Themes?.ToggleLightDark();
             };
             next.ThemeToggleRequested += handler;
         }
     }
 
-    private void ToggleTheme()
-    {
-        Element root = this; while (root.Parent != null) root = root.Parent;
-        root.ApplyTheme((Theme.Surface == Theme.Dark.Surface ? Theme.Light : Theme.Dark) with
-        { FontFamily = Theme.FontFamily, FontSize = Theme.FontSize, FontWeight = Theme.FontWeight, FontItalic = Theme.FontItalic });
-    }
     /// <summary>Routes shortcuts after the current focus owner has handled input.</summary>
     public override bool HandleInput(UiInput input, IInputContext context) => DataContext?.TryExecuteShortcut(input) == true;
 

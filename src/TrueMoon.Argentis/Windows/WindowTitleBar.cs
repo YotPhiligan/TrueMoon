@@ -9,7 +9,7 @@ namespace TrueMoon.Argentis.Windows;
 public sealed class WindowTitleBar : ElementList, IUiFrameParticipant, IUiInputObserver
 {
     internal override bool SquareDescendantButtons => true;
-    private readonly ScalarTransition _overlay = new();
+    private readonly UiTransition _overlay;
     private bool _pointerInside, _overlayTarget;
     /// <summary>Uses a translucent, hover-activated backdrop over full-area content.</summary>
     public static readonly UiProperty<bool> OverlayContentProperty = new("OverlayContent", false, Invalidation.Layout | Invalidation.Render);
@@ -30,6 +30,7 @@ public sealed class WindowTitleBar : ElementList, IUiFrameParticipant, IUiInputO
     /// <param name="title">Window caption.</param>
     public WindowTitleBar(string title)
     {
+        _overlay = new(this);
         ArgumentNullException.ThrowIfNull(title); _title = title; Height = 36; WindowRegion = WindowRegionRole.Caption;
         MinimizeButton = new(UiSymbol.Minimize, "Minimize window") { Width = float.NaN, Height = float.NaN, BorderWidth = 0 };
         MaximizeButton = new(UiSymbol.Maximize, "Maximize window") { Width = float.NaN, Height = float.NaN, BorderWidth = 0, WindowRegion = WindowRegionRole.Maximize };
@@ -113,8 +114,13 @@ public sealed class WindowTitleBar : ElementList, IUiFrameParticipant, IUiInputO
     /// <inheritdoc />
     public void AdvanceFrame(TimeSpan elapsed, IInputContext context)
     {
-        VerifyAccess(); if (OverlayActive != _overlayTarget) UpdateOverlay();
-        if (_overlay.Advance(elapsed)) Invalidate();
+        VerifyAccess();
+        if (OverlayActive != _overlayTarget)
+        {
+            UpdateOverlay();
+            _overlay.AdvanceBy(elapsed);
+        }
+        else _overlay.AdvanceFrame(elapsed);
     }
     private static bool FocusWithin(Element element) => element.IsFocused || element.Children.Any(FocusWithin);
     private void Attachment()

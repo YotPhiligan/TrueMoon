@@ -34,7 +34,8 @@ public sealed partial class EditorInspectorView
                 MeshCommand(ui, "Обновить меши", "reload", model => model.CanReload, model => model.Reload()).Fill())
                 .WithRole(RowRole),
             ui.Text("Нет авторских мешей").Named("MeshesEmpty").WithRole(MetadataRole),
-            ui.ScrollViewer(ui.VStack().Named("MeshesItems").WithRole(StackRole))
+            ui.ScrollViewer(ui.VStack().Named("MeshesItems").WithRole(StackRole)
+                .WithFocusRecovery(() => this.MeshesHeader))
                 .Named("MeshesList").WithRole(MaterialListRole).Configure(ConfigureMaterialList),
             ui.VStack(
                 ui.RichTextEditor(TextureReadOnly).Named("MeshMetadata").SemanticId(MeshPrefix + ".metadata")
@@ -57,7 +58,9 @@ public sealed partial class EditorInspectorView
                 MeshCommand(ui, "Переименовать меш", "rename", model => model.CanRename, model => model.Rename()),
                 MeshCommand(ui, "Заменить геометрию", "replace", model => model.CanReplace, model => model.ReplaceGeometry()),
                 MeshCommand(ui, "Отменить правку меша", "cancel", model => model.CanCancel, model => model.Cancel()))
-                .WithRole(StackRole).Bind(UiProperties.Visible, _meshContext, model => model.HasEditor))
+                .WithRole(StackRole)
+                .WithFocusRecovery(() => this.MeshesHeader, () => _meshContext.DataContext?.Selected?.Id)
+                .Bind(UiProperties.Visible, _meshContext, model => model.HasEditor))
             .WithRole(StackRole).Bind(UiProperties.Visible, _meshContext, model => model.IsOpen))
         .WithRole(StackRole)).Named("MeshesPanel").WithRole(SectionRole).Configure(panel => panel.IsVisible = false);
 

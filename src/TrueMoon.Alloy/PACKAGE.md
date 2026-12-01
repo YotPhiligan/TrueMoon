@@ -18,6 +18,8 @@ Alloy depends on `TrueMoon.Argentis` and provider-neutral `TrueMoon.Contracts`.
 `IFactory<IUiSession, UiSessionCreation>`. Direct hosts can create a factory with
 `IUiSessionFactory.ForBackend(backend)`. The host borrows the backend and disposes
 each session on its owner thread. A successful session owns its root and surface.
+Pass a borrowed `TimeProvider` to `IUiSessionFactory.ForBackend(backend, timeProvider)`
+to drive session timers and transitions. The default clock is `TimeProvider.System`.
 Rebuild consumers and update custom factory return types when upgrading to this API.
 It does not select a graphics backend or
 create a native window. Choose `TrueMoon.Alloy.Rendering.Skia` for rendering,

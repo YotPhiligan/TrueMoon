@@ -1,50 +1,160 @@
-using System.ComponentModel;
 using TrueMoon.Argentis;
+using TrueMoon.Argentis.Bindings;
+using TrueMoon.Argentis.Editors;
 using TrueMoon.Argentis.Input;
 using TrueMoon.Argentis.Layout;
+using TrueMoon.Argentis.Menus;
+using TrueMoon.Argentis.Painting;
 using TrueMoon.Argentis.Views;
 
 namespace SessionForm;
 
-public sealed class DocumentModel : INotifyPropertyChanged
+public class DocumentModel : ViewModel
 {
+    private readonly Func<string, CancellationToken, Task> _write;
+    private readonly Func<Action, Task> _onOwner;
+    private readonly DelegateUiCommand _save, _cancelSave;
+    private CancellationTokenSource? _active;
     private string _name = "Untitled";
-    public string Name
+    private int? _nameFieldRevision = 0;
+    private string? _savedName;
+    private string _saveStatus = "";
+    private bool _confirmClose;
+
+    public DocumentModel(string fileName, Func<string, CancellationToken, Task> write, Func<Action, Task> onOwner)
     {
-        get => _name;
-        set
-        {
-            if (_name == value) return;
-            _name = value;
-            PropertyChanged?.Invoke(this, new(nameof(Name)));
-        }
+        ArgumentException.ThrowIfNullOrWhiteSpace(fileName);
+        FileName = fileName;
+        _write = write;
+        _onOwner = onOwner;
+        _save = new(StartSave, () => _active == null);
+        _cancelSave = new(Cancel, () => _active is { IsCancellationRequested: false });
+        MenuGroups = [new MenuGroup("document", "Document", [new MenuAction("save", "Save", Save)])];
+    }
+    public string FileName { get; }
+    public string Name { get => _name; set => SetProperty(ref _name, value); }
+    public int? NameFieldRevision { get => _nameFieldRevision; set => SetProperty(ref _nameFieldRevision, value); }
+    public string? SavedName { get => _savedName; private set => SetProperty(ref _savedName, value); }
+    public string SaveStatus { get => _saveStatus; private set => SetProperty(ref _saveStatus, value); }
+    public bool ConfirmClose => _confirmClose;
+    public void ShowConfirmation(bool visible) => SetProperty(ref _confirmClose, visible, nameof(ConfirmClose));
+    public IUiCommand Save => _save;
+    public IUiCommand CancelSave => _cancelSave;
+    public Task PendingSave { get; private set; } = Task.CompletedTask;
+    public IReadOnlyList<MenuGroup> MenuGroups { get; }
+
+    private void StartSave()
+    {
+        var submitted = Name;
+        var attempt = new CancellationTokenSource();
+        _active = attempt;
+        SaveStatus = "Saving…";
+        _save.Refresh();
+        _cancelSave.Refresh();
+        PendingSave = SaveAsync(submitted, attempt);
     }
 
-    public string? SavedName { get; private set; }
-    public bool ConfirmClose { get; private set; }
-    public void ShowConfirmation(bool visible)
+    private void Cancel()
     {
-        ConfirmClose = visible;
-        PropertyChanged?.Invoke(this, new(nameof(ConfirmClose)));
+        SaveStatus = "Cancelling…";
+        _active!.Cancel();
+        _cancelSave.Refresh();
     }
-    public DocumentModel() => Save = new DelegateUiCommand(() => SavedName = Name);
-    public IUiCommand Save { get; }
-    public event PropertyChangedEventHandler? PropertyChanged;
+
+    private async Task SaveAsync(string submitted, CancellationTokenSource attempt)
+    {
+        using (attempt)
+        {
+            string status;
+            bool committed = false;
+            try
+            {
+                await _write(submitted, attempt.Token).ConfigureAwait(false);
+                committed = true;
+                status = "Saved";
+            }
+            catch (OperationCanceledException) when (attempt.IsCancellationRequested) { status = "Cancelled"; }
+            catch (Exception error) { status = $"Save failed: {error.Message}"; }
+
+            await _onOwner(() =>
+            {
+                _active = null;
+                if (committed) SavedName = submitted;
+                SaveStatus = status;
+                _save.Refresh();
+                _cancelSave.Refresh();
+            }).ConfigureAwait(false);
+        }
+    }
 }
 
 public sealed class DocumentForm : View<DocumentModel>
 {
-    public DocumentForm(DocumentModel model) => Content(model, ui => ui.VStack(
-        ui.Text("Document name"),
-        ui.TextBox().Named("NameEditor").BindValueTwoWay(data => data.Name),
-        ui.Button("Close").Named("CloseButton").OnClick(() => DataContext?.ShowConfirmation(true)),
-        ui.Button("Save").Named("SaveButton").Tooltip("Save the document name")
-            .WithCommand(data => data.Save),
-        ui.HStack(ui.Button("Discard").Named("Discard").OnClick(() =>
-            {
-                if (DataContext is { } data) { data.Name = data.SavedName ?? ""; data.ShowConfirmation(false); }
-            }),
-            ui.Button("Cancel").Named("Cancel").OnClick(() => DataContext?.ShowConfirmation(false)))
-            .Bind(UiProperties.Visible, data => data.ConfirmClose)
-            .WithDialogFocus(() => this.GetRequiredPart<Button>("Cancel"), () => DataContext?.ShowConfirmation(false))));
+    private readonly Dictionary<string, DocumentModel> _documents;
+
+    public DocumentForm(DocumentModel first, params DocumentModel[] others)
+    {
+        DocumentModel[] documents = [first, .. others];
+        _documents = documents.ToDictionary(document => document.FileName, StringComparer.Ordinal);
+        Content(first, ui =>
+        {
+            var body = ui.VStack();
+            var overlays = ui.OverlayHost(ui.Grid().WithColumns("Auto, *").WithRows("*")
+                .Cell(0, 0, ui.ScrollViewer(ui.TreeView().Named("DocumentList").AccessibleName("Documents")
+                    .Configure(tree => tree.SetItems(documents.Select(document =>
+                        new TreeItem(document.FileName, null, document.FileName, UiSymbol.File))))
+                    .OnSelectionChanged(id =>
+                    {
+                        if (id != null) DataContext = _documents[id];
+                    })).Width(120))
+                .Cell(0, 1, body));
+            body.WithChildren(
+                ui.MenuBar(overlays.Element, []).BindGroups(data => data.MenuGroups).Named("DocumentMenu")
+                    .Configure(menu => menu.HorizontalAlignment = LayoutAlignment.Start),
+                ui.Text("Document name"),
+                ui.Create<ConditionalContent<int?>>(UiArgument.Named("state", 0),
+                        UiArgument.Named("factory", (Func<int?, Element?>)CreateNameEditor))
+                    .Bind(ConditionalContent<int?>.StateProperty, data => data.NameFieldRevision)
+                    .WithFocusRecovery(() => this.CloseButton),
+                ui.Button("Close").Named("CloseButton").OnClick(() => DataContext?.ShowConfirmation(true)),
+                ui.HStack(ui.Button("Cancel save").Named("CancelSave").WithCommand(data => data.CancelSave),
+                    ui.Text().Named("SaveStatus").Bind(Text.ValueProperty, data => data.SaveStatus)),
+                ui.Button("Save").Named("SaveButton").Tooltip("Save the document name")
+                    .WithCommand(data => data.Save),
+                ui.HStack(ui.Button("Discard").Named("Discard").OnClick(() =>
+                    {
+                        if (DataContext is { } data) { data.Name = data.SavedName ?? ""; data.ShowConfirmation(false); }
+                    }),
+                    ui.Button("Cancel").Named("Cancel").OnClick(() => DataContext?.ShowConfirmation(false)))
+                    .Bind(UiProperties.Visible, data => data.ConfirmClose)
+                    .WithDialogFocus(() => this.GetRequiredPart<Button>("Cancel"), () => DataContext?.ShowConfirmation(false)));
+            return overlays.Element;
+        });
+    }
+
+    protected override void OnContentPrepared()
+    {
+        SynchronizeSelection();
+        DataContextChanged += SynchronizeSelection;
+    }
+
+    // A new revision rebuilds the field for the current document. A null revision removes it.
+    private TextBox? CreateNameEditor(int? revision) => revision.HasValue
+        ? new TextBox().NamedOptional("NameEditor").SemanticId("document.name")
+            .BindTwoWay(TextBox.ValueProperty, this, (DocumentModel data) => data.Name)
+        : null;
+
+    private void SynchronizeSelection()
+    {
+        var id = DataContext is { } current && ReferenceEquals(_documents.GetValueOrDefault(current.FileName), current)
+            ? current.FileName : null;
+        var list = this.DocumentList;
+        if (list.SelectedId != id) list.Select(id);
+    }
+
+    public override void Dispose()
+    {
+        base.Dispose();
+        DataContextChanged -= SynchronizeSelection;
+    }
 }

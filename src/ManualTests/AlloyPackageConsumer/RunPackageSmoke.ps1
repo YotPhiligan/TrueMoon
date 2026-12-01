@@ -177,6 +177,9 @@ function Invoke-SessionForm {
         } else {
             $projectName = 'FormHost'
             $code = 'FormHost.cs'
+            Copy-Item -LiteralPath (Join-Path $formSources 'SaveScenario.cs') -Destination $directory
+            Copy-Item -LiteralPath (Join-Path $formSources 'TwoFormScenario.cs') -Destination $directory
+            Copy-Item -LiteralPath (Join-Path $formSources 'TooltipDeadlineScenario.cs') -Destination $directory
             $properties += "-p:FormAssembly=$formAssembly"
             if ($mode -eq 'hosted') { $properties += '-p:HostedForm=true' }
             Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'ConsumerFonts.cs') -Destination $directory
@@ -196,11 +199,24 @@ function Invoke-SessionForm {
         $formCopy = Join-Path $output 'Form.dll'
         if ((Get-FileHash $formCopy).Hash -ne (Get-FileHash $formAssembly).Hash) { throw "Different form in $mode host." }
         Remember $formCopy
-        $casePid = Invoke-DotNet "run-$mode" @($assembly) 45
+        $documents = Join-Path $directory 'documents'
+        [IO.Directory]::CreateDirectory($documents) | Out-Null
+        $casePid = Invoke-DotNet "run-$mode" @($assembly, $documents) 45
         $log = Join-Path $logs "run-$mode.stdout.log"
         if (!(Select-String -LiteralPath $log -Pattern '^SESSION_FORM_PASSED$' -Quiet)) { throw "Form did not complete in $mode host." }
+        if (!(Select-String -LiteralPath $log -Pattern '^TWO_FORMS_ISOLATION_AND_CLOSE_PASSED$' -Quiet)) { throw "Two-form isolation and close did not complete in $mode host." }
+        if (!(Select-String -LiteralPath $log -Pattern '^TOOLTIP_DEADLINE_IDLE_PASSED$' -Quiet)) { throw "Tooltip deadline and idle rendering did not pass in $mode host." }
+        if (!(Select-String -LiteralPath $log -Pattern '^DOCUMENT_LIST_DRAFTS_PASSED$' -Quiet)) { throw "Document row selection and drafts did not pass in $mode host." }
+        if (!(Select-String -LiteralPath $log -Pattern '^FOCUS_RECOVERY_REPLACEMENT_INPUT_AND_FALLBACK_PASSED$' -Quiet)) { throw "Focus recovery after field replacement and removal did not pass in $mode host." }
         if (!(Select-String -LiteralPath $log -Pattern '^TOOLTIP_SHOWN_LEAVE_DETACH_PASSED$' -Quiet)) { throw "Tooltip did not complete in $mode host." }
         if (!(Select-String -LiteralPath $log -Pattern '^DIALOG_FOCUS_TAB_ESCAPE_PASSED$' -Quiet)) { throw "Dialog focus did not complete in $mode host." }
+        if (!(Select-String -LiteralPath $log -Pattern '^THEME_SELECTION_DRAFT_FRAME_PASSED$' -Quiet)) { throw "Theme selection did not complete in $mode host." }
+        if (!(Select-String -LiteralPath $log -Pattern '^MOTION_DISCLOSURE_REDUCED_PASSED$' -Quiet)) { throw "Disclosure motion did not complete in $mode host." }
+        foreach ($outcome in @('SUCCESS', 'ERROR', 'CANCEL', 'REPLACEMENT')) {
+            if (!(Select-String -LiteralPath $log -Pattern "^ASYNC_SAVE_${outcome}_PASSED$" -Quiet)) { throw "Async save $outcome did not pass in $mode host." }
+        }
+        Remember (Join-Path $documents 'first.txt')
+        Remember (Join-Path $documents 'second.txt')
         Remember $log
         $summary.Cases += @{ Name = $mode; ProcessId = $casePid; FormSha256 = (Get-FileHash $formCopy).Hash }
     }

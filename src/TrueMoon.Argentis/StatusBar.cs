@@ -9,7 +9,7 @@ namespace TrueMoon.Argentis;
 public sealed class StatusBar : ElementList, IStatusBar, IUiFrameParticipant, IUiInputObserver
 {
     internal override bool SquareDescendantButtons => true;
-    private readonly ScalarTransition _overlay = new();
+    private readonly UiTransition _overlay;
     private bool _pointerInside, _overlayTarget;
     /// <summary>Uses a translucent idle surface and reveals the panel material on hover or keyboard focus.</summary>
     public static readonly UiProperty<bool> OverlayContentProperty = new("OverlayContent", false, Invalidation.Render);
@@ -32,6 +32,7 @@ public sealed class StatusBar : ElementList, IStatusBar, IUiFrameParticipant, IU
     /// <param name="details">Essential details trigger.</param>
     public StatusBar(Element primary, Element action, IEnumerable<Element> secondary, Element details)
     {
+        _overlay = new(this);
         ArgumentNullException.ThrowIfNull(primary); ArgumentNullException.ThrowIfNull(action);
         ArgumentNullException.ThrowIfNull(secondary); ArgumentNullException.ThrowIfNull(details);
         var optional = secondary.ToArray();
@@ -58,8 +59,12 @@ public sealed class StatusBar : ElementList, IStatusBar, IUiFrameParticipant, IU
             _returnFocus = false;
             if (_details.IsVisible && _details.IsEffectivelyEnabled && _details.Focusable) context.Focus(_details);
         }
-        UpdateOverlay();
-        if (_overlay.Advance(elapsed)) Invalidate();
+        if (OverlayActive != _overlayTarget)
+        {
+            UpdateOverlay();
+            _overlay.AdvanceBy(elapsed);
+        }
+        else _overlay.AdvanceFrame(elapsed);
     }
     private void Attached()
     {
@@ -147,5 +152,5 @@ public sealed class StatusBar : ElementList, IStatusBar, IUiFrameParticipant, IU
     private static bool FocusWithin(Element element) => element.IsFocused || element.Children.Any(FocusWithin);
     /// <inheritdoc />
     public override void Dispose()
-    { try { base.Dispose(); } finally { if (IsDisposed) { AttachmentChanged -= Attached; _returnFocus = _pointerInside = _overlayTarget = false; _overlay.MoveTo(0, TimeSpan.Zero); _overflow = Array.Empty<Element>(); OverflowChanged = null; } } }
+    { try { base.Dispose(); } finally { if (IsDisposed) { AttachmentChanged -= Attached; _returnFocus = _pointerInside = _overlayTarget = false; _overflow = Array.Empty<Element>(); OverflowChanged = null; } } }
 }

@@ -52,6 +52,77 @@ public sealed class ControlInteractionTests
     }
 
     [Fact]
+    public void TreeUpdateRestoresKeyboardBySemanticIdAndUsesFallbackAfterRemoval()
+    {
+        var view = new CommandContext();
+        view.Content(null, ui => ui.VStack(
+            ui.Button("Add").Named("Add"),
+            ui.VStack(ui.TextBox().SemanticId("position.x")).Named("Fields")
+                .WithFocusRecovery(() => view.GetRequiredPart<Button>("Add"))));
+        using var session = Create(view);
+        session.Update();
+        var fields = view.GetRequiredPart<VStack>("Fields");
+        var original = Assert.IsType<TextBox>(Assert.Single(fields.Items));
+        session.Focus(original);
+        fields.Items.Remove(original);
+        original.Dispose();
+        fields.Add(new TextBox().SemanticId("position.y"));
+        var replacement = new TextBox().SemanticId("position.x");
+        fields.Add(replacement);
+        session.Update();
+        Assert.Same(replacement, session.FocusedElement);
+        Assert.True(session.HandleInput(new(InputKind.Text, Text: "31")).Handled);
+        Assert.Equal("31", replacement.Value);
+
+        fields.Items.Remove(replacement);
+        replacement.Dispose();
+        session.Update();
+        Assert.Same(view.GetRequiredPart<Button>("Add"), session.FocusedElement);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void PendingFocusRecoveryRespectsWindowFocusLossAndExplicitNavigation(bool leaveWindow)
+    {
+        var view = new CommandContext();
+        view.Content(null, ui => ui.VStack(
+            ui.Button("Other").Named("Other"),
+            ui.VStack(ui.Button("Field").Named("Field").SemanticId("field")).Named("Fields")
+                .WithFocusRecovery(() => view.GetRequiredPart<Button>("Other"))));
+        using var session = Create(view);
+        session.Update();
+        var fields = view.GetRequiredPart<VStack>("Fields");
+        var other = view.GetRequiredPart<Button>("Other");
+        session.Focus(view.GetRequiredPart<Button>("Field"));
+        fields.IsInputBlocked = true;
+        if (leaveWindow) session.HandleInput(new(InputKind.FocusLost));
+        else session.Focus(other);
+        fields.IsInputBlocked = false;
+        session.Update();
+        Assert.Same(leaveWindow ? null : other, session.FocusedElement);
+    }
+
+    [Fact]
+    public void DetachingRecoveryScopeCancelsItsFocusEvenIfReattachedBeforeUpdate()
+    {
+        var view = new CommandContext();
+        view.Content(null, ui => ui.VStack(
+            ui.Button("Add").Named("Add"),
+            ui.VStack(ui.Button("Field").Named("Field").SemanticId("field")).Named("Fields")
+                .WithFocusRecovery(() => view.GetRequiredPart<Button>("Add"))).Named("Form"));
+        using var session = Create(view);
+        session.Update();
+        var fields = view.GetRequiredPart<VStack>("Fields");
+        var form = view.GetRequiredPart<VStack>("Form");
+        session.Focus(view.GetRequiredPart<Button>("Field"));
+        form.Items.Remove(fields);
+        form.Add(fields);
+        session.Update();
+        Assert.Null(session.FocusedElement);
+    }
+
+    [Fact]
     public void NestedDialogsReturnFocusToEachInvokerInOrder()
     {
         var view = new CommandContext();

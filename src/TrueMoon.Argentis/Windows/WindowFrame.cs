@@ -8,7 +8,7 @@ namespace TrueMoon.Argentis.Windows;
 /// <summary>Owns a title bar and content, optionally painting the title bar over the full client area.</summary>
 public sealed class WindowFrame : Element, IUiFrameParticipant
 {
-    private readonly ScalarTransition _inactive = new();
+    private readonly UiTransition _inactive;
     private bool _active = true;
     /// <summary>Uses the host's system accent for the normal outline and dims it on focus loss.</summary>
     public static readonly UiProperty<bool> UseSystemAccentBorderProperty = new("UseSystemAccentBorder", false, Invalidation.Render);
@@ -21,7 +21,7 @@ public sealed class WindowFrame : Element, IUiFrameParticipant
     /// <inheritdoc />
     public bool NeedsFrame => IsAttached && UseSystemAccentBorder && _inactive.IsRunning;
     /// <inheritdoc />
-    public void AdvanceFrame(TimeSpan elapsed, IInputContext context) { VerifyAccess(); if (_inactive.Advance(elapsed)) Invalidate(); }
+    public void AdvanceFrame(TimeSpan elapsed, IInputContext context) => _inactive.AdvanceFrame(elapsed);
     private readonly IReadOnlyList<Element> _children;
     private readonly IReadOnlyList<Element> _overlayChildren;
     private readonly WindowResizeGrip? _grip;
@@ -48,6 +48,7 @@ public sealed class WindowFrame : Element, IUiFrameParticipant
     public WindowFrame(Element titleBar, Element content) : this(titleBar, content, null) { }
     private WindowFrame(Element titleBar, Element content, WindowResizeGrip? grip)
     {
+        _inactive = new(this);
         ArgumentNullException.ThrowIfNull(titleBar); ArgumentNullException.ThrowIfNull(content);
         if (titleBar == content || titleBar.Parent != null || content.Parent != null
             || titleBar.IsAttached || content.IsAttached || titleBar.IsDisposed || content.IsDisposed)
@@ -134,6 +135,6 @@ public sealed class WindowFrame : Element, IUiFrameParticipant
     public override void Dispose()
     {
         if (IsDisposed) return;
-        VerifyAccess(); AttachmentChanged -= FrameAttachment; _inactive.Complete(); base.Dispose();
+        VerifyAccess(); AttachmentChanged -= FrameAttachment; base.Dispose();
     }
 }

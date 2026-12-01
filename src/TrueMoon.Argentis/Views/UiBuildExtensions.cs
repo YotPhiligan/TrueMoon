@@ -194,6 +194,14 @@ public static class UiBuildExtensions
             return control.SetValue(DialogFocus.Property, new DialogFocus(initialFocus, null, null));
         }
 
+        /// <summary>Keeps keyboard focus on the same unique semantic ID after a tree update.
+        /// If that target is unavailable or the optional data identity changes, focus moves to the fallback.</summary>
+        public UiControl<TControl, TData> WithFocusRecovery(Func<Element?> fallback, Func<object?>? contextKey = null)
+        {
+            ArgumentNullException.ThrowIfNull(fallback);
+            return control.SetValue(TreeFocus.Property, new TreeFocus(fallback, contextKey));
+        }
+
         /// <inheritdoc cref="Tooltip(string)"/>
         [Obsolete("Use Tooltip instead.")]
         public UiControl<TControl, TData> TooltipText(string value) => control.Tooltip(value);

@@ -96,6 +96,7 @@ internal static class EditorInspectorSmoke
                 Require(!panel.Components[transform].Metadata.IsVisible && !panel.Properties[(transform, "x")].Source.IsVisible,
                     "Inspector metadata is not collapsed by default.");
             }).WaitAsync(token);
+            await CheckTransformReplacement(transform);
             Element text = null!;
             await ui.InvokeAsync(() =>
             {
@@ -252,6 +253,7 @@ internal static class EditorInspectorSmoke
             {
                 Passed = true, Captures = captures, TypedProperties = true, ActualComponentsOnly = true, ComponentActions = true,
                 ResetProvenance = true, SharedHistory = true, DependencyRejection = true, SaveReopen = true, ThemeRetention = true,
+                FocusedTransformRebound = true, RemovedTransformFocusedAddComponent = true,
                 IconActions = true, Tooltips = true, ContextVisibility = true,
                 FloatingIslands = true, StableViewport = true, PanelThemesAndOpaqueFallback = true,
                 FullAreaViewport = true, HeaderHoverWithoutReframe = true, CaptionPathTooltip = true, StatusHoverWithoutReframe = true,
@@ -259,6 +261,57 @@ internal static class EditorInspectorSmoke
             }, new JsonSerializerOptions { WriteIndented = true }));
         }
         finally { model.PropertyChanged -= Changed; }
+        async Task CheckTransformReplacement(ComponentId transform)
+        {
+            var address = (transform, "x");
+            InspectorPropertyControls original = null!;
+            await ui.InvokeAsync(() => original = panel.Properties[address]).WaitAsync(token);
+            var input = (TextBox)original.Input;
+            var previousField = original.Property;
+            await Set(input, "14");
+            EditorInspectorViewModel? replacement = null;
+            try
+            {
+                await ui.InvokeAsync(() =>
+                {
+                    Require(ReferenceEquals(ui.FocusedElement, input) && previousField.Value == "14", "Original X draft did not receive focus and input.");
+                    replacement = new EditorInspectorViewModel(commands, preview);
+                    replacement.Refresh(workspace.SelectedId);
+                    var next = replacement.Fields.Single(field => field.Key == "x");
+                    next.Value = "27";
+                    panel.DataContext = replacement;
+                    previousField.Value = "101";
+                }).WaitAsync(token);
+                await Until(() => !panel.ComponentListPart.IsInputBlocked && !ui.NeedsUpdate);
+                await ui.InvokeAsync(() =>
+                {
+                    var next = replacement!.Fields.Single(field => field.Key == "x");
+                    var row = panel.Properties[address];
+                    Require(ReferenceEquals(next, row.Property) && ReferenceEquals(input, row.Input) &&
+                        ReferenceEquals(input, ui.FocusedElement) && input.Value == "27", "Replacing the inspector lost the X editor, focus or replacement draft.");
+                    ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.A, Control: true));
+                    Require(ui.HandleInput(new(InputKind.Text, Text: "53")).Handled && input.Value == "53" &&
+                        next.Value == "53" && previousField.Value == "101", "Focused input did not edit only the replacement X field.");
+                }).WaitAsync(token);
+                await Capture("inspector-transform-rebound.png");
+                await ui.InvokeAsync(() => replacement!.Refresh(empty)).WaitAsync(token);
+                await Until(() => !panel.TransformEditors.ContainsKey(transform) && !ui.NeedsUpdate);
+                await ui.InvokeAsync(() => Require(input.IsDisposed && ReferenceEquals(ui.FocusedElement, panel.AddComponentPart),
+                    "Removing the focused Transform did not return focus to Add Component.")).WaitAsync(token);
+                await Capture("inspector-transform-removed.png");
+            }
+            finally
+            {
+                await ui.InvokeAsync(() =>
+                {
+                    panel.DataContext = model;
+                    model.Cancel();
+                    replacement?.Dispose();
+                });
+            }
+            await Until(() => !panel.ComponentListPart.IsInputBlocked && !ui.NeedsUpdate);
+        }
+
         void Changed(object? sender, System.ComponentModel.PropertyChangedEventArgs args) => owners.Add(Environment.CurrentManagedThreadId);
         async Task Doc(DocumentCommand command, string path = "")
         {

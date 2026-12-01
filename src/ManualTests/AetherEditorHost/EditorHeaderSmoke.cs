@@ -85,6 +85,22 @@ internal static partial class EditorHeaderSmoke
         await UntilAsync(ui, () => header.Theme.Surface == oldSurface, token);
         await ui.InvokeAsync(() => { header.Menu.CloseMenu(); Move(ui, view.Canvas); }).WaitAsync(token);
         await UntilAsync(ui, () => header.Menu.RevealProgress == 0 && !ui.NeedsUpdate, token);
+        await ui.InvokeAsync(() =>
+        {
+            var original = ui.Themes.Current;
+            try
+            {
+                ui.SetTheme(original with { ReduceMotion = true });
+                Move(ui, header.Menu.MoreButton);
+                Require(header.Menu.RevealProgress == 1 && !header.Menu.NeedsFrame,
+                    "Reduced motion did not reveal the header menu during input.");
+                header.Menu.CloseMenu();
+                Require(header.Menu.RevealProgress == 0 && !header.Menu.NeedsFrame,
+                    "Reduced motion did not collapse the header menu immediately.");
+                Move(ui, view.Canvas);
+            }
+            finally { ui.SetTheme(original); }
+        }).WaitAsync(token);
         await ui.InvokeAsync(() => Click(ui, header.Menu.MoreButton)).WaitAsync(token);
         await UntilAsync(ui, () => header.Menu.IsMenuOpen && !ui.NeedsUpdate, token);
         await ui.InvokeAsync(() =>
@@ -149,7 +165,7 @@ internal static partial class EditorHeaderSmoke
         File.WriteAllText(Path.Combine(directory, "header.json"), JsonSerializer.Serialize(new
         {
             Passed = true, Hover = true, CaptionShift = true, FixedSimulationButtons = true, Keyboard = true,
-            ThemeRetention = true, Tooltip = true, FocusLost = true, BrandMark = true, DisclosureOpensFirst = true,
+            ThemeRetention = true, ReducedMotionDisclosure = true, Tooltip = true, FocusLost = true, BrandMark = true, DisclosureOpensFirst = true,
             DisclosureToggle = true, FullAreaViewport = true, HoverBackdrop = true, NativeCaptionHover = true, IdleDocumentToolsHidden = true,
             BrandBounds = brand, DisclosureBounds = disclosure, ButtonStates = true, Captures = captures, Typography = typography,
             Narrow = narrow

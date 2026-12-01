@@ -103,6 +103,33 @@ public sealed class EditorHeaderViewTests
         Assert.Equal(0, test.Header.Menu.RevealProgress); Assert.Equal(title, test.Header.Caption.Bounds); Assert.False(ui.NeedsUpdate);
     }
 
+    [Fact]
+    public void ReducedMotionFinishesHeaderDisclosureImmediatelyAndPreservesMenuFocus()
+    {
+        using var test = new HeaderFixture(); using var ui = test.Ui();
+        ui.Update();
+        var menu = test.Header.Menu;
+        var trigger = menu.MoreButton;
+        var collapsedCaption = test.Header.Caption.Bounds;
+        var fixedRun = test.Header.RunButton.Bounds;
+        ui.Focus(trigger);
+        ui.HandleInput(new(InputKind.PointerMove, trigger.Bounds.X + 4, trigger.Bounds.Y + 4));
+        test.Clock.Advance(90); ui.Update();
+        Assert.Equal(.5f, menu.RevealProgress, 4);
+        ui.SetTheme(ui.Themes.Current with { ReduceMotion = true });
+        Assert.Equal(1, menu.RevealProgress);
+        ui.Update();
+        Assert.True(test.Header.Caption.Bounds.X > collapsedCaption.X);
+        Assert.Equal(fixedRun, test.Header.RunButton.Bounds);
+        ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.Escape));
+        Assert.Equal(0, menu.RevealProgress);
+        Assert.False(menu.NeedsFrame);
+        ui.Update();
+        Assert.Equal(collapsedCaption, test.Header.Caption.Bounds);
+        Assert.True(trigger.IsFocused);
+        Assert.False(ui.NeedsUpdate);
+    }
+
     /// <summary>What the header always keeps: the brand, the collapsed menu with its gap and the simulation group.</summary>
     private const float MinimumHeaderTracks = 28 + 32 + 10 + 96;
 
@@ -491,10 +518,15 @@ public sealed class EditorHeaderViewTests
     public void ThemeAndStyleReplacement_PreserveRetainedHeaderAndInputFocus()
     {
         using var test = new HeaderFixture(); using var ui = test.Ui();
-        ui.SetTheme(Theme.Dark with { FontFamily = "Consolas", FontSize = 19, FontWeight = 500, FontItalic = true }); ui.Update();
+        var light = Theme.Light with { Accent = new(101, 42, 140) };
+        ui.Themes.Register(light);
+        ui.SetTheme(Theme.Dark with { Surface = Theme.Light.Surface, FontFamily = "Consolas", FontSize = 19, FontWeight = 500, FontItalic = true }); ui.Update();
         var tree = DocumentUiFixture.Tree(test.Header).ToArray(); ui.Focus(test.Header.Menu.MoreButton);
         var font = test.Header.Theme.FontFamily;
         test.Header.Menu.Groups.Single(group => group.Id == "view").Actions.Single().Command.Execute();
+        Assert.Equal(light.Id, ui.Themes.Current.Id);
+        Assert.Same(ui.Themes.Current, test.Header.Caption.Theme);
+        Assert.Equal(light.Accent, test.Header.BrandIcon.Foreground);
         test.Header.WithViewStyle(new EditorHeaderViewStyle()); ui.Update();
         Assert.Equal(Theme.Light.Surface, test.Header.Theme.Surface); Assert.Equal(font, test.Header.Theme.FontFamily);
         Assert.Equal(19, test.Header.Theme.FontSize); Assert.Equal(500, test.Header.Theme.FontWeight); Assert.True(test.Header.Theme.FontItalic);

@@ -76,7 +76,6 @@ public sealed partial class EditorInspectorView : View<IEditorInspectorViewModel
     /// <summary>Generic numeric, Boolean and string rows projected from the field rows the bindings retain.</summary>
     public IReadOnlyDictionary<(ComponentId, string), PropertyEditorRow> GenericEditors =>
         PropertyRows().ToDictionary(row => row.Address, row => row.Editor);
-    private Element? _focusBeforeContextChange;
     private long _presentationGeneration;
     /// <summary>Engine queue: model notifications fold into one structural pass, and its open window blocks input on the dynamic parts.</summary>
     private readonly DeferredTreeSync<InspectorUpdate> _tree;
@@ -102,8 +101,7 @@ public sealed partial class EditorInspectorView : View<IEditorInspectorViewModel
         ? new Dictionary<ComponentId, Button>()
         : this.RemovedPart.Items.OfType<RestoreRow>().ToDictionary(row => row.Address, row => (Button)row.Restore);
     /// <inheritdoc />
-    public bool NeedsFrame => (_focusBeforeContextChange != null || _assetFocusBeforeContextChange != null) && !_tree.IsPending ||
-        _requestMaterialFocus;
+    public bool NeedsFrame => _requestMaterialFocus;
 
     /// <summary>Builds a parent-owned inspector on the UI owner thread.</summary>
     /// <param name="model">Borrowed presentation.</param><param name="style">Borrowed scoped appearance.</param>
@@ -163,7 +161,8 @@ public sealed partial class EditorInspectorView : View<IEditorInspectorViewModel
                 BuildMaterials(ui),
                 BuildTextures(ui),
                 BuildMeshes(ui),
-                ui.VStack().Named("ComponentListPart").WithRole(StackRole),
+                ui.VStack().Named("ComponentListPart").WithRole(StackRole)
+                    .WithFocusRecovery(() => this.AddComponentPart),
                 ui.VStack().Named("RemovedPart").WithRole(StackRole))
                 .Named("FormPart").WithRole(StackRole)));
     }
@@ -718,11 +717,6 @@ public sealed partial class EditorInspectorView : View<IEditorInspectorViewModel
     /// <inheritdoc />
     public bool PreviewInput(UiInput input, IInputContext context)
     {
-        if (input.Kind is InputKind.PointerDown or InputKind.FocusLost)
-        {
-            _focusBeforeContextChange = null;
-            _assetFocusBeforeContextChange = null;
-        }
         if (PreviewMaterialTextInput(input, context)) return true;
         if (input.Kind != InputKind.KeyDown || !(input.Control && input.Key == UiKey.Enter || input.Key == UiKey.Escape))
             return false;
@@ -731,21 +725,10 @@ public sealed partial class EditorInspectorView : View<IEditorInspectorViewModel
         return false;
     }
     /// <inheritdoc />
-    public void AdvanceFrame(TimeSpan elapsed, IInputContext context)
-    {
-        if (!_tree.IsPending && _focusBeforeContextChange is { } editor)
-        {
-            _focusBeforeContextChange = null;
-            if (context.FocusedElement == null) context.TryFocus(editor);
-        }
-        RestoreAssetFocus(context);
-        FocusRequestedMaterial(context);
-    }
+    public void AdvanceFrame(TimeSpan elapsed, IInputContext context) => FocusRequestedMaterial(context);
     private void Attachment()
     {
         if (IsAttached) return;
-        _focusBeforeContextChange = null;
-        _assetFocusBeforeContextChange = null;
         _requestMaterialFocus = false;
         _focusMaterialModel = null;
         _materialInputField = null;

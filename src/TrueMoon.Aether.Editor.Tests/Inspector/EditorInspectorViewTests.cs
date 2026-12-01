@@ -35,6 +35,7 @@ public sealed class EditorInspectorViewTests
         var apply = view.ApplyPart;
         var scroll = view.ScrollPart;
         ui.Focus(input);
+        Assert.Same(input, ui.FocusedElement);
         Assert.True(DocumentUiFixture.Subscribers(original) > originalSubscribers);
         original.Value = "99";
 
@@ -44,6 +45,8 @@ public sealed class EditorInspectorViewTests
         Assert.Equal(originalSubscribers, DocumentUiFixture.Subscribers(original));
         Assert.Equal("27", input.Value);
         Assert.False(ui.HandleInput(new(InputKind.Text, Text: "0")).Handled);
+        // The old field has both a queued pre-switch notification and a later change.
+        original.Value = "101";
         ui.Update();
         Assert.Same(next, view.Properties[address].Property);
         Assert.Same(input, view.Properties[address].Input);
@@ -62,7 +65,7 @@ public sealed class EditorInspectorViewTests
         Click(ui, view, apply);
         Assert.Equal(53d, DocumentData.X(current.Owner.Document.Read().Content!));
         Assert.Equal(4d, DocumentData.X(previous.Owner.Document.Read().Content!));
-        Assert.Equal("99", original.Value);
+        Assert.Equal("101", original.Value);
 
         host.Items.Remove(view);
         Assert.Equal(nextSubscribers, DocumentUiFixture.Subscribers(next));
@@ -82,6 +85,30 @@ public sealed class EditorInspectorViewTests
         Assert.Empty(view.Properties);
         Assert.All(view.ActionsPart.Children, action => Assert.False(action.IsEnabled));
         Assert.True(view.EmptyPart.IsVisible);
+    }
+
+    [Fact]
+    public void RemovingFocusedTransformMovesKeyboardToAddComponent()
+    {
+        using var fixture = new InspectorFixture(InspectorFixture.WithIndependentEntity(false));
+        fixture.Model.Refresh(DocumentData.Id(3).ToString("D"));
+        fixture.Model.AddComponent(BuiltInComponents.TransformId, 1);
+        var transform = fixture.Model.Components.Single(item => item.TypeId == BuiltInComponents.TransformId);
+        var view = EditorInspectorView.Create(fixture.Model, new EditorInspectorViewStyle());
+        using var ui = InspectorFixture.Ui(view);
+        ui.Update();
+        var input = view.Properties[(transform.Id, "x")].Input;
+        ui.Focus(input);
+
+        fixture.Model.RemoveComponent(transform.Id);
+        ui.Update();
+        Assert.False(view.TransformEditors.ContainsKey(transform.Id));
+        Assert.True(input.IsDisposed);
+        Assert.Same(view.AddComponentPart, ui.FocusedElement);
+        Assert.False(view.AddChoicesPart.IsVisible);
+        ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.Enter));
+        ui.HandleInput(new(InputKind.KeyUp, Key: UiKey.Enter));
+        Assert.True(view.AddChoicesPart.IsVisible);
     }
 
     [Fact]

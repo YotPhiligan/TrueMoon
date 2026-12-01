@@ -11,6 +11,37 @@ namespace TrueMoon.Alloy.Tests;
 public sealed class ThemeSpacingTests
 {
     [Fact]
+    public void NamedThemeFollowsItsSessionAcrossDetachAndReattach()
+    {
+        var button = new Button();
+        var first = new VStack().WithChildren(button);
+        var second = new VStack();
+        using var a = new UiSession(first, new Surface(), new(240, 140));
+        using var b = new UiSession(second, new Surface(), new(240, 140));
+        var custom = Theme.Light with { Id = "studio", FontSize = 23 };
+        a.Themes.Register(custom);
+        a.Themes.Select("studio");
+        Assert.Same(custom, button.Theme);
+        Assert.Same(a.Themes, button.Themes);
+        Assert.True(a.Update());
+        a.Themes.Select("studio");
+        Assert.False(a.Update());
+        Assert.Throws<KeyNotFoundException>(() => b.Themes.Select("studio"));
+        Assert.Same(Theme.Dark, b.Themes.Current);
+
+        Assert.True(first.Items.Remove(button));
+        Assert.Null(button.Themes);
+        a.Themes.Select("dark");
+        Assert.Same(custom, button.Theme);
+        second.Add(button);
+        Assert.Same(b.Themes, button.Themes);
+        Assert.Same(Theme.Dark, button.Theme);
+        b.Themes.Select("light");
+        Assert.Same(Theme.Light, button.Theme);
+        Assert.Same(Theme.Dark, first.Theme);
+    }
+
+    [Fact]
     public void DefaultTokens_PreserveExistingControlPaddingAndMeasuredSizes()
     {
         Assert.Equal(new Thickness(12, 8, 12, 8), Theme.Dark.ButtonPadding);

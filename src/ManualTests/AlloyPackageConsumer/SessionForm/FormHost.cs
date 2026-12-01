@@ -7,6 +7,8 @@ using TrueMoon.Argentis;
 using TrueMoon.Argentis.Editors;
 using TrueMoon.Argentis.Input;
 using TrueMoon.Argentis.Layout;
+using TrueMoon.Argentis.Menus;
+using TrueMoon.Argentis.Styling;
 #if HOSTED_FORM
 using TrueMoon;
 using TrueMoon.Alloy.Hosting;
@@ -14,15 +16,17 @@ using TrueMoon.Dependencies;
 using TrueMoon.Extensions.DependencyInjection;
 #endif
 
-var model = new DocumentModel();
+var saves = new SaveScenario(args.Single());
+IUiSession? observed = null;
+Task OnOwner(Action action) => observed!.InvokeAsync(action);
+var model = new DocumentModel(saves.First.FileName, saves.First.WriteAsync, OnOwner);
+var second = new DocumentModel(saves.Second.FileName, saves.Second.WriteAsync, OnOwner) { Name = "New submitted" };
 var fonts = ConsumerFonts.Load();
 DocumentForm? form;
-IUiSession? observed;
 #if HOSTED_FORM
 form = null;
-observed = null;
 var builder = App.Builder(options => options.UseDI());
-builder.Setup(context => context.UsePresentation(_ => form = new DocumentForm(model),
+builder.Setup(context => context.UsePresentation(_ => form = new DocumentForm(model, second),
     options => options.UseSkiaOpenGL(fonts).UseSilkWindow(window =>
     {
         window.Width = 480; window.Height = 300; window.FrameMode = UiFrameMode.OnDemand;
@@ -34,7 +38,7 @@ await using (var app = builder.Build())
     window.FramePresented += session =>
     {
         observed = session;
-        exercise ??= Exercise(session, form!).GetEnumerator();
+        exercise ??= Exercise(session, form!, saves, second).GetEnumerator();
         if (!exercise.MoveNext()) window.Close();
     };
     using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
@@ -43,7 +47,7 @@ await using (var app = builder.Build())
     await app.StopAsync(timeout.Token);
 }
 #else
-form = new DocumentForm(model);
+form = new DocumentForm(model, second);
 var factory = IUiSessionFactory.ForBackend(new SkiaRasterRenderBackend(fonts));
 using (var session = factory.Create(form, new RasterUiTarget(), new UiViewport(480, 300)))
 {
@@ -52,7 +56,7 @@ using (var session = factory.Create(form, new RasterUiTarget(), new UiViewport(4
     session.SetUpdateSignal(() => signal.Set());
     try
     {
-        using var exercise = Exercise(session, form).GetEnumerator();
+        using var exercise = Exercise(session, form, saves, second).GetEnumerator();
         do
         {
             if (session.NeedsUpdate && session.Update() && !session.NeedsRender && !exercise.MoveNext()) break;
@@ -63,11 +67,18 @@ using (var session = factory.Create(form, new RasterUiTarget(), new UiViewport(4
     finally { session.SetUpdateSignal(null); }
 }
 #endif
-if (observed is not { IsDisposed: true } || form is not { IsDisposed: true, IsAttached: false } || model.SavedName != "Chapter")
+if (observed is not { IsDisposed: true } || form is not { IsDisposed: true, IsAttached: false })
     throw new InvalidOperationException("The form did not complete editing, save and owner cleanup.");
+#if HOSTED_FORM
+await TwoFormScenario.RunHostedAsync(fonts);
+await TooltipDeadlineScenario.RunHostedAsync(fonts, HintStrip);
+#else
+TwoFormScenario.RunDirect(factory);
+TooltipDeadlineScenario.RunDirect(fonts, HintStrip);
+#endif
 Console.WriteLine("SESSION_FORM_PASSED");
 
-static IEnumerable<bool> Exercise(IUiSession session, DocumentForm view)
+static IEnumerable<bool> Exercise(IUiSession session, DocumentForm view, SaveScenario saves, DocumentModel second)
 {
     var editor = view.GetRequiredPart<TextBox>("NameEditor");
     var save = view.GetRequiredPart<Button>("SaveButton");
@@ -86,22 +97,45 @@ static IEnumerable<bool> Exercise(IUiSession session, DocumentForm view)
     yield return true;
     if (!HintStrip(session, region).SequenceEqual(baseline)) throw new InvalidOperationException("Hint survived pointer leave.");
     Click(session, save);
-    if (editor.Value != "Chapter" || view.DataContext?.SavedName != "Chapter")
+    var original = view.DataContext!;
+    if (original.Save.CanExecute || original.SavedName != null || saves.First.Attempts != 1)
+        throw new InvalidOperationException("Save was not admitted as one pending write.");
+    saves.First.Release();
+    do { yield return true; } while (view.GetRequiredPart<Text>("SaveStatus").Value == "Saving…" || original.SavedName == null);
+    if (editor.Value != "Chapter" || original.SavedName != "Chapter" || saves.First.Read() != "Chapter")
         throw new InvalidOperationException("Routed editing and save did not update the document.");
+    Console.WriteLine("ASYNC_SAVE_SUCCESS_PASSED");
     MoveToSave();
     do { yield return true; } while (HintStrip(session, region).SequenceEqual(baseline));
-    ((ElementList)save.Parent!).Items.Remove(save);
+    var buttons = (ElementList)save.Parent!;
+    var saveIndex = buttons.Items.IndexOf(save);
+    buttons.Items.Remove(save);
     try
     {
         yield return true;
         if (!HintStrip(session, region).SequenceEqual(baseline)) throw new InvalidOperationException("Hint survived target detach.");
     }
-    finally { save.Dispose(); }
+    finally { buttons.Items.Insert(saveIndex, save); }
     Console.WriteLine("TOOLTIP_SHOWN_LEAVE_DETACH_PASSED");
 
     Click(session, editor);
     session.HandleInput(new(InputKind.KeyDown, Key: UiKey.A, Control: true));
     session.HandleInput(new(InputKind.Text, Text: "Unsaved"));
+    session.HandleInput(new(InputKind.KeyDown, Key: UiKey.Left, Shift: true));
+    yield return true;
+    var beforeTheme = EditorStrip();
+    var paper = Theme.Light with { Id = "paper", FontSize = 17 };
+    session.Themes.Register(paper);
+    session.Themes.Select("paper");
+    yield return true;
+    if (view.Theme != paper || editor.Theme != paper || !ReferenceEquals(session.Themes.Current, paper) ||
+        editor.Foreground != paper.Foreground || EditorStrip().SequenceEqual(beforeTheme))
+        throw new InvalidOperationException("The selected theme did not reach the form, editor and rendered frame.");
+    if (!ReferenceEquals(editor, view.GetRequiredPart<TextBox>("NameEditor")) || !editor.IsFocused ||
+        editor.SelectionStart != 6 || editor.SelectionLength != 1 || editor.CaretIndex != 6 ||
+        view.DataContext is not { Name: "Unsaved", SavedName: "Chapter" })
+        throw new InvalidOperationException("Changing theme lost the editor, selection, focus or document draft.");
+    Console.WriteLine("THEME_SELECTION_DRAFT_FRAME_PASSED");
     var close = view.GetRequiredPart<Button>("CloseButton");
     var cancel = view.GetRequiredPart<Button>("Cancel");
     var discard = view.GetRequiredPart<Button>("Discard");
@@ -119,6 +153,36 @@ static IEnumerable<bool> Exercise(IUiSession session, DocumentForm view)
         throw new InvalidOperationException("Escape must return to Close and preserve the draft.");
     Console.WriteLine("DIALOG_FOCUS_TAB_ESCAPE_PASSED");
 
+    var menu = view.GetRequiredPart<MenuBar>("DocumentMenu");
+    var collapsed = menu.Bounds.Width;
+    var trigger = menu.MoreButton.Bounds;
+    menu.AnimationDuration = TimeSpan.FromMilliseconds(500);
+    void HoverMenu() => session.HandleInput(new(InputKind.PointerMove, trigger.X + 4, trigger.Y + 4));
+    HoverMenu();
+    if (!menu.IsExpanded || menu.RevealProgress != 0) throw new InvalidOperationException("Expected an animated disclosure.");
+    float? intermediateWidth = null;
+    do
+    {
+        yield return true;
+        if (menu.RevealProgress is > 0 and < 1 && menu.Bounds.Width > collapsed)
+            intermediateWidth ??= menu.Bounds.Width;
+    } while (menu.RevealProgress < 1);
+    var expanded = menu.Bounds.Width;
+    if (intermediateWidth is not { } intermediate || intermediate >= expanded || menu.NeedsFrame)
+        throw new InvalidOperationException("Expected an intermediate menu width followed by a settled, expanded frame.");
+    session.SetTheme(session.Themes.Current with { ReduceMotion = true });
+    menu.CloseMenu();
+    if (menu.RevealProgress != 0 || menu.NeedsFrame) throw new InvalidOperationException("Reduced collapse was deferred.");
+    yield return true;
+    if (menu.Bounds.Width != collapsed) throw new InvalidOperationException("Collapsed layout was not restored.");
+    HoverMenu();
+    if (menu.RevealProgress != 1 || menu.NeedsFrame) throw new InvalidOperationException("Reduced disclosure was deferred.");
+    yield return true;
+    if (menu.Bounds.Width != expanded || !close.IsFocused) throw new InvalidOperationException("Reduced disclosure changed layout or focus.");
+    Console.WriteLine("MOTION_DISCLOSURE_REDUCED_PASSED");
+    foreach (var frame in saves.Verify(session, view, second, target => Click(session, target))) yield return frame;
+    foreach (var frame in VerifyFocusRecovery(session, view)) yield return frame;
+
     void Tab(Button expected, bool backward)
     {
         session.HandleInput(new(InputKind.KeyDown, Key: UiKey.Tab, Shift: backward));
@@ -126,9 +190,48 @@ static IEnumerable<bool> Exercise(IUiSession session, DocumentForm view)
     }
 
     void MoveToSave() => session.HandleInput(new(InputKind.PointerMove, region.X + region.Width / 2, region.Y + region.Height / 2));
+    SKColor[] EditorStrip() => ReadStrip(session, editor.Bounds.X + editor.Bounds.Width / 2,
+        editor.Bounds.Y + editor.Bounds.Height / 2);
 }
 
-static SKColor[] HintStrip(IUiSession session, Rect anchor)
+static IEnumerable<bool> VerifyFocusRecovery(IUiSession session, DocumentForm view)
+{
+    var model = view.DataContext!;
+    var draft = model.Name;
+    var oldEditor = view.GetRequiredPart<TextBox>("NameEditor");
+    Click(session, oldEditor);
+    if (session.FocusedElement != oldEditor || oldEditor.SemanticId != "document.name")
+        throw new InvalidOperationException("The original name field did not receive focus.");
+
+    model.NameFieldRevision = 1;
+    yield return true;
+    var replacement = view.GetRequiredPart<TextBox>("NameEditor");
+    if (!oldEditor.IsDisposed || replacement == oldEditor || !replacement.IsAttached ||
+        replacement.SemanticId != oldEditor.SemanticId || session.FocusedElement != replacement || replacement.Value != draft)
+        throw new InvalidOperationException("The recreated name field did not recover focus and the current draft.");
+
+    session.HandleInput(new(InputKind.KeyDown, Key: UiKey.A, Control: true));
+    const string edited = "Edited after rebuild";
+    if (!session.HandleInput(new(InputKind.Text, Text: edited)).Handled || replacement.Value != edited || model.Name != edited)
+        throw new InvalidOperationException("Routed text did not reach the replacement editor and its document.");
+
+    model.NameFieldRevision = null;
+    yield return true;
+    if (view.TryGetPart<TextBox>("NameEditor", out _) || !replacement.IsDisposed ||
+        session.FocusedElement != view.CloseButton || model.ConfirmClose)
+        throw new InvalidOperationException("Removing the name field did not move focus to Close.");
+    session.HandleInput(new(InputKind.KeyDown, Key: UiKey.Enter));
+    session.HandleInput(new(InputKind.KeyUp, Key: UiKey.Enter));
+    yield return true;
+    if (!model.ConfirmClose || session.FocusedElement != view.Cancel || model.Name != edited)
+        throw new InvalidOperationException("Enter on the fallback did not open the confirmation with the edited draft.");
+    Console.WriteLine("FOCUS_RECOVERY_REPLACEMENT_INPUT_AND_FALLBACK_PASSED");
+}
+
+static SKColor[] HintStrip(IUiSession session, Rect anchor) =>
+    ReadStrip(session, anchor.X + 8, anchor.Y + anchor.Height + 9);
+
+static SKColor[] ReadStrip(IUiSession session, float left, float top)
 {
 #if HOSTED_FORM
     using var image = session.ReadbackOpenGLImage();
@@ -137,8 +240,8 @@ static SKColor[] HintStrip(IUiSession session, Rect anchor)
 #endif
     using var bitmap = SKBitmap.FromImage(image);
     var scale = session.Viewport.Scale;
-    var x = (int)((anchor.X + 8) * scale);
-    var y = (int)((anchor.Y + anchor.Height + 9) * scale);
+    var x = (int)(left * scale);
+    var y = (int)(top * scale);
     return Enumerable.Range(x, 64).Select(column => bitmap.GetPixel(column, y)).ToArray();
 }
 

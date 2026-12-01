@@ -9,7 +9,15 @@ public interface IUiSessionFactory : IFactory<IUiSession, UiSessionCreation>
     static IUiSessionFactory ForBackend(IRenderBackend backend)
     {
         ArgumentNullException.ThrowIfNull(backend);
-        return new DirectFactory(backend);
+        return new DirectFactory(backend, null);
+    }
+
+    /// <summary>Creates a direct host factory whose sessions use the borrowed clock for UI timers and transitions.</summary>
+    static IUiSessionFactory ForBackend(IRenderBackend backend, TimeProvider timeProvider)
+    {
+        ArgumentNullException.ThrowIfNull(backend);
+        ArgumentNullException.ThrowIfNull(timeProvider);
+        return new DirectFactory(backend, timeProvider);
     }
 
     /// <summary>Creates a caller-owned session. Root ownership transfers on success.</summary>
@@ -21,9 +29,9 @@ public interface IUiSessionFactory : IFactory<IUiSession, UiSessionCreation>
         return Create(arguments.Root, arguments.Target, arguments.Viewport, arguments.Clipboard);
     }
 
-    private sealed class DirectFactory(IRenderBackend backend) : IUiSessionFactory
+    private sealed class DirectFactory(IRenderBackend backend, TimeProvider? clock) : IUiSessionFactory
     {
         public IUiSession Create(Element root, UiRenderTarget target, UiViewport viewport, IUiClipboard? clipboard = null)
-            => UiSession.Create(root, backend, target, viewport, clipboard);
+            => UiSession.Create(root, backend, target, viewport, clipboard, new UiDispatchOptions(), null, null, clock);
     }
 }

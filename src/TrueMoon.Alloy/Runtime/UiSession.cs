@@ -19,6 +19,7 @@ public sealed partial class UiSession : IUiSession
     private readonly UiPresenters _presenters;
     private Element? _focus, _capture, _hover;
     private readonly TimeProvider _time;
+    private readonly UiTransitionClock _transitions;
     private readonly PointerTooltip _tooltip;
     private long _lastTime;
     private bool _participantsDirty = true;
@@ -52,6 +53,8 @@ public sealed partial class UiSession : IUiSession
         Viewport, _renderingFailure?.Kind);
     /// <summary>The tree owned and disposed by this session.</summary>
     public Element Root { get; }
+    /// <inheritdoc />
+    public IUiThemeManager Themes { get; }
     /// <summary>The surface owned by this session; backend extensions can acquire its output.</summary>
     public IUiRenderSurface Rendering { get; }
     /// <summary>Current framebuffer size and DPI scale.</summary>
@@ -61,7 +64,7 @@ public sealed partial class UiSession : IUiSession
     {
         get
         {
-            if (_dirty != 0 || _posted.HasPending || _tooltip.NeedsUpdate) return true;
+            if (_dirty != 0 || _posted.HasPending || _tooltip.NeedsUpdate || _transitions.NeedsFrame) return true;
             foreach (var participant in _participants) if (CanAdvance(participant)) return true;
             return false;
         }
@@ -105,12 +108,14 @@ public sealed partial class UiSession : IUiSession
         DispatchOptions = dispatchOptions; _posted = new UiDispatcher(dispatchOptions);
         if (root.Parent != null || root.IsAttached || root.IsDisposed) throw new ArgumentException("Root is already owned or disposed.", nameof(root));
         Root = root; Rendering = rendering; Viewport = viewport; _clipboard = clipboard;
+        Themes = new UiThemeManager(this);
         _time = timeProvider ?? TimeProvider.System; _lastTime = _time.GetTimestamp();
+        _transitions = new(_time);
         _tooltip = new(root, _time, _posted.SignalUpdate, () => Invalidated(Invalidation.Render));
         _presenters = UiPresenters.Create(configurePresenters);
         try
         {
-            Root.Attach(VerifyAccess, Post, ElementDetaching, controlFactories ?? new UiControlFactories());
+            Root.Attach(VerifyAccess, Post, ElementDetaching, controlFactories ?? new UiControlFactories(), Themes, _transitions);
             Root.Invalidated += Invalidated;
         }
         catch (Exception error) { UiCleanup.Complete(error, Root.Detach, _presenters.Dispose); throw; }
@@ -122,11 +127,15 @@ public sealed partial class UiSession : IUiSession
     /// <summary>Creates a directly owned session with explicit dispatch limits, without App/DI.</summary>
     public static UiSession Create(Element root, IRenderBackend backend, UiRenderTarget target, UiViewport viewport, IUiClipboard? clipboard,
         UiDispatchOptions dispatchOptions, IUiControlFactories? controlFactories = null, Action<UiPresenters>? configurePresenters = null)
+        => Create(root, backend, target, viewport, clipboard, dispatchOptions, controlFactories, configurePresenters, null);
+
+    internal static UiSession Create(Element root, IRenderBackend backend, UiRenderTarget target, UiViewport viewport, IUiClipboard? clipboard,
+        UiDispatchOptions dispatchOptions, IUiControlFactories? controlFactories, Action<UiPresenters>? configurePresenters, TimeProvider? clock)
     {
         ArgumentNullException.ThrowIfNull(backend);
         ArgumentNullException.ThrowIfNull(dispatchOptions); dispatchOptions.Validate();
         var surface = backend.CreateSurface(target, viewport);
-        try { return new UiSession(root, surface, viewport, clipboard, dispatchOptions, null, controlFactories, configurePresenters); }
+        try { return new UiSession(root, surface, viewport, clipboard, dispatchOptions, clock, controlFactories, configurePresenters); }
         catch (Exception error) { UiCleanup.Complete(error, surface.Dispose); throw; }
     }
     /// <summary>Queues synchronous work in FIFO order. Capacity/lifetime errors throw immediately;
@@ -336,8 +345,15 @@ public sealed partial class UiSession : IUiSession
     private void AdvanceParticipants()
     {
         RefreshParticipants(); var now = _time.GetTimestamp(); var elapsed = _time.GetElapsedTime(_lastTime, now); _lastTime = now;
-        foreach (var participant in _participants)
-            if (CanAdvance(participant)) participant.AdvanceFrame(elapsed, this);
+        _transitions.Advance();
+        var dispatching = _transitions.DispatchingParticipant;
+        _transitions.DispatchingParticipant = true;
+        try
+        {
+            foreach (var participant in _participants)
+                if (CanAdvance(participant)) participant.AdvanceFrame(elapsed, this);
+        }
+        finally { _transitions.DispatchingParticipant = dispatching; }
     }
 
     private bool CanAdvance(IUiFrameParticipant participant) => participant is Element element
@@ -371,6 +387,7 @@ public sealed partial class UiSession : IUiSession
             AdvanceParticipants();
             SynchronizeDialogs();
             ClearDetachedInput();
+            if (_dirty != 0) RestoreTreeFocus();
             if (Viewport.IsEmpty || _dirty == 0 && !_tooltip.NeedsUpdate) { completed = true; return false; }
             var work = _dirty; _dirty = 0;
             try
@@ -440,6 +457,7 @@ public sealed partial class UiSession : IUiSession
             if (outcome != UiSemanticTargetStatus.Ready)
             { status = outcome; routedId = SemanticIdOf(beforePreview); return InputResult(false); }
         }
+        if (input.Kind == InputKind.FocusLost || input.Kind == InputKind.PointerDown && _focus == null) _treeFocus = null;
         if (input.Kind == InputKind.PointerMove && !Viewport.IsEmpty && _capture == null)
             _tooltip.Move(input.X, input.Y);
         else _tooltip.Cancel();
@@ -508,7 +526,11 @@ public sealed partial class UiSession : IUiSession
                 if (node.HandleInput(input, this)) { handled = true; break; }
         }
         catch (UiClipboardException error) { handled = true; ClipboardFailed?.Invoke(error); }
-        if (input.Kind == InputKind.PointerDown && input.Button == 0 && !handled) SetFocus(null);
+        if (input.Kind == InputKind.PointerDown && input.Button == 0 && !handled)
+        {
+            _treeFocus = null;
+            SetFocus(null);
+        }
         return InputResult(handled);
     }
     private static bool IsPointer(UiInput input) => input.Kind is InputKind.PointerMove or InputKind.PointerDown or InputKind.PointerUp or InputKind.Wheel;
@@ -542,6 +564,7 @@ public sealed partial class UiSession : IUiSession
     private void ElementDetaching(Element element)
     {
         _tooltip.Detaching(element);
+        if (_treeFocus?.Scope == element) _treeFocus = null;
         if (_focus == element) _focus = null; if (_capture == element) _capture = null; if (_hover == element) _hover = null;
     }
     private void SetFocus(Element? element)
@@ -574,6 +597,7 @@ public sealed partial class UiSession : IUiSession
         VerifyRendering();
         ArgumentNullException.ThrowIfNull(element);
         if (!CanFocus(element)) return false;
+        RememberTreeFocus(element);
         SetFocus(element);
         var bounds = element.Bounds;
         for (var ancestor = element.Parent; ancestor != null; ancestor = ancestor.Parent)
@@ -595,6 +619,7 @@ public sealed partial class UiSession : IUiSession
     public void SetClipboardText(string text) { VerifyRendering(); _clipboard?.SetText(text); }
     private void CancelInput()
     {
+        _treeFocus = null;
         _tooltip.Cancel();
         var focus = _focus; var capture = _capture; var hover = _hover;
         _focus = null; _capture = null; _hover = null;

@@ -164,7 +164,7 @@ public sealed class EditorView : View<IEditorViewModel>, IEditorView, IUiInputOb
                     Command(EditorCommand.Stop, "Стоп", x => x.CanStop).WithRole(EditorViewRoles.StopCommand),
                     Command(EditorCommand.Replace, "Применить сборку", x => x.CanReplace),
                     Command(EditorCommand.Cancel, "Отмена", x => x.CanCancel),
-                    ui.Button("Тема").OnClick(ToggleTheme)).NamedOptional("Toolbar").WithRole(EditorViewRoles.RuntimeToolbar);
+                    ui.Button("Тема").OnClick(() => Themes?.ToggleLightDark())).NamedOptional("Toolbar").WithRole(EditorViewRoles.RuntimeToolbar);
                 if (console is { } diagnosticPanel && diagnosticsModel != null)
                     toolbar.WithChildren(ui.Button("Диагностика").OnClick(() => diagnosticPanel.Contract.DataContext?.Toggle()));
                 tools = document is { } documentsView ? ui.VStack(toolbar, documentsView.Element).Element : toolbar.Element;
@@ -371,16 +371,6 @@ public sealed class EditorView : View<IEditorViewModel>, IEditorView, IUiInputOb
         }
 
         return new PropertySetToken(keys.ToImmutable(), values.ToImmutable());
-    }
-
-    private void ToggleTheme()
-    {
-        Element root = this;
-        while (root.Parent != null) root = root.Parent;
-        root.ApplyTheme((Theme.Surface == Theme.Dark.Surface ? Theme.Light : Theme.Dark) with
-        {
-            FontFamily = Theme.FontFamily, FontSize = Theme.FontSize, FontWeight = Theme.FontWeight, FontItalic = Theme.FontItalic
-        });
     }
 
 }
