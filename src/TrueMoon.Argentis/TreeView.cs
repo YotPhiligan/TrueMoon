@@ -9,7 +9,7 @@ namespace TrueMoon.Argentis;
 
 /// <summary>Retained single-selection tree with clipped row drawing, keyboard navigation and parent drag/drop.
 /// Use a ScrollViewer for scrolling. Consumers own edits; this control owns only expansion and input state.</summary>
-public sealed class TreeView : Element, ITreeView
+public sealed partial class TreeView : Element, ITreeView
 {
     /// <summary>Whether parent changes can be requested. Selection/navigation remain available when false.</summary>
     public static readonly UiProperty<bool> MoveEnabledProperty = new("MoveEnabled", false);
@@ -113,7 +113,7 @@ public sealed class TreeView : Element, ITreeView
         var removed = _selected != null && !byId.ContainsKey(_selected);
         if (removed) _selected = null;
         _hover = null; Rebuild();
-        if (removed) SelectionChanged?.Invoke(null);
+        if (removed) NotifySelectionChanged();
     }
 
     /// <summary>Replaces the snapshot using a typed source and its immutable row projection.</summary>
@@ -148,7 +148,13 @@ public sealed class TreeView : Element, ITreeView
         var previous = _selected; _selected = id;
         if (id != null) { _reveal = true; Invalidate(Invalidation.Layout); }
         else if (previous != null) Invalidate();
-        if (previous != id) SelectionChanged?.Invoke(id);
+        if (previous != id) NotifySelectionChanged();
+    }
+
+    private void NotifySelectionChanged()
+    {
+        _selectionVersion++;
+        SelectionChanged?.Invoke(_selected);
     }
     /// <summary>Gets current logical row bounds, or null for an absent/collapsed item.</summary>
     /// <param name="id">Stable key.</param><returns>Row bounds before ancestor clipping.</returns>
@@ -264,6 +270,7 @@ public sealed class TreeView : Element, ITreeView
     public override bool HandleInput(UiInput input, IInputContext context)
     {
         if (!IsEffectivelyEnabled) { CancelMove(); return false; }
+        if (HandleContextMenuInput(input, context)) return true;
         if (input.Kind is InputKind.PointerDown or InputKind.PointerUp && input.Button != 0) return false;
         if (input.Kind == InputKind.PointerDown)
         {
@@ -394,7 +401,7 @@ public sealed class TreeView : Element, ITreeView
         finally
         {
             if (IsDisposed)
-            { _capture = null; _pressed = null; SelectionChanged = null; ExpansionChanged = null; MoveRequested = null; PlacementRequested = null; _text = null; }
+            { _capture = null; _pressed = null; SelectionChanged = null; ExpansionChanged = null; MoveRequested = null; PlacementRequested = null; _text = null; ContextMenu = null; }
         }
     }
     internal record struct Row(TreeItem Item, int Depth)

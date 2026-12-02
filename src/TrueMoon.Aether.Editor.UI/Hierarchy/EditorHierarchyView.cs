@@ -11,7 +11,7 @@ using TrueMoon.Argentis;
 namespace TrueMoon.Aether.Editor.UI.Hierarchy;
 
 /// <summary>Parent-owned hierarchy UI over borrowed App presentation and style.</summary>
-public sealed partial class EditorHierarchyView : View<IEditorHierarchyViewModel>, IEditorHierarchyView, IUiFrameParticipant
+public sealed partial class EditorHierarchyView : View<IEditorHierarchyViewModel>, IEditorHierarchyView
 {
     private static readonly UiProperty<string?> RenameIdProperty = new("RenameId", null, Invalidation.Layout);
     private long _contextVersion;
@@ -57,7 +57,7 @@ public sealed partial class EditorHierarchyView : View<IEditorHierarchyViewModel
                     CreateActionIcon(ui, UiSymbol.Delete, "Удалить ветвь с потомками · Delete", "delete")
                         .Named("DeleteButton").WithCommand(data => data.EntityCommands["delete"]),
                     CreateActionIcon(ui, UiSymbol.More, "Действия объекта · Shift+F10", "context")
-                        .Named("ContextButton").OnClick(RequestContext))
+                        .Named("ContextButton").OnActivated((button, input) => this.Tree.OpenContextMenu(input, button.Bounds)))
                     .Named("Actions"),
                 ui.HStack(
                     ui.TextBox()
@@ -80,6 +80,7 @@ public sealed partial class EditorHierarchyView : View<IEditorHierarchyViewModel
                         .ReorderEnabled(true)
                         .Bind(TreeView.MoveEnabledProperty, data => data.CanMove)
                         .OnSelectionChanged(Select)
+                        .WithContextMenu(MenuActions, data => (data.SelectedId, data.SnapshotVersion, data.CanMove))
                         .OnMoveRequested(Move)
                         .OnPlacementRequested(Place).Element,
                     ui.TextBox()
@@ -115,8 +116,6 @@ public sealed partial class EditorHierarchyView : View<IEditorHierarchyViewModel
             _contextVersion++;
             nameEditor.FocusChanged -= NameFocusChanged;
             if (DataContext is { IsRenaming: true } model) model.CancelRename();
-            CloseContext();
-            _pendingContext = false;
         }));
         nameEditor.FocusChanged += NameFocusChanged;
         SynchronizeContext();
@@ -126,8 +125,7 @@ public sealed partial class EditorHierarchyView : View<IEditorHierarchyViewModel
     private void SynchronizeContext()
     {
         _contextVersion++;
-        _treeSyncPending = _pendingContext = false;
-        RequestContextClose();
+        _treeSyncPending = false;
         this.Tree.CancelMove();
         SynchronizeItems();
         if (DataContext == null)
@@ -171,7 +169,6 @@ public sealed partial class EditorHierarchyView : View<IEditorHierarchyViewModel
     private void Changed(PropertyChangedEventArgs args)
     {
         var all = string.IsNullOrEmpty(args.PropertyName);
-        if (all || args.PropertyName is nameof(IEditorHierarchyViewModel.SnapshotVersion) or nameof(IEditorHierarchyViewModel.SelectedId) or nameof(IEditorHierarchyViewModel.CanMove)) RequestContextClose();
         if (all || args.PropertyName == nameof(IEditorHierarchyViewModel.SnapshotVersion))
         {
             var version = _contextVersion;

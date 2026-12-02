@@ -1,5 +1,6 @@
 ﻿using TrueMoon.Argentis.Input;
 using TrueMoon.Argentis.Layout;
+using TrueMoon.Argentis.Menus;
 using TrueMoon.Argentis.Painting;
 using TrueMoon.Argentis.Styling;
 
@@ -18,7 +19,11 @@ public sealed class StatusBar : ElementList, IStatusBar, IUiFrameParticipant, IU
     /// <summary>Whether this bar is painted over scene content. Ordinary status bars retain their appearance.</summary>
     public bool OverlayContent { get => Get(OverlayContentProperty); set => Set(OverlayContentProperty, value); }
     /// <summary>Whether important state or a details presenter requires the full panel material.</summary>
-    public bool KeepBackdropVisible { get => Get(KeepBackdropVisibleProperty); set => Set(KeepBackdropVisibleProperty, value); }
+    public bool KeepBackdropVisible
+    {
+        get => Get(KeepBackdropVisibleProperty) || OverlayHost.FindAttached(this)?.HasPopupWithin(this) == true;
+        set => Set(KeepBackdropVisibleProperty, value);
+    }
     /// <summary>Current background reveal; foreground and hit targets remain fully visible.</summary>
     public float OverlayReveal => _overlay.Value;
     private bool OverlayActive => IsAttached && OverlayContent && (KeepBackdropVisible || _pointerInside || FocusWithin(this));
@@ -26,6 +31,7 @@ public sealed class StatusBar : ElementList, IStatusBar, IUiFrameParticipant, IU
     private readonly ContentControl[] _secondary;
     private IReadOnlyList<Element> _overflow = Array.Empty<Element>();
     private bool _returnFocus;
+    internal Element DetailsFocusTarget => _details;
     /// <summary>Adopts fresh elements. Earlier secondary items collapse before later items.</summary>
     /// <param name="primary">Flexible primary message.</param><param name="action">Essential action; its own visibility is respected.</param>
     /// <param name="secondary">Optional elements, from lowest to highest retention priority.</param>

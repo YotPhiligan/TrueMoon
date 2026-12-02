@@ -193,6 +193,7 @@ static IEnumerable<bool> Exercise(IUiSession session, DocumentForm view, SaveSce
     foreach (var frame in VerifyDeferredFocus(session, view)) yield return frame;
     foreach (var frame in VerifyFocusRecovery(session, view)) yield return frame;
     foreach (var frame in VerifyScrollFollow(session, view)) yield return frame;
+    foreach (var frame in VerifyModelessPopup(session, view)) yield return frame;
 
     void Tab(Button expected, bool backward)
     {
@@ -324,6 +325,54 @@ static IEnumerable<bool> VerifyFocusRecovery(IUiSession session, DocumentForm vi
     if (!model.ConfirmClose || session.FocusedElement != view.Cancel || model.Name != edited)
         throw new InvalidOperationException("Enter on the fallback did not open the confirmation with the edited draft.");
     Console.WriteLine("FOCUS_RECOVERY_REPLACEMENT_INPUT_AND_FALLBACK_PASSED");
+}
+
+static IEnumerable<bool> VerifyModelessPopup(IUiSession session, DocumentForm view)
+{
+    view.DataContext!.ShowConfirmation(false);
+    var scenario = view.PopupScenario;
+    var trigger = view.PopupTrigger;
+    var fallback = view.PopupFallback;
+    var host = view.PopupLayer;
+    scenario.IsVisible = true;
+    yield return true;
+
+    foreach (var key in new[] { UiKey.Escape, UiKey.Tab })
+    {
+        var popup = Open();
+        if (!session.HandleInput(new(InputKind.KeyDown, Key: key)).Handled ||
+            host.Popup != null || !popup.IsDisposed || session.FocusedElement != (key == UiKey.Escape ? trigger : fallback))
+            throw new InvalidOperationException($"{key} did not close the popup and route focus correctly.");
+        yield return true;
+    }
+
+    var hidden = Open();
+    trigger.IsVisible = false;
+    yield return true;
+    if (host.Popup != null || !hidden.IsDisposed || session.FocusedElement != fallback)
+        throw new InvalidOperationException("Hiding the trigger did not dispose the popup and focus the fallback.");
+
+    trigger.IsVisible = true;
+    yield return true;
+    var detached = Open();
+    scenario.Items.Remove(trigger);
+    using (trigger)
+    {
+        yield return true;
+        if (host.Popup != null || host.PopupOwner != null || !detached.IsDisposed || trigger.IsAttached ||
+            session.FocusedElement != null)
+            throw new InvalidOperationException("Detaching the trigger did not clean up the popup without restoring focus.");
+    }
+    Console.WriteLine("MODELESS_POPUP_ESCAPE_TAB_FALLBACK_DETACH_PASSED");
+
+    Element Open()
+    {
+        Click(session, trigger);
+        if (host.Popup is not { } popup || host.PopupOwner != trigger ||
+            session.FocusedElement != popup.Children.Single())
+            throw new InvalidOperationException("The trigger did not open an owned popup with its initial focus.");
+        return popup;
+    }
 }
 
 static SKColor[] HintStrip(IUiSession session, Rect anchor) =>

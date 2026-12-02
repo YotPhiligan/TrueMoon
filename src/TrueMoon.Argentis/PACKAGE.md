@@ -6,6 +6,39 @@ Native UI acceptance is bounded to Windows x64; other OS/RID, AOT/trimming,
 performance and release gates require separate evidence. Dated net10 results
 below remain historical and do not define the current package target.
 
+On `1.2612.2.20-alpha`, declare tree actions with
+`.WithContextMenu((data, selectedId) => data.MenuActions(selectedId))`.
+Right-click selects the visible row under the pointer before asking for
+actions. Shift+F10 opens the menu for the selected row when the tree has focus.
+The tree uses the outermost available overlay in its window and regains focus
+on Escape. A change to selection, model or the optional `contextKey` dismisses
+the menu and invalidates its old commands. A toolbar can open the same menu
+with `tree.OpenContextMenu(input, button.Bounds)`.
+
+On `1.2612.2.20-alpha`, declare tree actions with
+`.WithContextMenu((data, selectedId) => data.MenuActions(selectedId))`.
+Right-click selects the visible row under the pointer before asking for
+actions. Shift+F10 opens the menu for the selected row when the tree has focus.
+The tree uses the outermost available overlay in its window and regains focus
+on Escape. A change to selection, model or the optional `contextKey` dismisses
+the menu and invalidates its old commands. A toolbar can open the same menu
+with `tree.OpenContextMenu(input, button.Bounds)`.
+
+On `1.2612.2.19-alpha`, declare a modeless popup on a button with
+`.WithPopup(data => CreateDetails(data), returnFallback: () => fallback)`.
+Return a fresh unowned element for each opening. Declare preferred initial
+targets on that element with `WithPopupFocus`. The current window's overlay
+host owns the popup and repositions it with the trigger. Escape closes it and
+restores focus, while Tab and Shift+Tab close it and continue navigation
+from the trigger. If the trigger becomes unavailable within its attachment,
+the fallback can receive focus. Detaching the trigger invalidates the opening
+and releases the popup without restoring focus. If the popup implements the
+same typed data context, it follows the button's model while open.
+
+On a `StatusBar`, the runtime uses the bar as the vertical anchor, uses its
+details action as the default fallback, and holds the backdrop while the popup
+is open. The manual `IOverlayHost.Open` API remains available.
+
 On `1.2612.2.16-alpha`, a popup belongs to the attachment in which it was opened.
 The host dismisses it on the next pass if its owner moved to a new attachment.
 

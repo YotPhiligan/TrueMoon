@@ -107,7 +107,7 @@ public sealed class DocumentForm : View<DocumentModel>
                     {
                         if (id != null) DataContext = _documents[id];
                     })).Width(120).Named("DocumentScroll"))
-                .Cell(0, 1, body));
+                .Cell(0, 1, body)).Named("PopupLayer");
             body.WithChildren(
                 ui.MenuBar(overlays.Element, []).BindGroups(data => data.MenuGroups).Named("DocumentMenu")
                     .Configure(menu => menu.HorizontalAlignment = LayoutAlignment.Start),
@@ -122,6 +122,14 @@ public sealed class DocumentForm : View<DocumentModel>
                     ui.Text().Named("SaveStatus").Bind(Text.ValueProperty, data => data.SaveStatus)),
                 ui.Button("Save").Named("SaveButton").Tooltip("Save the document name")
                     .WithCommand(data => data.Save),
+                ui.HStack(
+                    ui.Button("Details").Named("PopupTrigger").WithPopup(static _ =>
+                    {
+                        var action = new Button("Popup action");
+                        return new VStack().WithChildren(action).WithPopupFocus(() => action);
+                    }, () => this.PopupFallback),
+                    ui.Button("Next").Named("PopupFallback"))
+                    .Named("PopupScenario").SetValue(UiProperties.Visible, false),
                 ui.HStack(ui.Button("Discard").Named("Discard").OnClick(() =>
                     {
                         if (DataContext is { } data) { data.Name = data.SavedName ?? ""; data.ShowConfirmation(false); }

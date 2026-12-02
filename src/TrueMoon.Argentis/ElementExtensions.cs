@@ -1,6 +1,7 @@
 using TrueMoon.Argentis.Bindings;
 using TrueMoon.Argentis.Input;
 using TrueMoon.Argentis.Layout;
+using TrueMoon.Argentis.Menus;
 using TrueMoon.Argentis.Painting;
 using System.ComponentModel;
 using System.Collections.ObjectModel;
@@ -12,6 +13,16 @@ namespace TrueMoon.Argentis;
 /// <summary>Fluent composition and configuration helpers.</summary>
 public static partial class ElementExtensions
 {
+    /// <summary>Declares initial focus targets in preference order for a popup opened with WithPopup.</summary>
+    public static T WithPopupFocus<T>(this T element, params Func<Element?>[] targets) where T : Element
+    {
+        ArgumentNullException.ThrowIfNull(element);
+        ArgumentNullException.ThrowIfNull(targets);
+        foreach (var target in targets) ArgumentNullException.ThrowIfNull(target);
+        element.Set(OverlayHost.PopupFocusProperty, targets.ToArray());
+        return element;
+    }
+
     /// <summary>Creates a caller-owned refresh queue using the element's current UI attachment.</summary>
     /// <remarks>Create and dispose on the UI owner thread. Pending refreshes follow the element when it reattaches.</remarks>
     public static IUiRefreshQueue CreateRefreshQueue(this Element owner)

@@ -14,6 +14,55 @@ namespace TrueMoon.Argentis.Views;
 /// <summary>Fluent composition and contextual bindings for deferred view content.</summary>
 public static class UiBuildExtensions
 {
+    /// <summary>Declares a tree menu for right-click and Shift+F10 using the current data context.</summary>
+    /// <remarks>The menu closes when the selection, model or optional context key changes.</remarks>
+    public static UiControl<TreeView, TData> WithContextMenu<TData>(this UiControl<TreeView, TData> control,
+        Func<TData, string?, IEnumerable<MenuAction>> actions, Func<TData, object?>? contextKey = null)
+        where TData : class, INotifyPropertyChanged
+    {
+        ArgumentNullException.ThrowIfNull(actions);
+        var tree = control.Element;
+        var source = control.Context;
+        tree.ContextMenu = () =>
+        {
+            if (source.DataContext is not { } data) return null;
+            var items = actions(data, tree.SelectedId);
+            var key = contextKey?.Invoke(data);
+            return (items, () => ReferenceEquals(source.DataContext, data) && Equals(key, contextKey?.Invoke(data)));
+        };
+        tree.ObservePropertyChanged(source, (_, _) => tree.InvalidateContextMenu(), tree.InvalidateContextMenu);
+        return control;
+    }
+
+    /// <summary>Toggles fresh modeless content at this button in the current window's overlay host.</summary>
+    /// <remarks>Escape restores the trigger. Tab closes the popup and continues navigation.
+    /// An unavailable trigger can return focus to the fallback. A popup implementing the same
+    /// typed data context follows the button's model while open.</remarks>
+    public static UiControl<TControl, TData> WithPopup<TControl, TData>(this UiControl<TControl, TData> control,
+        Func<TData, Element?> create, Func<Element?>? returnFallback = null)
+        where TControl : Button where TData : class
+    {
+        ArgumentNullException.ThrowIfNull(create);
+        var trigger = control.Element;
+        var source = control.Context;
+        trigger.Activated += (_, input) =>
+        {
+            if (source.DataContext is { } data && Menus.OverlayHost.FindAttached(trigger) is { } host)
+                host.TogglePopup(trigger, () => create(data), SynchronizeModel, input, returnFallback);
+        };
+        trigger.Own(new AttachmentDataContext<TData>(trigger, source, static (_, _) => null, _ =>
+        {
+            if (Menus.OverlayHost.FindAttached(trigger)?.GetManagedPopup(trigger) is { } popup)
+                SynchronizeModel(popup);
+        }));
+        return control;
+
+        void SynchronizeModel(Element popup)
+        {
+            if (popup is IDataContext<TData> context) context.DataContext = source.DataContext;
+        }
+    }
+
     /// <summary>Shows an owned branch when the arranged width of its container reaches the minimum.
     /// If hiding the branch removes keyboard focus, the supplied fallback receives focus.</summary>
     public static UiControl<ContentControl, TData> WhenWidthAtLeast<TData>(this IUiBuildContext<TData> ui,

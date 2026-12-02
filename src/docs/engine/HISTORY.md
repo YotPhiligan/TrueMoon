@@ -1,3 +1,23 @@
+<a id="editor-hierarchy-context-menu"></a>
+## 2026-12-02 — Контекстное меню иерархии через Argentis
+
+Иерархия передаёт `TreeView` команды и ключ из выбранной ветви, ревизии снимка и доступности правок. Контрол выбирает строку, открывает меню и восстанавливает фокус. Кнопка «Действия объекта» вызывает то же меню по своему якорю. Запуск переименования по-прежнему выделяет имя после раскладки.
+
+`ContextMenu_RightClickSelectsTargetAndSharesCommandsWithKeyboardAndButtons` проверил правый клик по другой строке, внешний overlay, применение команды к выбранной ветви, открытие клавиатурой и возврат фокуса после Escape. `ContextMenu_SelectionChangeDisposesPopupAndDisablesPreviousCommands` проверил смену выбора через модель и контрол, освобождение меню и блокировку запоздалой команды. `ContextMenu_RightClickOnCurrentRowWinsOverPendingModelSelection` проверил правый клик по отображённому выбору до обработки ожидающего обновления модели.
+
+В Release на `1.2612.2.20-alpha` прошли все 1758 тестов Editor. Отчёт `editor-release.trx` сохранён в `TestResults/UIA6-TreeContextMenu-1.2612.2.20/`.
+
+<a id="editor-status-modeless-popup"></a>
+## 2026-12-02 — Штатный немодальный popup строки состояния
+
+`EditorStatusBarView` объявляет сведения и Edit Preview через `WithPopup`. Popup объявляет начальные цели, а `OverlayHost` и `StatusBar` отвечают за закрытие, возврат фокуса, переполнение и видимость подложки. Строка больше не реализует оконного наблюдателя ввода и участника кадра.
+
+`DetailsDismissal_ReleasesPopupAndRestoresOrAdvancesFocus` проверил Escape, Tab, внешний клик и потерю фокуса. `OpenPreviewPopup_WhenItsTriggerOverflowsClosesAndReturnsFocusToDetails` подтвердил резервный фокус по `SemanticId` и освобождение popup. Тесты замены popup и ручного перевода фокуса проверили, что предыдущий якорь не перехватывает фокус. `ReplacingDataContextRoutesStatusCommandsAndOpenPopupToTheCurrentModel` проверил смену модели открытого popup и снятие подписок. `PreviewPopup_StartAndStopUseSharedCommittedPreviewAndKeepThePopupAndFocus` подтвердил запуск и остановку предпросмотра с сохранением popup и черновика инспектора.
+
+Девять пакетов Argentis/Alloy и независимая форма проверены [напрямую и через Hosting](../alloy/HISTORY.md#uia6-modeless-popup).
+
+В Release на `1.2612.2.19-alpha` прошёл 51 целевой тест строки состояния и все 1755 тестов Editor. Отчёты `focused.trx` и `editor-release.trx` сохранены в `TestResults/UIA6-ModelessPopup-Aether-1.2612.2.19/`.
+
 <a id="editor-semantic-header-menu"></a>
 ## 2026-12-02 — Семантический ввод в тестах меню заголовка
 

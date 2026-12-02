@@ -3,6 +3,22 @@
 Independent Editor views, data, styles and presentation ports over Runtime and Alloy.Hosting.
 This package has no Tooling/compiler/project dependency.
 
+On `1.2612.2.20-alpha`, `EditorHierarchyView` declares its commands with
+`WithContextMenu` on the tree. Rebuild consumers that used the hierarchy as
+an `IUiFrameParticipant`. The toolbar button and tree gestures open the same
+menu through Argentis.
+
+On `1.2612.2.20-alpha`, `EditorHierarchyView` declares its commands with
+`WithContextMenu` on the tree. Rebuild consumers that used the hierarchy as
+an `IUiFrameParticipant`. The toolbar button and tree gestures open the same
+menu through Argentis.
+
+On `1.2612.2.19-alpha`, status details and Edit Preview use the Argentis
+modeless popup declaration. Custom status popup factories can declare initial
+focus on the returned view with `WithPopupFocus`. Rebuild consumers that used
+`EditorStatusBarView` as a frame participant or window input observer. The
+overlay host now owns dismissal, cleanup and fallback focus on overflow.
+
 On `1.2612.2.17-alpha`, rebuild consumers of the removed `EditorHeaderView`
 properties `RunCommand`, `RuntimeCommands` and `DocumentCommands`. Read commands
 through the current `IEditorHeaderViewModel` or activate the named button or

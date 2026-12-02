@@ -213,6 +213,7 @@ function Invoke-SessionForm {
         if (!(Select-String -LiteralPath $log -Pattern '^FOCUS_SCOPED_SAVE_SHORTCUT_PASSED$' -Quiet)) { throw "Focus-scoped Save did not pass in $mode host." }
         if (!(Select-String -LiteralPath $log -Pattern '^TOOLTIP_SHOWN_LEAVE_DETACH_PASSED$' -Quiet)) { throw "Tooltip did not complete in $mode host." }
         if (!(Select-String -LiteralPath $log -Pattern '^DIALOG_FOCUS_TAB_ESCAPE_PASSED$' -Quiet)) { throw "Dialog focus did not complete in $mode host." }
+        if (!(Select-String -LiteralPath $log -Pattern '^MODELESS_POPUP_ESCAPE_TAB_FALLBACK_DETACH_PASSED$' -Quiet)) { throw "Modeless popup did not pass in $mode host." }
         if (!(Select-String -LiteralPath $log -Pattern '^THEME_SELECTION_DRAFT_FRAME_PASSED$' -Quiet)) { throw "Theme selection did not complete in $mode host." }
         if (!(Select-String -LiteralPath $log -Pattern '^MOTION_DISCLOSURE_REDUCED_PASSED$' -Quiet)) { throw "Disclosure motion did not complete in $mode host." }
         foreach ($outcome in @('SUCCESS', 'ERROR', 'CANCEL', 'REPLACEMENT')) {

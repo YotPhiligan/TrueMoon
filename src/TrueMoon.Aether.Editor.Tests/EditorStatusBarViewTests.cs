@@ -126,8 +126,10 @@ public sealed class EditorStatusBarViewTests
     public void Details_ExposeActualRuntimeAndCountWithoutStartingAnyCommandAndToggleClosed()
     {
         using var test = new StatusFixture(); using var ui = test.Ui(); ui.Update();
+        var input = new SemanticUiInput(ui);
+        const string detailsId = "editor.status.details";
         test.Source.Model.Refresh(new(SessionState.Playing, ProcessId: 2608, Tick: 913), EditorWorkspaceTests.Status(GameEditorOperation.Idle, false)); ui.Update();
-        DocumentUiFixture.Click(ui, test.View.DetailsButton); ui.Update();
+        input.Click(detailsId);
         var popup = Assert.IsType<EditorStatusPopupView>(test.Overlays.Popup);
         Assert.Equal("Сведения о редакторе", popup.Title.Value);
         var rows = DocumentUiFixture.Tree(popup).OfType<Text>().Select(text => text.Value).ToArray();
@@ -136,8 +138,8 @@ public sealed class EditorStatusBarViewTests
         Assert.False(popup.StartPreview.IsEnabled); Assert.False(popup.StopPreview.IsEnabled);
         Assert.False(popup.Error.IsVisible); Assert.Equal(test.Overlays.Theme.MenuBackdrop, popup.Backdrop);
         Assert.Empty(test.Source.RuntimeCalls); Assert.False(test.Source.Preview.Read().Active);
-        DocumentUiFixture.Click(ui, test.View.DetailsButton); ui.Update();
-        Assert.Null(test.Overlays.Popup); Assert.True(popup.IsDisposed); Assert.True(test.View.DetailsButton.IsFocused);
+        input.Click(detailsId);
+        Assert.Null(test.Overlays.Popup); Assert.True(popup.IsDisposed); Assert.True(input.IsFocused(detailsId));
     }
 
     [Theory]
@@ -260,6 +262,7 @@ public sealed class EditorStatusBarViewTests
 
         alternateSource.Model.Refresh(new(SessionState.Stopped), EditorWorkspaceTests.Status(GameEditorOperation.Build, false));
         test.View.DataContext = alternate;
+        Assert.Same(alternate, popup.DataContext);
         ui.Update();
         Assert.Same(summary, test.View.SummaryButton);
         Assert.Equal(originalSubscribers, DocumentUiFixture.Subscribers(test.Model));
@@ -324,12 +327,13 @@ public sealed class EditorStatusBarViewTests
     public void OpenPreviewPopup_WhenItsTriggerOverflowsClosesAndReturnsFocusToDetails()
     {
         using var test = new StatusFixture(openDocument: true); using var ui = test.Ui(); ui.Update();
-        DocumentUiFixture.Click(ui, test.View.PreviewButton); ui.Update();
+        var input = new SemanticUiInput(ui);
+        input.Click("editor.status.preview");
         var popup = Assert.IsType<EditorStatusPopupView>(test.Overlays.Popup); Assert.True(popup.StartPreview.IsFocused);
         ui.Resize(new(220, 800)); ui.Update(); ui.Update();
         Assert.Contains(test.View.PreviewButton, test.View.Bar.OverflowedItems);
-        Assert.Null(test.Overlays.Popup); Assert.True(popup.IsDisposed); Assert.True(test.View.DetailsButton.IsFocused);
-        Assert.False(test.View.NeedsFrame); Assert.False(test.Source.Preview.Read().Active); Assert.Empty(test.Source.RuntimeCalls);
+        Assert.Null(test.Overlays.Popup); Assert.True(popup.IsDisposed); Assert.True(input.IsFocused("editor.status.details"));
+        Assert.False(test.Overlays.NeedsFrame); Assert.False(test.Source.Preview.Read().Active); Assert.Empty(test.Source.RuntimeCalls);
         test.Settle(ui); Assert.False(ui.NeedsUpdate);
     }
 
@@ -339,12 +343,12 @@ public sealed class EditorStatusBarViewTests
         using var test = new StatusFixture(openDocument: true); using var ui = test.Ui(); ui.Update();
         DocumentUiFixture.Click(ui, test.View.PreviewButton); ui.Update();
         var previous = Assert.IsType<EditorStatusPopupView>(test.Overlays.Popup);
-        ui.Resize(new(220, 800)); ui.Update(); Assert.True(test.View.NeedsFrame);
+        ui.Resize(new(220, 800)); ui.Update(); Assert.True(test.Overlays.NeedsFrame);
         var other = new Button("Other popup");
         test.Overlays.Open(test.BodyButton, other, test.BodyButton.Bounds, ui, test.BodyButton); ui.Focus(other);
         ui.Update(); ui.Update();
         Assert.True(previous.IsDisposed); Assert.Same(other, test.Overlays.Popup); Assert.True(other.IsFocused);
-        Assert.False(test.View.DetailsButton.IsFocused); Assert.False(test.View.NeedsFrame);
+        Assert.False(test.View.DetailsButton.IsFocused); Assert.False(test.Overlays.NeedsFrame);
     }
 
     [Fact]
@@ -364,7 +368,7 @@ public sealed class EditorStatusBarViewTests
         ui.Resize(new(width, 800)); ui.Update();
         Assert.Same(view.PreviewButton, Assert.Single(bar.OverflowedItems));
         Assert.Same(previous, test.Overlays.Popup);
-        Assert.True(view.NeedsFrame);
+        Assert.True(test.Overlays.NeedsFrame);
 
         // Routing another input would advance participants before it reaches the trigger.
         var replacement = new EditorStatusPopupView(test.Status, new EditorStatusPopupViewStyle(), new(false));
@@ -379,7 +383,7 @@ public sealed class EditorStatusBarViewTests
         Assert.Same(source, test.Overlays.PopupOwner);
         Assert.False(replacement.IsDisposed);
         Assert.Same(source, ui.FocusedElement);
-        Assert.False(view.NeedsFrame);
+        Assert.False(test.Overlays.NeedsFrame);
     }
 
     [Fact]
@@ -388,12 +392,12 @@ public sealed class EditorStatusBarViewTests
         using var test = new StatusFixture(openDocument: true); using var ui = test.Ui(); ui.Update();
         DocumentUiFixture.Click(ui, test.View.PreviewButton); ui.Update();
         var popup = Assert.IsType<EditorStatusPopupView>(test.Overlays.Popup);
-        ui.Resize(new(220, 800)); ui.Update(); Assert.True(test.View.NeedsFrame);
+        ui.Resize(new(220, 800)); ui.Update(); Assert.True(test.Overlays.NeedsFrame);
         ui.Focus(test.BodyButton); ui.Update(); ui.Update();
         Assert.Null(test.Overlays.Popup);
         Assert.True(popup.IsDisposed);
         Assert.Same(test.BodyButton, ui.FocusedElement);
-        Assert.False(test.View.NeedsFrame);
+        Assert.False(test.Overlays.NeedsFrame);
     }
 
     [Fact]
@@ -402,18 +406,18 @@ public sealed class EditorStatusBarViewTests
         using var test = new StatusFixture(openDocument: true); using var ui = test.Ui(); ui.Update();
         DocumentUiFixture.Click(ui, test.View.PreviewButton); ui.Update();
         var popup = Assert.IsType<EditorStatusPopupView>(test.Overlays.Popup);
-        ui.Resize(new(220, 800)); ui.Update(); Assert.True(test.View.NeedsFrame);
+        ui.Resize(new(220, 800)); ui.Update(); Assert.True(test.Overlays.NeedsFrame);
         var content = Assert.IsType<Panel>(test.Overlays.Content); content.Items.Remove(test.View);
-        Assert.False(test.View.NeedsFrame); Assert.False(test.View.IsAttached); Assert.False(test.View.IsDisposed);
+        Assert.False(test.View.IsAttached); Assert.False(test.View.IsDisposed);
         ui.Update(); Assert.Null(test.Overlays.Popup); Assert.True(popup.IsDisposed);
         content.Add(test.View); ui.Resize(new(1280, 800)); ui.Update(); ui.Focus(test.BodyButton); ui.Update();
         Assert.True(test.BodyButton.IsFocused); Assert.False(test.View.DetailsButton.IsFocused);
-        Assert.False(test.View.NeedsFrame); Assert.True(test.Model.CanPreview); Assert.False(test.Source.Owner.Commands.Read().Closed);
+        Assert.False(test.Overlays.NeedsFrame); Assert.True(test.Model.CanPreview); Assert.False(test.Source.Owner.Commands.Read().Closed);
 
         DocumentUiFixture.Click(ui, test.View.PreviewButton); ui.Update();
         var reattachedPopup = Assert.IsType<EditorStatusPopupView>(test.Overlays.Popup);
         ui.Resize(new(220, 800)); ui.Update();
-        Assert.True(test.View.NeedsFrame);
+        Assert.True(test.Overlays.NeedsFrame);
         ui.Update();
         Assert.True(reattachedPopup.IsDisposed);
         Assert.True(test.View.DetailsButton.IsFocused);

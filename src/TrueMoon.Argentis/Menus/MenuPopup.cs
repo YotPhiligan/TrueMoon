@@ -9,18 +9,21 @@ namespace TrueMoon.Argentis.Menus;
 /// <summary>A bounded, keyboard-navigable popup of shared menu commands. Its OverlayHost owns disposal.</summary>
 public sealed class MenuPopup : ElementList, IUiInputObserver
 {
+    internal const int MaximumActions = 64;
     private readonly Action _dismiss;
     /// <summary>Creates fresh menu rows; each row borrows its command and disconnects on disposal.</summary>
     /// <param name="actions">One to 64 distinct actions.</param><param name="dismiss">Closes the popup before command execution.</param>
-    public MenuPopup(IEnumerable<MenuAction> actions, Action dismiss)
+    public MenuPopup(IEnumerable<MenuAction> actions, Action dismiss) : this(actions, dismiss, null) { }
+
+    internal MenuPopup(IEnumerable<MenuAction> actions, Action dismiss, Func<bool>? canActivate)
     {
         ArgumentNullException.ThrowIfNull(actions); ArgumentNullException.ThrowIfNull(dismiss);
         _dismiss = dismiss;
         var values = new List<MenuAction>();
-        foreach (var value in actions) { if (values.Count == 64) throw new ArgumentOutOfRangeException(nameof(actions)); values.Add(value); }
+        foreach (var value in actions) { if (values.Count == MaximumActions) throw new ArgumentOutOfRangeException(nameof(actions)); values.Add(value); }
         var group = new MenuGroup("popup", "Popup", values);
         WindowRegion = WindowRegionRole.Client;
-        foreach (var action in group.Actions) Add(new MenuItem(action, dismiss));
+        foreach (var action in group.Actions) Add(new MenuItem(action, dismiss, canActivate));
     }
     /// <inheritdoc />
     public override bool Focusable => true;

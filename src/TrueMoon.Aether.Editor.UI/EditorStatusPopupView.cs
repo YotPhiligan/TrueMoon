@@ -13,6 +13,7 @@ namespace TrueMoon.Aether.Editor.UI;
 /// <summary>Contract for the editor status popup view.</summary>
 public interface IEditorStatusPopupView : IView<IEditorStatusBarViewModel>
 {
+    /// <summary>Focuses an initial control when a caller opens this popup manually.</summary>
     void FocusFirst(IInputContext context);
 }
 
@@ -59,6 +60,7 @@ public sealed class EditorStatusPopupView : View<IEditorStatusBarViewModel>, IEd
             ui.RichTextEditor(new RichTextEditorOptions { IsReadOnly = true, WordWrap = true }).Named("Error")
                 .Bind(RichTextEditor.TextProperty, x => x.ErrorDetails).Bind(UiProperties.Visible, x => x.HasError))
             .WithRole(EditorStatusPopupViewRoles.Body)));
+        this.WithPopupFocus(() => this.StartPreview, () => this.StopPreview);
         this.WithViewStyle(style);
 
         UiControl<Text, IEditorStatusBarViewModel> Row(IUiBuildContext<IEditorStatusBarViewModel> ui,

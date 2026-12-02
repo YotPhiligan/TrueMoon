@@ -158,15 +158,82 @@ public sealed class EntityOperationsTests
     public void ContextMenu_RightClickSelectsTargetAndSharesCommandsWithKeyboardAndButtons()
     {
         using var test = new HierarchyFixture(); var view = new EditorHierarchyView(test.Model, new EditorHierarchyViewStyle());
-        using var ui = DocumentUiFixture.Ui(view); ui.Update(); var row = view.Tree.GetItemBounds(HierarchyFixture.Parent)!.Value;
-        ui.HandleInput(new(InputKind.PointerDown, row.X + 80, row.Y + 12, Button: 1)); ui.Update();
-        Assert.Equal(HierarchyFixture.Parent, test.Model.SelectedId); var popup = Assert.IsType<MenuPopup>(view.Overlays.Popup);
+        using var windowLayer = new OverlayHost(view);
+        using var ui = DocumentUiFixture.Ui(windowLayer); ui.Update();
+        var input = new SemanticUiInput(ui);
+        const string treeId = "editor.hierarchy.tree";
+        Assert.Equal(HierarchyFixture.Child, view.Tree.SelectedId);
+        var row = view.Tree.GetItemBounds(HierarchyFixture.Parent)!.Value;
+        input.Send(treeId, new(InputKind.PointerDown, row.X + 80, row.Y + 12, Button: 1));
+        Assert.Equal(HierarchyFixture.Parent, test.Model.SelectedId);
+        Assert.Equal(HierarchyFixture.Parent, view.Tree.SelectedId);
+        Assert.Null(view.Overlays.Popup);
+        Assert.Same(view.Tree, windowLayer.PopupOwner);
+        var popup = Assert.IsType<MenuPopup>(windowLayer.Popup);
         var duplicate = popup.Children.OfType<MenuItem>().Single(item => item.ActionId == "duplicate");
-        DocumentUiFixture.Click(ui, duplicate); ui.Update(); Assert.Null(view.Overlays.Popup);
+        DocumentUiFixture.Click(ui, duplicate); ui.Update(); Assert.Null(windowLayer.Popup);
         Assert.Equal(4, view.Tree.Items.Count); Assert.Equal(1, test.Owner.Document.Read().Content!.UndoCount);
-        Assert.NotEqual(HierarchyFixture.Parent, test.Model.SelectedId);
-        ui.Focus(view.Tree); ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.F10, Shift: true)); ui.Update(); Assert.IsType<MenuPopup>(view.Overlays.Popup);
-        ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.Escape)); ui.Update(); Assert.Null(view.Overlays.Popup); Assert.True(view.Tree.IsFocused);
+        var selected = test.Model.SelectedId;
+        Assert.NotEqual(HierarchyFixture.Parent, selected);
+
+        ui.Focus(view.Tree);
+        input.Send(treeId, new(InputKind.KeyDown, Key: UiKey.F10, Shift: true));
+        var keyboardMenu = Assert.IsType<MenuPopup>(windowLayer.Popup);
+        Assert.IsType<MenuItem>(ui.FocusedElement);
+        input.Send(new(InputKind.KeyDown, Key: UiKey.Escape));
+        Assert.Null(windowLayer.Popup);
+        Assert.True(keyboardMenu.IsDisposed);
+        Assert.True(input.IsFocused(treeId));
+        Assert.Equal(selected, view.Tree.SelectedId);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ContextMenu_SelectionChangeDisposesPopupAndDisablesPreviousCommands(bool fromModel)
+    {
+        using var test = new HierarchyFixture();
+        var view = new EditorHierarchyView(test.Model, new EditorHierarchyViewStyle());
+        using var ui = DocumentUiFixture.Ui(view);
+        var input = new SemanticUiInput(ui);
+        input.Drain();
+        input.Click("editor.hierarchy.context");
+        var popup = Assert.IsType<MenuPopup>(view.Overlays.Popup);
+        var delete = popup.Children.OfType<MenuItem>().Single(item => item.ActionId == "delete").Command;
+        Assert.True(delete.CanExecute);
+
+        if (fromModel) test.Model.Select(HierarchyFixture.Parent);
+        else view.Tree.Select(HierarchyFixture.Parent);
+
+        Assert.False(delete.CanExecute);
+        var document = test.Owner.Document.Read().Content;
+        delete.Execute();
+        input.Drain();
+        Assert.Null(view.Overlays.Popup);
+        Assert.True(popup.IsDisposed);
+        Assert.Same(document, test.Owner.Document.Read().Content);
+        Assert.Equal(HierarchyFixture.Parent, view.Tree.SelectedId);
+        Assert.Equal(HierarchyFixture.Parent, test.Model.SelectedId);
+    }
+
+    [Fact]
+    public void ContextMenu_RightClickOnCurrentRowWinsOverPendingModelSelection()
+    {
+        using var test = new HierarchyFixture();
+        var view = new EditorHierarchyView(test.Model, new EditorHierarchyViewStyle());
+        using var ui = DocumentUiFixture.Ui(view);
+        ui.Update();
+        var tree = view.Tree;
+        var row = tree.GetItemBounds(HierarchyFixture.Child)!.Value;
+        test.Model.Select(HierarchyFixture.Parent);
+        Assert.Equal(HierarchyFixture.Child, tree.SelectedId);
+
+        Assert.True(ui.HandleInput(new(InputKind.PointerDown, row.X + 80, row.Y + 12, Button: 1)).Handled);
+        ui.Update();
+
+        Assert.IsType<MenuPopup>(view.Overlays.Popup);
+        Assert.Equal(HierarchyFixture.Child, tree.SelectedId);
+        Assert.Equal(HierarchyFixture.Child, test.Model.SelectedId);
     }
 
     [Theory]
