@@ -29,7 +29,7 @@ internal static class EditorWorkspaceSmoke
             try
             {
                 Require(workspace.EntityCount == 0 && workspace.SelectedId == null, "Workspace must not invent a demo scene.");
-                var commands = view.Header!.RuntimeCommands;
+                var commands = view.Header!.DataContext!.RuntimeCommands;
                 Require(commands[EditorCommand.Build].CanExecute == workspace.HasProject, "Build availability disagrees with the selected project.");
                 Require(commands.Where(pair => pair.Key != EditorCommand.Build).All(pair => !pair.Value.CanExecute), "Game actions must be unavailable before an explicit build.");
                 Require(engine.Supervisor.Status.State == SessionState.Stopped && factory.Leases.Count == 0 && engine.Builds.ProcessId == null,

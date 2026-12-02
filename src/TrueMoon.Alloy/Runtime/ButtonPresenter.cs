@@ -20,7 +20,7 @@ public sealed class ButtonPresenter : IElementPresenter<Button>
         var area = state.Bounds.Deflate(state.Padding);
         var x = area.X + Math.Max(0, (area.Width - state.LabelSize.Width) / 2);
         var y = area.Height > 0 ? area.Y + area.Height / 2 : state.Bounds.Y + state.Bounds.Height / 2;
-        context.Text(state.Value, x, y - center, state.IsEffectivelyEnabled ? state.Foreground : state.Theme.Disabled,
+        context.Text(state.SingleLineText, x, y - center, state.IsEffectivelyEnabled ? state.Foreground : state.Theme.Disabled,
             state.FontSize, state.FontFamily, state.FontWeight, state.FontItalic);
     }
 }

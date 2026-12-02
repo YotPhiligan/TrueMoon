@@ -397,7 +397,8 @@ public sealed class AetherEditorCompositionTests
             var document = Assert.Single(created);
             Assert.True(document.IsAttached);
             Assert.Null(shell.Documents); // concrete getter is only for the default implementation
-            Assert.True(shell.HandleInput(default, ui));
+            ui.Focus(shell.Canvas);
+            Assert.True(ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.F2)).Handled);
             Assert.Equal(1, document.Shortcuts);
             Assert.Same(app.Services.Resolve<EditorDocumentViewModel>(), document.DataContext);
         }

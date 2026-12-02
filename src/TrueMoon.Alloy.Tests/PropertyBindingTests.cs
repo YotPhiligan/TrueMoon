@@ -2,6 +2,7 @@ using TrueMoon.Argentis.Bindings;
 using TrueMoon.Argentis.Editors;
 using TrueMoon.Argentis.Layout;
 using TrueMoon.Argentis.Painting;
+using TrueMoon.Argentis.Views;
 using TrueMoon.Alloy.Runtime;
 using System.ComponentModel;
 using System.Linq.Expressions;
@@ -13,6 +14,36 @@ namespace TrueMoon.Alloy.Tests;
 public sealed class PropertyBindingTests
 {
     private static UiSession Create(Element root) => new(root, new HeadlessSurface(), new UiViewport(240, 140));
+
+    [Fact]
+    public void FluentBindingAppliesExplicitFallbackOnNullAndFencesQueuedUpdates()
+    {
+        var view = new FallbackView();
+        view.Content(null, ui => ui.Text("initial").Named("Label")
+            .Bind(Text.ValueProperty, static model => model.Value, fallback: "")
+            .Bind(UiProperties.DisabledTooltip, static model => model.Value, static value => $"Disabled: {value}", fallback: null));
+        using var session = Create(view);
+        var label = view.GetRequiredPart<Text>("Label");
+        Assert.Equal("", label.Value);
+        Assert.Null(label.DisabledTooltip);
+
+        var first = new Model { Value = "first" };
+        view.DataContext = first;
+        Assert.Equal("first", label.Value);
+        Assert.Equal("Disabled: first", label.DisabledTooltip);
+        first.Value = "queued";
+        view.DataContext = null;
+        session.Update();
+        Assert.Equal(0, first.Subscribers);
+        Assert.Equal("", label.Value);
+        Assert.Null(label.DisabledTooltip);
+
+        view.DataContext = new Model { Value = "second" };
+        Assert.Equal("second", label.Value);
+        Assert.Equal("Disabled: second", label.DisabledTooltip);
+    }
+
+    private sealed class FallbackView : View<Model>;
 
     [Fact]
     public void ContextBindings_DiscardQueuedAndInFlightNotificationsAfterRoundTrip()

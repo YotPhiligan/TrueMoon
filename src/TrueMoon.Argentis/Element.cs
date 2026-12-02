@@ -30,6 +30,7 @@ public abstract class Element : PropertiesBase, IElement, IDisposable
     internal Element? PointerHintVisual { get; set; }
     internal DeferredFocusRequest? PendingFocus { get; set; }
     internal Element TreeRoot => Parent?.TreeRoot ?? this;
+    internal int AttachmentVersion => Volatile.Read(ref _attachmentVersion);
     private Style? _style;
     private Style? _viewStyle;
     private HashSet<object>? _viewStyleRoles;

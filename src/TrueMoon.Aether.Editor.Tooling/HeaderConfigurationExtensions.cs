@@ -3,6 +3,7 @@ using TrueMoon.Aether.Editor.Tooling.Diagnostics;
 using TrueMoon.Aether.Editor.Tooling.Documents;
 using TrueMoon.Aether.Editor.Tooling.Editing;
 using TrueMoon.Aether.Editor.UI;
+using TrueMoon.Aether.Editor.UI.Documents;
 using TrueMoon.Argentis;
 
 namespace TrueMoon.Aether.Editor.Tooling;
@@ -30,8 +31,9 @@ public static class HeaderConfigurationExtensions
                     var documents = r.Resolve<EditorDocumentViewModel>()!;
                     var inspector = r.Resolve<EditorInspectorViewModel>()!;
                     var diagnostics = r.TryResolve<EditorDiagnosticsViewModel>();
+                    var documentShortcuts = r.TryResolve<EditorDocumentShortcutService>();
                     return new Factory<IEditorHeaderViewModel, EditorHeaderModelArguments>(args =>
-                        new EditorHeaderViewModel(model, documents, inspector, args, diagnostics));
+                        new EditorHeaderViewModel(model, documents, inspector, args, diagnostics, documentShortcuts));
                 });
             services.Singleton<IFactory<IEditorHeaderView, EditorHeaderArguments>>(r =>
             {

@@ -68,10 +68,17 @@ public sealed class EditorHierarchyShellTests
             new Factory<EditorTransformView>(() => new(test.Transform, new EditorTransformViewStyle())), false, null,
             true);
         using var app = DocumentUiFixture.HierarchyApp(() => new EditorHierarchyView(test.Model, new EditorHierarchyViewStyle()));
-        using var ui = DocumentUiFixture.HostedUi(app, view); ui.Update(); ui.Focus(Assert.IsType<EditorHierarchyView>(view.Hierarchy).Tree);
+        using var ui = DocumentUiFixture.HostedUi(app, view); ui.Update();
+        var hierarchy = Assert.IsType<EditorHierarchyView>(view.Hierarchy);
+        ui.Focus(hierarchy.Tree);
         ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.F2)); ui.HandleInput(new(InputKind.Text, Text: "Draft"));
         foreach (var key in new[] { UiKey.S, UiKey.W, UiKey.Z, UiKey.Y })
+        {
             Assert.True(ui.HandleInput(new(InputKind.KeyDown, Key: key, Control: true)).Handled);
+            ui.HandleInput(new(InputKind.KeyUp, Key: key, Control: true));
+            Assert.Same(hierarchy.NameEditor, ui.FocusedElement);
+        }
+        Assert.Null(documents.PathRequest);
         Assert.Empty(test.Owner.Store.Writes); Assert.NotNull(test.Owner.Document.Read().Content);
         Assert.Equal(7, test.Owner.Document.Read().Content!.Document.Revision); Assert.Equal("Draft", test.Model.RenameText);
         ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.Enter)); ui.Update();

@@ -347,16 +347,44 @@ public sealed class RichTextEditor : Element
         if (input.Kind != InputKind.KeyDown) return false;
         if (input.Control)
         {
+            // Shift is significant for Ctrl+Z. The clipboard and Ctrl+Y also accept it.
+            var withoutShift = input with { Shift = false };
+            if (Gestures.Undo.Matches(input))
+            {
+                Undo();
+                return true;
+            }
+            if (Gestures.Redo.Matches(withoutShift) || Gestures.RedoAlternate.Matches(input))
+            {
+                Redo();
+                return true;
+            }
+            if (Gestures.SelectAll.Matches(withoutShift))
+            {
+                SelectAll();
+                return true;
+            }
+            if (Gestures.Copy.Matches(withoutShift))
+            {
+                if (SelectionLength > 0) context.SetClipboardText(SelectedText);
+                return true;
+            }
+            if (Gestures.Cut.Matches(withoutShift))
+            {
+                if (Editable && SelectionLength > 0)
+                {
+                    context.SetClipboardText(SelectedText);
+                    InsertText("");
+                }
+                return true;
+            }
+            if (Gestures.Paste.Matches(withoutShift))
+            {
+                if (Editable && context.GetClipboardText() is { } text) InsertText(text);
+                return true;
+            }
             switch (input.Key)
             {
-                case UiKey.A: SelectAll(); return true;
-                case UiKey.C: if (SelectionLength > 0) context.SetClipboardText(SelectedText); return true;
-                case UiKey.X:
-                    if (Editable && SelectionLength > 0) { context.SetClipboardText(SelectedText); InsertText(""); }
-                    return true;
-                case UiKey.V: if (Editable && context.GetClipboardText() is { } text) InsertText(text); return true;
-                case UiKey.Z: if (input.Shift) Redo(); else Undo(); return true;
-                case UiKey.Y: Redo(); return true;
                 case UiKey.B: ApplyStyle(new() { Bold = (SelectionStyle.FontWeight ??
                     (SelectionStyle.Bold.HasValue ? (SelectionStyle.Bold.Value ? 700 : 400) : FontWeight)) < 700 }); return true;
                 case UiKey.I: ApplyStyle(new() { Italic = !(SelectionStyle.Italic ?? FontItalic) }); return true;

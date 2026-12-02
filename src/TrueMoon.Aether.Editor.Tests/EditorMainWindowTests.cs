@@ -313,8 +313,8 @@ public sealed class EditorMainWindowTests
             creations++;
             return new(h.Model, new EditorViewStyle(), new Factory<EditorDocumentView>(() => new(h.Documents, new EditorDocumentViewStyle())),
                 new Factory<EditorTransformView>(() => new(h.Transform, new EditorTransformViewStyle())), true,
-                new Factory<EditorStatusBarView, EditorStatusBarArguments>(arguments => new(h.Status, new EditorStatusBarViewStyle(),
-                    new Factory<EditorStatusPopupView, EditorStatusPopupArguments>(popup => new(h.Status, new EditorStatusPopupViewStyle(), popup)), arguments)));
+                new Factory<EditorStatusBarView>(() => new(h.Status, new EditorStatusBarViewStyle(),
+                    new Factory<EditorStatusPopupView, EditorStatusPopupArguments>(popup => new(h.Status, new EditorStatusPopupViewStyle(), popup)))));
         });
         var root = new EditorMainWindow(h.Model, h.Documents, views, new EditorMainWindowStyle(), new("Source Editor", new(1280, 800)));
         using var ui = InspectorFixture.Ui(root); ui.Update();

@@ -4,15 +4,11 @@ namespace TrueMoon.Aether.Editor.UI.Documents;
 
 internal static class EditorDocumentShortcuts
 {
-    internal static readonly UiKeyGesture Save = new(UiKey.S, Control: true);
-    internal static readonly UiKeyGesture SaveAs = new(UiKey.S, Control: true, Shift: true);
-    internal static readonly UiKeyGesture Close = new(UiKey.W, Control: true);
-
     internal static DocumentCommand? Find(UiInput input)
     {
-        if (Save.Matches(input)) return DocumentCommand.Save;
-        if (SaveAs.Matches(input)) return DocumentCommand.SaveAs;
-        if (Close.Matches(input with { Shift = false })) return DocumentCommand.Close;
+        if (Gestures.Save.Matches(input)) return DocumentCommand.Save;
+        if (Gestures.SaveAs.Matches(input)) return DocumentCommand.SaveAs;
+        if (EditorGestures.CloseDocument.Matches(input with { Shift = false })) return DocumentCommand.Close;
         return null;
     }
 

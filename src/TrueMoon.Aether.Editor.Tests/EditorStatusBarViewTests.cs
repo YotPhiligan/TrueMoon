@@ -170,12 +170,17 @@ public sealed class EditorStatusBarViewTests
         using var test = new StatusFixture(openDocument: true); using var ui = test.Ui(); ui.Update();
         DocumentUiFixture.Click(ui, test.View.SummaryButton); ui.Update();
         var first = Assert.IsType<EditorStatusPopupView>(test.Overlays.Popup);
+        Assert.Equal("Сведения о редакторе", first.Title.Value);
         Assert.True(first.StartPreview.IsFocused); Assert.False(test.Source.Preview.Read().Active);
         DocumentUiFixture.Click(ui, test.View.PreviewButton); ui.Update();
         var second = Assert.IsType<EditorStatusPopupView>(test.Overlays.Popup);
         Assert.True(first.IsDisposed); Assert.NotSame(first, second); Assert.Equal("Edit Preview", second.Title.Value);
         Assert.Same(test.View.PreviewButton, test.Overlays.PopupOwner); Assert.True(second.StartPreview.IsFocused);
         Assert.False(test.Source.Preview.Read().Active); Assert.Empty(test.Source.RuntimeCalls);
+        Assert.True(ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.Escape)).Handled);
+        Assert.Null(test.Overlays.Popup);
+        Assert.True(second.IsDisposed);
+        Assert.Same(test.View.PreviewButton, ui.FocusedElement);
     }
 
     [Fact]
@@ -415,6 +420,34 @@ public sealed class EditorStatusBarViewTests
     }
 
     [Fact]
+    public void MovingStatusBarBetweenOverlaysClosesThePreviousPopupAndRestoresFocusInTheNewHost()
+    {
+        using var test = new StatusFixture(openDocument: true);
+        using var ui = test.Ui();
+        ui.Update();
+        DocumentUiFixture.Click(ui, test.View.PreviewButton);
+        var oldPopup = Assert.IsType<EditorStatusPopupView>(test.Overlays.Popup);
+
+        var outer = Assert.IsType<Panel>(test.Overlays.Content);
+        var inner = new Panel();
+        var newHost = new OverlayHost(inner);
+        outer.Add(newHost);
+        Assert.True(outer.Items.Remove(test.View));
+        inner.Add(test.View);
+        ui.Update();
+
+        Assert.Null(test.Overlays.Popup);
+        Assert.True(oldPopup.IsDisposed);
+        DocumentUiFixture.Click(ui, test.View.DetailsButton);
+        var details = Assert.IsType<EditorStatusPopupView>(newHost.Popup);
+        Assert.Equal("Сведения о редакторе", details.Title.Value);
+        Assert.Same(test.View.DetailsButton, newHost.PopupOwner);
+        Assert.True(ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.Escape)).Handled);
+        Assert.True(details.IsDisposed);
+        Assert.Same(test.View.DetailsButton, ui.FocusedElement);
+    }
+
+    [Fact]
     public void Disposal_ReleasesPopupAndAllBindingsWithoutDisposingBorrowedModels()
     {
         using var test = new StatusFixture(); var ui = test.Ui(); ui.Update();
@@ -436,7 +469,7 @@ public sealed class EditorStatusBarViewTests
         using var model = new EditorStatusBarViewModel(source.Model, source.Documents, source.Transform);
         using var host = new OverlayHost(new Panel()); var failure = new IOException("popup activation failed");
         using var view = new EditorStatusBarView(model, new EditorStatusBarViewStyle(),
-            new Factory<EditorStatusPopupView, EditorStatusPopupArguments>(_ => nullProduct ? null! : throw failure), new(host));
+            new Factory<EditorStatusPopupView, EditorStatusPopupArguments>(_ => nullProduct ? null! : throw failure));
         ((Panel)host.Content).Add(view);
         using var ui = DocumentUiFixture.Ui(host); ui.Update(); ui.Focus(view.DetailsButton);
         var error = Record.Exception(() => DocumentUiFixture.Click(ui, view.DetailsButton));
@@ -678,7 +711,7 @@ public sealed class EditorStatusBarViewTests
             Source = new(openDocument: openDocument); Model = new(Source.Model, Source.Documents, Source.Transform);
             var content = new Panel(); Overlays = new(content);
             View = new(Model, new EditorStatusBarViewStyle(),
-                new Factory<EditorStatusPopupView, EditorStatusPopupArguments>(args => new(Model, new EditorStatusPopupViewStyle(), args)), new(Overlays))
+                new Factory<EditorStatusPopupView, EditorStatusPopupArguments>(args => new(Model, new EditorStatusPopupViewStyle(), args)))
                 { VerticalAlignment = LayoutAlignment.End };
             BodyButton.Width = 80; BodyButton.Height = 30;
             BodyButton.HorizontalAlignment = LayoutAlignment.Start; BodyButton.VerticalAlignment = LayoutAlignment.Start;

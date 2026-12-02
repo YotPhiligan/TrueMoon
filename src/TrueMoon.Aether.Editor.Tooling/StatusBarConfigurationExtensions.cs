@@ -16,7 +16,7 @@ public static class StatusBarConfigurationExtensions
         ArgumentNullException.ThrowIfNull(context);
         context.Services(services =>
         {
-            if (services.Exist<EditorStatusBarViewModel>() || services.Exist<IFactory<IEditorStatusBarView, EditorStatusBarArguments>>() ||
+            if (services.Exist<EditorStatusBarViewModel>() || services.Exist<IFactory<IEditorStatusBarView>>() ||
                 services.Exist<IFactory<IEditorStatusPopupView, EditorStatusPopupArguments>>())
                 throw new InvalidOperationException("Editor status bar is already registered.");
             if (!services.Exist<EditorViewModel>() || !services.Exist<EditorDocumentViewModel>() || !services.Exist<EditorInspectorViewModel>())
@@ -26,9 +26,9 @@ public static class StatusBarConfigurationExtensions
             if (!services.Exist<IViewStyle<EditorStatusPopupView>>()) services.Singleton<IViewStyle<EditorStatusPopupView>>(_ => new EditorStatusPopupViewStyle());
             services.Singleton<IFactory<IEditorStatusPopupView, EditorStatusPopupArguments>>(r => new Factory<IEditorStatusPopupView, EditorStatusPopupArguments>(args =>
                 new EditorStatusPopupView(r.Resolve<EditorStatusBarViewModel>()!, r.Resolve<IViewStyle<EditorStatusPopupView>>()!, args)));
-            services.Singleton<IFactory<IEditorStatusBarView, EditorStatusBarArguments>>(r => new Factory<IEditorStatusBarView, EditorStatusBarArguments>(args =>
+            services.Singleton<IFactory<IEditorStatusBarView>>(r => new Factory<IEditorStatusBarView>(() =>
                 new EditorStatusBarView(r.Resolve<EditorStatusBarViewModel>()!, r.Resolve<IViewStyle<EditorStatusBarView>>()!,
-                    r.Resolve<IFactory<IEditorStatusPopupView, EditorStatusPopupArguments>>()!, args)));
+                    r.Resolve<IFactory<IEditorStatusPopupView, EditorStatusPopupArguments>>()!)));
         });
         return context;
     }

@@ -17,16 +17,6 @@ public static class EditorPresenters
         ArgumentNullException.ThrowIfNull(presenters);
         presenters.Register<EditorViewport>(DrawViewport);
         presenters.Register<EditorIsland>(DrawIsland);
-        presenters.Register<EditorHeaderView.BrandMark>(static (mark, context) =>
-        {
-            var bounds = mark.Bounds;
-            var size = Math.Min(20, Math.Min(bounds.Width, bounds.Height));
-            UiSymbols.Draw(context, UiSymbol.TrueMoon, new(bounds.X + (bounds.Width - size) / 2,
-                bounds.Y + (bounds.Height - size) / 2, size, size), mark.Foreground);
-        });
-        presenters.Register<EditorHeaderView.CaptionText>(static (caption, context) =>
-            context.Text(caption.DisplayText, caption.Bounds.X, caption.Bounds.Y + caption.Bounds.Height / 2 - caption.InkCenter,
-                caption.Foreground, caption.FontSize, caption.FontFamily, caption.FontWeight, caption.FontItalic));
         presenters.Register<EditorStatusBarView.DetailsAction>(static (action, context) =>
             UiSymbols.Draw(context, action.Symbol, new(action.Bounds.X + (action.Bounds.Width - 14) / 2,
                 action.Bounds.Y + (action.Bounds.Height - 14) / 2, 14, 14), action.Foreground));

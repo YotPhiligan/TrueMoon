@@ -151,7 +151,7 @@ internal static partial class FontTypographyProbe
         var model = ports.Create<IEditorViewModel>();
         var documents = ports.Create<IEditorDocumentViewModel>();
         var history = ports.Create<IEditorInspectorViewModel>();
-        var args = new EditorHeaderArguments(root, "Aether Editor", () => { });
+        var args = new EditorHeaderArguments(stack, "Aether Editor", () => { });
         var models = new Factory<IEditorHeaderViewModel, EditorHeaderModelArguments>(creation =>
             new EditorHeaderViewModel(model, documents, history, creation));
         var headers = new EditorHeaderViewFactory(models, new EditorHeaderViewStyle());
@@ -203,8 +203,10 @@ internal static partial class FontTypographyProbe
         ports.SetEnabled(true);
         ui.Resize(viewport with { Width = (int)(320 * viewport.Scale) });
         Update();
+        var file = header.Menu.Groups.Single(group => group.Id == "file");
         Require(buttons.Take(4).All(button => button.Parent?.IsVisible == false) && buttons.Skip(4).All(button => button.Bounds.Width > 0) &&
-            header.DocumentCommands[DocumentCommand.Open].CanExecute && header.DocumentCommands[DocumentCommand.Save].CanExecute,
+            file.Actions.Single(action => action.Id == "document.Open").Command.CanExecute &&
+            file.Actions.Single(action => action.Id == "document.Save").Command.CanExecute,
             "Compact layout lost the menu commands or kept the document buttons visible.");
         ui.Resize(viewport);
         Update();

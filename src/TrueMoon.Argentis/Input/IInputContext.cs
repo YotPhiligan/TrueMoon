@@ -13,6 +13,8 @@ public interface IInputContext
     bool TryFocus(Element element);
     /// <summary>Moves keyboard focus.</summary>
     void Focus(Element element);
+    /// <summary>Dismisses expanded and open menu bars in this window. Hosts without menus may ignore the request.</summary>
+    void CloseMenus() { }
     /// <summary>Routes subsequent pointer events to this element until release.</summary>
     void Capture(Element element);
     /// <summary>Releases pointer capture.</summary>

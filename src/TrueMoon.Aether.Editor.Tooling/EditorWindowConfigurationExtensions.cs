@@ -64,7 +64,7 @@ public static class EditorWindowConfigurationExtensions
             window.ConfigureDefaultTitleBar = (title, content, requestClose) =>
             {
                 var view = (IEditorView)content;
-                var contract = headers!.Create(new(view.Overlays, arguments.Title, requestClose));
+                var contract = headers!.Create(new(title, arguments.Title, requestClose));
                 if (contract is not Element header) throw new InvalidOperationException("Editor header factory must return an Element.");
                 try { title.SetHeader(header); view.SetHeader(contract); }
                 catch { if (header.Parent == null && !header.IsDisposed) header.Dispose(); throw; }

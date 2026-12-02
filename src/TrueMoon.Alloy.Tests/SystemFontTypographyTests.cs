@@ -314,6 +314,26 @@ public sealed class SystemFontTypographyTests
         Assert.Equal("abc/15/legacy", legacy.Measured); Assert.Equal("abc/2/3/15/legacy", legacy.Drawn);
     }
 
+    [Theory]
+    [InlineData(false, false, "ABCD/2/2/10/legacy")]
+    [InlineData(true, false, "A…/2/2/10/legacy")]
+    [InlineData(false, true, "ABCD/2/17/10/legacy")]
+    [InlineData(true, true, "A…/2/17/10/legacy")]
+    public void SingleLineEllipsisAndVerticalCenteringUsePaddedBoundsIndependently(bool ellipsis, bool center, string drawing)
+    {
+        using var label = new Text("ABCD")
+        {
+            Ellipsis = ellipsis, CenterTextVertically = center, Padding = new(2), FontSize = 10, FontFamily = "legacy"
+        };
+        var provider = new LegacyTextProvider();
+        label.Measure(new(24, 44), provider);
+        label.Arrange(new(0, 0, 24, 44));
+        UiTreeRenderer.Draw(label, provider);
+
+        Assert.Equal(drawing, provider.Drawn);
+        Assert.Equal("ABCD", label.Value);
+    }
+
     private sealed class LegacyTextProvider : ITextLayoutService, IDrawingContext
     {
         internal string? Measured, Drawn;

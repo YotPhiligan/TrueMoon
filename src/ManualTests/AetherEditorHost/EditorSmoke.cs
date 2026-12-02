@@ -63,7 +63,7 @@ internal static class EditorSmoke
             await UntilAsync(async () =>
             {
                 var available = false;
-                await ui.InvokeAsync(() => available = view.Header!.RuntimeCommands[command].CanExecute);
+                await ui.InvokeAsync(() => available = view.Header!.DataContext!.RuntimeCommands[command].CanExecute);
                 return available;
             });
             if (command is EditorCommand.Play or EditorCommand.Pause or EditorCommand.Stop)

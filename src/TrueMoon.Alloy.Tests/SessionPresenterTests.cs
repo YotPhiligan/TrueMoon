@@ -2,6 +2,7 @@ using TrueMoon.Argentis.Input;
 using TrueMoon.Argentis.Layout;
 using TrueMoon.Argentis.Painting;
 using TrueMoon.Argentis.Styling;
+using TrueMoon.Argentis.Views;
 using SkiaSharp;
 using TrueMoon.Alloy.Rendering.Skia;
 using TrueMoon.Alloy.Runtime;
@@ -14,6 +15,29 @@ namespace TrueMoon.Alloy.Tests;
 
 public sealed class SessionPresenterTests(ITestOutputHelper output)
 {
+    [Fact]
+    public void PassiveIconUsesStockGlyphAndLeavesItsOuterAreaTransparent()
+    {
+        var view = new IconView();
+        view.Content(ui => ui.Icon(UiSymbol.Stop).Named("Glyph").Width(28).Height(32)
+            .SetValue(global::TrueMoon.Argentis.Icon.IconSizeProperty, 20f)
+            .SetValue(UiProperties.Foreground, new Color(20, 80, 160))
+            .Element);
+        using var session = UiSession.Create(view, new SkiaRasterRenderBackend(), new RasterUiTarget(), new(28, 32));
+        Assert.True(session.Update());
+        var icon = view.GetRequiredPart<Icon>("Glyph");
+        Assert.Equal(new Rect(0, 0, 28, 32), icon.Bounds);
+        Assert.False(session.TryFocus(icon));
+        using var image = session.SnapshotRasterImage();
+        using var pixels = SKBitmap.FromImage(image);
+        Assert.Equal(new SKColor(20, 80, 160), pixels.GetPixel(14, 16));
+        Assert.Equal((byte)0, pixels.GetPixel(4, 16).Alpha);
+        Assert.Equal((byte)0, pixels.GetPixel(14, 5).Alpha);
+        Assert.False(session.HandleInput(new(InputKind.PointerDown, 14, 16)).Handled);
+    }
+
+    private sealed class IconView : View;
+
     [Fact]
     public void Registration_IsLazyAndExact_AndReusesOnePresenterUntilSessionDisposal()
     {

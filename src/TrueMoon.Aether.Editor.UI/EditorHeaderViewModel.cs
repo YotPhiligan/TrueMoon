@@ -24,8 +24,7 @@ public interface IEditorHeaderViewModel : IViewModel, IDisposable
     internal EditorUiAction Save { get; }
     internal EditorUiAction Undo { get; }
     internal EditorUiAction Redo { get; }
-    internal event Action? ThemeToggleRequested;
-    internal bool TryExecuteShortcut(UiInput input);
+    internal bool TryCancel();
     internal bool DispatchDocumentShortcut(DocumentCommand command);
     internal IUiCommand ApplyCommand { get; }
 }
@@ -41,8 +40,8 @@ public sealed record EditorHeaderModelArguments(string Title, Action RequestClos
 /// <summary>Owns the menu declarations, commands and caption of one editor window.</summary>
 public sealed class EditorHeaderViewModel : ViewModel, IEditorHeaderViewModel
 {
-    private static readonly UiKeyGesture RedoAlternateGesture = new(UiKey.Z, Control: true, Shift: true);
     private readonly IEditorDocumentViewModel _documentModel;
+    private readonly EditorDocumentShortcutService? _documentShortcuts;
     private readonly IEditorInspectorViewModel _transformModel;
     private readonly string _baseTitle;
     private readonly List<DelegateUiCommand> _commands = [];
@@ -58,6 +57,11 @@ public sealed class EditorHeaderViewModel : ViewModel, IEditorHeaderViewModel
     /// <summary>Creates a window model that borrows the Editor presentation services.</summary>
     public EditorHeaderViewModel(IEditorViewModel model, IEditorDocumentViewModel documents,
         IEditorInspectorViewModel transform, EditorHeaderModelArguments arguments, IEditorDiagnosticsViewModel? diagnostics = null)
+        : this(model, documents, transform, arguments, diagnostics, null) { }
+
+    internal EditorHeaderViewModel(IEditorViewModel model, IEditorDocumentViewModel documents,
+        IEditorInspectorViewModel transform, EditorHeaderModelArguments arguments, IEditorDiagnosticsViewModel? diagnostics,
+        EditorDocumentShortcutService? documentShortcuts)
     {
         ArgumentNullException.ThrowIfNull(model);
         ArgumentNullException.ThrowIfNull(documents);
@@ -67,6 +71,7 @@ public sealed class EditorHeaderViewModel : ViewModel, IEditorHeaderViewModel
         ArgumentNullException.ThrowIfNull(arguments.RequestClose);
         RuntimeModel = model;
         _documentModel = documents;
+        _documentShortcuts = documentShortcuts;
         _transformModel = transform;
         ApplyCommand = new DelegateUiCommand(transform.Apply);
         _baseTitle = arguments.Title;
@@ -83,17 +88,17 @@ public sealed class EditorHeaderViewModel : ViewModel, IEditorHeaderViewModel
         Runtime(EditorCommand.Cancel, "Отменить операцию", UiSymbol.Close, () => model.CanCancel);
         Document(DocumentCommand.New, "Новая сцена", UiSymbol.File, () => documents.CanNew);
         Document(DocumentCommand.Open, "Открыть сцену по пути", UiSymbol.Folder, () => documents.CanOpen);
-        Document(DocumentCommand.Save, "Сохранить сцену", UiSymbol.Save, () => documents.CanSave, EditorDocumentShortcuts.Save);
-        Document(DocumentCommand.SaveAs, "Сохранить сцену как", UiSymbol.Save, () => documents.CanSaveAs, EditorDocumentShortcuts.SaveAs);
-        Document(DocumentCommand.Close, "Закрыть сцену", UiSymbol.Close, () => documents.CanClose, EditorDocumentShortcuts.Close);
+        Document(DocumentCommand.Save, "Сохранить сцену", UiSymbol.Save, () => documents.CanSave, Gestures.Save);
+        Document(DocumentCommand.SaveAs, "Сохранить сцену как", UiSymbol.Save, () => documents.CanSaveAs, Gestures.SaveAs);
+        Document(DocumentCommand.Close, "Закрыть сцену", UiSymbol.Close, () => documents.CanClose, EditorGestures.CloseDocument);
         Document(DocumentCommand.OpenProject, "Открыть проект по пути", UiSymbol.Folder, () => documents.CanOpenProject);
         Document(DocumentCommand.CloseProject, "Закрыть проект", UiSymbol.Close, () => documents.CanCloseProject);
         Document(DocumentCommand.OpenBuild, "Выбрать опубликованную сборку", UiSymbol.Folder, () => documents.CanOpenBuild);
         Document(DocumentCommand.ImportModel, "Импортировать модель", UiSymbol.File, () => documents.CanImportModel);
         _run = new("Запустить / продолжить", UiSymbol.Play, Command(model.RunSimulation, () => model.CanRun),
             Description: "Запустить / продолжить симуляцию");
-        _undo = new("Отменить изменение", UiSymbol.Undo, Command(transform.Undo, () => transform.CanUndo), new(UiKey.Z, Control: true));
-        _redo = new("Повторить изменение", UiSymbol.Redo, Command(transform.Redo, () => transform.CanRedo), new(UiKey.Y, Control: true));
+        _undo = new("Отменить изменение", UiSymbol.Undo, Command(transform.Undo, () => transform.CanUndo), Gestures.Undo);
+        _redo = new("Повторить изменение", UiSymbol.Redo, Command(transform.Redo, () => transform.CanRedo), Gestures.Redo);
         RuntimeCommands = _runtime.ToDictionary(x => x.Key, x => (IUiCommand)x.Value.Command);
         DocumentCommands = _documents.ToDictionary(x => x.Key, x => (IUiCommand)x.Value.Command);
         MenuGroups = Array.AsReadOnly(CreateGroups(arguments.RequestClose, diagnostics));
@@ -134,9 +139,6 @@ public sealed class EditorHeaderViewModel : ViewModel, IEditorHeaderViewModel
     internal EditorUiAction Undo => _undo;
     internal EditorUiAction Redo => _redo;
 
-    internal event Action? ThemeToggleRequested;
-    private void RequestThemeToggle() => ThemeToggleRequested?.Invoke();
-
     IEditorViewModel IEditorHeaderViewModel.RuntimeModel => RuntimeModel;
     EditorUiAction IEditorHeaderViewModel.Run => Run;
     EditorUiAction IEditorHeaderViewModel.Pause => Pause;
@@ -145,12 +147,7 @@ public sealed class EditorHeaderViewModel : ViewModel, IEditorHeaderViewModel
     EditorUiAction IEditorHeaderViewModel.Save => Save;
     EditorUiAction IEditorHeaderViewModel.Undo => Undo;
     EditorUiAction IEditorHeaderViewModel.Redo => Redo;
-    event Action? IEditorHeaderViewModel.ThemeToggleRequested
-    {
-        add => ThemeToggleRequested += value;
-        remove => ThemeToggleRequested -= value;
-    }
-    bool IEditorHeaderViewModel.TryExecuteShortcut(UiInput input) => TryExecuteShortcut(input);
+    bool IEditorHeaderViewModel.TryCancel() => TryCancel();
     bool IEditorHeaderViewModel.DispatchDocumentShortcut(DocumentCommand command) => DispatchDocumentShortcut(command);
     IUiCommand IEditorHeaderViewModel.ApplyCommand => ApplyCommand;
     private IUiCommand ApplyCommand { get; }
@@ -201,6 +198,7 @@ public sealed class EditorHeaderViewModel : ViewModel, IEditorHeaderViewModel
 
     private MenuGroup[] CreateGroups(Action requestClose, IEditorDiagnosticsViewModel? diagnostics)
     {
+        var themeToggle = MenuAction.ToggleTheme("view.theme", "Сменить тему");
         return
         [
             new("file", "Файл",
@@ -219,9 +217,8 @@ public sealed class EditorHeaderViewModel : ViewModel, IEditorHeaderViewModel
                 _redo.Menu("edit.redo")
             ]),
             new("view", "Вид", diagnostics == null
-                ? [new("view.theme", "Сменить тему", Command(RequestThemeToggle), UiSymbol.Theme)]
-                : [new("view.theme", "Сменить тему", Command(RequestThemeToggle), UiSymbol.Theme),
-                    new("view.diagnostics", "Диагностика", Command(diagnostics.Toggle), UiSymbol.Info)]),
+                ? [themeToggle]
+                : [themeToggle, new("view.diagnostics", "Диагностика", Command(diagnostics.Toggle), UiSymbol.Info)]),
             new("project", "Проект",
             [
                 File(DocumentCommand.OpenProject),
@@ -251,23 +248,21 @@ public sealed class EditorHeaderViewModel : ViewModel, IEditorHeaderViewModel
         var command = new DelegateUiCommand(action, available); _commands.Add(command); return command;
     }
 
-    internal bool TryExecuteShortcut(UiInput input)
+    private bool TryCancel()
     {
-        if (input.Kind != InputKind.KeyDown) return false;
-        if (input.Key == UiKey.Escape)
+        if (_documentModel.AwaitingDecision)
         {
-            if (_documentModel.AwaitingDecision) { _documentModel.Choose(EditorDocumentCloseChoice.Cancel); return true; }
-            if (_transformModel.CanCancel) { _transformModel.Cancel(); return true; }
+            _documentModel.Choose(EditorDocumentCloseChoice.Cancel);
+            return true;
         }
-        if (EditorDocumentShortcuts.Find(input) is { } document)
-            return DispatchDocumentShortcut(document);
-        if (_undo.Shortcut.Matches(input)) { _undo.Command.Execute(); return true; }
-        if (_redo.Shortcut.Matches(input with { Shift = false }) || RedoAlternateGesture.Matches(input))
-        { _redo.Command.Execute(); return true; }
-        return false;
+
+        if (!_transformModel.CanCancel) return false;
+        _transformModel.Cancel();
+        return true;
     }
 
     internal bool DispatchDocumentShortcut(DocumentCommand command) =>
+        _documentShortcuts?.Dispatch(command, promptForPath: true) ??
         EditorDocumentShortcuts.Dispatch(command, _documentModel, code => DocumentCommands[code].Execute());
 
 }

@@ -31,7 +31,7 @@ public interface IEditorView : IView<IEditorViewModel>
 
 
 /// <summary>Fluent editor composition borrowing its presentation model and style declaration.</summary>
-public sealed class EditorView : View<IEditorViewModel>, IEditorView, IUiInputObserver
+public sealed class EditorView : View<IEditorViewModel>, IEditorView
 {
     public static ViewStyleRole<Border> PaneRole { get; } = new("Pane");
     /// <summary>Persistent floating panel surfaces; separate from ordinary content sections.</summary>
@@ -52,6 +52,7 @@ public sealed class EditorView : View<IEditorViewModel>, IEditorView, IUiInputOb
     private IEditorTransformView? _transform;
     private IEditorStatusBarView? _statusBar;
     private IEditorHeaderView? _header;
+    private readonly bool _compactHeader;
     private readonly Dictionary<string, Button> _entities = new(StringComparer.Ordinal);
 
     /// <summary>The live summary in the prepared status bar or runtime footer.</summary>
@@ -99,31 +100,32 @@ public sealed class EditorView : View<IEditorViewModel>, IEditorView, IUiInputOb
     /// <summary>Creates a retained editor and its optional factory-owned status footer.</summary>
     public EditorView(IEditorViewModel model, IViewStyle<EditorView> style, IFactory<IEditorDocumentView>? documents,
         IFactory<IEditorTransformView>? transform, bool compactHeader,
-        IFactory<IEditorStatusBarView, EditorStatusBarArguments>? statusBar)
+        IFactory<IEditorStatusBarView>? statusBar)
         : this(model, style, documents, transform, compactHeader, statusBar, useHierarchy: false) { }
 
     /// <summary>Creates an editor with an optional parent-owned hierarchical explorer.</summary>
     public EditorView(IEditorViewModel model, IViewStyle<EditorView> style, IFactory<IEditorDocumentView>? documents,
         IFactory<IEditorTransformView>? transform, bool compactHeader,
-        IFactory<IEditorStatusBarView, EditorStatusBarArguments>? statusBar, bool useHierarchy)
+        IFactory<IEditorStatusBarView>? statusBar, bool useHierarchy)
         : this(model, style, documents, transform, compactHeader, statusBar, useHierarchy, null) { }
 
     /// <summary>Creates the editor with a schema-driven inspector instead of the original fixed form.</summary>
     public EditorView(IEditorViewModel model, IViewStyle<EditorView> style, IFactory<IEditorDocumentView>? documents,
         IFactory<IEditorTransformView>? transform, bool compactHeader,
-        IFactory<IEditorStatusBarView, EditorStatusBarArguments>? statusBar, bool useHierarchy,
+        IFactory<IEditorStatusBarView>? statusBar, bool useHierarchy,
         IFactory<IEditorInspectorView>? inspector)
         : this(model, style, documents, transform, compactHeader, statusBar, useHierarchy, inspector, null) { }
 
     /// <summary>Creates the editor with a parent-owned diagnostics console in addition to its authoring panels.</summary>
     public EditorView(IEditorViewModel model, IViewStyle<EditorView> style, IFactory<IEditorDocumentView>? documents,
         IFactory<IEditorTransformView>? transform, bool compactHeader,
-        IFactory<IEditorStatusBarView, EditorStatusBarArguments>? statusBar, bool useHierarchy,
+        IFactory<IEditorStatusBarView>? statusBar, bool useHierarchy,
         IFactory<IEditorInspectorView>? inspector, IFactory<IEditorDiagnosticsView>? diagnostics,
         IEditorDiagnosticsViewModel? diagnosticsModel = null, bool useRegisteredPanels = false)
     {
         ArgumentNullException.ThrowIfNull(model);
         ArgumentNullException.ThrowIfNull(style);
+        _compactHeader = compactHeader;
         var shell = new Panel();
         Canvas = OwnDraft(new EditorViewport());
         Overlays = OwnDraft(new OverlayHost(shell));
@@ -131,10 +133,12 @@ public sealed class EditorView : View<IEditorViewModel>, IEditorView, IUiInputOb
 
         Content(model, ui =>
         {
-            var root = ui.Adopt(Overlays);
+            var root = ui.Adopt(Overlays)
+                .OnWindowInput(PreviewViewportInput, afterClosingMenus: SelectDocumentShortcut)
+                .OnInput(HandleEditorInput);
             var canvas = ui.Adopt(Canvas);
 
-            UiView<IEditorStatusBarView>? status = statusBar == null ? null : ui.View(statusBar, new EditorStatusBarArguments(Overlays));
+            var status = Panel(statusBar, false);
             var document = Panel(documents, useRegisteredPanels);
             var inspection = Panel(inspector, useRegisteredPanels);
             var form = inspection == null ? Panel(transform, false) : null;
@@ -268,22 +272,28 @@ public sealed class EditorView : View<IEditorViewModel>, IEditorView, IUiInputOb
         }
     }
 
-    /// <inheritdoc />
-    public override bool HandleInput(UiInput input, IInputContext context) => _documents?.HandleShortcut(input) == true ||
+    private bool HandleEditorInput(UiInput input, IInputContext _) => _documents?.HandleShortcut(input) == true ||
         (input is { Kind: InputKind.KeyDown, Control: true, Key: UiKey.Z or UiKey.Y } && _inspector?.HandleShortcut(input) == true) ||
         _transform?.HandleShortcut(input) == true;
     /// <summary>Routes document shortcuts even when an exposed scene has no focused UI element.</summary>
     public bool PreviewInput(UiInput input, IInputContext context)
     {
-        if(ViewportController?.PreviewInput(input,context)==true)return true;
-        if (Hierarchy?.IsInlineRenameFocused == true) return false;
-        if (_documents == null || EditorDocumentShortcuts.Find(input) is not { } command) return false;
-        if (_header is { } header && header is Element { IsAttached: true })
-        {
-            header.CloseMenu();
-            return header.DispatchDocumentShortcut(command);
-        }
-        return _documents.DispatchShortcut(command);
+        if (PreviewViewportInput(input, context)) return true;
+        if (SelectDocumentShortcut(input) is not { } execute) return false;
+        context.CloseMenus();
+        return execute();
+    }
+
+    private bool PreviewViewportInput(UiInput input, IInputContext context) =>
+        ViewportController?.PreviewInput(input, context) == true;
+
+    private Func<bool>? SelectDocumentShortcut(UiInput input)
+    {
+        if (Hierarchy?.IsInlineRenameFocused == true) return null;
+        if (_documents == null || DataContext is not { } model || EditorDocumentShortcuts.Find(input) is not { } command)
+            return null;
+        var promptForPath = _compactHeader || _header is Element { IsAttached: true };
+        return () => model.DispatchDocumentShortcut(command, promptForPath);
     }
 
     private void UpdateEntities()

@@ -1,3 +1,74 @@
+<a id="editor-semantic-header-menu"></a>
+## 2026-12-02 — Семантический ввод в тестах меню заголовка
+
+Кнопка «Меню» получает `editor.header.menu.more` во Fluent-композиции. Тесты на управляемых часах проверяют открытие popup по клику после раскрытия меню, закрытие по повторному клику и Escape из popup, а также сворачивание без popup. Возврат фокуса проверяется в семантическом снимке по ID кнопки. Проверка клавиатурного доступа через F10 и стрелку также использует общий помощник.
+
+В первом прогоне семантический снимок устаревал при нажатии на свёрнутую кнопку, поскольку предварительный обработчик помечал раскладку для раскрытия. Сценарий мыши сначала наводит указатель через `MoveTo(id)`, затем использует свежий снимок для клика. Этот порядок описан в AGENTS и скилле truemoon-ui.
+
+В Release на `1.2612.2.18-alpha` прошли все 58 тестов `EditorHeaderViewTests` и все 1755 тестов Editor. Отчёты `focused-retry.trx` и `editor-release.trx` сохранены в `TestResults/UIA6-SemanticHeaderMenu-1.2612.2.18/`.
+
+<a id="editor-semantic-header-save"></a>
+## 2026-12-02 — Семантический ввод в тестах инспектора и заголовка
+
+`SemanticUiInput` находится в тестовом проекте Editor. Он обновляет сессию, ищет цели по семантическому ID и отправляет события через маршрутизацию `IUiSession`. Тесты инспектора и заголовка используют один помощник.
+
+`SaveClickAfterDataContextReplacementExecutesOnlyTheCurrentCommandOnce` нажимает `editor.header.save-scene` до и после замены модели. Счётчик исходной команды остаётся равным одному, счётчик новой команды увеличивается с нуля до одного.
+
+В Release на `1.2612.2.17-alpha` прошли 74 целевых теста и все 1754 теста Editor. Отчёты `focused.trx` и `editor-release.trx` сохранены в `TestResults/UIA6-SemanticHeaderSave-1.2612.2.17/`.
+
+<a id="editor-header-command-view-model"></a>
+## 2026-12-02 — Команды заголовка через ViewModel и контролы
+
+На `1.2612.2.17-alpha` из `EditorHeaderView` удалены публичные свойства `RunCommand`, `RuntimeCommands` и `DocumentCommands`. Тесты сверяют команды привязанных пунктов меню с текущей моделью и активируют кнопки для проверки поведения. Smoke-потребители обращаются к модели, а шрифтовой probe проверяет доступность команд в меню компактного заголовка.
+
+В Release прошли все 1753 теста Editor. Собраны исходные проекты `GuiConsumer` и `AlloyVulkanTest`. Отчёт `editor-release.trx` и логи сборки сохранены в `TestResults/UIA6-HeaderCommands-1.2612.2.17/`.
+
+<a id="editor-status-bar-contextual-overlay"></a>
+## 2026-12-02 — Overlay-хост строки состояния из дерева
+
+На `1.2612.2.16-alpha` `EditorStatusBarView` получает модель, стиль и фабрику popup, а при активации ищет ближайший overlay-слой кнопки через `OverlayHost.FindFor`. Из фабрики строки состояния и композиции `EditorView` удалены аргументы overlay-хоста. Рантайм связывает открытый popup с текущим подключением владельца и закрывает его, если владелец успел переместиться между хостами до следующего кадра.
+
+Проверены сведения о редакторе и Edit Preview, запуск и остановка предпросмотра, возврат фокуса на кнопку после Escape, закрытие при overflow и смена слоя без удержания прежнего popup. Два окна с фабриками Cobalt и Microsoft DI используют свои overlay-слои.
+
+В итоговом Release прошли 1429 тестов Alloy, 247 Hosting и 1753 теста Editor. Отчёты `alloy-final.trx`, `hosting-final.trx` и `editor-final.trx` находятся в `TestResults/UIA6-StatusBarContextualOverlay-1.2612.2.16/`.
+
+<a id="editor-header-model-constructor"></a>
+## 2026-12-02 — Один конструктор заголовка Aether
+
+На `1.2612.2.15-alpha` `EditorHeaderView` принимает только `IEditorHeaderViewModel`. Заголовок объявляет `ui.MenuBar().BindGroups(...)`, а Argentis находит overlay-слой в подключённом дереве. Прямые вызовы и документация пакета используют новый контракт.
+
+Проверены сигнатура конструктора, открытие меню в хосте-предке, сохранение popup при обновлении другой группы и возврат фокуса при закрытии. В Release прошли все 1752 теста редактора без падений и пропусков. Отчёт сохранён в `TestResults/UIA6-HeaderConstructor-1.2612.2.15/editor-release.trx`.
+
+<a id="editor-window-document-command-service"></a>
+## 2026-12-02 — Маршрутизация оконных команд документов через EditorViewModel
+
+На `1.2612.2.11-alpha` оконный обработчик `EditorView` закрывает меню заголовка и передаёт команду собственной модели. App DI разделяет один `EditorDocumentShortcutService` между моделями окна и заголовка. Сервис использует существующее состояние панели документов, включая ожидание решения при закрытии и отдельный черновик пути сохранения.
+
+Два сценария `WindowSaveShortcutWritesOnceWithoutFocusOrWithAnOpenHeaderMenu` подтвердили одну запись и возврат фокуса на «Меню» при закрытии popup. `WindowSaveShortcutConfirmsPendingCloseForTheEditorsDocumentDespiteADifferentHeaderModel` подтвердил сохранение по пути из диалога редактора при другой модели заголовка. `InlineNameDraft_ConsumesGlobalDocumentAndHistoryShortcutsUntilCommitted` подтвердил сохранение фокуса и черновика имени, затем сохранение переименованной сущности.
+
+В Release прошли 86 целевых тестов и 1751 тест полного набора Editor. Отчёты сохранены в `TestResults/UIA6-WindowDocumentRouting-1.2612.2.11/focused.trx` и `TestResults/UIA6-WindowDocumentRouting-1.2612.2.11/editor-release.trx`.
+
+<a id="editor-header-cancel-dispatch"></a>
+## 2026-12-02 — Распознавание ввода в композиции заголовка
+
+На `1.2612.2.8-alpha` `OnInput` заголовка распознаёт Escape и сочетания для документов. Модель принимает запрос отмены через `TryCancel` и команду документа через `DispatchDocumentShortcut`.
+
+`HeaderEscapeCancelsPendingDocumentDecisionBeforeInspectorDraft` проверил два последовательных нажатия Escape. Первое отменяет ожидающее закрытие документа и сохраняет черновик инспектора. Второе отменяет черновик. Отпускание клавиши не меняет черновик. `HeaderFocus_DecisionEscapeCancelsAndSaveUsesThePromptPathWithoutReplacingThePendingIntent` и `WindowSaveShortcutConfirmsPendingCloseUsingTheReplacementHeaderModel` проверили сохранение по пути диалога в отдельном заголовке и в окне редактора. В Release прошли 79 тестов заголовка. Отчёт сохранён в `TestResults/UIA6-HeaderInput-1.2612.2.8/header.trx`.
+
+<a id="editor-header-history-shortcuts"></a>
+## 2026-12-02 — Сочетания Undo и Redo в заголовке
+
+На `1.2612.2.5-alpha` заголовок объявляет Ctrl+Z для Undo и Ctrl+Y, Ctrl+Shift+Y и Ctrl+Shift+Z для Redo через `WithFocusShortcut`. Обработчик `OnInput` обслуживает Escape и команды документов при самостоятельном использовании заголовка.
+
+`HeaderHistoryShortcutsRunBeforeFocusedEditorAndYieldWhenUnavailable` проверил, что доступная команда сначала меняет историю сцены, а при исчерпании истории сочетание обрабатывает сфокусированное поле. `HeaderFocusAfterMenu_HistoryShortcutsChangeTheSharedHistoryOncePerKeyGesture` проверил все сочетания и число изменений на цикл нажатия и отпускания. Сценарии сохранения, Escape и переименования прошли в той же выборке. В Release прошли 82 теста. Отчёт сохранён в `TestResults/UIA6-HeaderHistory-1.2612.2.5/header.trx`.
+
+<a id="editor-window-document-shortcuts"></a>
+## 2026-12-02 — Команды документов в оконном обработчике EditorView
+
+На `1.2612.2.3-alpha` `OnWindowInput` закрывает меню заголовка и передаёт распознанную команду его текущему `DataContext`. Вызов убран из контракта `IEditorHeaderView`.
+
+`WindowSaveShortcutConfirmsPendingCloseUsingTheReplacementHeaderModel` проверил, что Ctrl+S при фокусе на «Отмена» в диалоге сохраняет сцену по пути диалога и завершает ожидающее закрытие после замены модели заголовка. `WindowSaveShortcutWritesOnceWithoutFocusOrWithAnOpenHeaderMenu` подтвердил одну запись и возврат фокуса на кнопку меню. `InlineNameDraft_ConsumesGlobalDocumentAndHistoryShortcutsUntilCommitted` подтвердил сохранение фокуса и черновика имени до подтверждения. Все 1748 тестов редактора прошли в Release. Отчёт сохранён в `TestResults/UIA6-HeaderDispatch-1.2612.2.3/editor-final.trx`.
+
 <a id="editor-document-save-retry"></a>
 ## 2026-12-01 — Повторная ошибка сохранения документа
 

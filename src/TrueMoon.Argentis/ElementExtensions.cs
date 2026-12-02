@@ -12,6 +12,14 @@ namespace TrueMoon.Argentis;
 /// <summary>Fluent composition and configuration helpers.</summary>
 public static partial class ElementExtensions
 {
+    /// <summary>Creates a caller-owned refresh queue using the element's current UI attachment.</summary>
+    /// <remarks>Create and dispose on the UI owner thread. Pending refreshes follow the element when it reattaches.</remarks>
+    public static IUiRefreshQueue CreateRefreshQueue(this Element owner)
+    {
+        ArgumentNullException.ThrowIfNull(owner);
+        return new AttachmentRefreshQueue(owner);
+    }
+
     /// <summary>Binds an empty container to the latest collection contents, preserving rows by object reference.</summary>
     /// <param name="element">The container whose children are exclusively managed by this binding.</param>
     /// <param name="source">Unique non-null reference items. Its owner must serialize changes with UI-thread enumeration.</param>
@@ -235,16 +243,18 @@ public static partial class ElementExtensions
         where T : Element where TData : class, INotifyPropertyChanged =>
         BindContext(element, property, context, selector, twoWay: true, back: converter);
 
-    private static T BindContext<T, TData, TSourceValue, TValue>(T element, UiProperty<TValue> property,
+    internal static T BindContext<T, TData, TSourceValue, TValue>(T element, UiProperty<TValue> property,
         IDataContext<TData> context, Expression<Func<TData, TSourceValue>> selector, bool twoWay,
-        Func<TSourceValue, TValue>? convert = null, ITwoWayValueConverter<TSourceValue, TValue>? back = null)
+        Func<TSourceValue, TValue>? convert = null, ITwoWayValueConverter<TSourceValue, TValue>? back = null,
+        Func<TValue>? fallback = null)
         where T : Element where TData : class, INotifyPropertyChanged
     {
         ArgumentNullException.ThrowIfNull(element);
         ArgumentNullException.ThrowIfNull(property);
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(selector);
-        element.OwnBinding(property, () => new PropertyBinding<TData, TSourceValue, TValue>(element, property, null, selector, twoWay, convert, back, context));
+        element.OwnBinding(property, () => new PropertyBinding<TData, TSourceValue, TValue>(
+            element, property, null, selector, twoWay, convert, back, context, fallback));
         return element;
     }
 

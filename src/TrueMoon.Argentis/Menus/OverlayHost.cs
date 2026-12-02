@@ -1,15 +1,17 @@
 ﻿using TrueMoon.Argentis.Input;
 using TrueMoon.Argentis.Layout;
 using TrueMoon.Argentis.Painting;
+using TrueMoon.Argentis.Windows;
 
 namespace TrueMoon.Argentis.Menus;
 
 /// <summary>Owns ordinary content and one transient popup above it. Works within the same retained tree, renderer and input session.</summary>
-public sealed partial class OverlayHost : ElementList, IUiInputObserver, IUiFrameParticipant
+public sealed partial class OverlayHost : ElementList, IOverlayHost, IUiInputObserver, IUiFrameParticipant
 {
     private Element? _popup, _owner, _returnFocus;
     private IInputContext? _context;
     private Rect _anchor;
+    private int _ownerAttachmentVersion;
     private bool _tooltip;
     /// <summary>Space reserved from popup placement, without reducing the main content area.</summary>
     public static readonly UiProperty<Thickness> PopupInsetsProperty = new("PopupInsets", default, Invalidation.Layout,
@@ -27,6 +29,42 @@ public sealed partial class OverlayHost : ElementList, IUiInputObserver, IUiFram
     /// <summary>Gets the borrowed owner of the active popup.</summary>
     public Element? PopupOwner => _owner;
 
+    /// <summary>Finds the attached overlay host for an element in its current window.</summary>
+    /// <remarks>Prefers an ancestor host. Window chrome can borrow a host on the window's single-child content path.</remarks>
+    public static IOverlayHost? FindFor(Element owner)
+    {
+        ArgumentNullException.ThrowIfNull(owner);
+        owner.VerifyAccess();
+        return FindAttached(owner);
+    }
+
+    internal static OverlayHost? FindAttached(Element owner)
+    {
+        if (!owner.IsAttached) return null;
+        for (var node = owner.Parent; node != null; node = node.Parent)
+        {
+            if (node is OverlayHost { IsAttached: true } host) return host;
+            if (node is WindowFrame frame)
+            {
+                for (var content = frame.Content; ; content = content.Children[0])
+                {
+                    if (content is OverlayHost { IsAttached: true } windowHost) return windowHost;
+                    if (content.Children.Count != 1) return null;
+                }
+            }
+        }
+        return null;
+    }
+
+    internal void ReleasePopupOwner(Element owner)
+    {
+        if (!ReferenceEquals(_owner, owner) || _popup == null) return;
+        // Attachment callbacks may hide the popup, but tree mutation waits for the host's next pass.
+        _owner = _returnFocus = null;
+        _context = null;
+        _popup.IsVisible = false;
+    }
+
     internal void UpdatePopupAnchor(Element owner, Rect anchor)
     {
         if (!ReferenceEquals(owner, _owner) || _anchor == anchor) return;
@@ -36,13 +74,15 @@ public sealed partial class OverlayHost : ElementList, IUiInputObserver, IUiFram
 
     /// <inheritdoc />
     public bool NeedsFrame => NeedsValidationFrame || NeedsTooltipFrame ||
-        _popup != null && (_owner is not { IsDisposed: false, IsAttached: true, IsVisible: true, IsEffectivelyEnabled: true } || Hidden(_owner));
+        _popup != null && !HasCurrentOwner;
+    private bool HasCurrentOwner => _owner is { IsDisposed: false, IsAttached: true, IsVisible: true, IsEffectivelyEnabled: true } owner &&
+        owner.AttachmentVersion == _ownerAttachmentVersion && !Hidden(owner);
     /// <inheritdoc />
     public void AdvanceFrame(TimeSpan elapsed, IInputContext context)
     {
         AdvanceValidationHint(elapsed, context);
         AdvanceTooltip(elapsed, context);
-        if (_popup != null && (_owner is not { IsDisposed: false, IsAttached: true, IsVisible: true, IsEffectivelyEnabled: true } || Hidden(_owner))) Close(false);
+        if (_popup != null && !HasCurrentOwner) Close(false);
     }
     /// <summary>Raised after a popup is removed, before its owner may open another.</summary>
     public event Action? Closed;
@@ -63,6 +103,7 @@ public sealed partial class OverlayHost : ElementList, IUiInputObserver, IUiFram
         if (!ReferenceEquals(popup, _tooltipPopup)) CancelTooltip();
         Close(false);
         _owner = owner; _anchor = anchor; _context = context; _returnFocus = returnFocus; _tooltip = tooltip;
+        _ownerAttachmentVersion = owner.AttachmentVersion;
         _popup = popup;
         try { Add(popup); }
         catch { if (!ReferenceEquals(popup.Parent, this)) _popup = null; _owner = null; _context = null; _returnFocus = null; throw; }
@@ -101,10 +142,10 @@ public sealed partial class OverlayHost : ElementList, IUiInputObserver, IUiFram
         ObserveValidationHint(input);
         ObserveTooltip(input);
         if (_popup == null || !_popup.IsVisible) return false;
-        if (_owner is not { IsDisposed: false, IsAttached: true, IsVisible: true, IsEffectivelyEnabled: true } || Hidden(_owner)) { Close(false); return false; }
+        if (!HasCurrentOwner) { Close(false); return false; }
         if (input.Kind == InputKind.FocusLost) { Close(false); return false; }
         if (input.Kind == InputKind.KeyDown && input.Key == UiKey.Escape) { var consume = !_tooltip; Close(); return consume; }
-        if (input.Kind == InputKind.PointerDown && !_popup.Bounds.Contains(input.X, input.Y) && !_owner.Bounds.Contains(input.X, input.Y))
+        if (input.Kind == InputKind.PointerDown && !_popup.Bounds.Contains(input.X, input.Y) && !_owner!.Bounds.Contains(input.X, input.Y))
         { var consume = !_tooltip; Close(); return consume; }
         return false;
     }

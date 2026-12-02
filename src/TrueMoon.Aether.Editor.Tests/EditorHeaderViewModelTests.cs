@@ -7,6 +7,7 @@ using TrueMoon.Aether.Editor.Tooling.Editing;
 using TrueMoon.Aether.Editor.UI;
 using TrueMoon.Aether.Editor.UI.Documents;
 using TrueMoon.Aether.Tooling.Preview;
+using TrueMoon.Argentis;
 using TrueMoon.Argentis.Layout;
 using Xunit;
 
@@ -23,7 +24,9 @@ public sealed class EditorHeaderViewModelTests
         using var preview = new EditorPreview((scene, _) => Task.FromResult(EditingFixture.Receipt(scene)), () => Task.CompletedTask);
         using var inspector = new InspectorSource(owner, preview);
         using var runtime = new EditorViewModel(new(EditorScene.Demo()), new((_, _) => Task.CompletedTask, CancellationToken.None));
-        using var ui = DocumentUiFixture.Ui(new Panel());
+        var window = new Panel();
+        using var queue = window.CreateRefreshQueue();
+        using var ui = DocumentUiFixture.Ui(window);
         var posts = 0;
         using var header = new EditorHeaderViewModel(runtime, documents, inspector, new("Editor", () => { }) { Post = Post });
         var save = header.DocumentCommands[DocumentCommand.Save];
@@ -62,7 +65,7 @@ public sealed class EditorHeaderViewModelTests
         void Post(Action action)
         {
             Interlocked.Increment(ref posts);
-            ui.Post(action);
+            queue.Post(action);
         }
     }
 

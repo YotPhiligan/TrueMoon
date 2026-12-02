@@ -16,7 +16,8 @@ public sealed class TextPresenter : IElementPresenter<Text>
         var color = state.IsEffectivelyEnabled ? state.Foreground : state.Theme.Disabled;
         if (!state.Wrap)
         {
-            context.Text(state.Value, area.X, area.Y, color, state.FontSize, state.FontFamily, state.FontWeight, state.FontItalic);
+            var originY = state.SingleLineInkCenter is { } center ? area.Y + area.Height / 2 - center : area.Y;
+            context.Text(state.SingleLineText, area.X, originY, color, state.FontSize, state.FontFamily, state.FontWeight, state.FontItalic);
             return;
         }
         var y = area.Y;

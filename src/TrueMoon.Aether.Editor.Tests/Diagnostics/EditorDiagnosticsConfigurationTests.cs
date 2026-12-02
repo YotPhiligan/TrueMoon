@@ -1,5 +1,4 @@
 using TrueMoon.Argentis.Styling;
-using TrueMoon.Argentis.Menus;
 using TrueMoon.Aether.Editor.Tooling;
 using TrueMoon.Aether.Editor.Tooling.Diagnostics;
 using TrueMoon.Aether.Editor.UI;
@@ -23,10 +22,9 @@ public sealed class EditorDiagnosticsConfigurationTests
     {
         Assert.NotNull(typeof(EditorView).GetConstructor([typeof(IEditorViewModel), typeof(IViewStyle<EditorView>),
             typeof(IFactory<IEditorDocumentView>), typeof(IFactory<IEditorTransformView>), typeof(bool),
-            typeof(IFactory<IEditorStatusBarView, EditorStatusBarArguments>), typeof(bool), typeof(IFactory<IEditorInspectorView>)]));
+            typeof(IFactory<IEditorStatusBarView>), typeof(bool), typeof(IFactory<IEditorInspectorView>)]));
         var header = Assert.Single(typeof(EditorHeaderView).GetConstructors());
-        Assert.Equal(new[] { typeof(IEditorHeaderViewModel), typeof(OverlayHost) },
-            header.GetParameters().Select(parameter => parameter.ParameterType));
+        Assert.Equal(typeof(IEditorHeaderViewModel), Assert.Single(header.GetParameters()).ParameterType);
         Assert.NotNull(typeof(EditorLayout).GetConstructor([typeof(Element), typeof(Element), typeof(Element), typeof(Element), typeof(Element), typeof(bool), typeof(float)]));
     }
 

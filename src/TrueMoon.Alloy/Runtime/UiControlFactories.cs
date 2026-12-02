@@ -96,7 +96,10 @@ public sealed class UiControlFactories : IUiControlFactories
         factories.Register(new Factory<RichTextEditor>(() => new RichTextEditor()));
         factories.Register<RichTextEditor, RichTextEditorOptions>(new Factory<RichTextEditor, RichTextEditorOptions>(options => new(options)));
         factories.Register<OverlayHost, Element>(new Factory<OverlayHost, Element>(content => new(content)));
+        factories.Register(new Factory<MenuBar>(static () => new()));
+        factories.Register(new Factory<MenuBar, IEnumerable<MenuGroup>>(static groups => new(groups)));
         factories.Register(new Factory<MenuBar, MenuBarArguments>(static args => new(args.Overlays, args.Groups)));
+        factories.Register(new Factory<Icon, UiSymbol>(static symbol => new(symbol)));
         factories.Register<IconButton, (UiSymbol Symbol, string Name)>(new Factory<IconButton, (UiSymbol Symbol, string Name)>(
             args => new(args.Symbol, args.Name)));
         factories.Register(new Factory<Line>(() => new Line()));

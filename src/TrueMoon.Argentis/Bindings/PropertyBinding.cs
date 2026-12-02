@@ -12,6 +12,7 @@ internal sealed class PropertyBinding<TSource, TSourceValue, TValue> : IDisposab
     private readonly IDataContext<TSource>? _context;
     private readonly Func<TSource, TSourceValue> _read;
     private readonly Func<TSourceValue, TValue> _convert;
+    private readonly Func<TValue>? _fallback;
     private readonly Func<TValue, TSourceValue>? _toSource;
     private readonly Action<TSource, TSourceValue>? _write;
     private readonly ITwoWayValueConverter<TSourceValue, TValue>? _back;
@@ -30,7 +31,8 @@ internal sealed class PropertyBinding<TSource, TSourceValue, TValue> : IDisposab
         Expression<Func<TSource, TSourceValue>> selector, bool twoWay = false,
         Func<TSourceValue, TValue>? convert = null,
         ITwoWayValueConverter<TSourceValue, TValue>? back = null,
-        IDataContext<TSource>? context = null)
+        IDataContext<TSource>? context = null,
+        Func<TValue>? fallback = null)
     {
         Expression body = selector.Body;
         while (!twoWay && body is UnaryExpression { NodeType: ExpressionType.Convert or ExpressionType.ConvertChecked, Method: null } conversion)
@@ -41,6 +43,7 @@ internal sealed class PropertyBinding<TSource, TSourceValue, TValue> : IDisposab
         _property = property;
         _source = source;
         _context = context;
+        _fallback = fallback;
         _read = selector.Compile(preferInterpretation: true);
         _sourceProperty = member.Member.Name;
         if (convert == null && back == null && typeof(TSourceValue) != typeof(TValue))
@@ -94,7 +97,11 @@ internal sealed class PropertyBinding<TSource, TSourceValue, TValue> : IDisposab
         if (previous != null && ReferenceEquals(previous.Source, source)) return;
         _connection = null;
         previous?.Dispose();
-        if (source == null) return;
+        if (source == null)
+        {
+            if (_fallback != null) _element.Set(_property, _fallback());
+            return;
+        }
 
         var connection = new Connection(this, source);
         _connection = connection;

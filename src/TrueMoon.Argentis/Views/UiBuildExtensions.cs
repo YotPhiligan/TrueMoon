@@ -70,9 +70,18 @@ public static class UiBuildExtensions
         /// <summary>Creates an overlay host owning its normal content.</summary>
         public UiControl<OverlayHost, TData> OverlayHost(Element child) => ui.Create<OverlayHost, Element>(child);
 
+        /// <summary>Creates a menu bar that finds its overlay host in the attached window.</summary>
+        public UiControl<MenuBar, TData> MenuBar() => ui.Create<MenuBar>();
+
+        /// <summary>Creates a menu bar with initial groups and contextual overlay routing.</summary>
+        public UiControl<MenuBar, TData> MenuBar(IEnumerable<MenuGroup> groups) => ui.Create<MenuBar, IEnumerable<MenuGroup>>(groups);
+
         /// <summary>Creates a menu bar through the session's registered factory.</summary>
         public UiControl<MenuBar, TData> MenuBar(OverlayHost overlays, IEnumerable<MenuGroup> groups) =>
             ui.Create<MenuBar, MenuBarArguments>(new(overlays, groups));
+
+        /// <summary>Creates a passive icon for a built-in symbol.</summary>
+        public UiControl<Icon, TData> Icon(UiSymbol symbol) => ui.Create<Icon, UiSymbol>(symbol);
 
         /// <summary>Creates an icon button with the supplied semantic name.</summary>
         public UiControl<IconButton, TData> IconButton(UiSymbol symbol, string name) =>
@@ -81,6 +90,10 @@ public static class UiBuildExtensions
 
     extension<TData>(UiControl<MenuBar, TData> menu)
     {
+        /// <summary>Keeps the containing overlay title bar active while this menu is expanded or open.</summary>
+        public UiControl<MenuBar, TData> WithTitleBarActivity() =>
+            menu.SetValue(global::TrueMoon.Argentis.Menus.MenuBar.TitleBarActivityProperty, true);
+
         /// <summary>Updates the retained menu from snapshots published by a borrowed notifying model.</summary>
         public UiControl<MenuBar, TData> BindGroups<TSource>(TSource source, Func<TSource, IReadOnlyList<MenuGroup>> selector)
             where TSource : class, INotifyPropertyChanged
@@ -128,6 +141,7 @@ public static class UiBuildExtensions
             IReadOnlyList<MenuGroup>? applied = null;
 
             bar.GroupsAreCurrent = () => ReferenceEquals(presented, context.DataContext);
+            if (!bar.IsAttached) Synchronize();
             bar.ObservePropertyChanged(context, (_, _) => Synchronize(), Synchronize, UiSynchronization.AfterTreeChange);
             return menu;
 
@@ -176,6 +190,41 @@ public static class UiBuildExtensions
 
         /// <summary>Sets the pointer hint independently of the accessible name.</summary>
         public UiControl<TControl, TData> Tooltip(string value) => control.SetValue(UiProperties.Tooltip, value);
+
+        /// <summary>Handles input that reaches this element and was declined by its built-in handler.</summary>
+        /// <remarks>Return true to consume the event. A subsequent declaration replaces the handler.</remarks>
+        public UiControl<TControl, TData> OnInput(Func<UiInput, IInputContext, bool> handler)
+        {
+            ArgumentNullException.ThrowIfNull(handler);
+            return control.SetValue(InputHandlers.Routed, handler);
+        }
+
+        /// <summary>Handles input for the attached window, including when it has no focused element.</summary>
+        /// <remarks>Runs during preview after the session handles modal Tab and Escape.
+        /// Return true to consume input. Focus loss and pointer leave always complete their cleanup.
+        /// A subsequent declaration replaces the handler.</remarks>
+        public UiControl<TControl, TData> OnWindowInput(Func<UiInput, IInputContext, bool> handler)
+        {
+            ArgumentNullException.ThrowIfNull(handler);
+            return control.SetValue(InputHandlers.Window, handler);
+        }
+
+        /// <summary>Runs a matching window action after dismissing the window's menus.</summary>
+        /// <param name="preview">The input preview. A handled event bypasses the action selector.</param>
+        /// <param name="afterClosingMenus">Selects the deferred action, or null to leave the menus and input alone.</param>
+        public UiControl<TControl, TData> OnWindowInput(Func<UiInput, IInputContext, bool> preview,
+            Func<UiInput, Func<bool>?> afterClosingMenus)
+        {
+            ArgumentNullException.ThrowIfNull(preview);
+            ArgumentNullException.ThrowIfNull(afterClosingMenus);
+            return control.OnWindowInput((input, context) =>
+            {
+                if (preview(input, context)) return true;
+                if (afterClosingMenus(input) is not { } execute) return false;
+                context.CloseMenus();
+                return execute();
+            });
+        }
 
         /// <summary>Executes an available command on key-down when this element or a descendant has focus.
         /// Declare each gesture once per scope. The nearest available binding takes precedence.</summary>
@@ -328,6 +377,15 @@ public static class UiBuildExtensions
         public UiControl<TControl, TData> Bind<TValue>(UiProperty<TValue> property, Expression<Func<TData, TValue>> selector) =>
             control.Bind(property, control.Context, selector);
 
+        /// <summary>Binds to the current context and applies a fallback while attached with a null context.</summary>
+        public UiControl<TControl, TData> Bind<TValue>(UiProperty<TValue> property, Expression<Func<TData, TValue>> selector,
+            TValue fallback)
+        {
+            ElementExtensions.BindContext(control.Element, property, control.Context, selector, twoWay: false,
+                fallback: () => fallback);
+            return control;
+        }
+
         /// <summary>Binds bidirectionally to the view's current context.</summary>
         public UiControl<TControl, TData> BindTwoWay<TValue>(UiProperty<TValue> property, Expression<Func<TData, TValue>> selector) =>
             control.BindTwoWay(property, control.Context, selector);
@@ -337,6 +395,16 @@ public static class UiBuildExtensions
             Expression<Func<TData, TSourceValue>> selector, Func<TSourceValue, TValue> convert)
         {
             control.Element.Bind(property, control.Context, selector, convert);
+            return control;
+        }
+
+        /// <summary>Binds a projected value and applies a fallback while attached with a null context.</summary>
+        public UiControl<TControl, TData> Bind<TSourceValue, TValue>(UiProperty<TValue> property,
+            Expression<Func<TData, TSourceValue>> selector, Func<TSourceValue, TValue> convert, TValue fallback)
+        {
+            ArgumentNullException.ThrowIfNull(convert);
+            ElementExtensions.BindContext(control.Element, property, control.Context, selector, twoWay: false,
+                convert, fallback: () => fallback);
             return control;
         }
 
@@ -366,6 +434,14 @@ public static class UiBuildExtensions
 
     extension<TControl, TData>(UiControl<TControl, TData> control) where TControl : Text
     {
+        /// <summary>Shortens the drawn single line with an ellipsis when it exceeds the padded bounds.</summary>
+        public UiControl<TControl, TData> Ellipsis(bool value = true) =>
+            control.SetValue(global::TrueMoon.Argentis.Text.EllipsisProperty, value);
+
+        /// <summary>Centers the drawn single line vertically with a stable baseline.</summary>
+        public UiControl<TControl, TData> CenterTextVertically(bool value = true) =>
+            control.SetValue(global::TrueMoon.Argentis.Text.CenterTextVerticallyProperty, value);
+
         /// <summary>Enables or disables wrapping at Unicode text element boundaries.</summary>
         public UiControl<TControl, TData> Wrap(bool value = true) =>
             control.SetValue(global::TrueMoon.Argentis.Text.WrapProperty, value);
@@ -534,6 +610,22 @@ public static class UiBuildExtensions
 
     extension<TControl, TData>(UiControl<TControl, TData> control) where TControl : Element where TData : class
     {
+        /// <summary>Handles routed input with the current data context, which may be null.</summary>
+        public UiControl<TControl, TData> OnInput(Func<UiInput, IInputContext, TData?, bool> handler)
+        {
+            ArgumentNullException.ThrowIfNull(handler);
+            var context = control.Context;
+            return control.OnInput((input, services) => handler(input, services, context.DataContext));
+        }
+
+        /// <summary>Handles window input with the current data context, which may be null.</summary>
+        public UiControl<TControl, TData> OnWindowInput(Func<UiInput, IInputContext, TData?, bool> handler)
+        {
+            ArgumentNullException.ThrowIfNull(handler);
+            var context = control.Context;
+            return control.OnWindowInput((input, services) => handler(input, services, context.DataContext));
+        }
+
         /// <summary>Resolves a focus-scoped shortcut from the current view model on each matching key-down.</summary>
         public UiControl<TControl, TData> WithFocusShortcut(UiKeyGesture gesture, Func<TData, IUiCommand?> selector)
         {

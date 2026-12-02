@@ -1,7 +1,9 @@
 ﻿using TrueMoon.Argentis.Input;
 using TrueMoon.Argentis.Layout;
+using TrueMoon.Argentis.Menus;
 using TrueMoon.Argentis.Painting;
 using TrueMoon.Argentis.Styling;
+using TrueMoon.Argentis.Views;
 using TrueMoon.Argentis.Windows;
 using SkiaSharp;
 using TrueMoon.Alloy.Rendering.Skia;
@@ -221,6 +223,148 @@ public sealed class OverlayWindowChromeTests
         Assert.False(ui.NeedsUpdate);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void FluentMenuControlsOverlayTitleActivityWhilePopupHasFocus(bool tracksActivity)
+    {
+        var clock = new ManualTime();
+        var body = new Button("Body");
+        var overlays = new OverlayHost(body);
+        var frame = WindowFrame.CreateDefault("Window", overlays);
+        frame.TitleBarOverContent = true;
+        var title = frame.DefaultTitleBar!;
+        var header = new MenuHeader();
+        header.Content(ui =>
+        {
+            var actions = ui.MenuBar(overlays, [new MenuGroup("file", "File",
+                [new MenuAction("open", "Open", new DelegateUiCommand(static () => { }))])]).Named("Menu");
+            if (tracksActivity) actions = actions.WithTitleBarActivity();
+            return ui.HStack(ui.Text("Header"), actions).Element;
+        });
+        title.SetHeader(header);
+        using var session = Create(frame, clock);
+        session.Update();
+        Assert.Equal(0f, title.OverlayReveal);
+
+        var menu = header.GetRequiredPart<MenuBar>("Menu");
+        menu.OpenGroup("file", session);
+        clock.Advance(TimeSpan.FromMilliseconds(200));
+        session.Update();
+        Assert.IsType<MenuItem>(session.FocusedElement);
+        Assert.Same(menu, overlays.PopupOwner);
+        Assert.Equal(tracksActivity ? 1f : 0f, title.OverlayReveal);
+
+        menu.CloseMenu();
+        Assert.Same(menu.MoreButton, session.FocusedElement);
+        session.Focus(body);
+        clock.Advance(TimeSpan.FromMilliseconds(200));
+        session.Update();
+        Assert.Null(overlays.Popup);
+        Assert.Equal(0f, title.OverlayReveal);
+        Assert.Same(body, session.FocusedElement);
+        Assert.False(title.NeedsFrame);
+        Assert.False(session.NeedsUpdate);
+    }
+
+    [Fact]
+    public void WindowInputDismissesMenusBeforeTheSelectedActionInThatWindowOnly()
+    {
+        var (firstFrame, firstHeader, firstOverlays) = MakeWindow();
+        var (secondFrame, secondHeader, secondOverlays) = MakeWindow();
+        using var first = Create(firstFrame, new ManualTime());
+        using var second = Create(secondFrame, new ManualTime());
+        first.Update();
+        second.Update();
+        var firstMenu = firstHeader.GetRequiredPart<MenuBar>("Menu");
+        var secondMenu = secondHeader.GetRequiredPart<MenuBar>("Menu");
+        firstMenu.OpenGroup("file", first);
+        secondMenu.OpenGroup("file", second);
+        first.Update();
+        second.Update();
+        var firstPopup = Assert.IsAssignableFrom<Element>(firstOverlays.Popup);
+        var secondPopup = Assert.IsAssignableFrom<Element>(secondOverlays.Popup);
+        var save = new UiInput(InputKind.KeyDown, Key: UiKey.S, Control: true);
+
+        Assert.True(first.HandleInput(save with { Shift = true }).Handled);
+        Assert.Same(firstPopup, firstOverlays.Popup);
+        Assert.False(first.HandleInput(save with { Key = UiKey.X }).Handled);
+        Assert.Same(firstPopup, firstOverlays.Popup);
+        Assert.True(first.HandleInput(save).Handled);
+        Assert.True(firstPopup.IsDisposed);
+        Assert.Same(firstMenu.MoreButton, first.FocusedElement);
+        Assert.Same(secondPopup, secondOverlays.Popup);
+        Assert.Same(secondMenu, secondOverlays.PopupOwner);
+        Assert.IsType<MenuItem>(second.FocusedElement);
+
+        static (WindowFrame, MenuHeader, OverlayHost) MakeWindow()
+        {
+            var overlays = new OverlayHost(new Panel());
+            var header = new MenuHeader();
+            header.Content(ui => ui.MenuBar(overlays, [new MenuGroup("file", "File",
+                [new MenuAction("open", "Open", new DelegateUiCommand(static () => { }))])])
+                .Named("Menu")
+                .OnWindowInput(
+                    static (input, _) => Gestures.SaveAs.Matches(input),
+                    input => Gestures.Save.Matches(input) ? () =>
+                    {
+                        Assert.Null(overlays.Popup);
+                        return true;
+                    } : null)
+                .Element);
+            var frame = WindowFrame.CreateDefault("Window", overlays);
+            frame.DefaultTitleBar!.SetHeader(header);
+            return (frame, header, overlays);
+        }
+    }
+
+    [Fact]
+    public void ContextualMenuFindsNearestOverlayAgainAfterMovingAndAllowsExplicitOverride()
+    {
+        var groups = new[] { new MenuGroup("file", "File",
+            [new MenuAction("open", "Open", new DelegateUiCommand(static () => { }))]) };
+        var firstContent = new Panel();
+        var secondContent = new Panel();
+        var firstHost = new OverlayHost(firstContent);
+        var secondHost = new OverlayHost(secondContent);
+        var panels = new Panel();
+        panels.Add(firstHost);
+        panels.Add(secondHost);
+        var windowHost = new OverlayHost(panels);
+        var contextual = new MenuHeader();
+        contextual.Content(ui => ui.MenuBar(groups).Named("Menu").Element);
+        var manual = new MenuHeader();
+        manual.Content(ui => ui.MenuBar(windowHost, groups).Named("Menu").Element);
+        firstContent.Add(contextual);
+        firstContent.Add(manual);
+        using var session = Create(windowHost, new ManualTime());
+        session.Update();
+        var menu = contextual.GetRequiredPart<MenuBar>("Menu");
+        Assert.Same(firstHost, OverlayHost.FindFor(menu));
+        menu.OpenGroup("file", session);
+        var oldPopup = Assert.IsAssignableFrom<Element>(firstHost.Popup);
+        Assert.Same(menu, firstHost.PopupOwner);
+        Assert.Null(windowHost.Popup);
+
+        Assert.True(firstContent.Items.Remove(contextual));
+        Assert.Null(OverlayHost.FindFor(menu));
+        secondContent.Add(contextual);
+        Assert.Same(secondHost, OverlayHost.FindFor(menu));
+        session.Update();
+        Assert.True(oldPopup.IsDisposed);
+        Assert.Null(firstHost.PopupOwner);
+        menu.OpenGroup("file", session);
+        Assert.Same(menu, secondHost.PopupOwner);
+        Assert.IsType<MenuItem>(session.FocusedElement);
+        menu.CloseMenu();
+        Assert.Same(menu.MoreButton, session.FocusedElement);
+
+        var explicitMenu = manual.GetRequiredPart<MenuBar>("Menu");
+        explicitMenu.OpenGroup("file", session);
+        Assert.Same(explicitMenu, windowHost.PopupOwner);
+        Assert.Null(firstHost.Popup);
+    }
+
     [Fact]
     public void FocusLossInactiveHoverAndOverlayDisable_RespectPointerActivityAndWindowActions()
     {
@@ -361,6 +505,7 @@ public sealed class OverlayWindowChromeTests
     {
         public bool KeepsTitleBarActive { get; set; }
     }
+    private sealed class MenuHeader : View;
     private sealed class SplitScene : Element;
     private sealed class WhitePatch : Element;
 }

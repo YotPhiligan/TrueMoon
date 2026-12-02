@@ -283,17 +283,41 @@ public sealed class TextBox : Element
         if (input.Kind != InputKind.KeyDown) return false;
         if (input.Control)
         {
-            switch (input.Key)
+            // Shift is significant for Ctrl+Z. The clipboard and Ctrl+Y also accept it.
+            var withoutShift = input with { Shift = false };
+            if (UndoLimit > 0 && Gestures.Undo.Matches(input))
             {
-                case UiKey.Z when UndoLimit > 0 && !input.Shift: Replay(_undo, ref _redo); return true;
-                case UiKey.Z or UiKey.Y when UndoLimit > 0: Replay(_redo, ref _undo); return true;
-                case UiKey.A: SelectAll(); return true;
-                case UiKey.C: if (SelectionLength > 0) context.SetClipboardText(Value.Substring(SelectionStart, SelectionLength)); return true;
-                case UiKey.X:
-                    if (IsReadOnly) return true;
-                    if (SelectionLength > 0) { context.SetClipboardText(Value.Substring(SelectionStart, SelectionLength)); ReplaceSelection(""); }
-                    return true;
-                case UiKey.V: if (IsReadOnly) return true; var value = context.GetClipboardText(); if (value != null) ReplaceSelection(value); return true;
+                Replay(_undo, ref _redo);
+                return true;
+            }
+            if (UndoLimit > 0 && (Gestures.Redo.Matches(withoutShift) || Gestures.RedoAlternate.Matches(input)))
+            {
+                Replay(_redo, ref _undo);
+                return true;
+            }
+            if (Gestures.SelectAll.Matches(withoutShift))
+            {
+                SelectAll();
+                return true;
+            }
+            if (Gestures.Copy.Matches(withoutShift))
+            {
+                if (SelectionLength > 0) context.SetClipboardText(Value.Substring(SelectionStart, SelectionLength));
+                return true;
+            }
+            if (Gestures.Cut.Matches(withoutShift))
+            {
+                if (!IsReadOnly && SelectionLength > 0)
+                {
+                    context.SetClipboardText(Value.Substring(SelectionStart, SelectionLength));
+                    ReplaceSelection("");
+                }
+                return true;
+            }
+            if (Gestures.Paste.Matches(withoutShift))
+            {
+                if (!IsReadOnly && context.GetClipboardText() is { } value) ReplaceSelection(value);
+                return true;
             }
         }
         switch (input.Key)

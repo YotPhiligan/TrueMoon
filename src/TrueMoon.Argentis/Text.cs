@@ -7,16 +7,22 @@ namespace TrueMoon.Argentis;
 /// <summary>Display text with optional wrapping at Unicode text element boundaries.</summary>
 public class Text : Element, ITextElement
 {
-    private const string Ellipsis = "…";
+    private const string EllipsisGlyph = "…";
     // Ordinary labels never allocate a cache. The bound keeps unusually long values cheap to retain.
     private const int MaxCachedValueLength = 256;
     private FitCache? _fit;
     private List<string>? _lines;
+    private ITextLayoutService? _ellipsisLayout;
+    private string? _fittedLine;
 
     /// <summary>The text content property.</summary>
     public static readonly UiProperty<string> ValueProperty = new("Text", "", Invalidation.Layout, v => v != null);
     /// <summary>Enables explicit line breaks and wrapping to the available width.</summary>
     public static readonly UiProperty<bool> WrapProperty = new("Wrap", false, Invalidation.Layout);
+    /// <summary>Shortens the drawn single line with an ellipsis when its content bounds are too narrow.</summary>
+    public static readonly UiProperty<bool> EllipsisProperty = new("Ellipsis", false, Invalidation.Layout);
+    /// <summary>Centers a single line vertically using the measured ink of a fixed font sample.</summary>
+    public static readonly UiProperty<bool> CenterTextVerticallyProperty = new("CenterTextVertically", false, Invalidation.Layout);
     /// <summary>Extra logical spacing in each wrapped line box.</summary>
     public static readonly UiProperty<float> LineSpacingProperty = new("LineSpacing", 0, Invalidation.Layout, v => float.IsFinite(v) && v >= 0);
     /// <summary>Creates a label.</summary>
@@ -25,19 +31,42 @@ public class Text : Element, ITextElement
     public string Value { get => Get(ValueProperty); set => Set(ValueProperty, value); }
     /// <summary>Whether this label uses wrapped layout.</summary>
     public bool Wrap { get => Get(WrapProperty); set => Set(WrapProperty, value); }
+    /// <summary>Whether to shorten the drawn line while preserving <see cref="Value"/>.</summary>
+    public bool Ellipsis { get => Get(EllipsisProperty); set => Set(EllipsisProperty, value); }
+    /// <summary>Whether to center the drawn line in its padded bounds with a stable baseline.</summary>
+    public bool CenterTextVertically { get => Get(CenterTextVerticallyProperty); set => Set(CenterTextVerticallyProperty, value); }
     /// <summary>Extra logical spacing per wrapped line.</summary>
     public float LineSpacing { get => Get(LineSpacingProperty); set => Set(LineSpacingProperty, value); }
     /// <summary>Lines from the most recent wrapped measure pass, valid until the next measure.</summary>
     public ReadOnlySpan<string> WrappedLines => CollectionsMarshal.AsSpan(_lines);
     /// <summary>The height of each line box in the latest wrapped layout.</summary>
     public float WrappedLineHeight { get; private set; }
+    internal string SingleLineText => _fittedLine ?? Value;
+    internal float? SingleLineInkCenter { get; private set; }
+
     /// <inheritdoc />
     protected override Size MeasureCore(Size available, ITextLayoutService text)
     {
-        if (Wrap) return MeasureWrapped(available.Width, text);
+        var wrapped = Wrap;
+        _ellipsisLayout = !wrapped && Ellipsis ? text : null;
+        _fittedLine = null;
+        SingleLineInkCenter = null;
+        if (wrapped) return MeasureWrapped(available.Width, text);
         _lines = null;
         WrappedLineHeight = 0;
+        if (CenterTextVertically)
+        {
+            // A fixed capital and descender keep the baseline stable across edits and ellipsis.
+            var ink = text.MeasureInkBounds("Hg", FontSize, FontFamily, FontWeight, FontItalic);
+            SingleLineInkCenter = ink.Y + ink.Height / 2;
+        }
         return text.Measure(Value, FontSize, FontFamily, FontWeight, FontItalic);
+    }
+
+    /// <inheritdoc />
+    protected override void ArrangeCore(Rect area)
+    {
+        if (_ellipsisLayout is { } text) _fittedLine = FitSingleLine(text, area.Width);
     }
 
     private Size MeasureWrapped(float width, ITextLayoutService text)
@@ -96,7 +125,7 @@ public class Text : Element, ITextElement
         }
         if (cache?.Natural <= width) return value;
 
-        if ((cache?.EllipsisWidth ?? font.Width(text, Ellipsis)) > width) return "";
+        if ((cache?.EllipsisWidth ?? font.Width(text, EllipsisGlyph)) > width) return "";
 
         for (var length = value.Length - 1; length > 0; length--)
         {
@@ -105,18 +134,18 @@ public class Text : Element, ITextElement
             var measured = cache?.Widths[length] ?? float.NaN;
             if (float.IsNaN(measured))
             {
-                candidate = string.Concat(value.AsSpan(0, length), Ellipsis);
+                candidate = string.Concat(value.AsSpan(0, length), EllipsisGlyph);
                 measured = font.Width(text, candidate);
                 if (cache is not null) cache.Widths[length] = measured;
             }
             if (!(measured <= width)) continue;
             if (cache is null) return candidate!;
             if (cache.LastLength == length) return cache.LastValue;
-            cache.LastValue = candidate ?? string.Concat(value.AsSpan(0, length), Ellipsis);
+            cache.LastValue = candidate ?? string.Concat(value.AsSpan(0, length), EllipsisGlyph);
             cache.LastLength = length;
             return cache.LastValue;
         }
-        return Ellipsis;
+        return EllipsisGlyph;
     }
 
     private readonly record struct FitFont(float Size, string Family, int Weight, bool Italic)
@@ -133,7 +162,7 @@ public class Text : Element, ITextElement
             Value = value;
             Font = font;
             Natural = natural;
-            EllipsisWidth = font.Width(text, Ellipsis);
+            EllipsisWidth = font.Width(text, EllipsisGlyph);
             Widths = new float[value.Length];
             Array.Fill(Widths, float.NaN);
         }

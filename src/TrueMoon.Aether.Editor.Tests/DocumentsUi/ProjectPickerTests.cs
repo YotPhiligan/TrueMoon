@@ -236,19 +236,19 @@ public sealed class ProjectPickerTests
         using var inspector = new EditorInspectorViewModel(h.Commands, preview);
         using var model = new EditorViewModel(new(new("empty", 0, []), false), new((_, _) => Task.CompletedTask, default), docs);
         var content = new VStack(); var overlays = new OverlayHost(content);
-        var header = HeaderFixture.CreateHeader(model, docs, inspector, new(overlays, "Editor", () => { }));
+        var header = HeaderFixture.CreateHeader(model, docs, inspector, new(content, "Editor", () => { }));
         var tools = new EditorDocumentView(docs, new EditorDocumentViewStyle(), compactHeader: true);
         content.WithChildren(header, tools); using var ui = DocumentUiFixture.Ui(overlays); ui.Update();
         header.Menu.OpenGroup("project", ui); ui.Update();
         var item = DocumentUiFixture.Tree(overlays.Popup!).OfType<MenuItem>().Single(row => row.ActionId == "document.OpenProject");
-        Assert.Same(header.DocumentCommands[DocumentCommand.OpenProject], item.Command);
+        Assert.Same(header.DataContext!.DocumentCommands[DocumentCommand.OpenProject], item.Command);
         DocumentUiFixture.Click(ui, item); ui.Update();
         Assert.Null(overlays.Popup); Assert.True(tools.PathInput.IsFocused); Assert.Empty(h.Files.Reads);
         h.Metadata.Project = h.NextProject; tools.PathInput.Value = h.Next.Manifest;
         DocumentUiFixture.Click(ui, tools.ConfirmPath); h.Complete();
         docs.Refresh(); ui.Update();
         Assert.Contains("Second project", header.Caption.Value); Assert.Equal(h.Next.Manifest, docs.ProjectPathDraft);
-        Assert.Same(h.Projects.Active, docs.Project); Assert.True(header.DocumentCommands[DocumentCommand.CloseProject].CanExecute);
+        Assert.Same(h.Projects.Active, docs.Project); Assert.True(header.DataContext!.DocumentCommands[DocumentCommand.CloseProject].CanExecute);
     }
 
     [Fact]

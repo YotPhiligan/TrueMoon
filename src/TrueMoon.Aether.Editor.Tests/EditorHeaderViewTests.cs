@@ -22,6 +22,7 @@ using TrueMoon.Aether.Tooling.Editing;
 using TrueMoon.Aether.Tooling.Preview;
 using TrueMoon.Aether.Tooling.Scenes;
 using TrueMoon.Alloy.Runtime;
+using TrueMoon.Alloy.Runtime.Semantics;
 using TrueMoon.Argentis;
 using Xunit;
 using static TrueMoon.ManualTests.AetherEditorHost.UiQaProbe;
@@ -30,14 +31,18 @@ namespace TrueMoon.Aether.Editor.Tests;
 
 public sealed class EditorHeaderViewTests
 {
+    private const string MenuButtonId = "editor.header.menu.more";
+    private const string SaveButtonId = "editor.header.save-scene";
     [Fact]
-    public void BrandMark_PrecedesMenuAndKeepsCaptionRegionAcrossThemes()
+    public void BrandIcon_PrecedesMenuAndKeepsCaptionRegionAcrossThemes()
     {
         using var test = new HeaderFixture(); using var ui = test.Ui(); ui.Update();
         var brand = test.Header.BrandIcon; var bounds = brand.Bounds;
+        var icon = Assert.IsType<Icon>(brand);
+        Assert.Equal(UiSymbol.TrueMoon, icon.Symbol); Assert.Equal(20f, icon.IconSize);
         Assert.Equal("TrueMoon", brand.AccessibleName); Assert.False(brand.Focusable);
         Assert.Equal(test.Header.Theme.Accent, brand.Foreground);
-        Assert.Equal(28, bounds.Width); Assert.True(bounds.Height >= 20);
+        Assert.Equal(28f, bounds.Width); Assert.Equal(32f, bounds.Height);
         Assert.True(bounds.X + bounds.Width <= test.Header.Menu.MoreButton.Bounds.X);
         var map = WindowRegionMap.Create(test.Frame);
         Assert.Equal(WindowRegionRole.Caption, map.HitTest(bounds.X + bounds.Width / 2, bounds.Y + bounds.Height / 2));
@@ -49,19 +54,33 @@ public sealed class EditorHeaderViewTests
         Assert.Equal(Theme.Light.Accent, brand.Foreground);
     }
 
-    [Fact]
-    public void DisclosureClick_OpensFileAfterRevealAndReturnsFocusOnClose()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void DisclosureClick_OpensFileAfterRevealAndReturnsFocusOnDismissal(bool dismissWithEscape)
     {
         using var test = new HeaderFixture(false); using var ui = test.Ui(); ui.Update();
-        var button = test.Header.Menu.MoreButton; var bounds = button.Bounds;
-        DocumentUiFixture.Click(ui, button); test.Clock.Advance(179); ui.Update();
-        Assert.Null(test.Overlays.Popup); Assert.True(button.IsFocused);
+        var input = new SemanticUiInput(ui);
+        var bounds = test.Header.Menu.MoreButton.Bounds;
+        input.MoveTo(MenuButtonId);
+        Assert.Null(test.Overlays.Popup);
+        input.Click(MenuButtonId);
+        test.Clock.Advance(179); ui.Update();
+        Assert.Null(test.Overlays.Popup); Assert.True(input.IsFocused(MenuButtonId));
         test.Clock.Advance(1); ui.Update();
-        Assert.True(test.Header.Menu.IsMenuOpen); Assert.Equal(bounds, button.Bounds);
+        var popup = Assert.IsAssignableFrom<Element>(test.Overlays.Popup);
+        Assert.True(test.Header.Menu.IsMenuOpen); Assert.Equal(bounds, test.Header.Menu.MoreButton.Bounds);
         Assert.True(test.Row("file.exit").IsFocused);
         Assert.Equal(0, test.CloseRequests); Assert.Empty(test.RuntimeCalls);
-        DocumentUiFixture.Click(ui, button); test.Clock.Advance(180); ui.Update();
-        Assert.Null(test.Overlays.Popup); Assert.True(button.IsFocused);
+
+        if (dismissWithEscape)
+            input.Send(new(InputKind.KeyDown, Key: UiKey.Escape));
+        else
+            input.Click(MenuButtonId);
+
+        Assert.Null(test.Overlays.Popup); Assert.True(popup.IsDisposed);
+        Assert.True(input.IsFocused(MenuButtonId));
+        test.Clock.Advance(180); ui.Update();
         Assert.False(test.Header.Menu.IsExpanded); Assert.Equal(0, test.Header.Menu.RevealProgress);
         Assert.Equal(0, test.CloseRequests); Assert.Empty(test.RuntimeCalls);
     }
@@ -70,16 +89,19 @@ public sealed class EditorHeaderViewTests
     public void NoProject_MenuRemainsKeyboardAccessibleWhileDocumentAndSimulationActionsAreDisabled()
     {
         using var test = new HeaderFixture(false); using var ui = test.Ui(); ui.Update();
+        var input = new SemanticUiInput(ui);
         Assert.False(test.Header.RunButton.IsEnabled); Assert.False(test.Header.PauseButton.IsEnabled); Assert.False(test.Header.StopButton.IsEnabled);
-        Assert.All(test.Header.RuntimeCommands.Values, command => Assert.False(command.CanExecute));
-        Assert.All(test.Header.DocumentCommands.Values, command => Assert.False(command.CanExecute));
-        ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.F10)); ui.Update();
+        var model = test.Header.DataContext!;
+        Assert.All(model.RuntimeCommands.Values, command => Assert.False(command.CanExecute));
+        Assert.All(model.DocumentCommands.Values, command => Assert.False(command.CanExecute));
+        input.Send(new(InputKind.KeyDown, Key: UiKey.F10));
         Assert.True(test.Header.Menu.IsExpanded); Assert.True(test.Header.Menu.Headings["file"].IsFocused);
-        ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.Down)); ui.Update();
+        input.Send(new(InputKind.KeyDown, Key: UiKey.Down));
         var popup = Assert.IsAssignableFrom<Element>(test.Overlays.Popup);
         Assert.Equal("file.exit", Assert.Single(DocumentUiFixture.Tree(popup).OfType<MenuItem>(), row => row.IsFocused).ActionId);
-        ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.Enter)); ui.HandleInput(new(InputKind.KeyUp, Key: UiKey.Enter)); ui.Update();
-        Assert.Equal(1, test.CloseRequests); Assert.Null(test.Overlays.Popup); Assert.True(test.Header.Menu.MoreButton.IsFocused);
+        input.Send(new(InputKind.KeyDown, Key: UiKey.Enter));
+        input.Send(new(InputKind.KeyUp, Key: UiKey.Enter));
+        Assert.Equal(1, test.CloseRequests); Assert.Null(test.Overlays.Popup); Assert.True(input.IsFocused(MenuButtonId));
         Assert.Empty(test.RuntimeCalls);
     }
 
@@ -87,11 +109,11 @@ public sealed class EditorHeaderViewTests
     public void Reveal_ShiftsCaptionButKeepsSimulationAndNativeWindowButtonsFixed()
     {
         using var test = new HeaderFixture(); using var ui = test.Ui(); ui.Update();
+        var input = new SemanticUiInput(ui);
         var title = test.Header.Caption.Bounds; var run = test.Header.RunButton.Bounds;
         var pause = test.Header.PauseButton.Bounds; var stop = test.Header.StopButton.Bounds;
         var native = test.Frame.DefaultTitleBar!.Children.Take(3).Select(element => element.Bounds).ToArray();
-        var more = test.Header.Menu.MoreButton.Bounds;
-        ui.HandleInput(new(InputKind.PointerMove, more.X + 4, more.Y + 4));
+        input.MoveTo(MenuButtonId);
         test.Clock.Advance(90); ui.Update();
         Assert.InRange(test.Header.Menu.RevealProgress, 0.49f, 0.51f);
         Assert.True(test.Header.Caption.Bounds.X > title.X); Assert.True(test.Header.Caption.Bounds.Width < title.Width);
@@ -99,8 +121,10 @@ public sealed class EditorHeaderViewTests
         test.Clock.Advance(90); ui.Update();
         Assert.Equal(1, test.Header.Menu.RevealProgress);
         Assert.Equal(native, test.Frame.DefaultTitleBar.Children.Take(3).Select(element => element.Bounds));
-        ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.Escape)); test.Clock.Advance(180); ui.Update();
+        input.Send(new(InputKind.KeyDown, Key: UiKey.Escape));
+        test.Clock.Advance(180); ui.Update();
         Assert.Equal(0, test.Header.Menu.RevealProgress); Assert.Equal(title, test.Header.Caption.Bounds); Assert.False(ui.NeedsUpdate);
+        Assert.True(input.IsFocused(MenuButtonId));
     }
 
     [Fact]
@@ -108,12 +132,13 @@ public sealed class EditorHeaderViewTests
     {
         using var test = new HeaderFixture(); using var ui = test.Ui();
         ui.Update();
+        var input = new SemanticUiInput(ui);
         var menu = test.Header.Menu;
         var trigger = menu.MoreButton;
         var collapsedCaption = test.Header.Caption.Bounds;
         var fixedRun = test.Header.RunButton.Bounds;
         ui.Focus(trigger);
-        ui.HandleInput(new(InputKind.PointerMove, trigger.Bounds.X + 4, trigger.Bounds.Y + 4));
+        input.MoveTo(MenuButtonId);
         test.Clock.Advance(90); ui.Update();
         Assert.Equal(.5f, menu.RevealProgress, 4);
         ui.SetTheme(ui.Themes.Current with { ReduceMotion = true });
@@ -121,13 +146,13 @@ public sealed class EditorHeaderViewTests
         ui.Update();
         Assert.True(test.Header.Caption.Bounds.X > collapsedCaption.X);
         Assert.Equal(fixedRun, test.Header.RunButton.Bounds);
-        ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.Escape));
+        input.Send(new(InputKind.KeyDown, Key: UiKey.Escape));
         Assert.Equal(0, menu.RevealProgress);
         Assert.False(menu.NeedsFrame);
         ui.Update();
         Assert.Equal(collapsedCaption, test.Header.Caption.Bounds);
-        Assert.True(trigger.IsFocused);
         Assert.False(ui.NeedsUpdate);
+        Assert.True(input.IsFocused(MenuButtonId));
     }
 
     /// <summary>What the header always keeps: the brand, the collapsed menu with its gap and the simulation group.</summary>
@@ -348,15 +373,16 @@ public sealed class EditorHeaderViewTests
     public void MenuAndIconCommands_ShareIdentityAndRefreshWithAcknowledgedRuntimeState()
     {
         using var test = new HeaderFixture(); using var ui = test.Ui(); ui.Update();
+        var model = test.Header.DataContext!;
         var simulation = test.Header.Menu.Groups.Single(group => group.Id == "simulation");
-        Assert.Same(test.Header.RunCommand, simulation.Actions.Single(action => action.Id == "simulation.run").Command);
-        Assert.Same(test.Header.RuntimeCommands[EditorCommand.Pause], simulation.Actions.Single(action => action.Id == "runtime.Pause").Command);
-        Assert.Same(test.Header.RuntimeCommands[EditorCommand.Stop], simulation.Actions.Single(action => action.Id == "runtime.Stop").Command);
+        Assert.Same(model.RunCommand, simulation.Actions.Single(action => action.Id == "simulation.run").Command);
+        Assert.Same(model.RuntimeCommands[EditorCommand.Pause], simulation.Actions.Single(action => action.Id == "runtime.Pause").Command);
+        Assert.Same(model.RuntimeCommands[EditorCommand.Stop], simulation.Actions.Single(action => action.Id == "runtime.Stop").Command);
         Assert.False(test.Header.RunButton.IsEnabled);
         test.Refresh(SessionState.Stopped, candidate: true); ui.Update();
         Assert.True(test.Header.RunButton.IsEnabled); Assert.False(test.Header.PauseButton.IsEnabled); Assert.False(test.Header.StopButton.IsEnabled);
         test.Header.Menu.OpenGroup("simulation", ui); ui.Update();
-        var menuRun = test.Row("simulation.run"); Assert.Same(test.Header.RunCommand, menuRun.Command); Assert.True(menuRun.IsEnabled);
+        var menuRun = test.Row("simulation.run"); Assert.Same(model.RunCommand, menuRun.Command); Assert.True(menuRun.IsEnabled);
         test.Refresh(SessionState.Playing, candidate: true); ui.Update();
         Assert.False(test.Header.RunButton.IsEnabled); Assert.False(menuRun.IsEnabled);
         Assert.True(test.Header.PauseButton.IsEnabled); Assert.True(test.Header.StopButton.IsEnabled);
@@ -387,15 +413,16 @@ public sealed class EditorHeaderViewTests
     {
         using var test = new HeaderFixture(); using var ui = test.Ui(); ui.Update();
         test.Documents.PathDraft = "room.aetherscene"; test.Refresh(SessionState.Stopped, candidate: true); ui.Update();
+        var model = test.Header.DataContext!;
         var file = test.Header.Menu.Groups.Single(group => group.Id == "file");
-        Assert.Same(test.Header.DocumentCommands[DocumentCommand.Open], file.Actions.Single(action => action.Id == "document.Open").Command);
+        Assert.Same(model.DocumentCommands[DocumentCommand.Open], file.Actions.Single(action => action.Id == "document.Open").Command);
         test.Header.Menu.OpenGroup("file", ui); ui.Update(); DocumentUiFixture.Click(ui, test.Row("document.Open"));
         Assert.Equal(DocumentCommand.Open, test.Documents.PathRequest); Assert.Empty(test.Owner.Store.Reads);
         test.Documents.ConfirmPath();
         test.Owner.Complete(); test.Refresh(SessionState.Stopped, candidate: true); ui.Update();
         Assert.Equal(test.Owner.Files.ScenePath, Assert.Single(test.Owner.Store.Reads));
         Assert.NotNull(test.Documents.Document!.Content); Assert.False(test.Header.RunButton.IsEnabled);
-        test.Header.RunCommand.Execute(); test.Header.RuntimeCommands[EditorCommand.Start].Execute();
+        model.RunCommand.Execute(); model.RuntimeCommands[EditorCommand.Start].Execute();
         Assert.Empty(test.RuntimeCalls); Assert.Equal("room.aetherscene", test.Documents.PathDraft);
     }
 
@@ -432,7 +459,45 @@ public sealed class EditorHeaderViewTests
         Assert.Equal(1, test.Owner.Document.Read().Content!.UndoCount); Assert.Equal(0, test.Owner.Document.Read().Content!.RedoCount);
         Shortcut(ui, UiKey.Z); Shortcut(ui, UiKey.Z, shift: true); ui.Update();
         Assert.Equal(42, DocumentData.X(test.Owner.Document.Read().Content!));
-        Assert.Equal(12, test.Owner.Document.Read().Content!.Document.Revision); Assert.Empty(test.RuntimeCalls);
+        Assert.Equal(12, test.Owner.Document.Read().Content!.Document.Revision);
+        Shortcut(ui, UiKey.Z); Shortcut(ui, UiKey.Y, shift: true); ui.Update();
+        Assert.Equal(42, DocumentData.X(test.Owner.Document.Read().Content!));
+        Assert.Equal(14, test.Owner.Document.Read().Content!.Document.Revision); Assert.Empty(test.RuntimeCalls);
+    }
+
+    [Fact]
+    public void HeaderHistoryShortcutsRunBeforeFocusedEditorAndYieldWhenUnavailable()
+    {
+        using var test = new HeaderFixture(openDocument: true);
+        using var ui = test.Ui();
+        ui.Update();
+        var field = new TextBox { UndoLimit = 5 };
+        Assert.IsType<Grid>(test.Header.Child).Add(field);
+        ui.Update();
+        ui.Focus(field);
+        Assert.True(ui.HandleInput(new(InputKind.Text, Text: "local draft")).Handled);
+        test.Transform.Fields[0].Value = "42";
+        test.Transform.Apply();
+        ui.Update();
+
+        Shortcut(ui, UiKey.Z);
+        Assert.Equal("local draft", field.Value);
+        Assert.Equal(4, DocumentData.X(test.Owner.Document.Read().Content!));
+        Assert.False(test.Transform.CanUndo);
+
+        Shortcut(ui, UiKey.Z);
+        Assert.Empty(field.Value);
+        Assert.Equal(9, test.Owner.Document.Read().Content!.Document.Revision);
+
+        Shortcut(ui, UiKey.Y);
+        Assert.Empty(field.Value);
+        Assert.Equal(42, DocumentData.X(test.Owner.Document.Read().Content!));
+        Assert.False(test.Transform.CanRedo);
+
+        Shortcut(ui, UiKey.Y);
+        Assert.Equal("local draft", field.Value);
+        Assert.Equal(10, test.Owner.Document.Read().Content!.Document.Revision);
+        Assert.Same(field, ui.FocusedElement);
     }
 
     [Theory]
@@ -480,6 +545,40 @@ public sealed class EditorHeaderViewTests
         Assert.Same(original, saved.Document); Assert.EndsWith("prompt-save.aetherscene", saved.Path);
         Assert.Null(test.Owner.Document.Read().Content); Assert.False(test.Documents.AwaitingDecision);
         Assert.Equal("ordinary-draft.aetherscene", test.Documents.PathDraft); Assert.Empty(test.RuntimeCalls);
+    }
+
+    [Fact]
+    public void HeaderEscapeCancelsPendingDocumentDecisionBeforeInspectorDraft()
+    {
+        using var test = new HeaderFixture(openDocument: true);
+        using var ui = test.Ui();
+        ui.Update();
+        ui.Focus(test.Header.Menu.MoreButton);
+        test.Transform.Fields[0].Value = "42";
+        test.Transform.Apply();
+        test.Transform.Fields[0].Value = "43";
+        test.Owner.BeginTransition("close");
+        test.Owner.Decision();
+        test.Documents.Refresh();
+        ui.Update();
+        Assert.True(test.Documents.AwaitingDecision);
+        Assert.True(test.Transform.CanCancel);
+
+        var escape = new UiInput(InputKind.KeyDown, Key: UiKey.Escape);
+        Assert.True(ui.HandleInput(escape).Handled);
+        test.Owner.Complete();
+        test.Documents.Refresh();
+        ui.Update();
+        Assert.False(test.Documents.AwaitingDecision);
+        Assert.False(ui.HandleInput(escape with { Kind = InputKind.KeyUp }).Handled);
+        Assert.Equal("43", test.Transform.Fields[0].Value);
+        Assert.True(test.Transform.HasDraft);
+
+        Assert.True(ui.HandleInput(escape).Handled);
+        Assert.Equal("42", test.Transform.Fields[0].Value);
+        Assert.False(test.Transform.HasDraft);
+        Assert.Equal(42, DocumentData.X(test.Owner.Document.Read().Content!));
+        Assert.Empty(test.Owner.Store.Writes);
     }
 
     [Fact]
@@ -555,7 +654,9 @@ public sealed class EditorHeaderViewTests
         ui.SetTheme(Theme.Dark with { Surface = Theme.Light.Surface, FontFamily = "Consolas", FontSize = 19, FontWeight = 500, FontItalic = true }); ui.Update();
         var tree = DocumentUiFixture.Tree(test.Header).ToArray(); ui.Focus(test.Header.Menu.MoreButton);
         var font = test.Header.Theme.FontFamily;
-        test.Header.Menu.Groups.Single(group => group.Id == "view").Actions.Single().Command.Execute();
+        test.Header.Menu.OpenGroup("view", ui);
+        ui.Update();
+        DocumentUiFixture.Click(ui, test.Row("view.theme"));
         Assert.Equal(light.Id, ui.Themes.Current.Id);
         Assert.Same(ui.Themes.Current, test.Header.Caption.Theme);
         Assert.Equal(light.Accent, test.Header.BrandIcon.Foreground);
@@ -573,15 +674,64 @@ public sealed class EditorHeaderViewTests
     }
 
     [Fact]
+    public void SharedThemeActionSwitchesOnlyTheWindowWhoseMenuWasActivated()
+    {
+        using var first = new HeaderFixture();
+        using var second = new HeaderFixture();
+        second.Header.DataContext = first.Header.DataContext;
+        using var firstUi = first.Ui();
+        using var secondUi = second.Ui();
+        firstUi.SetTheme(Theme.Dark with { FontSize = 17 });
+        secondUi.SetTheme(Theme.Dark with { FontSize = 23 });
+        var firstDark = firstUi.Themes.Current;
+        var secondDark = secondUi.Themes.Current;
+
+        first.Header.Menu.OpenGroup("view", firstUi);
+        second.Header.Menu.OpenGroup("view", secondUi);
+        firstUi.Update();
+        secondUi.Update();
+        var firstRow = first.Row("view.theme");
+        var secondRow = second.Row("view.theme");
+        DocumentUiFixture.Click(firstUi, firstRow);
+        Assert.Equal(Theme.Light.Id, firstUi.Themes.Current.Id);
+        Assert.Equal(17, firstUi.Themes.Current.FontSize);
+        Assert.Same(firstUi.Themes.Current, first.Header.Caption.Theme);
+        Assert.False(first.Header.Menu.IsMenuOpen);
+        Assert.True(firstRow.IsDisposed);
+        Assert.Same(secondDark, secondUi.Themes.Current);
+        Assert.Same(secondDark, second.Header.Caption.Theme);
+        Assert.True(second.Header.Menu.IsMenuOpen);
+        Assert.Same(secondRow, secondUi.FocusedElement);
+
+        var firstLight = firstUi.Themes.Current;
+        firstRow.Command.Execute();
+        Assert.Same(firstLight, firstUi.Themes.Current);
+        secondUi.HandleInput(new(InputKind.KeyDown, Key: UiKey.Enter));
+        secondUi.HandleInput(new(InputKind.KeyUp, Key: UiKey.Enter));
+        Assert.Equal(Theme.Light.Id, secondUi.Themes.Current.Id);
+        Assert.Equal(23, secondUi.Themes.Current.FontSize);
+        Assert.Same(firstLight, firstUi.Themes.Current);
+        Assert.NotSame(firstDark, firstLight);
+    }
+
+    [Fact]
     public void CaptionEllipsis_UsesTheStyledFaceAndKeepsTheSameVerticalAlignment()
     {
-        using var test = new HeaderFixture(); using var ui = test.Ui(); var caption = test.Header.Caption;
-        caption.Value = new string('W', 80); caption.FontFamily = "typography-family"; caption.FontWeight = 600; caption.FontItalic = true;
+        using var test = new HeaderFixture();
+        var fullCaption = new string('W', 80);
+        const string fullTooltip = "Full scene title · path to the scene file";
+        using var model = new DynamicMenuModel(test.Header.DataContext!, fullCaption) { CaptionDescriptionOverride = fullTooltip };
+        test.Header.DataContext = model;
+        using var ui = test.Ui();
+        var caption = Assert.IsType<Text>(test.Header.Caption);
+        caption.FontFamily = "typography-family"; caption.FontWeight = 600; caption.FontItalic = true;
         var probe = new TypographyRecordingContext();
-        using var presenters = UiPresenters.Create(EditorPresenters.Register);
-        caption.Measure(new(150, 40), probe); caption.Arrange(new(0, 0, 150, 40)); UiTreeRenderer.Draw(caption, probe, presenters);
+        caption.Measure(new(150, 40), probe); caption.Arrange(new(0, 0, 150, 40)); UiTreeRenderer.Draw(caption, probe);
         var drawn = Assert.Single(probe.Texts);
         Assert.Equal(new string('W', 14) + "…", drawn.Text);
+        Assert.Equal(fullCaption, caption.Value);
+        Assert.Equal(fullTooltip, caption.Tooltip);
+        Assert.Equal(fullTooltip, caption.AccessibleName);
         Assert.Equal((14f, "typography-family", 600, true), (drawn.Size, drawn.Family, drawn.Weight, drawn.Italic));
         Assert.All(probe.Measures, call => Assert.Equal((600, true), (call.Weight, call.Italic)));
         var ink = Assert.Single(probe.InkMeasures);
@@ -589,7 +739,7 @@ public sealed class EditorHeaderViewTests
         Assert.Equal(9f, drawn.Y);
 
         caption.Value = "g *"; probe.Texts.Clear();
-        caption.Measure(new(150, 40), probe); caption.Arrange(new(0, 0, 150, 40)); UiTreeRenderer.Draw(caption, probe, presenters);
+        caption.Measure(new(150, 40), probe); caption.Arrange(new(0, 0, 150, 40)); UiTreeRenderer.Draw(caption, probe);
         Assert.Equal(ink, probe.InkMeasures[1]);
         Assert.Equal(drawn.Y, Assert.Single(probe.Texts).Y);
     }
@@ -598,6 +748,7 @@ public sealed class EditorHeaderViewTests
     [InlineData(6, "")]
     [InlineData(7, "…")]
     [InlineData(21, "A…")]
+    [InlineData(28, "A\U0001F680…")]
     public void CaptionEllipsis_AtExactWidths_DoesNotSplitSurrogatePairs(float width, string expected)
     {
         using var test = new HeaderFixture();
@@ -606,13 +757,12 @@ public sealed class EditorHeaderViewTests
         caption.Value = "A\U0001F680BC";
         caption.FontSize = 14; caption.FontWeight = 400; caption.FontItalic = false;
         var probe = new TypographyRecordingContext();
-        using var presenters = UiPresenters.Create(EditorPresenters.Register);
-
         caption.Measure(new(width, 40), probe);
         caption.Arrange(new(0, 0, width, 40));
-        UiTreeRenderer.Draw(caption, probe, presenters);
+        UiTreeRenderer.Draw(caption, probe);
 
         Assert.Equal(expected, Assert.Single(probe.Texts).Text);
+        Assert.Equal("A\U0001F680BC", caption.Value);
         Assert.DoesNotContain(probe.Measures, call => call.Text == "A\uD83D…");
     }
 
@@ -649,6 +799,35 @@ public sealed class EditorHeaderViewTests
     }
 
     [Fact]
+    public void SaveClickAfterDataContextReplacementExecutesOnlyTheCurrentCommandOnce()
+    {
+        using var test = new HeaderFixture();
+        var source = test.Header.DataContext!;
+        var previousCalls = 0;
+        var currentCalls = 0;
+        using var previous = new DynamicMenuModel(source)
+        {
+            SaveAction = source.Save with { Command = new DelegateUiCommand(() => previousCalls++) }
+        };
+        using var current = new DynamicMenuModel(source)
+        {
+            SaveAction = source.Save with { Command = new DelegateUiCommand(() => currentCalls++) }
+        };
+
+        test.Header.DataContext = previous;
+        using var ui = test.Ui();
+        var input = new SemanticUiInput(ui);
+        input.Click(SaveButtonId);
+        Assert.Equal(1, previousCalls);
+        Assert.Equal(0, currentCalls);
+
+        test.Header.DataContext = current;
+        input.Click(SaveButtonId);
+        Assert.Equal(1, previousCalls);
+        Assert.Equal(1, currentCalls);
+    }
+
+    [Fact]
     public void SaveCommand_HasOneShortcutAndAnIndependentPointerHintWithThemeDelay()
     {
         using var test = new HeaderFixture();
@@ -657,8 +836,10 @@ public sealed class EditorHeaderViewTests
         Settle(ui);
         var button = Assert.IsType<IconButton>(test.Header.SaveButton);
         var save = test.Header.Menu.Groups.Single(group => group.Id == "file").Actions.Single(action => action.Id == "document.Save");
-        Assert.Same(test.Header.DocumentCommands[DocumentCommand.Save], save.Command);
-        Assert.Equal(button.IsEnabled, save.Command.CanExecute);
+        Assert.Same(test.Header.DataContext!.DocumentCommands[DocumentCommand.Save], save.Command);
+        var input = new SemanticUiInput(ui);
+        Assert.Equal(save.Command.CanExecute ? UiSemanticTargetStatus.Ready : UiSemanticTargetStatus.Disabled,
+            input.Target(SaveButtonId));
         Assert.Equal(save.Text, button.AccessibleName);
         Assert.Equal("Ctrl+S", save.Shortcut);
         Assert.Equal($"{save.Text} · {save.Shortcut}", button.Tooltip);
@@ -732,7 +913,7 @@ public sealed class EditorHeaderViewTests
     {
         using var test = new HeaderFixture(openDocument: true);
         var header = test.Header;
-        Assert.False(header.KeepsTitleBarActive);
+        Assert.False(header.IsAttached);
         Assert.Throws<KeyNotFoundException>(() => header.Menu);
         Assert.Throws<KeyNotFoundException>(() => header.Caption);
         Assert.Throws<KeyNotFoundException>(() => header.RunButton);
@@ -747,7 +928,7 @@ public sealed class EditorHeaderViewTests
         Assert.False(run.IsEnabled); Assert.False(menuRun.CanExecute);
 
         titleBar.SetHeader(null);
-        Assert.False(header.IsAttached); Assert.False(header.KeepsTitleBarActive);
+        Assert.False(header.IsAttached); Assert.Null(titleBar.HeaderContent);
         test.Owner.Run(DocumentCommand.Close); test.Documents.Refresh();
         test.Refresh(SessionState.Stopped, candidate: true); ui.Update();
         Assert.True(test.Model.CanRun);
@@ -760,7 +941,7 @@ public sealed class EditorHeaderViewTests
         Assert.Same(run, header.RunButton); Assert.Same(pause, header.PauseButton); Assert.Same(stop, header.StopButton);
         Assert.Equal("TrueMoon Aether Editor · room Мир 🛰️", caption.Value);
         Assert.True(run.IsEnabled); Assert.False(pause.IsEnabled); Assert.False(stop.IsEnabled);
-        Assert.Same(header.RunCommand, menuRun); Assert.True(menuRun.CanExecute);
+        Assert.Same(header.DataContext!.RunCommand, menuRun); Assert.True(menuRun.CanExecute);
         DocumentUiFixture.Click(ui, run); DocumentUiFixture.Wait(test.Commands.Pending);
         Assert.Equal(new[] { EditorCommand.Start, EditorCommand.Play }, test.RuntimeCalls.ToArray());
     }
@@ -790,7 +971,7 @@ public sealed class EditorHeaderViewTests
     public void ViewDisposal_ReleasesSubscriptionsAndControlsWhileBorrowedModelsRemainUsable()
     {
         using var test = new HeaderFixture(); var ui = test.Ui(); ui.Update();
-        var changes = 0; test.Header.RunCommand.CanExecuteChanged += () => changes++;
+        var changes = 0; test.Header.DataContext!.RunCommand.CanExecuteChanged += () => changes++;
         var run = test.Header.RunButton; ui.Dispose(); Assert.True(test.Header.IsDisposed); Assert.True(run.IsDisposed);
         test.Refresh(SessionState.Stopped, candidate: true);
         Assert.True(test.Model.CanRun); Assert.False(run.IsEnabled); Assert.Equal(0, changes);
@@ -814,7 +995,7 @@ public sealed class EditorHeaderViewTests
         var resource = new Resource(cleanupFailure ? cleanup : null);
         Element[] draft = [];
         var style = new FailingStyle(view => draft = DocumentUiFixture.Tree(view).Skip(1).ToArray(), failure);
-        var unpublished = HeaderFixture.CreateHeader(model, documents, transform, new(overlays, "Editor", () => { }), style);
+        var unpublished = HeaderFixture.CreateHeader(model, documents, transform, new(panel, "Editor", () => { }), style);
         unpublished.Own(resource);
 
         Assert.Same(failure, Record.Exception(() => panel.Add(unpublished)));
@@ -841,7 +1022,7 @@ public sealed class EditorHeaderViewTests
         using var model = new DynamicMenuModel(fixture.Header.DataContext!);
         var panel = new Panel();
         var overlays = new OverlayHost(panel);
-        var header = ViewCreation.Prepare(new EditorHeaderView(model, overlays), new EditorHeaderViewStyle());
+        var header = ViewCreation.Prepare(new EditorHeaderView(model), new EditorHeaderViewStyle());
         panel.Add(header);
         using var ui = DocumentUiFixture.Ui(overlays);
         ui.Update();
@@ -850,7 +1031,8 @@ public sealed class EditorHeaderViewTests
         var viewHeading = menu.Headings["view"];
         menu.OpenGroup("file", ui);
         ui.Update();
-        var popup = overlays.Popup!;
+        Assert.Same(menu, overlays.PopupOwner);
+        var popup = Assert.IsAssignableFrom<Element>(overlays.Popup);
         var focus = ui.FocusedElement;
         int executions = 0;
         var action = new MenuAction("test.action", "Новая команда", new DelegateUiCommand(() => executions++));
@@ -901,17 +1083,21 @@ public sealed class EditorHeaderViewTests
     }
 
     [Fact]
-    public void ReplacingDataContextSwitchesMenuCommandsShortcutsAndThemeAndReleasesSubscriptions()
+    public void ReplacingDataContextSwitchesMenuCommandsAndShortcutsAndReleasesSubscriptions()
     {
         using var first = new HeaderFixture();
         using var second = new HeaderFixture();
         first.Refresh(SessionState.Stopped, candidate: true);
         second.Refresh(SessionState.Stopped, candidate: true);
         using var original = new DynamicMenuModel(first.Header.DataContext!, "Original");
-        using var replacement = new DynamicMenuModel(second.Header.DataContext!, "Replacement");
+        using var replacement = new DynamicMenuModel(second.Header.DataContext!, "Replacement")
+        {
+            CaptionDescriptionOverride = "Full replacement caption",
+            RunAction = second.Header.DataContext!.Run with { Icon = UiSymbol.Restore, Description = "Run replacement" }
+        };
         var panel = new Panel();
         var overlays = new OverlayHost(panel);
-        var header = ViewCreation.Prepare(new EditorHeaderView(original, overlays), new EditorHeaderViewStyle());
+        var header = ViewCreation.Prepare(new EditorHeaderView(original), new EditorHeaderViewStyle());
         panel.Add(header);
         using var ui = DocumentUiFixture.Ui(overlays);
         ui.SetTheme(Theme.Dark);
@@ -925,7 +1111,6 @@ public sealed class EditorHeaderViewTests
         var oldPopup = overlays.Popup!;
         Assert.NotNull(ui.FocusedElement);
         Assert.Equal("Original", header.Caption.Value);
-        Assert.Equal(1, original.ThemeSubscribers);
         Assert.True(original.PresentationSubscribers > 0);
 
         header.DataContext = replacement;
@@ -933,23 +1118,26 @@ public sealed class EditorHeaderViewTests
         ui.HandleInput(new(InputKind.KeyUp, Key: UiKey.Enter));
         Assert.Empty(first.RuntimeCalls);
         Assert.Empty(second.RuntimeCalls);
-        Assert.Equal(0, original.ThemeSubscribers);
         Assert.Equal(0, original.PresentationSubscribers);
-        Assert.Equal(1, replacement.ThemeSubscribers);
-        original.RequestTheme();
-        Assert.Equal(Theme.Dark.Surface, header.Theme.Surface);
 
         ui.Update();
         Assert.True(oldPopup.IsDisposed);
         Assert.Null(overlays.Popup);
         Assert.Same(menu.MoreButton, ui.FocusedElement);
         Assert.Equal("Replacement", header.Caption.Value);
+        Assert.Equal("Full replacement caption", header.Caption.AccessibleName);
+        Assert.Equal("Full replacement caption", header.Caption.Tooltip);
+        Assert.Equal(UiSymbol.Restore, run.Symbol);
+        Assert.Equal("Run replacement", run.AccessibleName);
+        Assert.Equal(replacement.RunAction.Hint, run.Tooltip);
+        Assert.Equal(replacement.RunAction.Hint + " · сейчас недоступно", run.DisabledTooltip);
         Assert.Same(menu, header.Menu);
         Assert.Same(heading, menu.Headings["simulation"]);
         Assert.Same(run, header.RunButton);
         Assert.Same(open, header.OpenButton);
-        Assert.Same(replacement.RunCommand, header.RunCommand);
-        Assert.Same(replacement.DocumentCommands, header.DocumentCommands);
+        var file = menu.Groups.Single(group => group.Id == "file");
+        Assert.Same(replacement.DocumentCommands[DocumentCommand.Open],
+            file.Actions.Single(action => action.Id == "document.Open").Command);
         menu.OpenGroup("simulation", ui);
         Assert.Same(replacement.RunCommand, overlays.Popup!.Children.OfType<MenuItem>()
             .Single(row => row.ActionId == "simulation.run").Command);
@@ -970,43 +1158,41 @@ public sealed class EditorHeaderViewTests
         ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.S, Control: true, Shift: true));
         Assert.Equal(DocumentCommand.SaveAs, second.Documents.PathRequest);
         Assert.Null(first.Documents.PathRequest);
-        replacement.RequestTheme();
-        Assert.Equal(Theme.Light.Surface, header.Theme.Surface);
 
         header.DataContext = null;
         ui.Update();
         Assert.Equal("", header.Caption.Value);
+        Assert.Equal("", header.Caption.AccessibleName);
+        Assert.Equal("", header.Caption.Tooltip);
         Assert.Empty(menu.Groups);
         Assert.False(menu.MoreButton.IsEnabled);
-        Assert.False(run.IsEnabled);
-        Assert.False(header.DispatchDocumentShortcut(DocumentCommand.Open));
-        Assert.Equal(0, replacement.ThemeSubscribers);
+        Assert.All(new[] { run, header.PauseButton, header.StopButton, open, header.SaveButton!, header.UndoButton!, header.RedoButton! }, button =>
+        {
+            Assert.False(button.IsEnabled);
+            Assert.Equal("", button.AccessibleName);
+            Assert.Equal("", button.Tooltip);
+            Assert.Null(button.DisabledTooltip);
+        });
+        Assert.False(ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.S, Control: true)).Handled);
         Assert.Equal(0, replacement.PresentationSubscribers);
 
         header.DataContext = replacement;
         ui.Update();
         Assert.True(panel.Items.Remove(header));
-        Assert.Equal(0, replacement.ThemeSubscribers);
         Assert.Equal(0, replacement.PresentationSubscribers);
-        replacement.RequestTheme();
-        Assert.Equal(Theme.Light.Surface, overlays.Theme.Surface);
         panel.Add(header);
         ui.Update();
-        Assert.Equal(1, replacement.ThemeSubscribers);
+        Assert.True(replacement.PresentationSubscribers > 0);
         ui.Dispose();
-        Assert.Equal(0, replacement.ThemeSubscribers);
         Assert.Equal(0, replacement.PresentationSubscribers);
         header.Dispose();
-        Assert.Equal(0, replacement.ThemeSubscribers);
         Assert.Equal(0, replacement.PresentationSubscribers);
     }
 
     private sealed class DynamicMenuModel(IEditorHeaderViewModel source, string? caption = null) : IEditorHeaderViewModel
     {
         private IReadOnlyList<MenuGroup> _groups = source.MenuGroups;
-        private Action? _themeRequested;
         public event PropertyChangedEventHandler? PropertyChanged;
-        public int ThemeSubscribers => _themeRequested?.GetInvocationList().Length ?? 0;
         public int PresentationSubscribers => PropertyChanged?.GetInvocationList().Length ?? 0;
         public IReadOnlyList<MenuGroup> MenuGroups
         {
@@ -1014,22 +1200,22 @@ public sealed class EditorHeaderViewTests
             set { _groups = value; PropertyChanged?.Invoke(this, new(nameof(MenuGroups))); }
         }
         public string Caption => caption ?? source.Caption;
-        public string CaptionDescription => caption ?? source.CaptionDescription;
+        public string? CaptionDescriptionOverride { get; init; }
+        public string CaptionDescription => CaptionDescriptionOverride ?? caption ?? source.CaptionDescription;
         public IUiCommand RunCommand => source.RunCommand;
         public IReadOnlyDictionary<EditorCommand, IUiCommand> RuntimeCommands => source.RuntimeCommands;
         public IReadOnlyDictionary<DocumentCommand, IUiCommand> DocumentCommands => source.DocumentCommands;
         IEditorViewModel IEditorHeaderViewModel.RuntimeModel => source.RuntimeModel;
-        EditorUiAction IEditorHeaderViewModel.Run => source.Run;
+        public EditorUiAction RunAction { get; init; } = source.Run;
+        public EditorUiAction SaveAction { get; init; } = source.Save;
+        EditorUiAction IEditorHeaderViewModel.Run => RunAction;
         EditorUiAction IEditorHeaderViewModel.Pause => source.Pause;
         EditorUiAction IEditorHeaderViewModel.Stop => source.Stop;
         EditorUiAction IEditorHeaderViewModel.Open => source.Open;
-        EditorUiAction IEditorHeaderViewModel.Save => source.Save;
+        EditorUiAction IEditorHeaderViewModel.Save => SaveAction;
         EditorUiAction IEditorHeaderViewModel.Undo => source.Undo;
         EditorUiAction IEditorHeaderViewModel.Redo => source.Redo;
-        event Action? IEditorHeaderViewModel.ThemeToggleRequested
-        { add => _themeRequested += value; remove => _themeRequested -= value; }
-        public void RequestTheme() => _themeRequested?.Invoke();
-        bool IEditorHeaderViewModel.TryExecuteShortcut(UiInput input) => source.TryExecuteShortcut(input);
+        bool IEditorHeaderViewModel.TryCancel() => source.TryCancel();
         bool IEditorHeaderViewModel.DispatchDocumentShortcut(DocumentCommand command) => source.DispatchDocumentShortcut(command);
         public IUiCommand ApplyCommand { get; init; } = source.ApplyCommand;
         public void Dispose() { }
@@ -1070,8 +1256,10 @@ internal sealed class HeaderFixture : IDisposable
             Model.Refresh(new(SessionState.Stopped), EditorWorkspaceTests.Status(GameEditorOperation.Idle, false));
             Model.Select(DocumentData.Child.Value.ToString());
         }
-        Header = CreateHeader(Model, Documents, Transform, new(Overlays, "TrueMoon Aether Editor · room Мир 🛰️", () => CloseRequests++));
-        Frame = WindowFrame.CreateDefault("Editor", Overlays); Frame.DefaultTitleBar!.SetHeader(Header);
+        Frame = WindowFrame.CreateDefault("Editor", Overlays);
+        var title = Frame.DefaultTitleBar!;
+        Header = CreateHeader(Model, Documents, Transform, new(title, "TrueMoon Aether Editor · room Мир 🛰️", () => CloseRequests++));
+        title.SetHeader(Header);
     }
     internal static EditorHeaderView CreateHeader(IEditorViewModel runtime, IEditorDocumentViewModel documents,
         IEditorInspectorViewModel inspector, EditorHeaderArguments arguments, IViewStyle<EditorHeaderView>? style = null)

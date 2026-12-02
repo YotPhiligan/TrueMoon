@@ -1,5 +1,6 @@
 using TrueMoon.Argentis.Input;
 using TrueMoon.Argentis.Layout;
+using TrueMoon.Argentis.Menus;
 using TrueMoon.Argentis.Painting;
 using TrueMoon.Argentis.Styling;
 
@@ -18,7 +19,7 @@ public sealed class WindowTitleBar : ElementList, IUiFrameParticipant, IUiInputO
     /// <summary>Current reveal progress of the title bar backdrop.</summary>
     public float OverlayReveal => _overlay.Value;
     private bool OverlayActive => OverlayContent && (_pointerInside || _state.Active &&
-        (FocusWithin(this) || HeaderContent is IWindowHeaderActivity { KeepsTitleBarActive: true }));
+        (InteractionWithin(this) || HeaderContent is IWindowHeaderActivity { KeepsTitleBarActive: true }));
     /// <inheritdoc />
     public bool NeedsFrame => OverlayContent && (_overlay.IsRunning || OverlayActive != _overlayTarget);
     private string _title;
@@ -122,7 +123,8 @@ public sealed class WindowTitleBar : ElementList, IUiFrameParticipant, IUiInputO
         }
         else _overlay.AdvanceFrame(elapsed);
     }
-    private static bool FocusWithin(Element element) => element.IsFocused || element.Children.Any(FocusWithin);
+    private static bool InteractionWithin(Element element) => element.IsVisible && element.IsEnabled &&
+        (element.IsFocused || element is MenuBar { KeepsTitleBarActive: true } || element.Children.Any(InteractionWithin));
     private void Attachment()
     {
         if (IsAttached) return;

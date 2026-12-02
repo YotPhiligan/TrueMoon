@@ -15,23 +15,21 @@ public interface IEditorStatusBarView : IView<IEditorStatusBarViewModel>
 }
 
 
-/// <summary>Borrowed same-window overlay host for a parent-owned status view.</summary>
-public sealed record EditorStatusBarArguments(OverlayHost Overlays);
-
-/// <summary>Compact retained status segments. Borrows presentation, style, factory and overlay host.</summary>
+/// <summary>Compact retained status segments that open popups in the attached tree.</summary>
 public sealed class EditorStatusBarView : View<IEditorStatusBarViewModel>, IEditorStatusBarView, IUiInputObserver, IUiFrameParticipant
 {
     Text IEditorStatusBarView.Summary => this.SummaryButton;
 
-    private readonly OverlayHost _overlays;
     private readonly IFactory<IEditorStatusPopupView, EditorStatusPopupArguments> _popups;
+    private IOverlayHost? _popupHost;
     private (Element Popup, Element Trigger)? _pendingOverflow;
     /// <inheritdoc />
-    public bool NeedsFrame => IsAttached && (_pendingOverflow != null || this.Bar.KeepBackdropVisible != KeepsBackdropVisible);
-    private bool OwnsPopup => _overlays.PopupOwner is { } owner &&
+    public bool NeedsFrame => IsAttached && (_pendingOverflow != null || _popupHost != ActivePopupHost ||
+        this.Bar.KeepBackdropVisible != KeepsBackdropVisible);
+    private IOverlayHost? ActivePopupHost => _popupHost?.PopupOwner is { } owner &&
         (ReferenceEquals(owner, this.SummaryButton) || ReferenceEquals(owner, this.PreviewButton) ||
-         ReferenceEquals(owner, this.SourceButton) || ReferenceEquals(owner, this.DetailsButton));
-    private bool KeepsBackdropVisible => OwnsPopup || DataContext is { } model &&
+         ReferenceEquals(owner, this.SourceButton) || ReferenceEquals(owner, this.DetailsButton)) ? _popupHost : null;
+    private bool KeepsBackdropVisible => ActivePopupHost != null || DataContext is { } model &&
         (model.HasError || model.Kind is EditorStatusKind.Busy or EditorStatusKind.Error or EditorStatusKind.Waiting ||
         model.HasSource && model.SourceKind is EditorStatusKind.Busy or EditorStatusKind.Waiting);
     /// <inheritdoc />
@@ -41,23 +39,23 @@ public sealed class EditorStatusBarView : View<IEditorStatusBarViewModel>, IEdit
     {
         var pending = _pendingOverflow;
         _pendingOverflow = null;
-        if (pending is { } overflow && this.Bar.OverflowedItems.Contains(overflow.Trigger))
+        if (pending is { } overflow && _popupHost is { } host && this.Bar.OverflowedItems.Contains(overflow.Trigger))
         {
-            if (ReferenceEquals(_overlays.Popup, overflow.Popup) && ReferenceEquals(_overlays.PopupOwner, overflow.Trigger))
-                _overlays.Close(false);
+            if (ReferenceEquals(host.Popup, overflow.Popup) && ReferenceEquals(host.PopupOwner, overflow.Trigger))
+                host.Close(false);
             // The root overlay may already have dismissed the hidden trigger this frame.
-            if (overflow.Popup.IsDisposed && _overlays.PopupOwner == null && context.FocusedElement == null)
+            if (overflow.Popup.IsDisposed && host.PopupOwner == null && context.FocusedElement == null)
                 context.TryFocus(this.DetailsButton);
         }
-        this.Bar.KeepBackdropVisible = KeepsBackdropVisible;
+        _popupHost = ActivePopupHost;
+        UpdateBackdrop();
     }
     /// <summary>Creates a parent-owned view on its UI owner thread.</summary>
     public EditorStatusBarView(IEditorStatusBarViewModel model, IViewStyle<EditorStatusBarView> style,
-        IFactory<IEditorStatusPopupView, EditorStatusPopupArguments> popups, EditorStatusBarArguments arguments)
+        IFactory<IEditorStatusPopupView, EditorStatusPopupArguments> popups)
     {
         ArgumentNullException.ThrowIfNull(model); ArgumentNullException.ThrowIfNull(style); ArgumentNullException.ThrowIfNull(popups);
-        ArgumentNullException.ThrowIfNull(arguments); ArgumentNullException.ThrowIfNull(arguments.Overlays);
-        _overlays = arguments.Overlays; _popups = popups;
+        _popups = popups;
         Content(model, ui =>
         {
             var summary = ui.Create<SegmentButton, (UiSymbol Symbol, string Name)>((UiSymbol.Check, "Состояние редактора · открыть сведения"))
@@ -101,11 +99,16 @@ public sealed class EditorStatusBarView : View<IEditorStatusBarViewModel>, IEdit
         var source = this.SourceButton;
         void OverflowChanged()
         {
-            if (_overlays.Popup is { } popup && _overlays.PopupOwner is { } owner &&
+            if (_popupHost is { Popup: { } popup, PopupOwner: { } owner } &&
                 (ReferenceEquals(owner, preview) || ReferenceEquals(owner, source)) && bar.OverflowedItems.Contains(owner))
                 _pendingOverflow = (popup, owner);
         }
-        void Attachment() { if (!IsAttached) _pendingOverflow = null; }
+        void Attachment()
+        {
+            if (IsAttached) return;
+            _pendingOverflow = null;
+            _popupHost = null;
+        }
         bar.OverflowChanged += OverflowChanged;
         AttachmentChanged += Attachment;
         Own(new DisposableAction(() =>
@@ -125,14 +128,21 @@ public sealed class EditorStatusBarView : View<IEditorStatusBarViewModel>, IEdit
     private void SynchronizeContext()
     {
         IsEnabled = DataContext != null;
-        if (OwnsPopup && _overlays.Popup is IEditorStatusPopupView popup)
+        if (ActivePopupHost?.Popup is IEditorStatusPopupView popup)
             popup.DataContext = DataContext;
         UpdateBackdrop();
     }
 
     private void Open(IInputContext context, Element trigger, bool preview)
     {
-        if (ReferenceEquals(_overlays.PopupOwner, trigger)) { _overlays.Close(); this.Bar.KeepBackdropVisible = KeepsBackdropVisible; return; }
+        if (OverlayHost.FindFor(trigger) is not { } host) return;
+        if (ReferenceEquals(host.PopupOwner, trigger))
+        {
+            host.Close();
+            _popupHost = null;
+            UpdateBackdrop();
+            return;
+        }
         if (DataContext == null) return;
         var contract = _popups.Create(new(preview));
         if (contract is not View popup) throw new InvalidOperationException("Status popup factory must return a View.");
@@ -140,9 +150,10 @@ public sealed class EditorStatusBarView : View<IEditorStatusBarViewModel>, IEdit
         try
         {
             contract.DataContext = DataContext;
-            _overlays.Open(trigger, popup, anchor, context, trigger);
+            host.Open(trigger, popup, anchor, context, trigger);
+            _popupHost = host;
             contract.FocusFirst(context);
-            this.Bar.KeepBackdropVisible = KeepsBackdropVisible;
+            UpdateBackdrop();
         }
         catch (Exception original)
         {
@@ -155,10 +166,10 @@ public sealed class EditorStatusBarView : View<IEditorStatusBarViewModel>, IEdit
     /// <inheritdoc />
     public bool PreviewInput(UiInput input, IInputContext context)
     {
-        if (!OwnsPopup || _overlays.PopupOwner is not { } owner) return false;
-        if (input.Kind == InputKind.KeyDown && input.Key == UiKey.Tab) _overlays.Close();
+        if (ActivePopupHost is not { PopupOwner: { } owner } host) return false;
+        if (input.Kind == InputKind.KeyDown && input.Key == UiKey.Tab) host.Close();
         else if (input.Kind == InputKind.PointerDown && Bounds.Contains(input.X, input.Y) && !owner.Bounds.Contains(input.X, input.Y))
-            _overlays.Close(false);
+            host.Close(false);
         return false;
     }
 

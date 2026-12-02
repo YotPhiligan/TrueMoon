@@ -14,6 +14,7 @@ internal static partial class StockPresenters
         entries.Add(typeof(Text), ElementPresentation.Create<Text>(new Factory<IElementPresenter<Text>>(static () => new TextPresenter())));
         entries.Add(typeof(Button), ElementPresentation.Create<Button>(new Factory<IElementPresenter<Button>>(static () => new ButtonPresenter())));
         entries.Add(typeof(CheckBox), ElementPresentation.Create<CheckBox>(DrawCheckBox));
+        entries.Add(typeof(Icon), ElementPresentation.Create<Icon>(DrawIcon));
         entries.Add(typeof(IconButton), ElementPresentation.Create<IconButton, IconButtonPaintState>(IconButtonPaintState.From, StockIconFactory));
         entries.Add(typeof(Image), ElementPresentation.Create<Image>(static (image, context) =>
         {
@@ -24,6 +25,14 @@ internal static partial class StockPresenters
             context.Fill(rectangle.Bounds, rectangle.Foreground)));
         entries.Add(typeof(Slider), ElementPresentation.Create<Slider>(DrawSlider));
         entries.Add(typeof(StatusBar), ElementPresentation.Create<StatusBar>(DrawStatusBar));
+    }
+
+    private static void DrawIcon(Icon icon, IDrawingContext context)
+    {
+        var area = icon.Bounds.Deflate(icon.Padding);
+        var size = Math.Min(icon.IconSize, Math.Min(area.Width, area.Height));
+        var glyph = new Rect(area.X + (area.Width - size) / 2, area.Y + (area.Height - size) / 2, size, size);
+        UiSymbols.Draw(context, icon.Symbol, glyph, icon.Foreground);
     }
 
     private static void DrawCheckBox(CheckBox checkBox, IDrawingContext context)

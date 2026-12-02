@@ -1,5 +1,90 @@
 # Alloy / Argentis: история работ и проверок
 
+<a id="uia6-delivery-1-2612-2-18"></a>
+## UIA6. Проверка перед публикацией изменений — 02.12.2026
+
+На `1.2612.2.18-alpha` последовательно прошли полные наборы Release на `net11.0`: 1429 тестов Alloy, 247 Hosting и 1755 Editor. В набор Editor входят [проверки семантического ввода в меню заголовка](../engine/HISTORY.md#editor-semantic-header-menu) и [проверка сохранения после замены модели](../engine/HISTORY.md#editor-semantic-header-save).
+
+Отчёты `alloy-release.trx`, `hosting-release.trx` и `editor-release.trx` сохранены в `TestResults/UIA6-Delivery-1.2612.2.18/`.
+
+<a id="uia6-window-refresh-queue"></a>
+## UIA6. Очередь обновлений окна Argentis — 02.12.2026
+
+На `1.2612.2.14-alpha` `CreateRefreshQueue` создаёт заимствующую элемент окна очередь `IUiRefreshQueue`. Она принимает запросы с любого потока и держит последнее ожидающее действие. При повторном подключении использует новый диспетчер, при освобождении удаляет подписку и отбрасывает работу.
+
+Фабрика заголовка Aether получает элемент окна и передаёт модели `Post` от Argentis. Штатный хост передаёт строку заголовка, которая остаётся в дереве при снятии View. Тесты подтвердили обновление `Caption` и доступности сохранения без View, сохранение ожидающего обновления через detach/attach, сохранение контролов после возврата заголовка, снятие подписок модели и очистку очереди при отказе фабрики. Тесты Alloy подтвердили одну запись в очередь ёмкостью один, доставку последнего действия в новую сессию и освобождение подписки очереди при живом элементе.
+
+В Release прошли 1429 тестов Alloy, 247 Hosting и 1752 Editor. Проект `ManualTests/AlloyVulkanTest` собран в Release. Отчёты `alloy-release.trx`, `hosting-release.trx`, `editor-release.trx` и лог сборки сохранены в `TestResults/UIA6-WindowRefreshQueue-1.2612.2.14/`.
+
+<a id="uia6-contextual-overlay-host"></a>
+## UIA6. Контекстный overlay-хост меню — 02.12.2026
+
+На `1.2612.2.13-alpha` `ui.MenuBar().BindGroups(...)` строит группы до первого обновления, а Argentis при подключении выбирает ближайший `OverlayHost`. Для заголовка рамки доступен хост на пути единственного содержимого `WindowFrame.Content`. При отсоединении меню снимает подписку и скрывает старый popup, который освобождается при ближайшем проходе хоста. Явная перегрузка `MenuBar(overlays, groups)` осталась доступна. Подключённый специализированный контрол может получить заимствованный `IOverlayHost` через `OverlayHost.FindFor(owner)`.
+
+`ContextualMenuFindsNearestOverlayAgainAfterMovingAndAllowsExplicitOverride` проверил два вложенных слоя, повторное подключение в той же сессии, освобождение предыдущего popup, ручной выбор внешнего слоя и возврат фокуса. `HostedMenuBindsGroupsAndFindsTheOverlayThroughWindowContent` открыл меню из заголовка до первого `Update` и подтвердил закрытие по Escape. В Aether штатная фабрика окна включает контекстный режим заголовка, а существующий overlay остаётся источником диспетчера уведомлений модели. Тесты редактора покрыли два независимых окна, использование слоя из содержимого окна и сочетания сохранения.
+
+Промежуточные прогоны выявили сворачивание при закрытии соседнего popup и отсутствие начальных групп до первого обновления. Подписку перевели на срок подключения меню, а начальный снимок применили при сборке. Итоговый Release прошёл на 1427 тестах Alloy, 247 тестах Hosting и 1752 тестах Editor. Отчёты `alloy-verified.trx`, `hosting-verified.trx` и `editor-verified.trx` сохранены в `TestResults/UIA6-ContextualOverlayHost-1.2612.2.13/`.
+
+<a id="uia6-window-input-menus"></a>
+## UIA6. Закрытие меню при оконной команде — 02.12.2026
+
+На `1.2612.2.12-alpha` перегрузка `OnWindowInput` принимает предварительный обработчик и селектор отложенного действия `afterClosingMenus`. Рантайм закрывает открытые и сворачивает раскрытые меню текущей сессии перед действием. Popup восстанавливает фокус по своим правилам. Фокус с заголовка раскрытого меню без popup возвращается на кнопку «Меню».
+
+`WindowInputDismissesMenusBeforeTheSelectedActionInThatWindowOnly` проверил порядок закрытия, обработанный preview, отсутствие совпадения и изоляцию двух сессий. В Aether оконный `Ctrl+S` срабатывает один раз без фокуса, после закрытия popup и после сворачивания меню, раскрытого через F10. Сохранение из диалога и ввод при переименовании прошли в полном наборе.
+
+В Release прошли 120 целевых тестов Alloy, все 1426 тестов Alloy и все 1752 теста редактора. Отчёты `alloy-focused.trx`, `alloy-release.trx` и `editor-release.trx` сохранены в `TestResults/UIA6-WindowInputMenus-1.2612.2.12/`.
+
+<a id="uia6-standard-text-caption"></a>
+## UIA6. Многоточие и вертикальное центрирование Text — 02.12.2026
+
+На `1.2612.2.10-alpha` однострочный `Text` сокращает отображаемое значение через `Ellipsis()` и центрирует строку через `CenterTextVertically()`. Центр вычисляется по замеру `Hg` в текущем шрифте. Aether использует штатный презентер и сохраняет тип части `Caption` как `Text`, полный текст, подсказку и доступное имя.
+
+`SingleLineEllipsisAndVerticalCenteringUsePaddedBoundsIndependently` проверил четыре комбинации настроек. Тесты `CaptionEllipsis` проверили ширины 6, 7, 21 и 28, целостность суррогатной пары, полный текст подсказки и положение базовой линии при смене строки. В Release прошли 80 тестов заголовка, 1425 тестов Alloy и 1751 тест редактора. В первом полном прогоне редактора упал `ProjectStartup_CopiesOptionsAndUsesSharedDocumentSaveAndClosePolicy` на проверке состояния документа перед сохранением. Оба варианта прошли при отдельном повторе, затем прошёл полный повтор. Отчёты `header.trx`, `alloy.trx`, `startup-retry.trx` и `editor-final.trx` лежат в `TestResults/UIA6-StandardTextCaption-1.2612.2.10/`.
+
+<a id="uia6-passive-icon"></a>
+## UIA6. Пассивный контрол Icon — 02.12.2026
+
+На `1.2612.2.9-alpha` `ui.Icon(UiSymbol)` создаёт пассивный контрол через фабрику сессии. Штатный презентер вписывает и центрирует знак в доступной области. Aether использует его для знака TrueMoon вместо специализированного элемента и презентера. Публичный тип части `BrandIcon` остаётся `Element`.
+
+`PassiveIconUsesStockGlyphAndLeavesItsOuterAreaTransparent` проверил растровый результат Skia и прохождение ввода. `BrandIcon_PrecedesMenuAndKeepsCaptionRegionAcrossThemes` проверил область 28×32, знак размером 20, доступное имя и нативную роль Caption при смене темы. В Release прошли 79 тестов заголовка и 1421 тест Alloy. Отчёты `header.trx` и `alloy-final.trx` лежат в `TestResults/UIA6-PassiveIcon-1.2612.2.9/`.
+
+<a id="uia6-gestures"></a>
+## UIA6. Общие сочетания клавиш Argentis — 02.12.2026
+
+На `1.2612.2.7-alpha` `Gestures` предоставляет стандартные значения `UiKeyGesture` для истории, буфера обмена, выделения и сохранения. `TextBox`, `RichTextEditor` и заголовок Aether используют эти значения. Применение черновика и закрытие документа остаются в `EditorGestures`.
+
+`UndoAndRedoAliasesUseLocalEditorHistory` подтвердил в обоих текстовых редакторах Ctrl+Z и все варианты Redo — Ctrl+Y, Ctrl+Shift+Y и Ctrl+Shift+Z. `ClipboardGesturesAcceptAdditionalShiftInBothEditors` подтвердил выделение, копирование, вырезание и вставку с дополнительным Shift. Сочетания проверены через маршрутизацию ввода в сессии Skia. В Aether прошли проверки истории заголовка, оконного сохранения и применения черновика. Полные прогоны Release прошли для Alloy (1420) и редактора (1749). Отчёты `alloy-final.trx` и `editor.trx` лежат в `TestResults/UIA6-Gestures-1.2612.2.7/`.
+
+<a id="uia6-title-bar-activity"></a>
+## UIA6. Активность оконного заголовка от меню — 02.12.2026
+
+На `1.2612.2.6-alpha` меню объявляет `WithTitleBarActivity()`. `WindowTitleBar` учитывает раскрытое меню или его открытый popup вместе с фокусом и указателем. Из заголовка Aether удалена ручная реализация `KeepsTitleBarActive`.
+
+`FluentMenuControlsOverlayTitleActivityWhilePopupHasFocus` проверил раскрытие с декларацией, исходное поведение меню без декларации и отсутствие ожидающих кадров после закрытия и перевода фокуса в рабочую область. `FileMenuKeepsFrostedHeaderActiveUntilItClosesAndFocusLeaves` проверил тот же цикл в Aether, открытие запроса файла и сохранение геометрии рабочей области. В Release прошли 1416 тестов Alloy и 1749 тестов редактора. Отчёты `alloy.trx` и `editor.trx` лежат в `TestResults/UIA6-TitleBarActivity-1.2612.2.6/`.
+
+<a id="uia6-header-bindings"></a>
+## UIA6. Fluent-привязки заголовка — 02.12.2026
+
+На `1.2612.2.4-alpha` односторонний Fluent `Bind` принимает явный `fallback` для присоединённого контрола с пустым `DataContext`. Заголовок использует эту возможность для текста, доступных имён и подсказок. Иконки и команды привязаны к действиям текущей модели.
+
+`FluentBindingAppliesExplicitFallbackOnNullAndFencesQueuedUpdates` проверил исходный пустой контекст, подстановку строки и явного null, отключение старого источника и отбрасывание его ожидающего уведомления. `ReplacingDataContextSwitchesMenuCommandsAndShortcutsAndReleasesSubscriptions` проверил замену иконки, текста, доступных имён и подсказок на тех же контролах, очистку при пустом контексте и освобождение подписок. В Release прошли 77 тестов заголовка и 1414 тестов Alloy. Отчёты `header.trx` и `alloy.trx` лежат в `TestResults/UIA6-HeaderBindings-1.2612.2.4/`.
+
+<a id="uia6-fluent-input"></a>
+## UIA6. Декларации оконного и локального ввода — 02.12.2026
+
+На `1.2612.2.2-alpha` `OnWindowInput` подключает обработчик к фазе предварительного ввода сессии, в том числе без фокуса. `OnInput` подключает обработчик к обычному маршруту после штатного обработчика контрола. Типизированные обработчики читают актуальный `DataContext` при каждом событии.
+
+`FluentInputUsesCurrentContextAndOnlyRoutesWithinItsAttachedWindow` проверил две сессии, смену контекста, обработку текста полем и отсоединение с повторным присоединением. `WindowInputCannotConsumeFocusLossOrModalEscape` проверил приоритет отмены диалога и очистку фокуса. В Aether `WindowSaveShortcutWritesOnceWithoutFocusOrWithAnOpenHeaderMenu` проверил одну запись и закрытие меню, а `InlineNameDraft_ConsumesGlobalDocumentAndHistoryShortcutsUntilCommitted` — черновик, фокус и сохранение после переименования. Проверка подстановки панели документов в Cobalt и Microsoft DI теперь посылает ввод через сессию.
+
+В Release прошли 1413 тестов Alloy и 1747 тестов редактора. Отчёты `alloy.trx` и `editor-final.trx` лежат в `TestResults/UIA6-InputRouting-1.2612.2.2/`.
+
+<a id="uia6-menu-theme"></a>
+## UIA6. Штатное действие меню для переключения темы — 02.12.2026
+
+На `1.2612.2.1-alpha` пункт `MenuAction.ToggleTheme` использует менеджер тем сессии, в которой открыто меню. При активации меню закрывается, фокус возвращается, затем менеджер применяет палитру. Из заголовка Aether удалена ручная подписка на запрос модели.
+
+В `SharedThemeActionSwitchesOnlyTheWindowWhoseMenuWasActivated` два заголовка использовали общую модель. Клик в первом окне изменил только его тему, а второе сохранило открытое меню, фокус и прежнюю палитру. Enter во втором окне переключил его тему. Вызов команды удалённой строки не изменил тему. В Release прошли 69 тестов заголовка и 1411 тестов Alloy. Отчёты `header.trx` и `alloy.trx` сохранены в `TestResults/UIA6-MenuTheme-1.2612.2.1/`.
+
 <a id="uia6-deferred-focus"></a>
 ## UIA6. Фокус на поле после раскладки — 01.12.2026
 

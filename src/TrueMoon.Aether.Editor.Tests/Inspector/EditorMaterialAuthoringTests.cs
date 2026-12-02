@@ -15,7 +15,6 @@ using TrueMoon.Alloy.Runtime.Semantics;
 using TrueMoon.Argentis;
 using TrueMoon.Argentis.Editors;
 using TrueMoon.Argentis.Input;
-using TrueMoon.Argentis.Layout;
 using Xunit;
 
 namespace TrueMoon.Aether.Editor.Tests.Inspector;
@@ -423,6 +422,7 @@ public sealed class EditorMaterialAuthoringTests
         private readonly EditorPreview _preview;
         private readonly EditorInspectorViewModel _model;
         private readonly EditorInspectorView _view;
+        private readonly SemanticUiInput _input;
         private string? _selection;
         public UiSession Ui { get; }
         public IEditorMaterialsModel Materials => _model.Materials;
@@ -434,6 +434,7 @@ public sealed class EditorMaterialAuthoringTests
             _model = new(owner.Commands, _preview);
             _view = new(_model, new EditorInspectorViewStyle());
             Ui = InspectorFixture.Ui(_view, width: 540, height: 650);
+            _input = new(Ui);
             Refresh(selected);
         }
 
@@ -441,12 +442,12 @@ public sealed class EditorMaterialAuthoringTests
         {
             _selection = selected;
             _model.Refresh(selected);
-            Drain();
+            _input.Drain();
         }
 
         public void Complete() { _owner.Complete(); Refresh(_selection); }
         public T Control<T>(string id) where T : Element => Assert.IsType<T>(Assert.Single(DocumentUiFixture.Tree(_view), element => element.SemanticId == id));
-        public UiSemanticTargetStatus Target(string id) => Ui.FindSemanticTarget(Ui.CaptureSemantics(), id).Status;
+        public UiSemanticTargetStatus Target(string id) => _input.Target(id);
 
         public void ReplaceText(string id, string value)
         {
@@ -455,39 +456,10 @@ public sealed class EditorMaterialAuthoringTests
             Send(id, new(InputKind.Text, Text: value));
         }
 
-        public void Click(string id)
-        {
-            var element = Assert.Single(DocumentUiFixture.Tree(_view), candidate => candidate.SemanticId == id);
-            for (var parent = element.Parent; parent != null; parent = parent.Parent)
-            {
-                if (parent is not ScrollViewer scroll) continue;
-                scroll.BringIntoView(element.Bounds);
-                Drain();
-            }
-            var snapshot = Ui.CaptureSemantics();
-            var target = Ui.FindSemanticTarget(snapshot, id);
-            Assert.Equal(UiSemanticTargetStatus.Ready, target.Status);
-            var rect = target.Node!.VisibleBounds;
-            Assert.True(rect.Width > 0 && rect.Height > 0, $"{id} has no visible bounds.");
-            var x = rect.X + rect.Width / 2;
-            var y = rect.Y + rect.Height / 2;
-            Send(id, new(InputKind.PointerDown, x, y));
-            Send(id, new(InputKind.PointerUp, x, y), handled: element is Button or RichTextEditor);
-        }
+        public void Click(string id) => _input.Click(id);
 
-        public void Send(string id, UiInput input, bool intercepted = false, bool handled = true)
-        {
-            var result = Ui.HandleSemanticInput(Ui.CaptureSemantics(), id, input);
-            Assert.Equal(intercepted ? UiSemanticTargetStatus.Intercepted : UiSemanticTargetStatus.Routed, result.Status);
-            Assert.Equal(intercepted ? "editor.inspector" : id, result.HitTargetId);
-            Assert.Equal(handled, result.Input.Handled);
-            Drain();
-        }
-
-        private void Drain()
-        {
-            for (var i = 0; i < 5 && Ui.NeedsUpdate; i++) Ui.Update();
-        }
+        public void Send(string id, UiInput input, bool intercepted = false, bool handled = true) =>
+            _input.Send(id, input, interceptedBy: intercepted ? "editor.inspector" : null, handled: handled);
 
         public void Dispose() { Ui.Dispose(); _model.Dispose(); _preview.Dispose(); }
     }

@@ -1,5 +1,7 @@
+using TrueMoon.Argentis.Bindings;
 using TrueMoon.Argentis.Input;
 using TrueMoon.Argentis.Layout;
+using TrueMoon.Argentis.Menus;
 using TrueMoon.Argentis.Painting;
 using TrueMoon.Argentis.Views;
 using TrueMoon.Argentis.Windows;
@@ -13,6 +15,40 @@ namespace TrueMoon.Alloy.Hosting.Tests;
 
 public sealed class HostedUiSessionFactoryTests
 {
+    [Fact]
+    public void HostedMenuBindsGroupsAndFindsTheOverlayThroughWindowContent()
+    {
+        var backend = new Backend();
+        using var app = BuildApp(backend);
+        var factory = Required<IFactory<IUiSession, UiSessionCreation>>(app);
+        var window = new Window();
+        window.Content(ui => ui.OverlayHost(ui.Text("Content").Element).Named("Overlays").Element);
+        var header = new ContextualMenuView();
+        header.Content(new MenuModel([new("file", "File",
+            [new("save", "Save", new DelegateUiCommand(static () => { }))])]),
+            ui => ui.MenuBar().BindGroups(static data => data.Groups).Named("Menu").Element);
+        var frame = WindowFrame.CreateDefault("Window", window);
+        frame.DefaultTitleBar!.SetHeader(header);
+        using var session = factory.Create(new(frame, new Target(), new(400, 240)));
+        var menu = header.GetRequiredPart<MenuBar>("Menu");
+        var overlays = window.GetRequiredPart<OverlayHost>("Overlays");
+
+        Assert.Same(overlays, OverlayHost.FindFor(menu));
+        menu.OpenGroup("file", session);
+        session.Update();
+        Assert.Same(menu, overlays.PopupOwner);
+        Assert.Equal("save", Assert.IsType<MenuItem>(session.FocusedElement).ActionId);
+        Assert.True(session.HandleInput(new(InputKind.KeyDown, Key: UiKey.Escape)).Handled);
+        Assert.Null(overlays.Popup);
+        Assert.Same(menu.MoreButton, session.FocusedElement);
+    }
+
+    private sealed class ContextualMenuView : View<MenuModel>;
+    private sealed class MenuModel(IReadOnlyList<MenuGroup> groups) : ViewModel
+    {
+        internal IReadOnlyList<MenuGroup> Groups => groups;
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

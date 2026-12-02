@@ -1,31 +1,28 @@
 using TrueMoon.Argentis.Input;
 using TrueMoon.Argentis.Layout;
-using TrueMoon.Argentis.Menus;
 using TrueMoon.Argentis.Painting;
 using TrueMoon.Argentis.Styling;
 using TrueMoon.Argentis.Views;
 using TrueMoon.Argentis.Windows;
 using TrueMoon.Aether.Editor.UI.Documents;
 using TrueMoon.Argentis;
-using System.Collections.ObjectModel;
+using System.Linq.Expressions;
 
 namespace TrueMoon.Aether.Editor.UI;
 
 /// <summary>Contract for the editor header view.</summary>
-public interface IEditorHeaderView : IView<IEditorHeaderViewModel>
-{
-    bool DispatchDocumentShortcut(DocumentCommand command);
-    void CloseMenu();
-}
+public interface IEditorHeaderView : IView<IEditorHeaderViewModel>;
 
 
-/// <summary>Window-owned creation arguments; services are borrowed from the App graph.</summary>
-public sealed record EditorHeaderArguments(OverlayHost Overlays, string Title, Action RequestClose);
+/// <summary>Creates a header bound to the window element's UI thread and close action.</summary>
+/// <param name="Window">Borrowed attachment owner that stays in the window when the header is removed.</param>
+/// <param name="Title">Base caption of the window.</param>
+/// <param name="RequestClose">Window action to request close.</param>
+public sealed record EditorHeaderArguments(Element Window, string Title, Action RequestClose);
 
 /// <summary>Retained compact title content, borrowing presentation models and owning controls/subscriptions.</summary>
-public sealed class EditorHeaderView : View<IEditorHeaderViewModel>, IEditorHeaderView, IWindowHeaderActivity
+public sealed class EditorHeaderView : View<IEditorHeaderViewModel>, IEditorHeaderView
 {
-    private static readonly IUiCommand InactiveCommand = new DelegateUiCommand(static () => { }, static () => false);
     /// <summary>Smallest laid-out header that shows the file group beside the caption; a narrower header keeps those commands in the menu.</summary>
     private const float WideHeaderWidth = 368;
     /// <summary>Height of the caption band this header fills, matching the title bar that hosts it.</summary>
@@ -39,26 +36,25 @@ public sealed class EditorHeaderView : View<IEditorHeaderViewModel>, IEditorHead
     /// <summary>Room the caption keeps on each side, so a revealed menu never touches its text.</summary>
     private const float CaptionGap = 10;
     private const float BrandWidth = 28;
+    private const float BrandHeight = 32;
 
-    /// <summary>Gets the command shared by the Run icon and simulation menu.</summary>
-    public IUiCommand RunCommand => DataContext?.RunCommand ?? InactiveCommand;
-    /// <summary>Gets shared runtime commands by existing action identity.</summary>
-    public IReadOnlyDictionary<EditorCommand, IUiCommand> RuntimeCommands =>
-        DataContext?.RuntimeCommands ?? ReadOnlyDictionary<EditorCommand, IUiCommand>.Empty;
-    /// <summary>Gets shared document commands by existing action identity.</summary>
-    public IReadOnlyDictionary<DocumentCommand, IUiCommand> DocumentCommands =>
-        DataContext?.DocumentCommands ?? ReadOnlyDictionary<DocumentCommand, IUiCommand>.Empty;
-    /// <inheritdoc />
-    public bool KeepsTitleBarActive => IsAttached && (this.Menu.IsExpanded || this.Menu.IsMenuOpen);
-
-    /// <summary>Composes a header with a borrowed model and overlay host from the same window.</summary>
-    public EditorHeaderView(IEditorHeaderViewModel model, OverlayHost overlays)
+    /// <summary>Composes a header using the overlay host of its attached window.</summary>
+    public EditorHeaderView(IEditorHeaderViewModel model)
     {
         ArgumentNullException.ThrowIfNull(model);
-        ArgumentNullException.ThrowIfNull(overlays);
         Content(model, ui => ui.Grid()
-            .WithFocusShortcut(new(UiKey.Enter, Control: true), static data => data.ApplyCommand)
-            .WithFocusShortcut(new(UiKey.Enter, Control: true, Shift: true), static data => data.ApplyCommand)
+            .OnInput(static (input, _, data) =>
+            {
+                if (data == null || input.Kind != InputKind.KeyDown) return false;
+                if (input.Key == UiKey.Escape) return data.TryCancel();
+                return EditorDocumentShortcuts.Find(input) is { } command && data.DispatchDocumentShortcut(command);
+            })
+            .WithFocusShortcut(EditorGestures.ApplyDraft, static data => data.ApplyCommand)
+            .WithFocusShortcut(EditorGestures.ApplyDraftWithShift, static data => data.ApplyCommand)
+            .WithFocusShortcut(Gestures.Undo, static data => data.Undo.Command)
+            .WithFocusShortcut(Gestures.Redo, static data => data.Redo.Command)
+            .WithFocusShortcut(Gestures.RedoAlternate, static data => data.Redo.Command)
+            .WithFocusShortcut(EditorGestures.RedoWithShiftY, static data => data.Redo.Command)
             .Configure(grid =>
             {
                 grid.AddRow(GridLength.Auto, minimum: HeaderStripHeight);
@@ -68,18 +64,27 @@ public sealed class EditorHeaderView : View<IEditorHeaderViewModel>, IEditorHead
                 grid.AddColumn(GridLength.Pixel(SimulationWidth));
             })
             .Cell(0, 0, ui.HStack(
-                ui.Create<BrandMark>().Element.Named<Element>("BrandIcon"),
-                ui.MenuBar(overlays, DataContext?.MenuGroups ?? [])
+                ui.Icon(UiSymbol.TrueMoon).Width(BrandWidth).Height(BrandHeight)
+                    .SetValue(Icon.IconSizeProperty, 20f)
+                    .SetValue(UiProperties.AccessibleName, "TrueMoon")
+                    .SetValue(UiProperties.WindowRegion, WindowRegionRole.Caption)
+                    .Configure(static icon => icon.VerticalAlignment = LayoutAlignment.Center)
+                    .Element.Named<Element>("BrandIcon"),
+                ui.MenuBar()
                     .BindGroups(static data => data.MenuGroups)
+                    .WithTitleBarActivity()
                     .Named("Menu").Height(MenuStripHeight)
-                    .Configure(menu =>
+                    .Configure(static menu =>
                     {
+                        menu.MoreButton.SemanticId("editor.header.menu.more");
                         menu.VerticalAlignment = LayoutAlignment.Center;
                         menu.Margin = new Thickness(0, 0, CaptionGap, 0);
                     }),
-                ui.Create<CaptionText, string>(DataContext?.Caption ?? "").Fill()
-                    .Configure(ObserveCaption)
-                    .Element.Named<Text>("Caption")))
+                ui.Text(DataContext?.Caption ?? "").Ellipsis().CenterTextVertically().Fill()
+                    .Bind(Text.ValueProperty, static data => data.Caption, fallback: "")
+                    .Bind(UiProperties.AccessibleName, static data => data.CaptionDescription, fallback: "")
+                    .Bind(UiProperties.Tooltip, static data => data.CaptionDescription, fallback: "")
+                    .Named("Caption")))
             .Cell(0, 1, ui.WhenWidthAtLeast(this, WideHeaderWidth, CreateFileActions, () => this.Menu.MoreButton))
             .Cell(0, 2, ui.HStack(
                 Action(ui, static data => data.Run).Named("RunButton"),
@@ -88,38 +93,18 @@ public sealed class EditorHeaderView : View<IEditorHeaderViewModel>, IEditorHead
             .Element);
     }
 
-    private void ObserveCaption(CaptionText caption)
-    {
-        void Synchronize()
-        {
-            var model = DataContext;
-            caption.Value = model?.Caption ?? "";
-            caption.AccessibleName = model?.CaptionDescription ?? "";
-            caption.Tooltip = caption.AccessibleName;
-        }
-
-        caption.ObservePropertyChanged(this, (_, _) => Synchronize(), Synchronize);
-    }
-
     private static UiControl<IconButton, IEditorHeaderViewModel> Action(IUiBuildContext<IEditorHeaderViewModel> ui,
-        Func<IEditorHeaderViewModel, EditorUiAction> select)
+        Expression<Func<IEditorHeaderViewModel, EditorUiAction>> select)
     {
-        var context = ui.DataContext!;
-        var initial = context.DataContext is { } model ? select(model) : null;
-        var control = ui.IconButton(initial?.Icon ?? UiSymbol.Info, initial?.AccessibleLabel ?? "Действие редактора")
-            .Height(float.NaN).WithRole(EditorHeaderViewStyle.EditorHeaderAction);
-        var button = control.Element;
-        return control.ObservePropertyChanged((_, _) => Synchronize(), Synchronize)
-            .WithCommand(data => select(data).Command);
-
-        void Synchronize()
-        {
-            var action = context.DataContext is { } data ? select(data) : null;
-            if (action != null) button.Symbol = action.Icon;
-            button.AccessibleName = action?.AccessibleLabel ?? "";
-            button.Tooltip = action?.Hint ?? "";
-            button.DisabledTooltip = action is null ? null : $"{button.Tooltip} · сейчас недоступно";
-        }
+        var readAction = select.Compile(preferInterpretation: true);
+        var initial = ui.DataContext?.DataContext is { } model ? readAction(model) : null;
+        return ui.IconButton(initial?.Icon ?? UiSymbol.Info, initial?.AccessibleLabel ?? "Действие редактора")
+            .Height(float.NaN).WithRole(EditorHeaderViewStyle.EditorHeaderAction)
+            .Bind(IconButton.SymbolProperty, select, static action => action.Icon)
+            .Bind(UiProperties.AccessibleName, select, static action => action.AccessibleLabel, fallback: "")
+            .Bind(UiProperties.Tooltip, select, static action => action.Hint, fallback: "")
+            .Bind(UiProperties.DisabledTooltip, select, static action => $"{action.Hint} · сейчас недоступно", fallback: null)
+            .WithCommand(data => readAction(data).Command);
     }
 
     private Element CreateFileActions() =>
@@ -133,71 +118,4 @@ public sealed class EditorHeaderView : View<IEditorHeaderViewModel>, IEditorHead
             .NamedOptional("FileActions")
             .Configure(actions => actions.Margin = new Thickness(CaptionGap, 0, SimulationGap, 0))
             .Element);
-
-    /// <inheritdoc />
-    protected override void OnContentPrepared()
-    {
-        IEditorHeaderViewModel? subscribed = null;
-        Action? handler = null;
-        AttachmentChanged += Reconnect;
-        DataContextChanged += Reconnect;
-        Own(new DisposableAction(() =>
-        {
-            AttachmentChanged -= Reconnect;
-            DataContextChanged -= Reconnect;
-            Disconnect();
-        }));
-
-        void Disconnect()
-        {
-            if (subscribed is { } previous) previous.ThemeToggleRequested -= handler;
-            subscribed = null;
-            handler = null;
-        }
-
-        void Reconnect()
-        {
-            var next = IsAttached ? DataContext : null;
-            if (ReferenceEquals(subscribed, next)) return;
-            Disconnect();
-            if (next == null) return;
-            subscribed = next;
-            handler = () =>
-            {
-                if (ReferenceEquals(DataContext, next)) Themes?.ToggleLightDark();
-            };
-            next.ThemeToggleRequested += handler;
-        }
-    }
-
-    /// <summary>Routes shortcuts after the current focus owner has handled input.</summary>
-    public override bool HandleInput(UiInput input, IInputContext context) => DataContext?.TryExecuteShortcut(input) == true;
-
-    public bool DispatchDocumentShortcut(DocumentCommand command) => DataContext?.DispatchDocumentShortcut(command) == true;
-
-    void IEditorHeaderView.CloseMenu() => this.Menu.CloseMenu();
-
-    internal sealed class BrandMark : Element
-    {
-        public BrandMark() { AccessibleName = "TrueMoon"; WindowRegion = WindowRegionRole.Caption; }
-        protected override Size MeasureCore(Size available, ITextLayoutService text) => new(BrandWidth, 32);
-    }
-
-    internal sealed class CaptionText(string value) : Text(value)
-    {
-        private ITextLayoutService? _text;
-        private string _display = value;
-        private float? _inkCenter;
-        protected override Size MeasureCore(Size available, ITextLayoutService text)
-        {
-            _text = text;
-            // Use a capital and a descender so editing or eliding the caption leaves its baseline stable.
-            var ink = text.MeasureInkBounds("Hg", FontSize, FontFamily, FontWeight, FontItalic);
-            _inkCenter = ink.Y + ink.Height / 2;
-            return base.MeasureCore(available, text);
-        }
-        protected override void ArrangeCore(Rect area) => _display = FitSingleLine(_text, area.Width);
-        internal string DisplayText => _display;
-        internal float InkCenter => _inkCenter ?? FontSize / 2;
-    }
 }

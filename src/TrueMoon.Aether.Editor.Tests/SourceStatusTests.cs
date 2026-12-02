@@ -196,7 +196,7 @@ internal sealed class SourcePresentationFixture : IDisposable
     internal void Bind() => Watch.Bind(SourceWatchFixture.BuildA, SourceWatchFixture.Inputs, Control.Files.Descriptor());
     internal void Until(Func<EditorSourceSnapshot, bool> predicate) => Wait(SourceWatchFixture.Eventually(() => predicate(Watch.Read())));
     internal EditorStatusBarView CreateView() => new(Status, new EditorStatusBarViewStyle(),
-        new Factory<EditorStatusPopupView, EditorStatusPopupArguments>(args => new(Status, new EditorStatusPopupViewStyle(), args)), new(Overlays))
+        new Factory<EditorStatusPopupView, EditorStatusPopupArguments>(args => new(Status, new EditorStatusPopupViewStyle(), args)))
         { VerticalAlignment = LayoutAlignment.End };
     internal static void Wait(Task task) => task.WaitAsync(TimeSpan.FromSeconds(10)).GetAwaiter().GetResult();
     internal static T Wait<T>(Task<T> task) => task.WaitAsync(TimeSpan.FromSeconds(10)).GetAwaiter().GetResult();

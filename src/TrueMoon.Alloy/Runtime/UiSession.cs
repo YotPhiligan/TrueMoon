@@ -24,7 +24,7 @@ public sealed partial class UiSession : IUiSession
     private long _lastTime;
     private bool _participantsDirty = true;
     private IUiFrameParticipant[] _participants = [];
-    private IUiInputObserver[] _inputObservers = [];
+    private Element[] _windowInputOwners = [];
     private const Invalidation Geometry = Invalidation.Layout | Invalidation.Tree;
     private Invalidation _dirty = Invalidation.Tree | Invalidation.Layout | Invalidation.Render;
     private volatile bool _disposed;
@@ -340,7 +340,9 @@ public sealed partial class UiSession : IUiSession
         _dialogs = nodes.Where(element => element.Get(DialogFocus.Property) != null).ToArray();
         _tooltip.Overlays = nodes.OfType<OverlayHost>().ToArray();
         _participants = nodes.OfType<IUiFrameParticipant>().ToArray();
-        _inputObservers = nodes.OfType<IUiInputObserver>().OrderByDescending(p => p.InputPriority).ToArray(); _participantsDirty = false;
+        _windowInputOwners = nodes.Where(element => element is IUiInputObserver || element.Get(InputHandlers.Window) != null)
+            .OrderByDescending(element => (element as IUiInputObserver)?.InputPriority ?? 0).ToArray();
+        _participantsDirty = false;
     }
     private void AdvanceParticipants()
     {
@@ -485,18 +487,24 @@ public sealed partial class UiSession : IUiSession
             _hover = null;
             hovered.IsHovered = false;
         }
-        foreach (var observer in _inputObservers)
-            if (observer is Element element && Eligible(element, forInput: true) && observer.PreviewInput(previewInput, this))
+        foreach (var element in _windowInputOwners)
+        {
+            if (!Eligible(element, forInput: true)) continue;
+            var handledByDeclaration = element.Get(InputHandlers.Window) is { } handler && handler(previewInput, this) &&
+                input.Kind is not (InputKind.FocusLost or InputKind.PointerLeave);
+            if (handledByDeclaration || element is IUiInputObserver observer &&
+                Eligible(element, forInput: true) && observer.PreviewInput(previewInput, this))
             {
                 status = UiSemanticTargetStatus.Intercepted;
                 if (semantic != null) routedId = SemanticIdOf(element);
                 return InputResult(true);
             }
+        }
         if (input.Kind == InputKind.FocusLost) { CancelInput(); return new(false, false, false); }
         if (input.Kind == InputKind.PointerLeave) return InputResult(false);
         if (Viewport.IsEmpty) return new(false, false, _focus != null);
         // A non-consuming preview may have moved or replaced the target.
-        if (semantic == null && _inputObservers.Length != 0) PrepareInputLayout();
+        if (semantic == null && _windowInputOwners.Length != 0) PrepareInputLayout();
         var target = CurrentInputTarget(input, pointer);
         if (semantic is { } guarded)
         {
@@ -530,7 +538,7 @@ public sealed partial class UiSession : IUiSession
         }
         if (input.Kind == InputKind.KeyDown && input.Key == UiKey.Tab)
         {
-            if (_focus != null && _focus.HandleInput(input, this))
+            if (_focus != null && RouteElementInput(_focus, input))
                 return new(true, _capture != null, true);
             return InputResult(MoveTabFocus(Root, input.Shift));
         }
@@ -538,7 +546,7 @@ public sealed partial class UiSession : IUiSession
         try
         {
             for (var node = target; node != null && Eligible(node, forInput: true); node = node.Parent)
-                if (node.HandleInput(input, this)) { handled = true; break; }
+                if (RouteElementInput(node, input)) { handled = true; break; }
         }
         catch (UiClipboardException error) { handled = true; ClipboardFailed?.Invoke(error); }
         if (input.Kind == InputKind.PointerDown && input.Button == 0 && !handled)
@@ -549,6 +557,9 @@ public sealed partial class UiSession : IUiSession
         }
         return InputResult(handled);
     }
+    private bool RouteElementInput(Element element, UiInput input) => element.HandleInput(input, this) ||
+        element.Get(InputHandlers.Routed) is { } handler && Eligible(element, forInput: true) && handler(input, this);
+
     private Element? ExecuteFocusShortcut(Element target, UiKeyGesture gesture)
     {
         var modal = _dialogStack.TryPeek(out var dialog) && dialog.Policy.Cancel != null ? dialog.Container : null;
@@ -644,6 +655,15 @@ public sealed partial class UiSession : IUiSession
         if (!TryFocus(element)) throw new ArgumentException("Element cannot receive focus.", nameof(element));
     }
 
+    void IInputContext.CloseMenus()
+    {
+        VerifyRendering();
+        RefreshParticipants();
+        foreach (var owner in _windowInputOwners)
+            if (owner is MenuBar menu && (menu.IsExpanded || menu.IsMenuOpen) && Eligible(menu))
+                menu.CloseForWindowInput(this);
+    }
+
     /// <inheritdoc />
     public bool TryFocus(Element element)
     {
@@ -706,7 +726,7 @@ public sealed partial class UiSession : IUiSession
         Release(CancelInput); _posted.Close(); Root.Invalidated -= Invalidated;
         Release(Root.Dispose); Release(_presenters.Dispose); Release(Rendering.Dispose);
         _disposed = true; _disposing = false;
-        _participants = []; _inputObservers = []; _tooltip.Overlays = [];
+        _participants = []; _windowInputOwners = []; _tooltip.Overlays = [];
         _dialogs = []; _dialogStack.Clear();
         SetDiagnosticState(_diagnostics);
         var handlers = Disposed; Disposed = null; ClipboardFailed = null; RenderingFailed = null;

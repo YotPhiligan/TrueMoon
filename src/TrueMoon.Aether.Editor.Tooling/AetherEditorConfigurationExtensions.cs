@@ -119,6 +119,8 @@ public static class AetherEditorConfigurationExtensions
             });
             if (!services.Exist<EditorDocumentViewModel>()) services.Singleton<EditorDocumentViewModel>(r =>
                 new(r.Resolve<EditorDocumentCommands>(), r.Resolve<EditorScenePlayback>(), r.Resolve<EditorInspectorViewModel>()));
+            if (!services.Exist<EditorDocumentShortcutService>()) services.Singleton<EditorDocumentShortcutService>(r =>
+                new(r.Resolve<EditorDocumentViewModel>()));
             if (!services.Exist<EditorScenePlayback>()) services.Singleton<EditorScenePlayback>(r =>
             {
                 var engine = r.Resolve<AetherHost>();
@@ -131,10 +133,11 @@ public static class AetherEditorConfigurationExtensions
                     r.Resolve<IViewStyle<EditorDocumentView>>(), compactHeader: true)));
             if (!services.Exist<IViewStyle<EditorView>>()) services.Singleton<IViewStyle<EditorView>>(_ => new EditorViewStyle());
             if (!services.Exist<EditorViewModel>()) services.Singleton<EditorViewModel>(r => new(r.Resolve<EditorWorkspace>(), r.Resolve<EditorCommands>(),
-                r.Resolve<EditorDocumentViewModel>(), r.Resolve<EditorInspectorViewModel>(), r.Resolve<EditorHierarchyViewModel>(), r.Resolve<EditorScenePlayback>()));
+                r.Resolve<EditorDocumentViewModel>(), r.Resolve<EditorInspectorViewModel>(), r.Resolve<EditorHierarchyViewModel>(),
+                r.Resolve<EditorScenePlayback>(), r.Resolve<EditorDocumentShortcutService>()));
             if (!services.Exist<IFactory<IEditorView>>()) services.ViewFactory<IEditorView>(r =>
                 new Factory<IEditorView>(() => new EditorView(r.Resolve<EditorViewModel>(), r.Resolve<IViewStyle<EditorView>>(),
-                    null, null, true, r.Resolve<IFactory<IEditorStatusBarView, EditorStatusBarArguments>>(),
+                    null, null, true, r.Resolve<IFactory<IEditorStatusBarView>>(),
                     useHierarchy: true, null, null, r.Resolve<EditorDiagnosticsViewModel>(), useRegisteredPanels: true)));
         });
         context.UseAetherEditorEditing(previewInStatusBar: true);

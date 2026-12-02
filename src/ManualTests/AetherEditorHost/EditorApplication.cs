@@ -65,7 +65,7 @@ internal static class EditorApplication
                 .Singleton<EditorWorkspace>(_ => new(EditorScene.Demo()))
                 .ViewFactory<IEditorView>(r => new Factory<IEditorView>(() => new EditorView(r.Resolve<EditorViewModel>(),
                     r.Resolve<IViewStyle<EditorView>>(), r.Resolve<IFactory<IEditorDocumentView>>(), null, true,
-                    r.Resolve<IFactory<IEditorStatusBarView, EditorStatusBarArguments>>(), useHierarchy: true))));
+                    r.Resolve<IFactory<IEditorStatusBarView>>(), useHierarchy: true))));
             context.UseConfiguredAetherEditor(new AetherComposition
             {
                 HostContractId = BuildIdentity.HostId, GameBuildId = new('0', 64),

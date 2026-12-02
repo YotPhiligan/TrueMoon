@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using TrueMoon.Argentis.Editors;
 using TrueMoon.Argentis.Input;
 using TrueMoon.Argentis.Layout;
@@ -17,6 +18,151 @@ namespace TrueMoon.Alloy.Tests;
 public sealed class ControlInteractionTests
 {
     private static UiSession Create(Element root) => new(root, new Surface(), new UiViewport(240, 140));
+
+    [Fact]
+    public void RefreshQueuePostsOnlyTheLatestWorkToTheCurrentAttachment()
+    {
+        var firstRoot = new Panel();
+        var secondRoot = new Panel();
+        var owner = new Panel();
+        using var first = new UiSession(firstRoot, new Surface(), new(240, 140), null, new() { Capacity = 1 });
+        using var second = new UiSession(secondRoot, new Surface(), new(240, 140), null, new() { Capacity = 1 });
+        using var queue = owner.CreateRefreshQueue();
+        var calls = new List<string>();
+
+        queue.Post(() => calls.Add("before attach"));
+        firstRoot.Add(owner);
+        queue.Post(() => calls.Add("first window"));
+        Assert.True(firstRoot.Items.Remove(owner));
+        queue.Post(() => calls.Add("between attachments"));
+        secondRoot.Add(owner);
+        queue.Post(() => calls.Add("second window"));
+
+        first.Update();
+        Assert.Empty(calls);
+        second.Update();
+        Assert.Equal("second window", Assert.Single(calls));
+
+        queue.Post(() => calls.Add("pending at disposal"));
+        queue.Dispose();
+        queue.Post(() => calls.Add("after disposal"));
+        second.Update();
+        Assert.True(secondRoot.Items.Remove(owner));
+        firstRoot.Add(owner);
+        first.Update();
+        Assert.Equal("second window", Assert.Single(calls));
+    }
+
+    [Fact]
+    public void DisposedRefreshQueueUnsubscribesFromItsLivingOwner()
+    {
+        var owner = new Panel();
+        using var session = Create(owner);
+        var reference = DisposeQueue(owner);
+        GC.Collect();
+        Assert.False(reference.IsAlive);
+        GC.KeepAlive(owner);
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        static WeakReference DisposeQueue(Element owner)
+        {
+            using var queue = owner.CreateRefreshQueue();
+            return new WeakReference(queue);
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void UndoAndRedoAliasesUseLocalEditorHistory(bool richText)
+    {
+        Element editor = richText ? new RichTextEditor() : new TextBox { UndoLimit = 5 };
+        using var session = UiSession.Create(editor, new SkiaRasterRenderBackend(), new RasterUiTarget(), new(240, 140));
+        session.Update();
+        session.Focus(editor);
+        Assert.True(session.HandleInput(new(InputKind.Text, Text: "draft")).Handled);
+
+        foreach (var (redoKey, shift) in new[] { (UiKey.Y, false), (UiKey.Y, true), (UiKey.Z, true) })
+        {
+            Assert.True(session.HandleInput(new(InputKind.KeyDown, Key: UiKey.Z, Control: true)).Handled);
+            Assert.Empty(ReadText());
+            Assert.True(session.HandleInput(new(InputKind.KeyDown, Key: redoKey, Control: true, Shift: shift)).Handled);
+            Assert.Equal("draft", ReadText());
+        }
+
+        string ReadText() => editor is RichTextEditor rich ? rich.Text : ((TextBox)editor).Value;
+    }
+
+    [Fact]
+    public void FluentInputUsesCurrentContextAndOnlyRoutesWithinItsAttachedWindow()
+    {
+        var calls = new List<string>();
+        var view = new InputView();
+        view.Content("first", ui => ui.VStack(ui.TextBox().Named("Field"))
+            .OnWindowInput((input, _, data) =>
+            {
+                if (input is not { Kind: InputKind.KeyDown, Key: UiKey.S, Control: true }) return false;
+                calls.Add($"window:{data}");
+                return true;
+            })
+            .OnInput((input, _, data) =>
+            {
+                calls.Add($"route:{data}");
+                return true;
+            }));
+        var panel = new Panel();
+        panel.Add(view);
+        using var session = Create(panel);
+        using var other = Create(new Panel());
+        session.Update();
+        other.Update();
+        var save = new UiInput(InputKind.KeyDown, Key: UiKey.S, Control: true);
+
+        Assert.Null(session.FocusedElement);
+        Assert.False(other.HandleInput(save).Handled);
+        Assert.True(session.HandleInput(save).Handled);
+        var field = view.GetRequiredPart<TextBox>("Field");
+        session.Focus(field);
+        Assert.True(session.HandleInput(new(InputKind.Text, Text: "local")).Handled);
+        Assert.Equal("local", field.Value);
+        view.DataContext = "second";
+        Assert.True(session.HandleInput(new(InputKind.KeyDown, Key: UiKey.F2)).Handled);
+        Assert.True(session.HandleInput(save).Handled);
+        panel.Items.Remove(view);
+        Assert.False(session.HandleInput(save).Handled);
+        panel.Add(view);
+        view.DataContext = null;
+        Assert.True(session.HandleInput(save).Handled);
+        Assert.Equal(new[] { "window:first", "route:second", "window:second", "window:" }, calls);
+    }
+
+    [Fact]
+    public void WindowInputCannotConsumeFocusLossOrModalEscape()
+    {
+        var escapes = 0;
+        var focusLosses = 0;
+        var cancellations = 0;
+        var view = new InputView();
+        view.Content(null, ui => ui.VStack(ui.Button("Cancel").Named("Cancel"))
+            .WithDialogFocus(() => view.GetRequiredPart<Button>("Cancel"), () => cancellations++)
+            .OnWindowInput((input, _) =>
+            {
+                if (input.Kind == InputKind.FocusLost) focusLosses++;
+                if (input is { Kind: InputKind.KeyDown, Key: UiKey.Escape }) escapes++;
+                return true;
+            }));
+        using var session = Create(view);
+        session.Update();
+        Assert.True(view.GetRequiredPart<Button>("Cancel").IsFocused);
+        Assert.True(session.HandleInput(new(InputKind.KeyDown, Key: UiKey.Escape)).Handled);
+        Assert.Equal(1, cancellations);
+        Assert.Equal(0, escapes);
+        Assert.False(session.HandleInput(new(InputKind.FocusLost)).Handled);
+        Assert.Equal(1, focusLosses);
+        Assert.Null(session.FocusedElement);
+    }
+
+    private sealed class InputView : View<string>;
 
     [Theory]
     [InlineData(false)]

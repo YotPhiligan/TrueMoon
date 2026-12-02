@@ -6,4 +6,9 @@ namespace TrueMoon.Argentis.Menus;
 /// <summary>Immutable menu action description; contains no controls or native resources.</summary>
 /// <param name="Id">Stable action identity.</param><param name="Text">Visible action name.</param><param name="Command">Borrowed shared command.</param>
 /// <param name="Icon">Optional geometric symbol.</param><param name="Shortcut">Visible keyboard hint.</param>
-public sealed record MenuAction(string Id, string Text, IUiCommand Command, UiSymbol? Icon = null, string Shortcut = "");
+public sealed record MenuAction(string Id, string Text, IUiCommand Command, UiSymbol? Icon = null, string Shortcut = "")
+{
+    /// <summary>Declares a switch between light and dark in the session presenting this menu.</summary>
+    /// <remarks>The action needs an attached menu item to supply its session.</remarks>
+    public static MenuAction ToggleTheme(string id, string text) => new(id, text, ThemeToggleCommand.Unbound, UiSymbol.Theme);
+}

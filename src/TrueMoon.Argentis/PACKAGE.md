@@ -6,6 +6,45 @@ Native UI acceptance is bounded to Windows x64; other OS/RID, AOT/trimming,
 performance and release gates require separate evidence. Dated net10 results
 below remain historical and do not define the current package target.
 
+On `1.2612.2.16-alpha`, a popup belongs to the attachment in which it was opened.
+The host dismisses it on the next pass if its owner moved to a new attachment.
+
+On `1.2612.2.14-alpha`, use `windowElement.CreateRefreshQueue()` for presentation
+refreshes that follow the window attachment. The returned `IUiRefreshQueue`
+accepts `Post` from any thread, coalesces pending work, and runs it on the
+attached owner thread. Pending work resumes after the next attachment. Create
+and dispose the borrowed-window queue on the UI owner thread.
+
+On `1.2612.2.13-alpha`, use `ui.MenuBar().BindGroups(data => data.MenuGroups)`
+to select the overlay at attachment. Compose an `OverlayHost` in the window
+layout. The nearest ancestor host wins. A menu in window chrome can also use
+the host on the `WindowFrame.Content` single-child path. The detached menu
+releases its old popup and selects its host again when it attaches.
+`ui.MenuBar(overlays, groups)` still selects a specific layer. Custom controls
+can borrow `IOverlayHost` with `OverlayHost.FindFor(owner)` while attached.
+
+On `1.2612.2.13-alpha`, use `ui.MenuBar().BindGroups(data => data.MenuGroups)`
+to select the overlay at attachment. Compose an `OverlayHost` in the window
+layout. The nearest ancestor host wins. A menu in window chrome can also use
+the host on the `WindowFrame.Content` single-child path. The detached menu
+releases its old popup and selects its host again when it attaches.
+`ui.MenuBar(overlays, groups)` still selects a specific layer. Custom controls
+can borrow `IOverlayHost` with `OverlayHost.FindFor(owner)` while attached.
+
+On `1.2612.2.12-alpha`, `OnWindowInput(preview, afterClosingMenus: selector)`
+runs the preview first. When the preview declines input and the selector returns
+an action, the session dismisses expanded or open menu bars in that window before
+invoking the action. Popup dismissal uses the stored focus target. If focus was
+on a heading of an expanded menu without a popup, it returns to the disclosure
+button. Returning null from the selector leaves the menus and input unchanged.
+
+On `1.2612.2.12-alpha`, `OnWindowInput(preview, afterClosingMenus: selector)`
+runs the preview first. When the preview declines input and the selector returns
+an action, the session dismisses expanded or open menu bars in that window before
+invoking the action. Popup dismissal uses the stored focus target. If focus was
+on a heading of an expanded menu without a popup, it returns to the disclosure
+button. Returning null from the selector leaves the menus and input unchanged.
+
 Themes and new controls use `FontDefaults.Family` (`Segoe UI Variable Text`) at
 weight400. `FontDefaults.FallbackFamily` is `Segoe UI`; rendering providers resolve
 availability. `FontWeight(600)` selects semibold, and `FontItalic` requests italic
@@ -256,6 +295,18 @@ overloads take `Func<TSourceValue, TValue>`; the two-way overloads take
 `ITwoWayValueConverter<TSourceValue, TValue>`, whose `Convert` builds the UI value and whose
 `TryConvertBack(value, out sourceValue, out error)` accepts the UI value back.
 
+For a one-way Fluent binding, pass an explicit `fallback` to replace the
+displayed value while the attached view's data context is null. For example,
+`.Bind(Text.ValueProperty, data => data.Caption, fallback: "")` clears the
+caption. Projected bindings also accept a fallback, including an explicit
+null for nullable properties. Omitting the fallback retains the last value.
+
+For a one-way Fluent binding, pass an explicit `fallback` to replace the
+displayed value while the attached view's data context is null. For example,
+`.Bind(Text.ValueProperty, data => data.Caption, fallback: "")` clears the
+caption. Projected bindings also accept a fallback, including an explicit
+null for nullable properties. Omitting the fallback retains the last value.
+
 ```csharp
 using TrueMoon.Argentis;
 using TrueMoon.Argentis.Bindings;
@@ -319,6 +370,12 @@ Custom single-line text controls can call `Text.FitSingleLine` from
 `ArrangeCore`. It uses the selected font, keeps a complete UTF-16 surrogate
 pair, and returns just the ellipsis when it fits but no prefix does.
 
+For standard single-line text, use `ui.Text(value).Ellipsis().CenterTextVertically()`.
+`Ellipsis()` fits the drawn string to the arranged content width while
+preserving `Value`. `CenterTextVertically()` uses the selected font's ink
+metrics for a fixed sample, giving strings in the same font a stable baseline.
+Either option can be enabled on its own. Wrapped labels keep their line layout.
+
 Use `ui.Text(value).Wrap().LineSpacing(2)` for a label that measures and paints
 the same line breaks. Wrapping is opt-in, preserves empty lines and breaks at
 Unicode text element boundaries. Width limits such as `MaxWidth` are applied
@@ -371,6 +428,26 @@ Use `ui.MenuBar(overlays, groups)` to create a menu through the session's
 `IFactory<MenuBar, MenuBarArguments>`. It copies the ordered menu groups at
 creation and borrows the overlay host in the same UI tree.
 
+`ui.Icon(UiSymbol.Stop)` creates a passive icon. The stock presenter centers
+the glyph in the padded bounds and fits it to the available space.
+Set `Icon.IconSizeProperty` for the preferred glyph size and use the standard
+layout properties for the enclosing area.
+
+`ui.Icon(UiSymbol.Stop)` creates a passive icon. The stock presenter centers
+the glyph in the padded bounds and fits it to the available space.
+Set `Icon.IconSizeProperty` for the preferred glyph size and use the standard
+layout properties for the enclosing area.
+
+On a menu in custom title bar content, `.WithTitleBarActivity()` keeps the
+overlay title bar revealed while the menu is expanded or its popup is open.
+The backdrop can collapse after the menu closes and both pointer and focus
+leave the title bar.
+
+On a menu in custom title bar content, `.WithTitleBarActivity()` keeps the
+overlay title bar revealed while the menu is expanded or its popup is open.
+The backdrop can collapse after the menu closes and both pointer and focus
+leave the title bar.
+
 Use `.BindGroups(model, data => data.MenuGroups)` for a model that publishes
 a new read-only snapshot and raises `PropertyChanged`. The binding applies
 the latest snapshot on the UI owner thread. `MenuBar.SetGroups` retains
@@ -383,6 +460,57 @@ context closes the open popup when the new snapshot is applied and restores
 focus to the menu button if it is enabled. Commands from the previous popup
 cannot run after replacement. A null context or an empty group snapshot leaves
 the menu button disabled.
+
+`TrueMoon.Argentis.Input.Gestures` provides standard `UiKeyGesture` values
+for editing and saving. Use the same gesture for shortcut registration and
+menu labels, for example `.WithFocusShortcut(Gestures.Undo, data => data.Undo)`.
+`Gestures.Redo` is Ctrl+Y and `Gestures.RedoAlternate` is Ctrl+Shift+Z.
+
+`TrueMoon.Argentis.Input.Gestures` provides standard `UiKeyGesture` values
+for editing and saving. Use the same gesture for shortcut registration and
+menu labels, for example `.WithFocusShortcut(Gestures.Undo, data => data.Undo)`.
+`Gestures.Redo` is Ctrl+Y and `Gestures.RedoAlternate` is Ctrl+Shift+Z.
+
+Declare `.OnInput((input, context, data) => ...)` on a control to handle events
+that reach it through routed input. The control's built-in handler gets the
+event first, and `true` stops further routing. For an explicit key gesture,
+use `WithFocusShortcut`, which runs before ordinary routing.
+
+Declare `.OnWindowInput((input, context, data) => ...)` for preview input from
+the containing session, including keyboard input with no focused control. The
+handler runs while the element is attached, visible and enabled for input. The
+session handles modal Tab and Escape first and completes cleanup on focus loss
+or pointer leave. Typed handlers read the current data context, which may be
+null. Both declarations also accept a two-argument handler for controls that
+do not use a model.
+
+Declare `.OnInput((input, context, data) => ...)` on a control to handle events
+that reach it through routed input. The control's built-in handler gets the
+event first, and `true` stops further routing. For an explicit key gesture,
+use `WithFocusShortcut`, which runs before ordinary routing.
+
+Declare `.OnWindowInput((input, context, data) => ...)` for preview input from
+the containing session, including keyboard input with no focused control. The
+handler runs while the element is attached, visible and enabled for input. The
+session handles modal Tab and Escape first and completes cleanup on focus loss
+or pointer leave. Typed handlers read the current data context, which may be
+null. Both declarations also accept a two-argument handler for controls that
+do not use a model.
+
+Use `MenuAction.ToggleTheme("view.theme", "Switch theme")` for the standard
+light/dark action. The attached menu row supplies the session's theme manager.
+The declaration can be shared across windows. Activate it through a menu row
+to select the session and perform normal popup dismissal and focus return.
+
+Use `MenuAction.ToggleTheme("view.theme", "Switch theme")` for the standard
+light/dark action. The attached menu row supplies the session's theme manager.
+The declaration can be shared across windows. Activate it through a menu row
+to select the session and perform normal popup dismissal and focus return.
+
+Use `MenuAction.ToggleTheme("view.theme", "Switch theme")` for the standard
+light/dark action. The attached menu row supplies the session's theme manager.
+The declaration can be shared across windows. Activate it through a menu row
+to select the session and perform normal popup dismissal and focus return.
 
 `TreeView.SetItems(source, describe)` projects typed data into immutable
 `TreeItem` rows. An optional `TreeRowDetail` supplies a nonnegative count

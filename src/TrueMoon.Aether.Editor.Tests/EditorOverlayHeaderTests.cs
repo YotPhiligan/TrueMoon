@@ -1,9 +1,11 @@
 using TrueMoon.Argentis.Input;
 using TrueMoon.Argentis.Layout;
+using TrueMoon.Argentis.Menus;
 using TrueMoon.Argentis.Painting;
 using TrueMoon.Argentis.Styling;
 using TrueMoon.Argentis.Windows;
 using System.Globalization;
+using TrueMoon.Aether.Editor.Tests.Documents;
 using TrueMoon.Aether.Editor.Tests.DocumentsUi;
 using TrueMoon.Aether.Editor.UI;
 using TrueMoon.Aether.Editor.UI.Documents;
@@ -16,6 +18,103 @@ namespace TrueMoon.Aether.Editor.Tests;
 
 public sealed class EditorOverlayHeaderTests
 {
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public void WindowSaveShortcutWritesOnceAndDismissesAnOpenOrExpandedHeaderMenu(bool openMenu, bool expandMenu)
+    {
+        using var test = new HeaderFixture(openDocument: true);
+        var editor = new EditorView(test.Model, new EditorViewStyle(),
+            new Factory<EditorDocumentView>(() => new(test.Documents, new EditorDocumentViewStyle())), compactHeader: true);
+        var frame = WindowFrame.CreateDefault("Editor", editor);
+        var title = frame.DefaultTitleBar!;
+        var header = HeaderFixture.CreateHeader(test.Model, test.Documents, test.Transform,
+            new(title, "Editor", static () => { }));
+        editor.Header = header;
+        title.SetHeader(header);
+        using var ui = DocumentUiFixture.Ui(frame);
+        ui.Update();
+        test.Transform.Fields[0].Value = "42";
+        test.Transform.Apply();
+        ui.Update();
+
+        if (openMenu)
+        {
+            header.Menu.OpenGroup("file", ui);
+            ui.Update();
+            Assert.True(header.Menu.IsMenuOpen);
+            Assert.IsType<MenuItem>(ui.FocusedElement);
+        }
+        else if (expandMenu)
+        {
+            Assert.True(ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.F10)).Handled);
+            ui.Update();
+            Assert.True(header.Menu.IsExpanded);
+            Assert.Null(editor.Overlays.Popup);
+            Assert.Same(header.Menu, ui.FocusedElement!.Parent);
+            Assert.NotSame(header.Menu.MoreButton, ui.FocusedElement);
+        }
+        else Assert.Null(ui.FocusedElement);
+
+        Assert.Empty(test.Owner.Store.Writes);
+        Assert.True(ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.S, Control: true)).Handled);
+        ui.HandleInput(new(InputKind.KeyUp, Key: UiKey.S, Control: true));
+        test.Owner.Complete();
+        Assert.False(header.Menu.IsMenuOpen);
+        Assert.False(header.Menu.IsExpanded);
+        Assert.Null(editor.Overlays.Popup);
+        if (openMenu || expandMenu) Assert.Same(header.Menu.MoreButton, ui.FocusedElement);
+        var save = Assert.Single(test.Owner.Store.Writes);
+        Assert.Equal(test.Owner.Files.ScenePath, save.Path);
+        Assert.Equal(8, save.Document.Revision);
+        Assert.False(test.Owner.Document.Read().IsDirty);
+    }
+
+    [Fact]
+    public void WindowSaveShortcutConfirmsPendingCloseForTheEditorsDocumentDespiteADifferentHeaderModel()
+    {
+        using var previous = new HeaderFixture(openDocument: true);
+        using var current = new HeaderFixture();
+        current.Owner.Run(DocumentCommand.New);
+        current.Documents.Refresh();
+        current.Documents.PathDraft = "ordinary-draft.aetherscene";
+        current.Documents.SavePathDraft = "dialog-save.aetherscene";
+        var original = current.Owner.Document.Read().Content!.Document;
+        var editor = new EditorView(current.Model, new EditorViewStyle(),
+            new Factory<EditorDocumentView>(() => new(current.Documents, new EditorDocumentViewStyle(), compactHeader: true)),
+            compactHeader: true);
+        var frame = WindowFrame.CreateDefault("Editor", editor);
+        var title = frame.DefaultTitleBar!;
+        var header = HeaderFixture.CreateHeader(previous.Model, previous.Documents, previous.Transform,
+            new(title, "Editor", static () => { }));
+        editor.Header = header;
+        title.SetHeader(header);
+        using var ui = DocumentUiFixture.Ui(frame);
+        ui.Update();
+
+        current.Owner.BeginTransition("close");
+        current.Owner.Decision();
+        current.Documents.Refresh();
+        ui.Update();
+        Assert.Same(editor.Documents!.CancelChoice, ui.FocusedElement);
+        Assert.Empty(current.Owner.Store.Writes);
+
+        Assert.True(ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.S, Control: true)).Handled);
+        ui.HandleInput(new(InputKind.KeyUp, Key: UiKey.S, Control: true));
+        current.Owner.Complete();
+        current.Documents.Refresh();
+        ui.Update();
+
+        var save = Assert.Single(current.Owner.Store.Writes);
+        Assert.Same(original, save.Document);
+        Assert.Equal(Path.Combine(current.Owner.Files.Project.ScenesDirectory, "dialog-save.aetherscene"), save.Path);
+        Assert.Empty(previous.Owner.Store.Writes);
+        Assert.Null(current.Owner.Document.Read().Content);
+        Assert.False(current.Documents.AwaitingDecision);
+        Assert.Equal("ordinary-draft.aetherscene", current.Documents.PathDraft);
+    }
+
     [Fact]
     public void ToolbarButtons_FillOverlayTitleBarHeight()
     {
@@ -118,21 +217,30 @@ public sealed class EditorOverlayHeaderTests
     }
 
     [Fact]
-    public void FileMenuOpen_RequestsDestinationInsteadOfReadingAndKeepsFrostedHeaderActiveOutsideItsBounds()
+    public void FileMenuKeepsFrostedHeaderActiveUntilItClosesAndFocusLeaves()
     {
         using var test = new HeaderFixture(); test.Frame.TitleBarOverContent = true;
         test.Overlays.PopupInsets = new(0, 36, 0, 0);
+        var outside = new Button("Body");
+        Assert.IsType<Panel>(test.Overlays.Content).Add(outside);
         using var ui = test.Ui(); ui.Update();
         test.Header.Menu.OpenGroup("file", ui); ui.Update();
         ui.HandleInput(new(InputKind.PointerMove, 700, 400)); test.Clock.Advance(160); ui.Update();
-        Assert.True(test.Header.Menu.IsMenuOpen); Assert.True(test.Header.KeepsTitleBarActive);
-        Assert.Equal(1f, test.Frame.DefaultTitleBar!.OverlayReveal);
+        Assert.True(test.Header.Menu.IsMenuOpen);
+        Assert.IsType<MenuItem>(ui.FocusedElement);
+        var title = test.Frame.DefaultTitleBar!;
+        Assert.Equal(1f, title.OverlayReveal);
         var body = test.Frame.Content.Bounds;
         Assert.Equal(5, test.Row("document.Open").CornerRadius);
         DocumentUiFixture.Click(ui, test.Row("document.Open")); ui.Update();
         Assert.Equal(DocumentCommand.Open, test.Documents.PathRequest); Assert.Empty(test.Owner.Store.Reads);
         Assert.Null(test.Overlays.Popup); Assert.Equal(body, test.Frame.Content.Bounds);
         test.Documents.CancelPath(); Assert.Empty(test.Owner.Store.Reads); Assert.Null(test.Documents.Document!.Content);
+        ui.Focus(outside);
+        test.Clock.Advance(200); ui.Update();
+        Assert.Equal(0f, title.OverlayReveal);
+        Assert.Same(outside, ui.FocusedElement);
+        Assert.False(title.NeedsFrame);
     }
 
     private sealed class HintDrawing : IDrawingContext

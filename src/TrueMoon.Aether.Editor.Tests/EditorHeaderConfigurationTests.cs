@@ -38,31 +38,38 @@ public sealed class EditorHeaderConfigurationTests
         Assert.NotNull(app.Services.Resolve<IFactory<IEditorHeaderViewModel, EditorHeaderModelArguments>>());
         Assert.Same(style, app.Services.Resolve<IViewStyle<EditorHeaderView>>());
         var firstOverlays = new OverlayHost(new Panel()); var secondOverlays = new OverlayHost(new Panel());
-        var first = (EditorHeaderView)factory.Create(new(firstOverlays, "First project", () => { }))!;
-        var second = (EditorHeaderView)factory.Create(new(secondOverlays, "Second project", () => { }))!;
-        var firstFrame = WindowFrame.CreateDefault("First", firstOverlays); firstFrame.DefaultTitleBar!.SetHeader(first);
-        var secondFrame = WindowFrame.CreateDefault("Second", secondOverlays); secondFrame.DefaultTitleBar!.SetHeader(second);
+        var firstFrame = WindowFrame.CreateDefault("First", firstOverlays);
+        var secondFrame = WindowFrame.CreateDefault("Second", secondOverlays);
+        var firstTitle = firstFrame.DefaultTitleBar!;
+        var secondTitle = secondFrame.DefaultTitleBar!;
+        var first = (EditorHeaderView)factory.Create(new(firstTitle, "First project", () => { }))!;
+        var second = (EditorHeaderView)factory.Create(new(secondTitle, "Second project", () => { }))!;
+        firstTitle.SetHeader(first);
+        secondTitle.SetHeader(second);
         Assert.Equal(0, style.Configurations);
         var firstModel = Assert.IsType<EditorHeaderViewModel>(first.DataContext);
         var secondModel = Assert.IsType<EditorHeaderViewModel>(second.DataContext);
         Assert.NotSame(firstModel, secondModel);
         Assert.Same(source.Model, firstModel.RuntimeModel);
         Assert.Same(source.Model, secondModel.RuntimeModel);
-        Assert.NotSame(first.RunCommand, second.RunCommand);
-        var requests = new List<MenuBarArguments>();
+        Assert.NotSame(firstModel.RunCommand, secondModel.RunCommand);
+        var menus = new List<MenuBar>();
         var controls = new UiControlFactories();
-        controls.Register(new Factory<MenuBar, MenuBarArguments>(args =>
+        controls.Register(new Factory<MenuBar>(() =>
         {
-            requests.Add(args);
-            return new(args.Overlays, args.Groups);
+            var menu = new MenuBar();
+            menus.Add(menu);
+            return menu;
         }));
         using var ui1 = new UiSession(firstFrame, new Surface(), new(1280, 800), null, new(), null, controls);
         using var ui2 = new UiSession(secondFrame, new Surface(), new(1280, 800), null, new(), null, controls);
         ui1.Update(); ui2.Update();
-        Assert.Collection(requests,
-            args => { Assert.Same(firstOverlays, args.Overlays); Assert.Same(firstModel.MenuGroups, args.Groups); },
-            args => { Assert.Same(secondOverlays, args.Overlays); Assert.Same(secondModel.MenuGroups, args.Groups); });
         var firstMenu = first.Menu; var secondMenu = second.Menu;
+        Assert.Collection(menus, menu => Assert.Same(firstMenu, menu), menu => Assert.Same(secondMenu, menu));
+        firstMenu.OpenGroup("file", ui1);
+        secondMenu.OpenGroup("file", ui2);
+        Assert.Same(firstMenu, firstOverlays.PopupOwner);
+        Assert.Same(secondMenu, secondOverlays.PopupOwner);
         var firstRun = first.RunButton; var secondRun = second.RunButton;
         Assert.NotSame(first, second); Assert.NotSame(firstMenu, secondMenu); Assert.NotSame(firstRun, secondRun);
         Assert.Equal(2, style.Configurations);
@@ -105,7 +112,7 @@ public sealed class EditorHeaderConfigurationTests
             new("Borrowed", () => { }) { Post = ui.Post });
         var panel = new Panel();
         var overlays = new OverlayHost(panel);
-        var view = ViewCreation.Prepare(new EditorHeaderView(model, overlays), new EditorHeaderViewStyle());
+        var view = ViewCreation.Prepare(new EditorHeaderView(model), new EditorHeaderViewStyle());
         panel.Add(view);
         using (var presentation = DocumentUiFixture.Ui(overlays)) presentation.Update();
         Assert.True(view.IsDisposed);
@@ -134,12 +141,12 @@ public sealed class EditorHeaderConfigurationTests
         using var app = App.Builder(_ => { }).Setup(context => { Register(context, source); context.UseAetherEditorHeader(); }).Build();
         Assert.IsType<EditorHeaderViewStyle>(app.Services.Resolve<IViewStyle<EditorHeaderView>>());
         var factory = app.Services.Resolve<IFactory<IEditorHeaderView, EditorHeaderArguments>>()!;
-        using var overlays = new OverlayHost(new Panel());
+        using var window = new Panel();
         Assert.Throws<ArgumentNullException>(() => factory.Create(null!));
         Assert.Throws<ArgumentNullException>(() => factory.Create(new(null!, "Editor", () => { })));
-        Assert.Throws<ArgumentNullException>(() => factory.Create(new(overlays, null!, () => { })));
-        Assert.Throws<ArgumentNullException>(() => factory.Create(new(overlays, "Editor", null!)));
-        Assert.False(overlays.IsDisposed); Assert.Empty(overlays.Children.Skip(1));
+        Assert.Throws<ArgumentNullException>(() => factory.Create(new(window, null!, () => { })));
+        Assert.Throws<ArgumentNullException>(() => factory.Create(new(window, "Editor", null!)));
+        Assert.False(window.IsDisposed); Assert.Empty(window.Children);
         source.Model.Select("green-cube"); source.Documents.PathDraft = "still usable";
         Assert.Equal("green-cube", source.Model.SelectedId); Assert.False(source.Owner.Commands.Read().Closed);
     }
@@ -150,7 +157,7 @@ public sealed class EditorHeaderConfigurationTests
     public void ModelFactoryFailure_DisconnectsQueueAndAllowsRetryWithTheSameHost(bool returnsNull)
     {
         using var source = new HeaderFixture();
-        using var overlays = new OverlayHost(new Panel());
+        using var windowOwner = new Panel();
         var failure = new InvalidOperationException("Model activation failed.");
         var dispatchers = new List<Action<Action>>();
         using var app = App.Build(context =>
@@ -166,15 +173,15 @@ public sealed class EditorHeaderConfigurationTests
             context.UseAetherEditorHeader();
         });
         var factory = app.Services.Resolve<IFactory<IEditorHeaderView, EditorHeaderArguments>>()!;
-        var window = new EditorHeaderArguments(overlays, "Retry", () => { });
+        var window = new EditorHeaderArguments(windowOwner, "Retry", () => { });
 
         var error = Assert.Throws<InvalidOperationException>(() => factory.Create(window));
         if (returnsNull) Assert.Equal("The header factory must return a model.", error.Message);
         else Assert.Same(failure, error);
-        Assert.False(overlays.IsDisposed);
+        Assert.False(windowOwner.IsDisposed);
         var calls = 0;
         Assert.Single(dispatchers)(() => calls++);
-        using var ui = DocumentUiFixture.Ui(overlays);
+        using var ui = DocumentUiFixture.Ui(windowOwner);
         ui.Update();
         Assert.Equal(0, calls);
 

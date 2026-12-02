@@ -4,6 +4,7 @@ using TrueMoon.Aether.Editor.Tooling.Editing;
 using TrueMoon.Aether.Editor.Tooling.Hierarchy;
 using TrueMoon.Aether.Editor.Tooling.Translation;
 using TrueMoon.Aether.Editor.UI;
+using TrueMoon.Aether.Editor.UI.Documents;
 using TrueMoon.Aether.Editor.UI.Translation;
 using TrueMoon.Aether.Runtime.Sessions;
 using TrueMoon.Aether.Scenes;
@@ -23,6 +24,7 @@ public sealed class EditorViewModel : ViewModel, IDisposable, IEditorViewModel
     private readonly EditorWorkspace _workspace;
     private readonly EditorCommands _commands;
     private readonly EditorDocumentViewModel? _documents;
+    private readonly EditorDocumentShortcutService? _documentShortcuts;
     private readonly EditorInspectorViewModel? _transform;
     private readonly EditorHierarchyViewModel? _hierarchy;
     private readonly EditorScenePlayback? _playback;
@@ -48,12 +50,18 @@ public sealed class EditorViewModel : ViewModel, IDisposable, IEditorViewModel
     /// <summary>Creates presentation with optional shared-admission scene playback; all injected services are borrowed.</summary>
     public EditorViewModel(EditorWorkspace workspace, EditorCommands commands, EditorDocumentViewModel? documents,
         EditorInspectorViewModel? transform, EditorHierarchyViewModel? hierarchy, EditorScenePlayback? playback)
+        : this(workspace, commands, documents, transform, hierarchy, playback, null) { }
+
+    internal EditorViewModel(EditorWorkspace workspace, EditorCommands commands, EditorDocumentViewModel? documents,
+        EditorInspectorViewModel? transform, EditorHierarchyViewModel? hierarchy, EditorScenePlayback? playback,
+        EditorDocumentShortcutService? documentShortcuts)
     {
         ArgumentNullException.ThrowIfNull(workspace);
         ArgumentNullException.ThrowIfNull(commands);
         _workspace = workspace;
         _commands = commands;
         _documents = documents;
+        _documentShortcuts = documentShortcuts;
         _transform = transform;
         _hierarchy = hierarchy;
         _playback = playback;
@@ -128,6 +136,15 @@ public sealed class EditorViewModel : ViewModel, IDisposable, IEditorViewModel
         if (!CanExecute(command)) return;
         if (UsesScenePlayback) _playback!.Execute(command); else _commands.Execute(command);
     }
+
+    /// <inheritdoc />
+    public bool DispatchDocumentShortcut(DocumentCommand command, bool promptForPath)
+    {
+        VerifyOpen();
+        return _documentShortcuts?.Dispatch(command, promptForPath) ??
+            (_documents != null && EditorDocumentShortcutService.Dispatch(_documents, command, promptForPath));
+    }
+
     /// <summary>Starts and plays a prepared runtime, or resumes it, with fresh admission checks.</summary>
     public void RunSimulation()
     {

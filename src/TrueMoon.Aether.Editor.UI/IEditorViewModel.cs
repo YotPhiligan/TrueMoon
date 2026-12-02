@@ -1,3 +1,4 @@
+using TrueMoon.Aether.Editor.UI.Documents;
 using TrueMoon.Aether.Runtime.Sessions;
 using TrueMoon.Aether.Scenes;
 
@@ -51,6 +52,11 @@ public interface IEditorViewModel : TrueMoon.Argentis.Bindings.IViewModel
     void ClearSelection();
 
     void Execute(EditorCommand command);
+
+    /// <summary>Routes a document shortcut and reports whether the editor handled it.</summary>
+    /// <param name="command">The document command matched by the window.</param>
+    /// <param name="promptForPath">Whether document tools collect a path for commands that need one.</param>
+    bool DispatchDocumentShortcut(DocumentCommand command, bool promptForPath) => false;
 
     /// <summary>Starts and plays a prepared runtime, or resumes it, with fresh admission checks.</summary>
     void RunSimulation();

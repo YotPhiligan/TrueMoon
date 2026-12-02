@@ -20,13 +20,19 @@ public sealed class MenuItem : Button
     {
         ArgumentNullException.ThrowIfNull(action.Command); ArgumentNullException.ThrowIfNull(dismiss);
         _action = action; _dismiss = dismiss; _canActivate = canActivate; AccessibleName = action.Text; WindowRegion = WindowRegionRole.Client;
-        IsEnabled = action.Command.CanExecute; action.Command.CanExecuteChanged += Availability;
+        Command = action.Command is ThemeToggleCommand ? new ThemeToggleCommand(this) : action.Command;
+        IsEnabled = Command.CanExecute;
+        Command.CanExecuteChanged += Availability;
     }
     /// <summary>Gets stable action identity.</summary>
     public string ActionId => _action.Id;
     /// <summary>Gets the borrowed shared command.</summary>
-    public IUiCommand Command => _action.Command;
-    private void Availability() => Dispatch(() => IsEnabled = _action.Command.CanExecute);
+    public IUiCommand Command { get; }
+    private void Availability()
+    {
+        if (Command is ThemeToggleCommand) IsEnabled = Command.CanExecute;
+        else Dispatch(() => IsEnabled = Command.CanExecute);
+    }
     /// <inheritdoc />
     protected override float ThemeBorderWidth => 0;
     /// <inheritdoc />
@@ -48,11 +54,11 @@ public sealed class MenuItem : Button
     /// <inheritdoc />
     protected override void Activate(IInputContext context)
     {
-        if (_canActivate?.Invoke() == false || !_action.Command.CanExecute) return;
-        var command = _action.Command;
+        if (_canActivate?.Invoke() == false || !Command.CanExecute) return;
+        Action? execute = Command is ThemeToggleCommand theme ? theme.Prepare() : Command.Execute;
         _dismiss();
-        if (_canActivate?.Invoke() != false) command.Execute();
+        if (_canActivate?.Invoke() != false) execute?.Invoke();
     }
     /// <inheritdoc />
-    public override void Dispose() { try { base.Dispose(); } finally { if (IsDisposed) _action.Command.CanExecuteChanged -= Availability; } }
+    public override void Dispose() { try { base.Dispose(); } finally { if (IsDisposed) Command.CanExecuteChanged -= Availability; } }
 }

@@ -3,6 +3,44 @@
 Independent Editor views, data, styles and presentation ports over Runtime and Alloy.Hosting.
 This package has no Tooling/compiler/project dependency.
 
+On `1.2612.2.17-alpha`, rebuild consumers of the removed `EditorHeaderView`
+properties `RunCommand`, `RuntimeCommands` and `DocumentCommands`. Read commands
+through the current `IEditorHeaderViewModel` or activate the named button or
+menu item when exercising the UI.
+
+On `1.2612.2.16-alpha`, construct the status bar with its model, style and
+popup factory. Rebuild consumers of `EditorStatusBarArguments` and update their
+`EditorView` status bar factory to `IFactory<IEditorStatusBarView>`. Place the
+status bar under an overlay host in the window tree. Each popup uses the
+host found from its trigger at activation.
+
+On `1.2612.2.15-alpha`, construct the header with `new EditorHeaderView(model)`.
+Rebuild callers of the removed `EditorHeaderView(model, overlays)` overload.
+Place the header in the window tree and let Argentis select its overlay layer
+when the menu attaches.
+
+On `1.2612.2.14-alpha`, `EditorHeaderArguments(Window, Title, RequestClose)`
+takes a borrowed `Element` that remains in the window when the header is removed.
+Rebuild callers of the previous constructor. Pass the title bar or another
+stable window element. The factory uses its attachment to dispatch model
+notifications and always creates a header with contextual overlay selection.
+
+On `1.2612.2.12-alpha`, `IEditorHeaderView.CloseMenu()` has been removed.
+Rebuild consumers of that interface member. Use the window input declaration
+with `afterClosingMenus` when a shortcut should dismiss menus before executing.
+Use `MenuBar.CloseMenu()` when explicitly closing a particular menu control.
+
+On `1.2612.2.12-alpha`, `IEditorHeaderView.CloseMenu()` has been removed.
+Rebuild consumers of that interface member. Use the window input declaration
+with `afterClosingMenus` when a shortcut should dismiss menus before executing.
+Use `MenuBar.CloseMenu()` when explicitly closing a particular menu control.
+
+On `1.2612.2.11-alpha`, the editor window routes document shortcuts through
+`IEditorViewModel.DispatchDocumentShortcut`. Implement this member when a
+custom editor model supplies document tools and needs window-wide shortcuts.
+The default implementation leaves the input unhandled for models such as the
+runtime-only editor.
+
 For `1.2611.29.5-alpha`, rebuild consumers of the document, diagnostics,
 hierarchy and status bar model interfaces. Document and hierarchy refresh
 belongs to the presentation owner. The Tooling editor session supplies the
@@ -109,10 +147,8 @@ Several notifications before the queue runs produce one caption and command refr
 The standard window header owns its factory-created model. A header constructed
 with an existing `IEditorHeaderViewModel` borrows it.
 
-From `1.2611.29.11-alpha`, `EditorHeaderView` has a single constructor
-accepting `IEditorHeaderViewModel` and the window's `OverlayHost`.
-Rebuild callers of the former overloads. For a caller-owned model, apply the
-style with `ViewCreation.Prepare(new EditorHeaderView(model, overlays), style)`.
+For a caller-owned model, apply the style with
+`ViewCreation.Prepare(new EditorHeaderView(model), style)`.
 For an owned model and notification queue, use the Tooling registration or
 `EditorHeaderViewFactory` with a typed model factory and a style. Each header
 owns the model returned by that factory and its window notification queue.
@@ -125,6 +161,20 @@ blocked as soon as the context changes. A null context clears the menu and
 caption and disables the action buttons and shortcuts. The header borrows
 replacement models. The factory-created model and queue are disposed with the
 header. View subscriptions are released on detach and disposal.
+
+From `1.2612.2.3-alpha`, `EditorView` handles window document shortcuts through
+`OnWindowInput`.
+`DispatchDocumentShortcut` has been removed from `EditorHeaderView` and
+`IEditorHeaderView`. Rebuild consumers of the former method and send keyboard
+input through `IUiSession.HandleInput`.
+
+From `1.2612.2.6-alpha`, the editor header declares menu activity with
+`.WithTitleBarActivity()`. The `WindowTitleBar` uses that declaration to keep
+the overlay backdrop revealed while the popup takes focus.
+
+From `1.2612.2.6-alpha`, the editor header declares menu activity with
+`.WithTitleBarActivity()`. The `WindowTitleBar` uses that declaration to keep
+the overlay backdrop revealed while the popup takes focus.
 
 From `1.2611.30.3-alpha`, the editor shell, document panel, standalone Transform
 form, status bar and status popup use their current `DataContext` for display

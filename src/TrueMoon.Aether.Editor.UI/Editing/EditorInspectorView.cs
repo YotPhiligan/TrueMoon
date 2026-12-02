@@ -127,8 +127,8 @@ public sealed partial class EditorInspectorView : View<IEditorInspectorViewModel
         _cancelDraft = new(CancelDraft, CanCancelDraft);
         SemanticId = "editor.inspector";
         Content(model, ui => ui.ScrollViewer().Named("ScrollPart")
-            .WithFocusShortcut(new(UiKey.Enter, Control: true), _applyDraft)
-            .WithFocusShortcut(new(UiKey.Enter, Control: true, Shift: true), _applyDraft)
+            .WithFocusShortcut(EditorGestures.ApplyDraft, _applyDraft)
+            .WithFocusShortcut(EditorGestures.ApplyDraftWithShift, _applyDraft)
             .WithFocusShortcut(new(UiKey.Escape), _cancelDraft)
             .WithFocusShortcut(new(UiKey.Escape, Shift: true), _cancelDraft)
             .WithFocusShortcut(new(UiKey.Escape, Control: true), _cancelDraft)

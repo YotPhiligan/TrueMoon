@@ -1,6 +1,7 @@
 using TrueMoon.Argentis.Editors;
 using TrueMoon.Argentis.Input;
 using TrueMoon.Argentis.Painting;
+using TrueMoon.Alloy.Rendering.Skia;
 using TrueMoon.Alloy.Runtime;
 using System.ComponentModel;
 using AlloyTest;
@@ -11,6 +12,33 @@ namespace TrueMoon.Alloy.Tests;
 
 public sealed class ClipboardInteractionTests
 {
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ClipboardGesturesAcceptAdditionalShiftInBothEditors(bool richText)
+    {
+        Element editor = richText ? new RichTextEditor { Text = "draft" } : new TextBox { Value = "draft" };
+        var clipboard = new Clipboard();
+        using var session = UiSession.Create(editor, new SkiaRasterRenderBackend(), new RasterUiTarget(), new(240, 80), clipboard);
+        session.Update();
+        session.Focus(editor);
+
+        Send(UiKey.A);
+        Send(UiKey.C);
+        Assert.Equal("draft", clipboard.Text);
+        clipboard.Text = "previous";
+        Send(UiKey.X);
+        Assert.Equal("draft", clipboard.Text);
+        Assert.Empty(ReadText());
+        Send(UiKey.V);
+        Assert.Equal("draft", ReadText());
+
+        void Send(UiKey key) =>
+            Assert.True(session.HandleInput(new(InputKind.KeyDown, Key: key, Control: true, Shift: true)).Handled);
+
+        string ReadText() => editor is RichTextEditor rich ? rich.Text : ((TextBox)editor).Value;
+    }
+
     [Theory]
     [InlineData(UiKey.C, UiClipboardOperation.Write)]
     [InlineData(UiKey.X, UiClipboardOperation.Write)]

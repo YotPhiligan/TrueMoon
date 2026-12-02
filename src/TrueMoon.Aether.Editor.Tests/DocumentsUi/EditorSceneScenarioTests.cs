@@ -195,9 +195,10 @@ public sealed class EditorSceneScenarioTests(ITestOutputHelper output)
         var view = window.EditorView;
         using var frame = WindowFrame.CreateDefault(window.Title, window);
         frame.TitleBarOverContent = true;
+        var title = frame.DefaultTitleBar!;
         var header = HeaderFixture.CreateHeader(model, documents, inspector,
-            new(view.Overlays, window.Title, () => throw new InvalidOperationException("The scenario must keep the editor open.")));
-        frame.DefaultTitleBar!.SetHeader(header);
+            new(title, window.Title, () => throw new InvalidOperationException("The scenario must keep the editor open.")));
+        title.SetHeader(header);
         view.Header = header;
         using var app = InspectorFixture.HierarchyApp(() => new EditorHierarchyView(hierarchy, new EditorHierarchyViewStyle()));
         var clock = capture ? new HeaderClock() : null;

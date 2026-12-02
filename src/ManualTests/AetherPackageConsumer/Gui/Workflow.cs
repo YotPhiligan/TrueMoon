@@ -231,7 +231,7 @@ internal static class Workflow
             await CapturePanel("project-switched.png");
             await ui.InvokeAsync(() =>
             {
-                if (view.Header is { } header) header.DocumentCommands[DocumentCommand.CloseProject].Execute();
+                if (view.Header is { } header) header.DataContext!.DocumentCommands[DocumentCommand.CloseProject].Execute();
                 else ((EditorDocumentViewModel)view.Documents!.DataContext!).Request(DocumentCommand.CloseProject);
             }).WaitAsync(token);
             await documents.Pending.WaitAsync(token);
