@@ -8,6 +8,7 @@ using TrueMoon.Aether.Editor.Tooling.Documents;
 using TrueMoon.Aether.Editor.Tooling.Editing;
 using TrueMoon.Aether.Editor.UI;
 using TrueMoon.Aether.Runtime.Sessions;
+using TrueMoon.Aether.Tooling.Editing;
 using TrueMoon.Alloy.Runtime;
 using TrueMoon.Argentis;
 using TrueMoon.Dependencies;
@@ -21,9 +22,10 @@ public sealed class EditorStatusBarConfigurationTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void BothProviders_FactoriesBorrowSharedModelsAndStylesWhileConsumersOwnIndependentProducts(bool microsoft)
+    public void BothProviders_StatusViewsTrackSharedWorkspaceWithoutAnEditorViewModel(bool microsoft)
     {
         using var source = new HeaderFixture();
+        source.Model.Dispose();
         var barStyle = new CountingBarStyle(); var popupStyle = new CountingPopupStyle();
         using var app = App.Builder(context => { if (microsoft) context.UseDI(); }).Setup(context =>
         {
@@ -38,6 +40,9 @@ public sealed class EditorStatusBarConfigurationTests
         var factory = app.Services.Resolve<IFactory<IEditorStatusBarView>>()!;
         var popups = app.Services.Resolve<IFactory<IEditorStatusPopupView, EditorStatusPopupArguments>>()!;
         var model = app.Services.Resolve<EditorStatusBarViewModel>()!;
+        Assert.Null(app.Services.GetService(typeof(EditorViewModel)));
+        Assert.Null(app.Services.GetService(typeof(EditorDocumentViewModel)));
+        Assert.Null(app.Services.GetService(typeof(EditorInspectorViewModel)));
         Assert.Same(factory, app.Services.Resolve<IFactory<IEditorStatusBarView>>());
         Assert.Same(popups, app.Services.Resolve<IFactory<IEditorStatusPopupView, EditorStatusPopupArguments>>());
         Assert.Same(model, app.Services.Resolve<EditorStatusBarViewModel>());
@@ -65,16 +70,18 @@ public sealed class EditorStatusBarConfigurationTests
         Assert.NotSame(firstError, secondError);
         Assert.Equal("Сведения о редакторе", firstPopup.Title.Value); Assert.Equal("Edit Preview", secondPopup.Title.Value);
         Assert.Equal(2, barStyle.Configurations); Assert.Equal(2, popupStyle.Configurations);
-        source.Refresh(SessionState.Playing, candidate: true);
+        source.Workspace.Refresh(new(SessionState.Playing, Tick: 217, ProcessId: 315),
+            EditorWorkspaceTests.Status(GameEditorOperation.Idle, true));
         firstUi.Update(); secondUi.Update();
         Assert.Equal(EditorStatusKind.Running, model.Kind);
+        Assert.Contains("Tick 217 · PID 315", model.RuntimeDetails);
         Assert.Equal("Симуляция", first.SummaryButton.Value); Assert.Equal("Симуляция", second.SummaryButton.Value);
         firstUi.Dispose();
         Assert.True(firstSummary.IsDisposed); Assert.True(firstError.IsDisposed);
         Assert.False(second.IsDisposed); Assert.False(secondPopup.IsDisposed);
         Assert.True(firstHost.IsDisposed); Assert.False(secondHost.IsDisposed);
         Assert.Equal(0, barStyle.Disposals); Assert.Equal(0, popupStyle.Disposals);
-        source.Refresh(SessionState.Paused, candidate: true);
+        source.Workspace.Refresh(new(SessionState.Paused), EditorWorkspaceTests.Status(GameEditorOperation.Idle, true));
         secondUi.Update();
         Assert.Equal("Симуляция на паузе", second.SummaryButton.Value);
         source.Documents.PathDraft = "borrowed models remain usable.aetherscene";
@@ -89,9 +96,10 @@ public sealed class EditorStatusBarConfigurationTests
     }
 
     [Theory]
-    [InlineData(nameof(EditorViewModel))]
-    [InlineData(nameof(EditorDocumentViewModel))]
-    [InlineData(nameof(EditorInspectorViewModel))]
+    [InlineData(nameof(EditorWorkspace))]
+    [InlineData(nameof(IEditorSimulation))]
+    [InlineData(nameof(EditorDocumentService))]
+    [InlineData(nameof(EditorSceneEditing))]
     public void Registration_RejectsEachMissingPresentationBoundary(string missing)
     {
         using var source = new HeaderFixture();
@@ -130,7 +138,7 @@ public sealed class EditorStatusBarConfigurationTests
                 switch (existing)
                 {
                     case "model":
-                        services.Singleton<EditorStatusBarViewModel>(_ => new(source.Model, source.Documents, source.Transform)); break;
+                        services.Singleton<EditorStatusBarViewModel>(_ => new(source.Workspace, source.Simulation, source.Documents.Service, source.Transform.Editing)); break;
                     case "bar-factory":
                         services.Singleton<IFactory<IEditorStatusBarView>>(_ =>
                             new Factory<IEditorStatusBarView>(() => throw new InvalidOperationException("must not activate"))); break;
@@ -240,9 +248,10 @@ public sealed class EditorStatusBarConfigurationTests
 
     private static void Register(IAppConfigurationContext context, HeaderFixture source, string? missing = null) => context.Services(services =>
     {
-        if (missing != nameof(EditorViewModel)) services.Singleton<EditorViewModel>(_ => source.Model);
-        if (missing != nameof(EditorDocumentViewModel)) services.Singleton<EditorDocumentViewModel>(_ => source.Documents);
-        if (missing != nameof(EditorInspectorViewModel)) services.Singleton<EditorInspectorViewModel>(_ => source.Transform);
+        if (missing != nameof(EditorWorkspace)) services.Singleton<EditorWorkspace>(_ => source.Workspace);
+        if (missing != nameof(IEditorSimulation)) services.Singleton<IEditorSimulation>(_ => source.Simulation);
+        if (missing != nameof(EditorDocumentService)) services.Singleton<EditorDocumentService>(_ => source.Documents.Service);
+        if (missing != nameof(EditorSceneEditing)) services.Singleton<EditorSceneEditing>(_ => source.Transform.Editing);
     });
 
     private sealed class CountingBarStyle : IViewStyle<EditorStatusBarView>, IDisposable

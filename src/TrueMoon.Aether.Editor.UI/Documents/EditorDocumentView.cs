@@ -126,7 +126,7 @@ public sealed class EditorDocumentView : View<IEditorDocumentViewModel>, IEditor
     }
 
     public bool DispatchShortcut(DocumentCommand command) =>
-        DataContext is { } model && EditorDocumentShortcutService.Dispatch(model, command, CompactHeader);
+        DataContext is { } model && EditorDocumentShortcuts.Dispatch(model, command, CompactHeader);
 
     /// <inheritdoc />
     public override bool HandleInput(UiInput input, IInputContext context) => HandleShortcut(input);

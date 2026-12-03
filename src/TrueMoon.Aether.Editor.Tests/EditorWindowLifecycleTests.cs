@@ -181,7 +181,7 @@ internal sealed class EditorCloseFixture : IDisposable
         Root = Data.Create(); Connection = Root.AttachHost(new Controller(() => { ControllerRequests++; return Adapter.HandleClosingAsync(UiCloseReason.Application); }));
         _preview = new((scene, _) => Task.FromResult(EditingFixture.Receipt(scene)), () => Task.CompletedTask);
         _transform = new(Data.Owner.Commands, _preview);
-        _header = HeaderFixture.CreateHeader(Data.Model, Data.Documents, _transform, new(Root, "Editor", () =>
+        _header = HeaderFixture.CreateHeader(Data.Simulation, Data.Documents.Service, _transform.Editing, new(Root, "Editor", () =>
         { HeaderRequests++; _headerClose = Root.RequestCloseAsync(); }));
         _headerUi = InspectorFixture.Ui(_header);
     }

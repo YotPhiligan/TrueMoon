@@ -8,7 +8,7 @@ using TrueMoon.Aether.Tooling.Scenes.Authoring;
 
 namespace TrueMoon.Aether.Editor.Tooling.Editing;
 
-public partial class EditorInspectorViewModel
+public sealed partial class EditorSceneEditing
 {
     private InspectorComponent? _committedCamera;
     private InspectorProperty? _replacementLens;
@@ -94,7 +94,7 @@ public partial class EditorInspectorViewModel
     }
 
     /// <inheritdoc />
-    public InspectorCameraProjectionState? CameraProjection(ComponentId component)
+    internal InspectorCameraProjectionState? CameraProjection(ComponentId component)
     {
         foreach (var item in _components)
             if (item.Id == component) return ReadCameraProjection(item);
@@ -114,7 +114,7 @@ public partial class EditorInspectorViewModel
     }
 
     /// <inheritdoc />
-    public void SelectCameraProjection(ComponentId component, InspectorCameraProjection projection)
+    internal void SelectCameraProjection(ComponentId component, InspectorCameraProjection projection)
     {
         VerifyOwner();
         var baseline = _baseline;
@@ -167,7 +167,7 @@ public partial class EditorInspectorViewModel
         }
         if (_publishedCameraProjection == current) return;
         _publishedCameraProjection = current;
-        OnPropertyChanged(nameof(IEditorInspectorViewModel.CameraProjection));
+        OnPropertyChanged(nameof(CameraProjection));
     }
 
     private ComponentEditBatch CreateInspectorBatch(SceneAuthoringState content, PropertyEdit[] edits)

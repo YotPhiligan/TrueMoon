@@ -8,14 +8,14 @@ using TrueMoon.Argentis.Bindings;
 
 namespace TrueMoon.Aether.Editor.Tooling.Editing;
 
-public partial class EditorInspectorViewModel
+public sealed partial class EditorSceneEditing
 {
     private readonly MeshesModel _meshes;
 
     /// <inheritdoc />
-    public IEditorMeshesModel Meshes => _meshes;
+    internal IEditorMeshesModel Meshes => _meshes;
 
-    private sealed class MeshesModel(EditorInspectorViewModel inspector) : ViewModel, IEditorMeshesModel
+    private sealed class MeshesModel(EditorSceneEditing inspector) : ViewModel, IEditorMeshesModel
     {
         private const string Loading = "Загрузка мешей…";
         private ProjectSession? _project;

@@ -19,9 +19,11 @@ public static class StatusBarConfigurationExtensions
             if (services.Exist<EditorStatusBarViewModel>() || services.Exist<IFactory<IEditorStatusBarView>>() ||
                 services.Exist<IFactory<IEditorStatusPopupView, EditorStatusPopupArguments>>())
                 throw new InvalidOperationException("Editor status bar is already registered.");
-            if (!services.Exist<EditorViewModel>() || !services.Exist<EditorDocumentViewModel>() || !services.Exist<EditorInspectorViewModel>())
+            if (!services.Exist<EditorWorkspace>() || !services.Exist<IEditorSimulation>() ||
+                !services.Exist<EditorDocumentService>() || !services.Exist<EditorSceneEditing>())
                 throw new InvalidOperationException("Configure editor presentation and editing before the status bar.");
-            services.Singleton<EditorStatusBarViewModel>(r => new(r.Resolve<EditorViewModel>()!, r.Resolve<EditorDocumentViewModel>()!, r.Resolve<EditorInspectorViewModel>()!));
+            services.Singleton<EditorStatusBarViewModel>(r => new(r.Resolve<EditorWorkspace>()!, r.Resolve<IEditorSimulation>()!,
+                r.Resolve<EditorDocumentService>()!, r.Resolve<EditorSceneEditing>()!));
             if (!services.Exist<IViewStyle<EditorStatusBarView>>()) services.Singleton<IViewStyle<EditorStatusBarView>>(_ => new EditorStatusBarViewStyle());
             if (!services.Exist<IViewStyle<EditorStatusPopupView>>()) services.Singleton<IViewStyle<EditorStatusPopupView>>(_ => new EditorStatusPopupViewStyle());
             services.Singleton<IFactory<IEditorStatusPopupView, EditorStatusPopupArguments>>(r => new Factory<IEditorStatusPopupView, EditorStatusPopupArguments>(args =>

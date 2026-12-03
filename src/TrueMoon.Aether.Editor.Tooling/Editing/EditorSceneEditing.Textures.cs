@@ -8,14 +8,14 @@ using TrueMoon.Argentis.Bindings;
 
 namespace TrueMoon.Aether.Editor.Tooling.Editing;
 
-public partial class EditorInspectorViewModel
+public sealed partial class EditorSceneEditing
 {
     private readonly TexturesModel _textures;
 
     /// <inheritdoc />
-    public IEditorTexturesModel Textures => _textures;
+    internal IEditorTexturesModel Textures => _textures;
 
-    private sealed class TexturesModel(EditorInspectorViewModel inspector) : ViewModel, IEditorTexturesModel
+    private sealed class TexturesModel(EditorSceneEditing inspector) : ViewModel, IEditorTexturesModel
     {
         private const string Loading = "Загрузка текстур…";
         private const string InvalidName = "Введите имя текстуры от 1 до 256 символов.";

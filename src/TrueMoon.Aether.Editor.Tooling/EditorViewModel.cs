@@ -10,7 +10,6 @@ using TrueMoon.Aether.Runtime.Sessions;
 using TrueMoon.Aether.Scenes;
 using TrueMoon.Aether.Tooling.Editing;
 using TrueMoon.Aether.Tooling.Documents;
-using TrueMoon.Aether.Tooling.Importing;
 using TrueMoon.Aether.Tooling.SourceTracking;
 using TrueMoon.Argentis;
 
@@ -23,8 +22,8 @@ public sealed class EditorViewModel : ViewModel, IDisposable, IEditorViewModel
 {
     private readonly EditorWorkspace _workspace;
     private readonly EditorCommands _commands;
-    private readonly EditorDocumentViewModel? _documents;
-    private readonly EditorDocumentShortcutService? _documentShortcuts;
+    private readonly IEditorSimulation _simulation;
+    private readonly EditorDocumentService? _documents;
     private readonly EditorInspectorViewModel? _transform;
     private readonly EditorHierarchyViewModel? _hierarchy;
     private readonly EditorScenePlayback? _playback;
@@ -50,18 +49,19 @@ public sealed class EditorViewModel : ViewModel, IDisposable, IEditorViewModel
     /// <summary>Creates presentation with optional shared-admission scene playback; all injected services are borrowed.</summary>
     public EditorViewModel(EditorWorkspace workspace, EditorCommands commands, EditorDocumentViewModel? documents,
         EditorInspectorViewModel? transform, EditorHierarchyViewModel? hierarchy, EditorScenePlayback? playback)
-        : this(workspace, commands, documents, transform, hierarchy, playback, null) { }
+        : this(workspace, commands, documents?.Service, transform, hierarchy, playback,
+            new EditorSimulation(workspace, commands, documents?.Service, transform?.Editing, playback)) { }
 
-    internal EditorViewModel(EditorWorkspace workspace, EditorCommands commands, EditorDocumentViewModel? documents,
+    internal EditorViewModel(EditorWorkspace workspace, EditorCommands commands, EditorDocumentService? documents,
         EditorInspectorViewModel? transform, EditorHierarchyViewModel? hierarchy, EditorScenePlayback? playback,
-        EditorDocumentShortcutService? documentShortcuts)
+        IEditorSimulation simulation)
     {
         ArgumentNullException.ThrowIfNull(workspace);
         ArgumentNullException.ThrowIfNull(commands);
         _workspace = workspace;
         _commands = commands;
+        _simulation = simulation;
         _documents = documents;
-        _documentShortcuts = documentShortcuts;
         _transform = transform;
         _hierarchy = hierarchy;
         _playback = playback;
@@ -133,30 +133,21 @@ public sealed class EditorViewModel : ViewModel, IDisposable, IEditorViewModel
     public void Execute(EditorCommand command)
     {
         VerifyOpen();
-        if (!CanExecute(command)) return;
-        if (UsesScenePlayback) _playback!.Execute(command); else _commands.Execute(command);
+        _simulation.Execute(command);
     }
 
     /// <inheritdoc />
     public bool DispatchDocumentShortcut(DocumentCommand command, bool promptForPath)
     {
         VerifyOpen();
-        return _documentShortcuts?.Dispatch(command, promptForPath) ??
-            (_documents != null && EditorDocumentShortcutService.Dispatch(_documents, command, promptForPath));
+        return _documents?.DispatchShortcut(command, promptForPath) == true;
     }
 
     /// <summary>Starts and plays a prepared runtime, or resumes it, with fresh admission checks.</summary>
     public void RunSimulation()
     {
         VerifyOpen();
-        if (UsesScenePlayback)
-        {
-            if (CanExecute(EditorCommand.Start) || CanExecute(EditorCommand.Play)) _playback!.RunSimulation();
-            return;
-        }
-        if (!RuntimeAllowed) return;
-        var start = _workspace.CanExecute(EditorCommand.Start);
-        if (start || _workspace.CanExecute(EditorCommand.Play)) _commands.RunSimulation(start);
+        _simulation.RunSimulation();
     }
 
     /// <summary>Accepts snapshots on the presentation owner thread and publishes changed values.</summary>
@@ -180,23 +171,17 @@ public sealed class EditorViewModel : ViewModel, IDisposable, IEditorViewModel
                 throw new InvalidOperationException("Editor presentation must be refreshed on its owner thread.");
         }
         _transform?.Refresh(_workspace.SelectedId);
-        _workspace.Refresh(runtime(), editor(), UsesScenePlayback ? _playback!.Error ?? commandError : commandError);
-        var project = _workspace.Project;
-        var source = project is { IsClosed: false } ? project.SourceWatch?.Read() : null;
-        if (source?.OwnerKey != project?.OwnerKey) source = null;
-        SetProperty(ref _source, source, nameof(Source));
-        IReadOnlyList<SceneModelImportStatus> imports = _documents?.Document is { } document && project?.Documents is { } session
-            ? session.ReadModelImports(document.OpeningId) : [];
-        if (!ReferenceEquals(imports, _imports))
+        var runtimeStatus = runtime();
+        var gameStatus = editor();
+        var usesPlayback = UsesScenePlayback;
+        _workspace.Refresh(runtimeStatus, gameStatus, usesPlayback ? _playback!.Error ?? commandError : commandError,
+            usesPlayback ? _documents?.RuntimeOperation ?? GameEditorOperation.Idle : GameEditorOperation.Idle);
+        var status = _workspace.Status;
+        SetProperty(ref _source, status.Source, nameof(Source));
+        if (!ReferenceEquals(status.ModelImports, _imports))
         {
-            _imports = imports;
-            SetProperty(ref _modelImportDetails, string.Join("\n", imports.Select(item => item.Name + " · " + (item.Status switch
-            {
-                ModelImportFreshnessStatus.Current => "Актуальна",
-                ModelImportFreshnessStatus.Stale => "Импорт устарел",
-                ModelImportFreshnessStatus.Unavailable => "Исходники недоступны",
-                _ => "Проверяется"
-            }))), nameof(ModelImportDetails));
+            _imports = status.ModelImports;
+            SetProperty(ref _modelImportDetails, status.ModelImportDetails, nameof(ModelImportDetails));
             OnPropertyChanged(nameof(ModelImports));
         }
         RefreshState();
@@ -212,21 +197,21 @@ public sealed class EditorViewModel : ViewModel, IDisposable, IEditorViewModel
 
     private void RefreshState()
     {
+        _simulation.RefreshAvailability();
         SetProperty(ref _runtimeState, _workspace.State, nameof(RuntimeState));
-        SetProperty(ref _operation, _workspace.Operation == GameEditorOperation.Idle && UsesScenePlayback ?
-            _documents?.RuntimeOperation ?? GameEditorOperation.Idle : _workspace.Operation, nameof(Operation));
+        SetProperty(ref _operation, _workspace.Status.Operation, nameof(Operation));
         SetProperty(ref _tick, _workspace.Tick, nameof(Tick));
         SetProperty(ref _processId, _workspace.ProcessId, nameof(ProcessId));
         var couldRun = CanRun;
-        SetProperty(ref _canBuild, CanExecute(EditorCommand.Build), nameof(CanBuild));
-        SetProperty(ref _canStart, CanExecute(EditorCommand.Start), nameof(CanStart));
-        SetProperty(ref _canPlay, CanExecute(EditorCommand.Play), nameof(CanPlay));
+        SetProperty(ref _canBuild, _simulation.IsAvailable(EditorCommand.Build), nameof(CanBuild));
+        SetProperty(ref _canStart, _simulation.IsAvailable(EditorCommand.Start), nameof(CanStart));
+        SetProperty(ref _canPlay, _simulation.IsAvailable(EditorCommand.Play), nameof(CanPlay));
         if (couldRun != CanRun) OnPropertyChanged(nameof(CanRun));
-        SetProperty(ref _canPause, CanExecute(EditorCommand.Pause), nameof(CanPause));
-        SetProperty(ref _canStep, CanExecute(EditorCommand.Step), nameof(CanStep));
-        SetProperty(ref _canStop, CanExecute(EditorCommand.Stop), nameof(CanStop));
-        SetProperty(ref _canReplace, CanExecute(EditorCommand.Replace), nameof(CanReplace));
-        SetProperty(ref _canCancel, CanExecute(EditorCommand.Cancel), nameof(CanCancel));
+        SetProperty(ref _canPause, _simulation.IsAvailable(EditorCommand.Pause), nameof(CanPause));
+        SetProperty(ref _canStep, _simulation.IsAvailable(EditorCommand.Step), nameof(CanStep));
+        SetProperty(ref _canStop, _simulation.IsAvailable(EditorCommand.Stop), nameof(CanStop));
+        SetProperty(ref _canReplace, _simulation.IsAvailable(EditorCommand.Replace), nameof(CanReplace));
+        SetProperty(ref _canCancel, _simulation.IsAvailable(EditorCommand.Cancel), nameof(CanCancel));
         var state = _workspace.State switch
         {
             SessionState.Stopped => "Остановлен", SessionState.Starting => "Запуск", SessionState.Paused => "Пауза",
@@ -266,20 +251,7 @@ public sealed class EditorViewModel : ViewModel, IDisposable, IEditorViewModel
         OnPropertyChanged(nameof(HasSourceContext));
     }
 
-    private bool RuntimeAllowed => _documents?.BlocksRuntime != true &&
-        (_documents?.ProjectSwitchEnabled != true || ReferenceEquals(_workspace.Project, _documents.Project));
-
-    private bool UsesScenePlayback => _playback != null &&
-        (_documents?.Document?.Content != null || _playback.OwnsRuntime || !_playback.Pending.IsCompleted);
-
-    private bool CanExecute(EditorCommand command)
-    {
-        if (!UsesScenePlayback) return RuntimeAllowed && _workspace.CanExecute(command);
-        if (command is EditorCommand.Stop or EditorCommand.Cancel) return _playback!.CanExecute(command);
-        return _documents?.IsPathPromptOpen != true && _transform?.CanCancel != true &&
-            _playback!.Matches(_workspace.Project, _documents?.Document?.Content?.Document) && _playback.CanExecute(command);
-    }
-
+    private bool UsesScenePlayback => EditorSimulation.UsesScenePlayback(_playback, _documents);
 
     private void VerifyOpen() => ObjectDisposedException.ThrowIf(_disposed, this);
 

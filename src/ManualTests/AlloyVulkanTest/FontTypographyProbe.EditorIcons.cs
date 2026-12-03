@@ -148,12 +148,12 @@ internal static partial class FontTypographyProbe
         var stack = new VStack { Margin = new(8), Spacing = 4 };
         var root = new OverlayHost(stack) { Background = theme.Surface };
         var ports = new ToolbarProbePorts();
-        var model = ports.Create<IEditorViewModel>();
-        var documents = ports.Create<IEditorDocumentViewModel>();
-        var history = ports.Create<IEditorInspectorViewModel>();
+        var simulation = ports.Create<IEditorSimulation>();
+        var documents = ports.Create<IEditorDocuments>();
+        var history = ports.Create<IEditorDraftCommands>();
         var args = new EditorHeaderArguments(stack, "Aether Editor", () => { });
         var models = new Factory<IEditorHeaderViewModel, EditorHeaderModelArguments>(creation =>
-            new EditorHeaderViewModel(model, documents, history, creation));
+            new EditorHeaderViewModel(simulation, documents, history, creation));
         var headers = new EditorHeaderViewFactory(models, new EditorHeaderViewStyle());
         var header = headers.Create(args);
         var legacy = headers.Create(args);
@@ -268,6 +268,7 @@ public class ToolbarProbePorts : DispatchProxy
     private ToolbarProbePorts _owner = null!;
     private bool _enabled = true;
     private PropertyChangedEventHandler? _changed;
+    private Action? _availabilityChanged;
     internal List<string> Calls { get; } = [];
 
     internal T Create<T>() where T : class
@@ -280,6 +281,7 @@ public class ToolbarProbePorts : DispatchProxy
     internal void SetEnabled(bool enabled)
     {
         _enabled = enabled;
+        _availabilityChanged?.Invoke();
         _changed?.Invoke(this, new PropertyChangedEventArgs(null));
     }
 
@@ -291,6 +293,10 @@ public class ToolbarProbePorts : DispatchProxy
         {
             case "add_PropertyChanged": _owner._changed += (PropertyChangedEventHandler)args![0]!; return null;
             case "remove_PropertyChanged": _owner._changed -= (PropertyChangedEventHandler)args![0]!; return null;
+            case "add_AvailabilityChanged": _owner._availabilityChanged += (Action)args![0]!; return null;
+            case "remove_AvailabilityChanged": _owner._availabilityChanged -= (Action)args![0]!; return null;
+            case "IsAvailable": return _owner._enabled && args![0] is EditorCommand.Play or EditorCommand.Pause or EditorCommand.Stop
+                or DocumentCommand.Open or DocumentCommand.Save;
             case "GetWindowCaption":
             case "GetWindowCaptionDescription": return args![0];
             case "RunSimulation": _owner.Calls.Add("Play"); return null;
@@ -298,11 +304,6 @@ public class ToolbarProbePorts : DispatchProxy
             case "Request": _owner.Calls.Add(args![0]!.ToString()!); return null;
             case "Undo":
             case "Redo": _owner.Calls.Add(targetMethod.Name); return null;
-            case "get_CanRun":
-            case "get_CanPause":
-            case "get_CanStop":
-            case "get_CanOpen":
-            case "get_CanSave":
             case "get_CanUndo":
             case "get_CanRedo": return _owner._enabled;
             default:

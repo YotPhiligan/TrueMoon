@@ -24,7 +24,7 @@ public sealed class EditorHeaderConfigurationTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void BothProviders_FactoryBorrowsSharedModelsAndStyleWhileWindowsOwnIndependentHeaders(bool microsoft)
+    public void BothProviders_HeaderFactoryUsesSharedSimulationWithoutAnEditorViewModel(bool microsoft)
     {
         using var source = new HeaderFixture(); var style = new CountingStyle();
         using var app = App.Builder(context => { if (microsoft) context.UseDI(); }).Setup(context =>
@@ -37,6 +37,9 @@ public sealed class EditorHeaderConfigurationTests
         Assert.Same(factory, app.Services.Resolve<IFactory<IEditorHeaderView, EditorHeaderArguments>>());
         Assert.NotNull(app.Services.Resolve<IFactory<IEditorHeaderViewModel, EditorHeaderModelArguments>>());
         Assert.Same(style, app.Services.Resolve<IViewStyle<EditorHeaderView>>());
+        Assert.Null(app.Services.GetService(typeof(EditorViewModel)));
+        Assert.Null(app.Services.GetService(typeof(EditorDocumentViewModel)));
+        Assert.Null(app.Services.GetService(typeof(EditorInspectorViewModel)));
         var firstOverlays = new OverlayHost(new Panel()); var secondOverlays = new OverlayHost(new Panel());
         var firstFrame = WindowFrame.CreateDefault("First", firstOverlays);
         var secondFrame = WindowFrame.CreateDefault("Second", secondOverlays);
@@ -50,8 +53,6 @@ public sealed class EditorHeaderConfigurationTests
         var firstModel = Assert.IsType<EditorHeaderViewModel>(first.DataContext);
         var secondModel = Assert.IsType<EditorHeaderViewModel>(second.DataContext);
         Assert.NotSame(firstModel, secondModel);
-        Assert.Same(source.Model, firstModel.RuntimeModel);
-        Assert.Same(source.Model, secondModel.RuntimeModel);
         Assert.NotSame(firstModel.RunCommand, secondModel.RunCommand);
         var menus = new List<MenuBar>();
         var controls = new UiControlFactories();
@@ -76,23 +77,34 @@ public sealed class EditorHeaderConfigurationTests
         Assert.Equal("First project", first.Caption.Value); Assert.Equal("Second project", second.Caption.Value);
         Assert.Equal(firstModel.CaptionDescription, first.Caption.Tooltip);
         Assert.Same(firstModel.RunCommand, firstMenu.Groups.Single(group => group.Id == "simulation").Actions[0].Command);
+        firstMenu.CloseMenu();
+        secondMenu.CloseMenu();
         source.Refresh(SessionState.Stopped, candidate: true); ui1.Update(); ui2.Update();
         Assert.True(firstRun.IsEnabled); Assert.True(secondRun.IsEnabled);
+        Assert.True(source.Model.CanRun);
+        DocumentUiFixture.Click(ui1, firstRun);
+        DocumentUiFixture.Wait(source.Commands.Pending);
+        Assert.Equal([EditorCommand.Start, EditorCommand.Play], source.RuntimeCalls.ToArray());
         ui1.Dispose(); Assert.True(first.IsDisposed); Assert.False(second.IsDisposed);
         Assert.True(firstMenu.IsDisposed); Assert.True(firstRun.IsDisposed);
         Assert.False(secondMenu.IsDisposed); Assert.False(secondRun.IsDisposed);
         source.Refresh(SessionState.Playing, candidate: true); ui2.Update();
         Assert.True(second.PauseButton.IsEnabled); Assert.False(secondRun.IsEnabled);
+        Assert.True(source.Model.CanPause);
+        source.Model.Execute(EditorCommand.Pause);
+        DocumentUiFixture.Wait(source.Commands.Pending);
+        DocumentUiFixture.Click(ui2, second.StopButton);
+        DocumentUiFixture.Wait(source.Commands.Pending);
+        Assert.Equal([EditorCommand.Start, EditorCommand.Play, EditorCommand.Pause, EditorCommand.Stop], source.RuntimeCalls.ToArray());
         app.Dispose(); Assert.False(second.IsDisposed);
-        Assert.Throws<ObjectDisposedException>(() => source.Model.Select("green-cube"));
         ui2.Dispose(); Assert.True(second.IsDisposed); Assert.True(secondOverlays.IsDisposed);
         Assert.True(secondMenu.IsDisposed); Assert.True(secondRun.IsDisposed);
     }
 
     [Theory]
-    [InlineData(nameof(EditorViewModel))]
-    [InlineData(nameof(EditorDocumentViewModel))]
-    [InlineData(nameof(EditorInspectorViewModel))]
+    [InlineData(nameof(IEditorSimulation))]
+    [InlineData(nameof(EditorDocumentService))]
+    [InlineData(nameof(EditorSceneEditing))]
     public void Registration_RejectsEachMissingPresentationBoundary(string missing)
     {
         using var source = new HeaderFixture();
@@ -108,7 +120,7 @@ public sealed class EditorHeaderConfigurationTests
     {
         using var source = new HeaderFixture();
         using var ui = source.Ui();
-        using var model = new EditorHeaderViewModel(source.Model, source.Documents, source.Transform,
+        using var model = new EditorHeaderViewModel(source.Simulation, source.Documents.Service, source.Transform.Editing,
             new("Borrowed", () => { }) { Post = ui.Post });
         var panel = new Panel();
         var overlays = new OverlayHost(panel);
@@ -168,7 +180,7 @@ public sealed class EditorHeaderConfigurationTests
                 {
                     dispatchers.Add(arguments.Post!);
                     if (dispatchers.Count == 1) return returnsNull ? null! : throw failure;
-                    return new EditorHeaderViewModel(source.Model, source.Documents, source.Transform, arguments);
+                    return new EditorHeaderViewModel(source.Simulation, source.Documents.Service, source.Transform.Editing, arguments);
                 })));
             context.UseAetherEditorHeader();
         });
@@ -198,9 +210,9 @@ public sealed class EditorHeaderConfigurationTests
 
     private static void Register(IAppConfigurationContext context, HeaderFixture source, string? missing = null) => context.Services(services =>
     {
-        if (missing != nameof(EditorViewModel)) services.Singleton<EditorViewModel>(_ => source.Model);
-        if (missing != nameof(EditorDocumentViewModel)) services.Singleton<EditorDocumentViewModel>(_ => source.Documents);
-        if (missing != nameof(EditorInspectorViewModel)) services.Singleton<EditorInspectorViewModel>(_ => source.Transform);
+        if (missing != nameof(IEditorSimulation)) services.Singleton<IEditorSimulation>(_ => source.Simulation);
+        if (missing != nameof(EditorDocumentService)) services.Singleton<EditorDocumentService>(_ => source.Documents.Service);
+        if (missing != nameof(EditorSceneEditing)) services.Singleton<EditorSceneEditing>(_ => source.Transform.Editing);
     });
     private sealed class CountingStyle : IViewStyle<EditorHeaderView>
     { public int Configurations; public void Configure(IViewStyleBuilder<EditorHeaderView> styles) { Configurations++; new EditorHeaderViewStyle().Configure(styles); } }

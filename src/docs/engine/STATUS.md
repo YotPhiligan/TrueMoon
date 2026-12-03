@@ -1,5 +1,17 @@
 # Aether / Editor: состояние и точка продолжения
 
+03.12.2026 UTC — заголовок и строка состояния используют `EditorSceneEditing` через контракты команд черновика и Edit Preview. Проверена работа после освобождения модели инспектора, сохранён порядок отмены. На `1.2612.3.6-alpha` прошли 1768 тестов Editor в рабочем дереве и 1763 в чистой копии набора изменений для коммита. [Результаты](HISTORY.md#editor-scene-editing-service).
+
+03.12.2026 UTC — заголовок, строка состояния и панель документов используют общий `EditorDocumentService`. Сохранены Ctrl+S в диалоге и порядок отмены. На `1.2612.3.5-alpha` прошли 1767 тестов Editor. [Результаты](HISTORY.md#editor-shared-document-service).
+
+03.12.2026 UTC — строка состояния читает общий снимок `EditorWorkspace` и вызывает отмену симуляции через `IEditorSimulation`. Проверено обновление в двух окнах без участия `EditorViewModel` на Cobalt и Microsoft DI. На `1.2612.3.4-alpha` прошли 1766 тестов Editor. [Результаты](HISTORY.md#editor-status-shared-workspace).
+
+03.12.2026 UTC — модель заголовка реализует внутренние действия `IEditorHeaderViewModel` напрямую. На `1.2612.3.3-alpha` прошли 102 теста заголовка, overlay, композиции окна и общего допуска симуляции. [Результаты](HISTORY.md#editor-header-explicit-actions).
+
+03.12.2026 UTC — `EditorViewModel` и модель заголовка используют один `IEditorSimulation` из DI для доступности и выполнения команд. `RuntimeModel` удалён из контракта заголовка. На `1.2612.3.2-alpha` прошли 1765 тестов Editor, включая проверку обоих DI-провайдеров и допуска запуска открытой сцены. [Результаты](HISTORY.md#editor-shared-simulation-service).
+
+03.12.2026 UTC — модель заголовка публикует `CanExecuteChanged` при смене доступности и останавливает дальнейшие уведомления при `Dispose` из обработчика. Объединение сигналов на UI-потоке сохранено. На `1.2612.3.1-alpha` прошёл 101 тест заголовка, overlay и композиции окна. [Результаты](HISTORY.md#editor-header-notifications-dispose).
+
 02.12.2026 — иерархия объявляет контекстное меню через `WithContextMenu`. Проверены выбор строки правым кликом, Shift+F10, закрытие при смене выбора и возврат фокуса после Escape. [Проверки](HISTORY.md#editor-hierarchy-context-menu).
 
 02.12.2026 — сведения и Edit Preview строки состояния объявлены через `WithPopup`. Argentis закрывает popup, отслеживает его якорь и переводит фокус на «Сведения» при переполнении панели. [Проверки](HISTORY.md#editor-status-modeless-popup).

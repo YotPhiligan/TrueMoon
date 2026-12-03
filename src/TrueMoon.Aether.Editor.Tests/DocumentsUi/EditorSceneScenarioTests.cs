@@ -185,7 +185,9 @@ public sealed class EditorSceneScenarioTests(ITestOutputHelper output)
         using var preview = new EditorPreview((scene, _) => Task.FromResult(EditingFixture.Receipt(scene)), () => Task.CompletedTask);
         using var inspector = new EditorInspectorViewModel(owner.Commands, preview);
         using var hierarchy = new EditorHierarchyViewModel(workspace, owner.Commands, inspector);
-        using var model = new EditorViewModel(workspace, new((_, _) => Task.CompletedTask, CancellationToken.None), documents, inspector, hierarchy);
+        var commands = new EditorCommands((_, _) => Task.CompletedTask, CancellationToken.None);
+        var simulation = new EditorSimulation(workspace, commands, documents.Service, inspector.Editing, null);
+        using var model = new EditorViewModel(workspace, commands, documents.Service, inspector, hierarchy, null, simulation);
         var views = new Factory<EditorView>(() => new(model, new EditorViewStyle(),
             new Factory<EditorDocumentView>(() => new(documents, new EditorDocumentViewStyle(), compactHeader: true)),
             null, true, null, true,
@@ -196,7 +198,7 @@ public sealed class EditorSceneScenarioTests(ITestOutputHelper output)
         using var frame = WindowFrame.CreateDefault(window.Title, window);
         frame.TitleBarOverContent = true;
         var title = frame.DefaultTitleBar!;
-        var header = HeaderFixture.CreateHeader(model, documents, inspector,
+        var header = HeaderFixture.CreateHeader(simulation, documents.Service, inspector.Editing,
             new(title, window.Title, () => throw new InvalidOperationException("The scenario must keep the editor open.")));
         title.SetHeader(header);
         view.Header = header;

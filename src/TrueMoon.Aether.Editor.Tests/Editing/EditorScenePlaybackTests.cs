@@ -340,22 +340,31 @@ public sealed class EditorScenePlaybackTests
     }
 
     [Fact]
-    public void ViewModel_RoutesRunStopThroughSceneQueueAndRejectsUnappliedInspectorDraft()
+    public void EditorAndHeader_ShareSceneAdmissionAndRejectRunWhenTheInspectorDraftChanges()
     {
         using var h = new Fixture(); var workspace = new EditorWorkspace(new("empty", 0, []), false);
         workspace.SetProject(h.Documents.Projects.Active);
         using var documents = new EditorDocumentViewModel(h.Documents.Commands);
         using var inspector = new EditorInspectorViewModel(h.Documents.Commands, h.Preview);
         var legacy = 0; var commands = new EditorCommands((_, _) => { legacy++; return Task.CompletedTask; }, default);
-        using var model = new EditorViewModel(workspace, commands, documents, inspector, null, h.Playback);
+        var simulation = new EditorSimulation(workspace, commands, documents.Service, inspector.Editing, h.Playback);
+        using var model = new EditorViewModel(workspace, commands, documents.Service, inspector, null, h.Playback, simulation);
+        var pending = new Queue<Action>();
+        using var header = new EditorHeaderViewModel(simulation, documents.Service, inspector.Editing, new("Editor", () => { }) { Post = pending.Enqueue });
         model.Refresh(h.Runtime(), h.Editor()); model.Select(DocumentData.Child.Value.ToString("D"));
         model.Refresh(h.Runtime(), h.Editor()); var selection = model.SelectedId;
-        Assert.True(model.CanRun); Assert.True(model.CanBuild);
-        inspector.Fields[0].Value = "24"; model.Refresh(h.Runtime(), h.Editor());
-        Assert.False(model.CanRun); Assert.False(model.CanBuild); model.RunSimulation(); Assert.Equal(0, h.Starts);
-        inspector.Cancel(); model.Refresh(h.Runtime(), h.Editor()); model.RunSimulation(); h.Complete();
+        Assert.True(model.CanRun); Assert.True(model.CanBuild); Assert.True(header.RunCommand.CanExecute);
+        inspector.Fields[0].Value = "24";
+        Assert.True(header.RunCommand.CanExecute);
+        header.RunCommand.Execute(); model.RunSimulation(); h.Complete(); Assert.Equal(0, h.Starts);
+        model.Refresh(h.Runtime(), h.Editor());
+        Assert.False(model.CanRun); Assert.False(model.CanBuild); Assert.False(header.RunCommand.CanExecute);
+        inspector.Cancel(); model.Refresh(h.Runtime(), h.Editor()); header.RunCommand.Execute(); h.Complete();
         model.Refresh(h.Runtime(), h.Editor()); Assert.True(model.CanStop); Assert.True(model.CanPause); Assert.True(model.CanBuild);
         Assert.True(model.CanReplace); model.Execute(EditorCommand.Replace); h.Complete(); Assert.Equal(1, h.Replaces);
+        model.Refresh(h.Runtime(), h.Editor());
+        Assert.True(header.RuntimeCommands[EditorCommand.Pause].CanExecute);
+        header.RuntimeCommands[EditorCommand.Pause].Execute(); h.Complete(); Assert.Equal(SessionState.Paused, h.State);
         model.Execute(EditorCommand.Stop); h.Complete(); model.Refresh(h.Runtime(), h.Editor());
         Assert.Equal(selection, model.SelectedId); Assert.True(model.CanRun); Assert.Equal(0, legacy);
         Assert.Equal(1, h.Documents.Document.Read().Content!.UndoCount);

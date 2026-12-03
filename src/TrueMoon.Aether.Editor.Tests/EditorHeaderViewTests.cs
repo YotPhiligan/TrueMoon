@@ -987,7 +987,9 @@ public sealed class EditorHeaderViewTests
         using var owner = new DocumentUiFixture(); using var documents = new EditorDocumentViewModel(owner.Commands);
         using var preview = new EditorPreview((scene, _) => Task.FromResult(EditingFixture.Receipt(scene)), () => Task.CompletedTask);
         using var transform = new EditorTransformViewModel(owner.Commands, preview);
-        using var model = new EditorViewModel(new(EditorScene.Demo()), new((_, _) => Task.CompletedTask, CancellationToken.None));
+        var commands = new EditorCommands((_, _) => Task.CompletedTask, CancellationToken.None);
+        var workspace = new EditorWorkspace(EditorScene.Demo());
+        var simulation = new EditorSimulation(workspace, commands, documents.Service, transform.Editing, null);
         var panel = new Panel();
         var overlays = new OverlayHost(panel);
         using var ui = DocumentUiFixture.Ui(overlays);
@@ -995,7 +997,7 @@ public sealed class EditorHeaderViewTests
         var resource = new Resource(cleanupFailure ? cleanup : null);
         Element[] draft = [];
         var style = new FailingStyle(view => draft = DocumentUiFixture.Tree(view).Skip(1).ToArray(), failure);
-        var unpublished = HeaderFixture.CreateHeader(model, documents, transform, new(panel, "Editor", () => { }), style);
+        var unpublished = HeaderFixture.CreateHeader(simulation, documents.Service, transform.Editing, new(panel, "Editor", () => { }), style);
         unpublished.Own(resource);
 
         Assert.Same(failure, Record.Exception(() => panel.Add(unpublished)));
@@ -1011,8 +1013,8 @@ public sealed class EditorHeaderViewTests
         else Assert.Null(error);
         Assert.True(unpublished.IsDisposed); Assert.Equal(1, resource.Disposals);
         Assert.False(overlays.IsDisposed); Assert.True(overlays.IsAttached);
-        model.Select("green-cube"); documents.PathDraft = "next.aetherscene"; transform.Refresh(null);
-        Assert.Equal("green-cube", model.SelectedId); Assert.False(owner.Commands.Read().Closed);
+        workspace.Select("green-cube"); documents.PathDraft = "next.aetherscene"; transform.Refresh(null);
+        Assert.Equal("green-cube", workspace.SelectedId); Assert.False(owner.Commands.Read().Closed);
     }
 
     [Fact]
@@ -1205,7 +1207,6 @@ public sealed class EditorHeaderViewTests
         public IUiCommand RunCommand => source.RunCommand;
         public IReadOnlyDictionary<EditorCommand, IUiCommand> RuntimeCommands => source.RuntimeCommands;
         public IReadOnlyDictionary<DocumentCommand, IUiCommand> DocumentCommands => source.DocumentCommands;
-        IEditorViewModel IEditorHeaderViewModel.RuntimeModel => source.RuntimeModel;
         public EditorUiAction RunAction { get; init; } = source.Run;
         public EditorUiAction SaveAction { get; init; } = source.Save;
         EditorUiAction IEditorHeaderViewModel.Run => RunAction;
@@ -1236,6 +1237,8 @@ internal sealed class HeaderFixture : IDisposable
     public EditorTransformViewModel Transform { get; }
     public EditorPreview Preview { get; }
     public EditorCommands Commands { get; }
+    public EditorWorkspace Workspace { get; }
+    public IEditorSimulation Simulation { get; }
     public EditorViewModel Model { get; }
     public EditorHeaderView Header { get; }
     public OverlayHost Overlays { get; } = new(new Panel());
@@ -1250,7 +1253,9 @@ internal sealed class HeaderFixture : IDisposable
         Preview = new((scene, _) => Task.FromResult(EditingFixture.Receipt(scene)), () => Task.CompletedTask);
         Transform = new(Owner.Commands, Preview); Transform.Refresh(openDocument ? DocumentData.Child.Value.ToString() : null);
         Commands = new((command, _) => { RuntimeCalls.Enqueue(command); return Task.CompletedTask; }, CancellationToken.None);
-        Model = new(new(EditorScene.Demo(), hasProject), Commands, Documents, Transform);
+        Workspace = new(EditorScene.Demo(), hasProject);
+        Simulation = new EditorSimulation(Workspace, Commands, Documents.Service, Transform.Editing, null);
+        Model = new(Workspace, Commands, Documents.Service, Transform, null, null, Simulation);
         if (openDocument)
         {
             Model.Refresh(new(SessionState.Stopped), EditorWorkspaceTests.Status(GameEditorOperation.Idle, false));
@@ -1258,14 +1263,14 @@ internal sealed class HeaderFixture : IDisposable
         }
         Frame = WindowFrame.CreateDefault("Editor", Overlays);
         var title = Frame.DefaultTitleBar!;
-        Header = CreateHeader(Model, Documents, Transform, new(title, "TrueMoon Aether Editor · room Мир 🛰️", () => CloseRequests++));
+        Header = CreateHeader(Simulation, Documents.Service, Transform.Editing, new(title, "TrueMoon Aether Editor · room Мир 🛰️", () => CloseRequests++));
         title.SetHeader(Header);
     }
-    internal static EditorHeaderView CreateHeader(IEditorViewModel runtime, IEditorDocumentViewModel documents,
-        IEditorInspectorViewModel inspector, EditorHeaderArguments arguments, IViewStyle<EditorHeaderView>? style = null)
+    internal static EditorHeaderView CreateHeader(IEditorSimulation simulation, IEditorDocuments documents,
+        IEditorDraftCommands draft, EditorHeaderArguments arguments, IViewStyle<EditorHeaderView>? style = null)
     {
         var models = new Factory<IEditorHeaderViewModel, EditorHeaderModelArguments>(args =>
-            new EditorHeaderViewModel(runtime, documents, inspector, args));
+            new EditorHeaderViewModel(simulation, documents, draft, args));
         return new EditorHeaderViewFactory(models, style ?? new EditorHeaderViewStyle()).Create(arguments);
     }
 

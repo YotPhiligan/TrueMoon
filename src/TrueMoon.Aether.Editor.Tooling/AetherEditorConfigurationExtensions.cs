@@ -117,10 +117,10 @@ public static class AetherEditorConfigurationExtensions
                     }, () => commands.Pending.IsCompleted && engine.Supervisor.Status.State == SessionState.Playing &&
                              engine.Editor.Status.Operation == GameEditorOperation.Idle);
             });
+            if (!services.Exist<EditorDocumentService>()) services.Singleton<EditorDocumentService>(r =>
+                new(r.Resolve<EditorDocumentCommands>(), r.Resolve<EditorScenePlayback>(), r.Resolve<EditorSceneEditing>()));
             if (!services.Exist<EditorDocumentViewModel>()) services.Singleton<EditorDocumentViewModel>(r =>
-                new(r.Resolve<EditorDocumentCommands>(), r.Resolve<EditorScenePlayback>(), r.Resolve<EditorInspectorViewModel>()));
-            if (!services.Exist<EditorDocumentShortcutService>()) services.Singleton<EditorDocumentShortcutService>(r =>
-                new(r.Resolve<EditorDocumentViewModel>()));
+                new(r.Resolve<EditorDocumentService>()));
             if (!services.Exist<EditorScenePlayback>()) services.Singleton<EditorScenePlayback>(r =>
             {
                 var engine = r.Resolve<AetherHost>();
@@ -132,9 +132,12 @@ public static class AetherEditorConfigurationExtensions
                 new Factory<IEditorDocumentView>(() => new EditorDocumentView(r.Resolve<EditorDocumentViewModel>(),
                     r.Resolve<IViewStyle<EditorDocumentView>>(), compactHeader: true)));
             if (!services.Exist<IViewStyle<EditorView>>()) services.Singleton<IViewStyle<EditorView>>(_ => new EditorViewStyle());
+            if (!services.Exist<IEditorSimulation>()) services.Singleton<IEditorSimulation>(r => new EditorSimulation(
+                r.Resolve<EditorWorkspace>(), r.Resolve<EditorCommands>(), r.Resolve<EditorDocumentService>(),
+                r.Resolve<EditorSceneEditing>(), r.Resolve<EditorScenePlayback>()));
             if (!services.Exist<EditorViewModel>()) services.Singleton<EditorViewModel>(r => new(r.Resolve<EditorWorkspace>(), r.Resolve<EditorCommands>(),
-                r.Resolve<EditorDocumentViewModel>(), r.Resolve<EditorInspectorViewModel>(), r.Resolve<EditorHierarchyViewModel>(),
-                r.Resolve<EditorScenePlayback>(), r.Resolve<EditorDocumentShortcutService>()));
+                r.Resolve<EditorDocumentService>(), r.Resolve<EditorInspectorViewModel>(), r.Resolve<EditorHierarchyViewModel>(),
+                r.Resolve<EditorScenePlayback>(), r.Resolve<IEditorSimulation>()));
             if (!services.Exist<IFactory<IEditorView>>()) services.ViewFactory<IEditorView>(r =>
                 new Factory<IEditorView>(() => new EditorView(r.Resolve<EditorViewModel>(), r.Resolve<IViewStyle<EditorView>>(),
                     null, null, true, r.Resolve<IFactory<IEditorStatusBarView>>(),

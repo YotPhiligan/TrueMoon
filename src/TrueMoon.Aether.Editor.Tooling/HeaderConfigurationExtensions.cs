@@ -21,19 +21,18 @@ public static class HeaderConfigurationExtensions
         {
             if (services.Exist<IFactory<IEditorHeaderView, EditorHeaderArguments>>())
                 throw new InvalidOperationException("Editor header is already registered.");
-            if (!services.Exist<EditorViewModel>() || !services.Exist<EditorDocumentViewModel>() || !services.Exist<EditorInspectorViewModel>())
+            if (!services.Exist<IEditorSimulation>() || !services.Exist<EditorDocumentService>() || !services.Exist<EditorSceneEditing>())
                 throw new InvalidOperationException("Configure editor presentation and editing before the header.");
             if (!services.Exist<IViewStyle<EditorHeaderView>>()) services.Singleton<IViewStyle<EditorHeaderView>>(_ => new EditorHeaderViewStyle());
             if (!services.Exist<IFactory<IEditorHeaderViewModel, EditorHeaderModelArguments>>())
                 services.Singleton<IFactory<IEditorHeaderViewModel, EditorHeaderModelArguments>>(r =>
                 {
-                    var model = r.Resolve<EditorViewModel>()!;
-                    var documents = r.Resolve<EditorDocumentViewModel>()!;
-                    var inspector = r.Resolve<EditorInspectorViewModel>()!;
+                    var simulation = r.Resolve<IEditorSimulation>()!;
+                    var documents = r.Resolve<EditorDocumentService>()!;
+                    var draft = r.Resolve<EditorSceneEditing>()!;
                     var diagnostics = r.TryResolve<EditorDiagnosticsViewModel>();
-                    var documentShortcuts = r.TryResolve<EditorDocumentShortcutService>();
                     return new Factory<IEditorHeaderViewModel, EditorHeaderModelArguments>(args =>
-                        new EditorHeaderViewModel(model, documents, inspector, args, diagnostics, documentShortcuts));
+                        new EditorHeaderViewModel(simulation, documents, draft, args, diagnostics));
                 });
             services.Singleton<IFactory<IEditorHeaderView, EditorHeaderArguments>>(r =>
             {

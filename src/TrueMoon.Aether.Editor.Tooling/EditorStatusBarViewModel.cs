@@ -14,20 +14,16 @@ using TrueMoon.Argentis;
 
 namespace TrueMoon.Aether.Editor.Tooling;
 
-/// <summary>Semantic primary status; styling and icon selection belong to the view.</summary>
-
-
-
-
-/// <summary>App-owned status presentation borrowing the existing runtime/document/preview models.</summary>
+/// <summary>App-owned status presentation over shared workspace, simulation, document and preview state.</summary>
 public sealed class EditorStatusBarViewModel : ViewModel, IDisposable, IEditorStatusBarViewModel
 {
-    private readonly EditorViewModel _editor;
-    private readonly EditorDocumentViewModel _documents;
-    private readonly EditorInspectorViewModel _transform;
+    private readonly EditorWorkspace _workspace;
+    private readonly IEditorSimulation _simulation;
+    private readonly EditorDocumentService _documents;
+    private readonly IEditorEditPreview _preview;
     private readonly DelegateUiCommand _cancel;
     private bool _disposed;
-    private string _summary = "", _entities = "", _runtime = "", _operation = "", _preview = "", _previewDetails = "", _error = "";
+    private string _summary = "", _entities = "", _runtime = "", _operation = "", _previewSummary = "", _previewDetails = "", _error = "";
     private EditorStatusKind _kind;
     private bool _canCancel, _canPreview, _canStopPreview;
     private string _sourceSummary = "", _sourceDetails = "", _modelImportDetails = "";
@@ -44,14 +40,21 @@ public sealed class EditorStatusBarViewModel : ViewModel, IDisposable, IEditorSt
     private IReadOnlyList<EditorProjectModelRow> _projectModels = [];
     private Guid _catalogOpening;
     private bool _canChangeCatalog;
-    /// <summary>Creates presentation without taking ownership of the injected models.</summary>
-    public EditorStatusBarViewModel(EditorViewModel editor, EditorDocumentViewModel documents, EditorInspectorViewModel transform)
+    /// <summary>Creates presentation without taking ownership of its state and command sources.</summary>
+    public EditorStatusBarViewModel(EditorWorkspace workspace, IEditorSimulation simulation,
+        EditorDocumentService documents, IEditorEditPreview preview)
     {
-        ArgumentNullException.ThrowIfNull(editor); ArgumentNullException.ThrowIfNull(documents); ArgumentNullException.ThrowIfNull(transform);
-        _editor = editor; _documents = documents; _transform = transform;
+        ArgumentNullException.ThrowIfNull(workspace);
+        ArgumentNullException.ThrowIfNull(simulation);
+        ArgumentNullException.ThrowIfNull(documents);
+        ArgumentNullException.ThrowIfNull(preview);
+        _workspace = workspace; _simulation = simulation; _documents = documents; _preview = preview;
         _cancel = new(() => _ = ObserveCancellationAsync(), () => !_disposed && CanCancel);
         Refresh();
-        editor.PropertyChanged += Changed; documents.PropertyChanged += Changed; transform.PropertyChanged += Changed;
+        _simulation.AvailabilityChanged += Refresh;
+        _workspace.StatusChanged += Refresh;
+        _documents.PropertyChanged += Changed;
+        _preview.PropertyChanged += PreviewChanged;
     }
     /// <summary>Short primary status.</summary>
     public string Summary => _summary;
@@ -64,7 +67,7 @@ public sealed class EditorStatusBarViewModel : ViewModel, IDisposable, IEditorSt
     /// <summary>Current game operation details.</summary>
     public string OperationDetails => _operation;
     /// <summary>Compact preview activity.</summary>
-    public string PreviewSummary => _preview;
+    public string PreviewSummary => _previewSummary;
     /// <summary>Actual preview revision and pending work.</summary>
     public string PreviewDetails => _previewDetails;
     /// <summary>Independent source badge; it does not replace the primary runtime/command status.</summary>
@@ -102,28 +105,37 @@ public sealed class EditorStatusBarViewModel : ViewModel, IDisposable, IEditorSt
     /// <summary>Existing preview stop/recovery admission.</summary>
     public bool CanStopPreview => _canStopPreview;
 
-    private void Changed(object? sender, PropertyChangedEventArgs args) { if (!_disposed) Refresh(); }
+    private void Changed(object? sender, PropertyChangedEventArgs args) => Refresh();
+
+    private void PreviewChanged(object? sender, PropertyChangedEventArgs args)
+    {
+        if (args.PropertyName is null or "" or nameof(IEditorEditPreview.PreviewState) or nameof(IEditorEditPreview.PreviewText)
+            or nameof(IEditorEditPreview.CanPreview) or nameof(IEditorEditPreview.CanStopPreview)) Refresh();
+    }
     private void Refresh()
     {
-        RefreshSource();
-        var preview = _transform.PreviewState;
-        var runtime = _editor.RuntimeState switch
+        if (_disposed) return;
+        var status = _workspace.Status;
+        var opening = _documents.Document?.OpeningId ?? Guid.Empty;
+        RefreshSource(status, opening);
+        var preview = _preview.PreviewState;
+        var runtime = status.RuntimeState switch
         {
             SessionState.Stopped => "Остановлена", SessionState.Starting => "Запуск", SessionState.Paused => "Пауза",
             SessionState.Playing => "Симуляция", SessionState.Stopping => "Остановка", _ => "Ошибка runtime"
         };
-        var operation = _editor.Operation switch
+        var operation = status.Operation switch
         {
             GameEditorOperation.Idle => "Готово", GameEditorOperation.Build => "Сборка проекта…",
             GameEditorOperation.Replace => "Применение сборки…", GameEditorOperation.Stop => "Остановка…", _ => "Выполняется команда…"
         };
-        var errors = new[] { _editor.ErrorText, _documents.ErrorText, preview.Error?.Message ?? "" }
+        var errors = new[] { status.Error == null ? "" : "Ошибка: " + status.Error, _documents.ErrorText, preview.Error?.Message ?? "" }
             .Where(s => s.Length != 0).Distinct().ToArray();
         var hadError = HasError;
         SetProperty(ref _error, string.Join("\n\n", errors).ReplaceLineEndings("\n"), nameof(ErrorDetails));
         if (hadError != HasError) OnPropertyChanged(nameof(HasError));
         var kind = EditorStatusKind.Ready;
-        var summary = _editor.HasProject ? "Готово" : "Проект не открыт";
+        var summary = status.HasProject ? "Готово" : "Проект не открыт";
         if (_documents.RuntimeOperation != GameEditorOperation.Idle)
         {
             kind = EditorStatusKind.Busy;
@@ -146,27 +158,27 @@ public sealed class EditorStatusBarViewModel : ViewModel, IDisposable, IEditorSt
                 _ => "Операция с документом…"
             };
         }
-        else if (_editor.Operation != GameEditorOperation.Idle) { kind = EditorStatusKind.Busy; summary = operation; }
+        else if (status.Operation != GameEditorOperation.Idle) { kind = EditorStatusKind.Busy; summary = operation; }
         else if (preview.Busy) { kind = EditorStatusKind.Busy; summary = "Обновление Edit Preview…"; }
-        else if (HasError || _editor.RuntimeState is SessionState.Faulted or SessionState.CleanupFailed)
+        else if (HasError || status.RuntimeState is SessionState.Faulted or SessionState.CleanupFailed)
         { kind = EditorStatusKind.Error; summary = _documents.ErrorText.Length != 0 ? "Ошибка документа" : preview.Error != null ? "Ошибка Edit Preview" : "Ошибка runtime / команды"; }
         else if (preview.Active) { summary = "Редактирование сцены"; }
-        else if (_editor.RuntimeState == SessionState.Playing) { kind = EditorStatusKind.Running; summary = "Симуляция"; }
-        else if (_editor.RuntimeState == SessionState.Paused) { kind = EditorStatusKind.Paused; summary = "Симуляция на паузе"; }
-        else if (_editor.RuntimeState is SessionState.Starting or SessionState.Stopping) { kind = EditorStatusKind.Busy; summary = runtime + "…"; }
+        else if (status.RuntimeState == SessionState.Playing) { kind = EditorStatusKind.Running; summary = "Симуляция"; }
+        else if (status.RuntimeState == SessionState.Paused) { kind = EditorStatusKind.Paused; summary = "Симуляция на паузе"; }
+        else if (status.RuntimeState is SessionState.Starting or SessionState.Stopping) { kind = EditorStatusKind.Busy; summary = runtime + "…"; }
         SetProperty(ref _kind, kind, nameof(Kind)); SetProperty(ref _summary, summary, nameof(Summary));
-        SetProperty(ref _entities, $"{_editor.EntityCount} объектов", nameof(EntityText));
-        SetProperty(ref _runtime, $"{(preview.Active ? "Runtime Edit Preview" : "Runtime")}: {runtime} · Tick {_editor.Tick} · PID {_editor.ProcessId?.ToString() ?? "—"}", nameof(RuntimeDetails));
+        SetProperty(ref _entities, $"{status.EntityCount} объектов", nameof(EntityText));
+        SetProperty(ref _runtime, $"{(preview.Active ? "Runtime Edit Preview" : "Runtime")}: {runtime} · Tick {status.Tick} · PID {status.ProcessId?.ToString() ?? "—"}", nameof(RuntimeDetails));
         SetProperty(ref _operation, "Операция: " + (kind is EditorStatusKind.Busy or EditorStatusKind.Waiting ? summary : operation), nameof(OperationDetails));
-        SetProperty(ref _preview, preview.Error != null ? "Edit Preview: ошибка" : preview.Busy ? "Edit Preview: обновление…" :
+        SetProperty(ref _previewSummary, preview.Error != null ? "Edit Preview: ошибка" : preview.Busy ? "Edit Preview: обновление…" :
             preview.Active ? "Edit Preview: вкл." : "Edit Preview: выкл.", nameof(PreviewSummary));
-        SetProperty(ref _previewDetails, _transform.PreviewText, nameof(PreviewDetails));
-        if (SetProperty(ref _canCancel, _documents.CanCancel || _editor.CanCancel || preview.Busy && _transform.CanStopPreview, nameof(CanCancel)))
+        SetProperty(ref _previewDetails, _preview.PreviewText, nameof(PreviewDetails));
+        if (SetProperty(ref _canCancel, _documents.CanCancel || _simulation.IsAvailable(EditorCommand.Cancel) ||
+            preview.Busy && _preview.CanStopPreview, nameof(CanCancel)))
             _cancel.Refresh();
-        SetProperty(ref _canPreview, _transform.CanPreview, nameof(CanPreview));
-        SetProperty(ref _canStopPreview, _transform.CanStopPreview, nameof(CanStopPreview));
-        var opening = _documents.Document?.OpeningId ?? Guid.Empty;
-        var imports = _editor.ModelImports;
+        SetProperty(ref _canPreview, _preview.CanPreview, nameof(CanPreview));
+        SetProperty(ref _canStopPreview, _preview.CanStopPreview, nameof(CanStopPreview));
+        var imports = status.OpeningId == opening ? status.ModelImports : [];
         var enabled = _documents.CanReimportModel;
         if (opening != _importOpening || !ReferenceEquals(imports, _modelImports) || enabled != _canReimport)
         {
@@ -204,14 +216,14 @@ public sealed class EditorStatusBarViewModel : ViewModel, IDisposable, IEditorSt
         EditorProjectModelRow CreateRow(Guid sourceId, string name, string path, SceneModelImportStatus? selection) =>
             new(opening, sourceId, name, path, selection != null, canChange) { SelectedGeneration = selection?.Generation };
     }
-    private void RefreshSource()
+    private void RefreshSource(EditorWorkspaceStatus status, Guid opening)
     {
-        var source = _editor.Source;
+        var source = status.Source;
         var hadImports = HasModelImports;
-        SetProperty(ref _modelImportDetails, _editor.ModelImportDetails, nameof(ModelImportDetails));
+        SetProperty(ref _modelImportDetails, status.OpeningId == opening ? status.ModelImportDetails : "", nameof(ModelImportDetails));
         if (hadImports != HasModelImports) OnPropertyChanged(nameof(HasModelImports));
         var state = source?.State ?? EditorSourceState.Unavailable;
-        var summary = !_editor.HasProject ? "Проект не открыт" : state switch
+        var summary = !status.HasProject ? "Проект не открыт" : state switch
         {
             EditorSourceState.NoBuild => "Сборка не создана",
             EditorSourceState.Checking => "Проверяются исходники",
@@ -222,13 +234,13 @@ public sealed class EditorStatusBarViewModel : ViewModel, IDisposable, IEditorSt
         };
         var kind = state == EditorSourceState.Checking ? EditorStatusKind.Busy :
             state is EditorSourceState.Changed or EditorSourceState.Unavailable ? EditorStatusKind.Waiting : EditorStatusKind.Ready;
-        var details = source == null ? (_editor.HasProject ? "Наблюдение исходников не подключено." : "Проект не открыт.") :
+        var details = source == null ? (status.HasProject ? "Наблюдение исходников не подключено." : "Проект не открыт.") :
             summary + "\nBuild: " + source.BuildId + "\nПоследнее наблюдение: " +
             (source.ObservedAt?.ToLocalTime().ToString("HH:mm:ss", System.Globalization.CultureInfo.CurrentCulture) ?? "ещё не завершено") +
             "\nРежим: " + (source.Mode == EditorSourceObservationMode.NotificationsAndPolling ? "уведомления и полный опрос" : "полный опрос") +
             (source.IsScanning ? " · проверка выполняется" : "") + (source.Reason == null ? "" : "\n" + source.Reason) +
             (source.ChangedPaths.Count == 0 ? "" : "\nИзменённые пути:\n" + string.Join("\n", source.ChangedPaths));
-        SetProperty(ref _hasSource, _editor.HasProject && _editor.HasSourceContext, nameof(HasSource));
+        SetProperty(ref _hasSource, status.HasProject && status.HasSourceContext, nameof(HasSource));
         SetProperty(ref _sourceSummary, summary, nameof(SourceSummary));
         SetProperty(ref _sourceDetails, details, nameof(SourceDetails));
         SetProperty(ref _sourceKind, kind, nameof(SourceKind));
@@ -244,14 +256,14 @@ public sealed class EditorStatusBarViewModel : ViewModel, IDisposable, IEditorSt
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         if (_documents.CanCancel) _documents.Cancel();
-        else if (_editor.CanCancel) _editor.Execute(EditorCommand.Cancel);
-        else if (_transform.PreviewState.Busy && _transform.CanStopPreview) return _transform.StopPreviewAsync();
+        else if (_simulation.IsAvailable(EditorCommand.Cancel)) _simulation.Execute(EditorCommand.Cancel);
+        else if (_preview.PreviewState.Busy && _preview.CanStopPreview) return _preview.StopPreviewAsync();
         return Task.CompletedTask;
     }
     /// <summary>Uses the existing guarded preview command.</summary>
-    public void ShowPreview() { ObjectDisposedException.ThrowIf(_disposed, this); _transform.ShowPreview(); }
+    public void ShowPreview() { ObjectDisposedException.ThrowIf(_disposed, this); _preview.ShowPreview(); }
     /// <summary>Fences and drains the existing preview owner.</summary>
-    public Task StopPreviewAsync() { ObjectDisposedException.ThrowIf(_disposed, this); return _transform.StopPreviewAsync(); }
+    public Task StopPreviewAsync() { ObjectDisposedException.ThrowIf(_disposed, this); return _preview.StopPreviewAsync(); }
     /// <inheritdoc />
     public void ReimportModel(EditorModelReimportAction action)
     {
@@ -268,7 +280,10 @@ public sealed class EditorStatusBarViewModel : ViewModel, IDisposable, IEditorSt
     public void Dispose()
     {
         if (_disposed) return; _disposed = true;
-        _editor.PropertyChanged -= Changed; _documents.PropertyChanged -= Changed; _transform.PropertyChanged -= Changed;
+        _workspace.StatusChanged -= Refresh;
+        _simulation.AvailabilityChanged -= Refresh;
+        _documents.PropertyChanged -= Changed;
+        _preview.PropertyChanged -= PreviewChanged;
         ClearPropertyChangedSubscribers();
         if (CanCancel) _cancel.Refresh();
     }

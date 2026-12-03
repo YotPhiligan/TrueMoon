@@ -12,10 +12,14 @@ internal static class EditorDocumentShortcuts
         return null;
     }
 
-    internal static bool Dispatch(DocumentCommand command, IEditorDocumentViewModel model, Action<DocumentCommand> execute)
+    internal static bool Dispatch(IEditorDocumentViewModel model, DocumentCommand command, bool promptForPath) =>
+        Dispatch(command, model.AwaitingDecision, () => model.Choose(EditorDocumentCloseChoice.Save),
+            promptForPath && command != DocumentCommand.Close ? model.Request : model.Execute);
+
+    internal static bool Dispatch(DocumentCommand command, bool awaitingDecision, Action saveDecision, Action<DocumentCommand> execute)
     {
-        if (!model.AwaitingDecision) execute(command);
-        else if (command is DocumentCommand.Save or DocumentCommand.SaveAs) model.Choose(EditorDocumentCloseChoice.Save);
+        if (!awaitingDecision) execute(command);
+        else if (command is DocumentCommand.Save or DocumentCommand.SaveAs) saveDecision();
         return true;
     }
 }

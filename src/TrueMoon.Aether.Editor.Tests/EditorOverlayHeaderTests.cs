@@ -29,7 +29,7 @@ public sealed class EditorOverlayHeaderTests
             new Factory<EditorDocumentView>(() => new(test.Documents, new EditorDocumentViewStyle())), compactHeader: true);
         var frame = WindowFrame.CreateDefault("Editor", editor);
         var title = frame.DefaultTitleBar!;
-        var header = HeaderFixture.CreateHeader(test.Model, test.Documents, test.Transform,
+        var header = HeaderFixture.CreateHeader(test.Simulation, test.Documents.Service, test.Transform.Editing,
             new(title, "Editor", static () => { }));
         editor.Header = header;
         title.SetHeader(header);
@@ -86,7 +86,7 @@ public sealed class EditorOverlayHeaderTests
             compactHeader: true);
         var frame = WindowFrame.CreateDefault("Editor", editor);
         var title = frame.DefaultTitleBar!;
-        var header = HeaderFixture.CreateHeader(previous.Model, previous.Documents, previous.Transform,
+        var header = HeaderFixture.CreateHeader(previous.Simulation, previous.Documents.Service, previous.Transform.Editing,
             new(title, "Editor", static () => { }));
         editor.Header = header;
         title.SetHeader(header);

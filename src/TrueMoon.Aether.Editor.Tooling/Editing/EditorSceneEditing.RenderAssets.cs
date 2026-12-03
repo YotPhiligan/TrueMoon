@@ -4,7 +4,7 @@ using TrueMoon.Aether.Tooling.Documents;
 
 namespace TrueMoon.Aether.Editor.Tooling.Editing;
 
-public partial class EditorInspectorViewModel
+public sealed partial class EditorSceneEditing
 {
     private InspectorProperty? _renderMesh, _renderBinding;
     private SceneRenderAssets? _sceneAssets, _renderDraftAssets;
@@ -15,7 +15,7 @@ public partial class EditorInspectorViewModel
     private IReadOnlyList<InspectorRenderAssetChoice> _meshChoices = [], _materialChoices = [];
 
     /// <inheritdoc />
-    public InspectorRenderAssetSelection? RenderAssets => _renderAssets;
+    internal InspectorRenderAssetSelection? RenderAssets => _renderAssets;
 
     private bool HasRenderDraft => _renderMesh?.HasDraft == true || _renderBinding?.HasDraft == true;
 
@@ -122,7 +122,7 @@ public partial class EditorInspectorViewModel
     }
 
     /// <inheritdoc />
-    public void SelectRenderAsset(InspectorRenderAssetSelection selection, InspectorProperty property, Guid assetId)
+    internal void SelectRenderAsset(InspectorRenderAssetSelection selection, InspectorProperty property, Guid assetId)
     {
         VerifyOwner();
         Refresh(_selection);
@@ -150,7 +150,7 @@ public partial class EditorInspectorViewModel
     }
 
     /// <inheritdoc />
-    public void SelectMeshWithMaterialOverrides(InspectorRenderAssetSelection selection, Guid mesh)
+    internal void SelectMeshWithMaterialOverrides(InspectorRenderAssetSelection selection, Guid mesh)
     {
         VerifyOwner();
         Refresh(_selection);
@@ -177,7 +177,7 @@ public partial class EditorInspectorViewModel
     }
 
     /// <inheritdoc />
-    public void SelectRenderSlotMaterial(InspectorRenderAssetSelection selection, Guid slot, Guid material)
+    internal void SelectRenderSlotMaterial(InspectorRenderAssetSelection selection, Guid slot, Guid material)
     {
         VerifyOwner();
         Refresh(_selection);
@@ -202,7 +202,7 @@ public partial class EditorInspectorViewModel
     }
 
     /// <inheritdoc />
-    public void RestoreMeshMaterial(InspectorRenderAssetSelection selection)
+    internal void RestoreMeshMaterial(InspectorRenderAssetSelection selection)
     {
         VerifyOwner();
         Refresh(_selection);

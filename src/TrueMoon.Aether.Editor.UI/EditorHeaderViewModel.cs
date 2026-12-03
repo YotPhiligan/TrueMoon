@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using TrueMoon.Aether.Editor.UI.Documents;
+using TrueMoon.Aether.Editor.UI.Editing;
 using TrueMoon.Argentis.Bindings;
 using TrueMoon.Argentis.Input;
 using TrueMoon.Argentis.Menus;
@@ -16,7 +17,6 @@ public interface IEditorHeaderViewModel : IViewModel, IDisposable
     IUiCommand RunCommand { get; }
     IReadOnlyDictionary<EditorCommand, IUiCommand> RuntimeCommands { get; }
     IReadOnlyDictionary<DocumentCommand, IUiCommand> DocumentCommands { get; }
-    internal IEditorViewModel RuntimeModel { get; }
     internal EditorUiAction Run { get; }
     internal EditorUiAction Pause { get; }
     internal EditorUiAction Stop { get; }
@@ -40,81 +40,78 @@ public sealed record EditorHeaderModelArguments(string Title, Action RequestClos
 /// <summary>Owns the menu declarations, commands and caption of one editor window.</summary>
 public sealed class EditorHeaderViewModel : ViewModel, IEditorHeaderViewModel
 {
-    private readonly IEditorDocumentViewModel _documentModel;
-    private readonly EditorDocumentShortcutService? _documentShortcuts;
-    private readonly IEditorInspectorViewModel _transformModel;
+    private readonly IEditorSimulation _simulation;
+    private readonly IEditorDocuments _documentService;
+    private readonly IEditorDraftCommands _draft;
     private readonly string _baseTitle;
-    private readonly List<DelegateUiCommand> _commands = [];
+    private readonly List<(DelegateUiCommand Command, bool LastAvailability)> _commands = [];
     private readonly Dictionary<EditorCommand, EditorUiAction> _runtime = [];
     private readonly Dictionary<DocumentCommand, EditorUiAction> _documents = [];
     private readonly EditorUiAction _run, _undo, _redo;
+    private readonly IUiCommand _applyCommand;
     private string _caption, _captionDescription;
     private readonly Action<Action> _post;
     private readonly int _ownerThread = Environment.CurrentManagedThreadId;
     private const int Idle = 0, Pending = 1, Disposed = 2;
     private int _refreshState;
+    private bool IsDisposed => Volatile.Read(ref _refreshState) == Disposed;
 
     /// <summary>Creates a window model that borrows the Editor presentation services.</summary>
-    public EditorHeaderViewModel(IEditorViewModel model, IEditorDocumentViewModel documents,
-        IEditorInspectorViewModel transform, EditorHeaderModelArguments arguments, IEditorDiagnosticsViewModel? diagnostics = null)
-        : this(model, documents, transform, arguments, diagnostics, null) { }
-
-    internal EditorHeaderViewModel(IEditorViewModel model, IEditorDocumentViewModel documents,
-        IEditorInspectorViewModel transform, EditorHeaderModelArguments arguments, IEditorDiagnosticsViewModel? diagnostics,
-        EditorDocumentShortcutService? documentShortcuts)
+    public EditorHeaderViewModel(IEditorSimulation simulation, IEditorDocuments documents,
+        IEditorDraftCommands draft, EditorHeaderModelArguments arguments, IEditorDiagnosticsViewModel? diagnostics = null)
     {
-        ArgumentNullException.ThrowIfNull(model);
+        ArgumentNullException.ThrowIfNull(simulation);
         ArgumentNullException.ThrowIfNull(documents);
-        ArgumentNullException.ThrowIfNull(transform);
+        ArgumentNullException.ThrowIfNull(draft);
         ArgumentNullException.ThrowIfNull(arguments);
         ArgumentNullException.ThrowIfNull(arguments.Title);
         ArgumentNullException.ThrowIfNull(arguments.RequestClose);
-        RuntimeModel = model;
-        _documentModel = documents;
-        _documentShortcuts = documentShortcuts;
-        _transformModel = transform;
-        ApplyCommand = new DelegateUiCommand(transform.Apply);
+        _simulation = simulation;
+        _documentService = documents;
+        _draft = draft;
+        _applyCommand = new DelegateUiCommand(draft.Apply);
         _baseTitle = arguments.Title;
-        _caption = _documentModel.GetWindowCaption(_baseTitle);
-        _captionDescription = _documentModel.GetWindowCaptionDescription(_baseTitle);
+        _caption = documents.GetWindowCaption(_baseTitle);
+        _captionDescription = documents.GetWindowCaptionDescription(_baseTitle);
         _post = arguments.Post ?? CaptureOwnerContext();
-        Runtime(EditorCommand.Build, "Собрать проект", UiSymbol.Build, () => model.CanBuild);
-        Runtime(EditorCommand.Start, "Запустить на паузе", UiSymbol.Pause, () => model.CanStart);
-        Runtime(EditorCommand.Play, "Продолжить симуляцию", UiSymbol.Play, () => model.CanPlay);
-        Runtime(EditorCommand.Pause, "Пауза симуляции", UiSymbol.Pause, () => model.CanPause);
-        Runtime(EditorCommand.Stop, "Остановить симуляцию", UiSymbol.Stop, () => model.CanStop);
-        Runtime(EditorCommand.Step, "Шаг", UiSymbol.Step, () => model.CanStep);
-        Runtime(EditorCommand.Replace, "Применить сборку", UiSymbol.Build, () => model.CanReplace);
-        Runtime(EditorCommand.Cancel, "Отменить операцию", UiSymbol.Close, () => model.CanCancel);
-        Document(DocumentCommand.New, "Новая сцена", UiSymbol.File, () => documents.CanNew);
-        Document(DocumentCommand.Open, "Открыть сцену по пути", UiSymbol.Folder, () => documents.CanOpen);
-        Document(DocumentCommand.Save, "Сохранить сцену", UiSymbol.Save, () => documents.CanSave, Gestures.Save);
-        Document(DocumentCommand.SaveAs, "Сохранить сцену как", UiSymbol.Save, () => documents.CanSaveAs, Gestures.SaveAs);
-        Document(DocumentCommand.Close, "Закрыть сцену", UiSymbol.Close, () => documents.CanClose, EditorGestures.CloseDocument);
-        Document(DocumentCommand.OpenProject, "Открыть проект по пути", UiSymbol.Folder, () => documents.CanOpenProject);
-        Document(DocumentCommand.CloseProject, "Закрыть проект", UiSymbol.Close, () => documents.CanCloseProject);
-        Document(DocumentCommand.OpenBuild, "Выбрать опубликованную сборку", UiSymbol.Folder, () => documents.CanOpenBuild);
-        Document(DocumentCommand.ImportModel, "Импортировать модель", UiSymbol.File, () => documents.CanImportModel);
-        _run = new("Запустить / продолжить", UiSymbol.Play, Command(model.RunSimulation, () => model.CanRun),
+        Runtime(EditorCommand.Build, "Собрать проект", UiSymbol.Build);
+        Runtime(EditorCommand.Start, "Запустить на паузе", UiSymbol.Pause);
+        Runtime(EditorCommand.Play, "Продолжить симуляцию", UiSymbol.Play);
+        Runtime(EditorCommand.Pause, "Пауза симуляции", UiSymbol.Pause);
+        Runtime(EditorCommand.Stop, "Остановить симуляцию", UiSymbol.Stop);
+        Runtime(EditorCommand.Step, "Шаг", UiSymbol.Step);
+        Runtime(EditorCommand.Replace, "Применить сборку", UiSymbol.Build);
+        Runtime(EditorCommand.Cancel, "Отменить операцию", UiSymbol.Close);
+        Document(DocumentCommand.New, "Новая сцена", UiSymbol.File);
+        Document(DocumentCommand.Open, "Открыть сцену по пути", UiSymbol.Folder);
+        Document(DocumentCommand.Save, "Сохранить сцену", UiSymbol.Save, Gestures.Save);
+        Document(DocumentCommand.SaveAs, "Сохранить сцену как", UiSymbol.Save, Gestures.SaveAs);
+        Document(DocumentCommand.Close, "Закрыть сцену", UiSymbol.Close, EditorGestures.CloseDocument);
+        Document(DocumentCommand.OpenProject, "Открыть проект по пути", UiSymbol.Folder);
+        Document(DocumentCommand.CloseProject, "Закрыть проект", UiSymbol.Close);
+        Document(DocumentCommand.OpenBuild, "Выбрать опубликованную сборку", UiSymbol.Folder);
+        Document(DocumentCommand.ImportModel, "Импортировать модель", UiSymbol.File);
+        _run = new("Запустить / продолжить", UiSymbol.Play, Command(simulation.RunSimulation,
+            () => simulation.IsAvailable(EditorCommand.Start) || simulation.IsAvailable(EditorCommand.Play)),
             Description: "Запустить / продолжить симуляцию");
-        _undo = new("Отменить изменение", UiSymbol.Undo, Command(transform.Undo, () => transform.CanUndo), Gestures.Undo);
-        _redo = new("Повторить изменение", UiSymbol.Redo, Command(transform.Redo, () => transform.CanRedo), Gestures.Redo);
+        _undo = new("Отменить изменение", UiSymbol.Undo, Command(draft.Undo, () => draft.CanUndo), Gestures.Undo);
+        _redo = new("Повторить изменение", UiSymbol.Redo, Command(draft.Redo, () => draft.CanRedo), Gestures.Redo);
         RuntimeCommands = _runtime.ToDictionary(x => x.Key, x => (IUiCommand)x.Value.Command);
         DocumentCommands = _documents.ToDictionary(x => x.Key, x => (IUiCommand)x.Value.Command);
         MenuGroups = Array.AsReadOnly(CreateGroups(arguments.RequestClose, diagnostics));
-        RuntimeModel.PropertyChanged += SourceChanged;
+        _simulation.AvailabilityChanged += QueueRefresh;
         try
         {
-            _documentModel.PropertyChanged += SourceChanged;
-            try { _transformModel.PropertyChanged += SourceChanged; }
-            catch { _documentModel.PropertyChanged -= SourceChanged; throw; }
+            _documentService.PropertyChanged += SourceChanged;
+            try { _draft.PropertyChanged += SourceChanged; }
+            catch { _documentService.PropertyChanged -= SourceChanged; throw; }
         }
-        catch { RuntimeModel.PropertyChanged -= SourceChanged; throw; }
+        catch { _simulation.AvailabilityChanged -= QueueRefresh; throw; }
 
-        void Runtime(EditorCommand code, string label, UiSymbol icon, Func<bool> available) =>
-            _runtime.Add(code, new(label, icon, Command(() => model.Execute(code), available)));
-        void Document(DocumentCommand code, string label, UiSymbol icon, Func<bool> available, UiKeyGesture gesture = default) =>
-            _documents.Add(code, new(label, icon, Command(() => documents.Request(code), available), gesture));
+        void Runtime(EditorCommand code, string label, UiSymbol icon) =>
+            _runtime.Add(code, new(label, icon, Command(() => simulation.Execute(code), () => simulation.IsAvailable(code))));
+        void Document(DocumentCommand code, string label, UiSymbol icon, UiKeyGesture gesture = default) =>
+            _documents.Add(code, new(label, icon, Command(() => documents.Request(code), () => documents.IsAvailable(code)), gesture));
     }
 
     /// <summary>Current caption displayed in the window header.</summary>
@@ -130,27 +127,14 @@ public sealed class EditorHeaderViewModel : ViewModel, IEditorHeaderViewModel
     /// <summary>Document commands keyed by action identity.</summary>
     public IReadOnlyDictionary<DocumentCommand, IUiCommand> DocumentCommands { get; }
 
-    internal IEditorViewModel RuntimeModel { get; }
-    internal EditorUiAction Run => _run;
-    internal EditorUiAction Pause => _runtime[EditorCommand.Pause];
-    internal EditorUiAction Stop => _runtime[EditorCommand.Stop];
-    internal EditorUiAction Open => _documents[DocumentCommand.Open];
-    internal EditorUiAction Save => _documents[DocumentCommand.Save];
-    internal EditorUiAction Undo => _undo;
-    internal EditorUiAction Redo => _redo;
-
-    IEditorViewModel IEditorHeaderViewModel.RuntimeModel => RuntimeModel;
-    EditorUiAction IEditorHeaderViewModel.Run => Run;
-    EditorUiAction IEditorHeaderViewModel.Pause => Pause;
-    EditorUiAction IEditorHeaderViewModel.Stop => Stop;
-    EditorUiAction IEditorHeaderViewModel.Open => Open;
-    EditorUiAction IEditorHeaderViewModel.Save => Save;
-    EditorUiAction IEditorHeaderViewModel.Undo => Undo;
-    EditorUiAction IEditorHeaderViewModel.Redo => Redo;
-    bool IEditorHeaderViewModel.TryCancel() => TryCancel();
-    bool IEditorHeaderViewModel.DispatchDocumentShortcut(DocumentCommand command) => DispatchDocumentShortcut(command);
-    IUiCommand IEditorHeaderViewModel.ApplyCommand => ApplyCommand;
-    private IUiCommand ApplyCommand { get; }
+    EditorUiAction IEditorHeaderViewModel.Run => _run;
+    EditorUiAction IEditorHeaderViewModel.Pause => _runtime[EditorCommand.Pause];
+    EditorUiAction IEditorHeaderViewModel.Stop => _runtime[EditorCommand.Stop];
+    EditorUiAction IEditorHeaderViewModel.Open => _documents[DocumentCommand.Open];
+    EditorUiAction IEditorHeaderViewModel.Save => _documents[DocumentCommand.Save];
+    EditorUiAction IEditorHeaderViewModel.Undo => _undo;
+    EditorUiAction IEditorHeaderViewModel.Redo => _redo;
+    IUiCommand IEditorHeaderViewModel.ApplyCommand => _applyCommand;
 
     private static Action<Action> CaptureOwnerContext()
     {
@@ -160,7 +144,9 @@ public sealed class EditorHeaderViewModel : ViewModel, IEditorHeaderViewModel
         return action => context.Post(static state => ((Action)state!)(), action);
     }
 
-    private void SourceChanged(object? sender, PropertyChangedEventArgs args)
+    private void SourceChanged(object? sender, PropertyChangedEventArgs args) => QueueRefresh();
+
+    private void QueueRefresh()
     {
         if (Interlocked.CompareExchange(ref _refreshState, Pending, Idle) != Idle) return;
         try { _post(Refresh); }
@@ -175,9 +161,25 @@ public sealed class EditorHeaderViewModel : ViewModel, IEditorHeaderViewModel
     {
         VerifyOwner();
         if (Interlocked.CompareExchange(ref _refreshState, Idle, Pending) != Pending) return;
-        foreach (var command in _commands) command.Refresh();
-        SetProperty(ref _caption, _documentModel.GetWindowCaption(_baseTitle), nameof(Caption));
-        SetProperty(ref _captionDescription, _documentModel.GetWindowCaptionDescription(_baseTitle), nameof(CaptionDescription));
+        // A subscriber can dispose the model while handling a notification on the owner thread.
+        for (var index = 0; index < _commands.Count && !IsDisposed; index++)
+        {
+            var (command, previous) = _commands[index];
+            var available = command.CanExecute;
+            if (IsDisposed) return;
+            if (available == previous) continue;
+            _commands[index] = (command, available);
+            command.Refresh();
+        }
+
+        if (IsDisposed) return;
+        var caption = _documentService.GetWindowCaption(_baseTitle);
+        if (IsDisposed) return;
+        SetProperty(ref _caption, caption, nameof(Caption));
+        if (IsDisposed) return;
+        var description = _documentService.GetWindowCaptionDescription(_baseTitle);
+        if (IsDisposed) return;
+        SetProperty(ref _captionDescription, description, nameof(CaptionDescription));
     }
 
     private void VerifyOwner()
@@ -186,14 +188,14 @@ public sealed class EditorHeaderViewModel : ViewModel, IEditorHeaderViewModel
             throw new InvalidOperationException("The editor header model requires its UI owner thread.");
     }
 
-    /// <summary>Ends source observation on the owner thread and invalidates any queued refresh.</summary>
+    /// <summary>Ends source observation on the owner thread and stops further refresh notifications.</summary>
     public void Dispose()
     {
         VerifyOwner();
         if (Interlocked.Exchange(ref _refreshState, Disposed) == Disposed) return;
-        RuntimeModel.PropertyChanged -= SourceChanged;
-        _documentModel.PropertyChanged -= SourceChanged;
-        _transformModel.PropertyChanged -= SourceChanged;
+        _simulation.AvailabilityChanged -= QueueRefresh;
+        _documentService.PropertyChanged -= SourceChanged;
+        _draft.PropertyChanged -= SourceChanged;
     }
 
     private MenuGroup[] CreateGroups(Action requestClose, IEditorDiagnosticsViewModel? diagnostics)
@@ -208,7 +210,7 @@ public sealed class EditorHeaderViewModel : ViewModel, IEditorHeaderViewModel
                 File(DocumentCommand.Save),
                 File(DocumentCommand.SaveAs),
                 File(DocumentCommand.Close),
-                new("file.cancel", "Отменить операцию", Command(_documentModel.Cancel, () => _documentModel.CanCancel)),
+                new("file.cancel", "Отменить операцию", Command(_documentService.Cancel, () => _documentService.CanCancel)),
                 new("file.exit", "Выход", Command(requestClose), UiSymbol.Close)
             ]),
             new("edit", "Правка",
@@ -225,7 +227,7 @@ public sealed class EditorHeaderViewModel : ViewModel, IEditorHeaderViewModel
                 File(DocumentCommand.CloseProject),
                 File(DocumentCommand.ImportModel),
                 Runtime(EditorCommand.Build),
-                ..(_documentModel.SupportsPublishedBuilds ? new[] { File(DocumentCommand.OpenBuild) } : []),
+                ..(_documentService.SupportsPublishedBuilds ? new[] { File(DocumentCommand.OpenBuild) } : []),
                 Runtime(EditorCommand.Replace),
                 Runtime(EditorCommand.Cancel)
             ]),
@@ -245,24 +247,21 @@ public sealed class EditorHeaderViewModel : ViewModel, IEditorHeaderViewModel
 
     private DelegateUiCommand Command(Action action, Func<bool>? available = null)
     {
-        var command = new DelegateUiCommand(action, available); _commands.Add(command); return command;
+        var command = new DelegateUiCommand(action, available);
+        if (available != null) _commands.Add((command, command.CanExecute));
+        return command;
     }
 
-    private bool TryCancel()
+    bool IEditorHeaderViewModel.TryCancel()
     {
-        if (_documentModel.AwaitingDecision)
-        {
-            _documentModel.Choose(EditorDocumentCloseChoice.Cancel);
-            return true;
-        }
+        if (_documentService.TryCancelDecision()) return true;
 
-        if (!_transformModel.CanCancel) return false;
-        _transformModel.Cancel();
+        if (!_draft.CanCancel) return false;
+        _draft.Cancel();
         return true;
     }
 
-    internal bool DispatchDocumentShortcut(DocumentCommand command) =>
-        _documentShortcuts?.Dispatch(command, promptForPath: true) ??
-        EditorDocumentShortcuts.Dispatch(command, _documentModel, code => DocumentCommands[code].Execute());
+    bool IEditorHeaderViewModel.DispatchDocumentShortcut(DocumentCommand command) =>
+        _documentService.DispatchShortcut(command, promptForPath: true);
 
 }

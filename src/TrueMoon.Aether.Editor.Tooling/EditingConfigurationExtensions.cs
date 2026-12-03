@@ -28,8 +28,9 @@ public static class EditingConfigurationExtensions
             if (!services.Exist<EditorDocumentCommands>() || !services.Exist<EditorPreview>())
                 throw new InvalidOperationException("Configure document commands and preview before editor editing.");
             var workspace = services.Exist<EditorWorkspace>();
-            services.Singleton<EditorInspectorViewModel>(r => new(r.Resolve<EditorDocumentCommands>()!, r.Resolve<EditorPreview>()!,
-                workspace ? r.Resolve<EditorWorkspace>() : null));
+            if (!services.Exist<EditorSceneEditing>()) services.Singleton<EditorSceneEditing>(r =>
+                new(r.Resolve<EditorDocumentCommands>()!, r.Resolve<EditorPreview>()!, workspace ? r.Resolve<EditorWorkspace>() : null));
+            services.Singleton<EditorInspectorViewModel>(r => new(r.Resolve<EditorSceneEditing>()!));
             if (!services.Exist<IViewStyle<EditorInspectorView>>()) services.Singleton<IViewStyle<EditorInspectorView>>(_ => new EditorInspectorViewStyle());
             services.ViewFactory<IEditorInspectorView>(r => new Factory<IEditorInspectorView>(() =>
                 EditorInspectorView.Create(r.Resolve<EditorInspectorViewModel>()!, r.Resolve<IViewStyle<EditorInspectorView>>()!)));

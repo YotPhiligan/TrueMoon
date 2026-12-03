@@ -127,6 +127,36 @@ public sealed class DocumentViewModelTests
     }
 
     [Fact]
+    public void SharedServiceCompletesSaveDecisionAfterTheDocumentModelIsDisposed()
+    {
+        using var owner = new DocumentUiFixture();
+        owner.Run(DocumentCommand.New);
+        using var service = new EditorDocumentService(owner.Commands);
+        using var model = new EditorDocumentViewModel(service);
+        model.PathDraft = "open-draft.aetherscene";
+        model.SavePathDraft = "save-draft.aetherscene";
+        var original = owner.Document.Read().Content!.Document;
+
+        service.Request(DocumentCommand.Close);
+        owner.Decision();
+        service.Refresh();
+        Assert.True(model.AwaitingDecision);
+        var notifications = 0;
+        model.PropertyChanged += (_, _) => notifications++;
+        model.Dispose();
+
+        Assert.True(service.DispatchShortcut(DocumentCommand.Save, promptForPath: true));
+        owner.Complete();
+        service.Refresh();
+        var saved = Assert.Single(owner.Store.Writes);
+        Assert.Same(original, saved.Document);
+        Assert.EndsWith("save-draft.aetherscene", saved.Path);
+        Assert.Null(service.Document!.Content);
+        Assert.Equal("open-draft.aetherscene", service.PathDraft);
+        Assert.Equal(0, notifications);
+    }
+
+    [Fact]
     public void DraftValidationAndPresentationSurface_RejectNullAndKeepControlsThemeAndContainerOutOfModel()
     {
         using var owner = new DocumentUiFixture(); using var model = new EditorDocumentViewModel(owner.Commands);

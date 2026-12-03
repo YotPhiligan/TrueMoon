@@ -3,9 +3,12 @@ using TrueMoon.Aether.Editor.UI;
 using TrueMoon.Aether.Editor.UI.Hierarchy;
 using TrueMoon.Aether.Runtime.Sessions;
 using TrueMoon.Aether.Scenes;
+using TrueMoon.Aether.Tooling.Documents;
 using TrueMoon.Aether.Tooling.Editing;
+using TrueMoon.Aether.Tooling.Importing;
 using TrueMoon.Aether.Tooling.Projects;
 using TrueMoon.Aether.Tooling.Scenes.Authoring;
+using TrueMoon.Aether.Tooling.SourceTracking;
 
 namespace TrueMoon.Aether.Editor.Tooling;
 
@@ -23,6 +26,7 @@ public sealed class EditorWorkspace
     {
         ArgumentNullException.ThrowIfNull(scene); Scene = _initialScene = scene; HasProject = hasProject; _entities = scene.CopyEntities().ToArray();
         UpdateHierarchy(); _selected = _entityIds.FirstOrDefault();
+        PublishStatus(Operation, null, []);
     }
     public SceneSnapshot Scene { get; private set; }
     /// <summary>Gets whether build/game actions have an explicitly selected project.</summary>
@@ -39,6 +43,7 @@ public sealed class EditorWorkspace
         _document = null; _entities = []; _selected = null; HasCandidate = false;
         Scene = _initialScene = new(project == null ? "Проект не открыт" : "Сцена не открыта", 0, []);
         UpdateHierarchy(); SceneChanged?.Invoke(); SelectionChanged?.Invoke();
+        PublishStatus(Operation, null, []);
     }
     public int EntityCount => _document?.Document.Entities.Length ?? _entities.Length;
     public IReadOnlyList<string> EntityIds => _entityIds;
@@ -64,6 +69,8 @@ public sealed class EditorWorkspace
     public event Action? SelectionChanged;
     /// <summary>Raised on the UI owner when the authoring document identity/content changes.</summary>
     public event Action? SceneChanged;
+    internal EditorWorkspaceStatus Status { get; private set; }
+    internal event Action? StatusChanged;
     /// <summary>Displays immutable authoring content without projecting into the legacy 64-entity runtime format.</summary>
     /// <param name="document">Current project-owned state, or null to return to the original workspace.</param>
     public void SetDocument(SceneAuthoringState? document) => SetDocument(document, Guid.Empty);
@@ -81,6 +88,7 @@ public sealed class EditorWorkspace
         UpdateHierarchy();
         if (reopened || previousScene != Scene.Id || _selected != null && !EntityIds.Contains(_selected)) _selected = EntityIds.FirstOrDefault();
         SceneChanged?.Invoke(); SelectionChanged?.Invoke();
+        PublishStatus(Status.Operation, Status.Source, reopened || document == null ? [] : Status.ModelImports);
     }
     private void UpdateHierarchy()
     {
@@ -110,12 +118,38 @@ public sealed class EditorWorkspace
         _selected = null; SelectionChanged?.Invoke();
     }
     public void Refresh(SessionStatus runtime, GameEditorStatus editor, Exception? commandError = null)
+        => Refresh(runtime, editor, commandError, GameEditorOperation.Idle);
+
+    internal void Refresh(SessionStatus runtime, GameEditorStatus editor, Exception? commandError, GameEditorOperation sceneOperation)
     {
         ArgumentNullException.ThrowIfNull(runtime); ArgumentNullException.ThrowIfNull(editor);
         State = runtime.State; Operation = editor.Operation; HasCandidate = editor.Candidate != null; Closed = editor.Closed;
         Tick = runtime.Tick; ProcessId = runtime.ProcessId;
         Error = Visible(commandError)?.Message ?? Visible(editor.Error)?.Message ?? Visible(runtime.Failure?.Cause)?.Message;
+        var source = Project is { IsClosed: false } project ? project.SourceWatch?.Read() : null;
+        var imports = _document != null && Project is { IsClosed: false, Documents: { } session }
+            ? session.ReadModelImports(DocumentEpoch) : [];
+        PublishStatus(Operation == GameEditorOperation.Idle ? sceneOperation : Operation, source, imports);
         static Exception? Visible(Exception? error) => error is OperationCanceledException ? null : error;
+    }
+
+    private void PublishStatus(GameEditorOperation operation, EditorSourceSnapshot? source, IReadOnlyList<SceneModelImportStatus> imports)
+    {
+        var hasSourceContext = Project is { IsClosed: false };
+        if (!hasSourceContext || source?.OwnerKey != Project?.OwnerKey) source = null;
+        var importDetails = ReferenceEquals(imports, Status.ModelImports) ? Status.ModelImportDetails :
+            string.Join("\n", imports.Select(item => item.Name + " · " + (item.Status switch
+            {
+                ModelImportFreshnessStatus.Current => "Актуальна",
+                ModelImportFreshnessStatus.Stale => "Импорт устарел",
+                ModelImportFreshnessStatus.Unavailable => "Исходники недоступны",
+                _ => "Проверяется"
+            })));
+        var next = new EditorWorkspaceStatus(State, operation, Tick, ProcessId, Error, EntityCount, HasProject, hasSourceContext,
+            source, _document == null ? Guid.Empty : DocumentEpoch, imports, importDetails);
+        if (next == Status) return;
+        Status = next;
+        StatusChanged?.Invoke();
     }
     public bool CanExecute(EditorCommand command)
     {

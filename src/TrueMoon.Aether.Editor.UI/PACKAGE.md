@@ -191,6 +191,22 @@ the overlay backdrop revealed while the popup takes focus.
 From `1.2612.2.6-alpha`, the editor header declares menu activity with
 `.WithTitleBarActivity()`. The `WindowTitleBar` uses that declaration to keep
 the overlay backdrop revealed while the popup takes focus.
+From `1.2612.3.2-alpha`, construct `EditorHeaderViewModel` with an
+`IEditorSimulation` as its first argument. The standard Tooling composition
+supplies the App's shared service. Standalone header factories supply their own
+implementation of that contract and refresh its published availability on the
+presentation owner thread. Rebuild direct callers against the new constructor.
+
+From `1.2612.3.5-alpha`, the second argument of `EditorHeaderViewModel` is
+`IEditorDocuments`. Hosted headers borrow the App's shared document service for
+captions, command availability and save shortcuts. Direct factories supply the
+same document interaction used by their document tools.
+
+From `1.2612.3.6-alpha`, the third argument of `EditorHeaderViewModel` is
+`IEditorDraftCommands`. It supplies the current scene's draft, Undo and Redo
+actions. The standard Tooling factory supplies the service shared with the
+inspector and status bar. Direct callers rebuild against the new constructor.
+
 
 From `1.2611.30.3-alpha`, the editor shell, document panel, standalone Transform
 form, status bar and status popup use their current `DataContext` for display

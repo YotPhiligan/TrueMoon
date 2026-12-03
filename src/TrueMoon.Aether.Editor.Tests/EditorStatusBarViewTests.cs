@@ -249,7 +249,7 @@ public sealed class EditorStatusBarViewTests
     {
         using var test = new StatusFixture();
         using var alternateSource = new HeaderFixture();
-        using var alternate = new EditorStatusBarViewModel(alternateSource.Model, alternateSource.Documents, alternateSource.Transform);
+        using var alternate = new EditorStatusBarViewModel(alternateSource.Workspace, alternateSource.Simulation, alternateSource.Documents.Service, alternateSource.Transform.Editing);
         var originalSubscribers = DocumentUiFixture.Subscribers(test.Model);
         var alternateSubscribers = DocumentUiFixture.Subscribers(alternate);
         using var ui = test.Ui();
@@ -470,7 +470,7 @@ public sealed class EditorStatusBarViewTests
     public void PopupFactoryFailure_LeavesHostEmptyAndPreservesTriggerFocusAndBorrowedModel(bool nullProduct)
     {
         using var source = new HeaderFixture();
-        using var model = new EditorStatusBarViewModel(source.Model, source.Documents, source.Transform);
+        using var model = new EditorStatusBarViewModel(source.Workspace, source.Simulation, source.Documents.Service, source.Transform.Editing);
         using var host = new OverlayHost(new Panel()); var failure = new IOException("popup activation failed");
         using var view = new EditorStatusBarView(model, new EditorStatusBarViewStyle(),
             new Factory<EditorStatusPopupView, EditorStatusPopupArguments>(_ => nullProduct ? null! : throw failure));
@@ -712,7 +712,7 @@ public sealed class EditorStatusBarViewTests
         public Button BodyButton { get; } = new Button("Body");
         public StatusFixture(bool openDocument = false)
         {
-            Source = new(openDocument: openDocument); Model = new(Source.Model, Source.Documents, Source.Transform);
+            Source = new(openDocument: openDocument); Model = new(Source.Workspace, Source.Simulation, Source.Documents.Service, Source.Transform.Editing);
             var content = new Panel(); Overlays = new(content);
             View = new(Model, new EditorStatusBarViewStyle(),
                 new Factory<EditorStatusPopupView, EditorStatusPopupArguments>(args => new(Model, new EditorStatusPopupViewStyle(), args)))

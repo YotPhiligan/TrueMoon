@@ -23,6 +23,28 @@ child controls and factory-created viewport controllers. Embedded hosts own View
 call `EditorSession.Present` after presentation and drain before context release.
 Selection/camera/draft/history ownership and stale-generation fences remain in adapters.
 
+From `1.2612.3.5-alpha`, `UseAetherEditor` supplies one `EditorDocumentService`
+for path prompts, pending save decisions and document commands. The document
+view model reads and edits that shared state. Header factories pass the service
+through `IEditorDocuments`, and status bar factories pass it directly as the
+document service. Custom Tooling compositions register the shared service before
+`UseAetherEditorHeader` or `UseAetherEditorStatusBar`.
+Direct status bar callers use
+`EditorStatusBarViewModel(workspace, simulation, documentService, inspector)`.
+
+From `1.2612.3.6-alpha`, `UseAetherEditorEditing` registers the shared
+`EditorSceneEditing` service. It owns the active draft and invokes document
+history and committed-scene preview. The inspector model borrows the service,
+and the status bar constructor takes `IEditorEditPreview` as its last argument.
+For standalone composition, create one `EditorSceneEditing` and pass it to the
+status bar and to `new EditorInspectorViewModel(editing)`. The caller owns the
+service. The existing inspector constructors still create a standalone owner.
+
+From `1.2612.3.4-alpha`, `UseAetherEditorStatusBar` takes its workspace state
+from the shared `EditorWorkspace` and routes runtime cancellation through
+`IEditorSimulation`. Applications using `UseAetherEditor` receive both services
+from its standard registration.
+
 `UseAetherEditorDiagnostics` retains one App-owned concrete model and an
 overrideable `IFactory<IEditorDiagnosticsView>`. The factory hands the model
 and registered style to a parent-owned console without a second DI lifetime

@@ -2,6 +2,7 @@ using TrueMoon.Aether.Editor.Tests.Documents;
 using TrueMoon.Aether.Editor.Tests.DocumentsUi;
 using TrueMoon.Aether.Editor.Tests.Editing;
 using TrueMoon.Aether.Editor.Tooling;
+using TrueMoon.Aether.Editor.Tooling.Documents;
 using TrueMoon.Aether.Editor.Tooling.Editing;
 using TrueMoon.Aether.Editor.UI;
 using TrueMoon.Aether.Editor.UI.Documents;
@@ -27,7 +28,7 @@ public sealed class EditorStatusBarViewModelTests
     public void RuntimeSnapshot_MapsSemanticStatusAndRetainsExactTickPidAndEntityCount(SessionState state, EditorStatusKind kind, string summary)
     {
         using var source = new HeaderFixture();
-        using var model = new EditorStatusBarViewModel(source.Model, source.Documents, source.Transform);
+        using var model = new EditorStatusBarViewModel(source.Workspace, source.Simulation, source.Documents.Service, source.Transform.Editing);
         source.Model.Refresh(new(state, ProcessId: 1732, Tick: 345UL), EditorWorkspaceTests.Status(GameEditorOperation.Idle, false));
         Assert.Equal(kind, model.Kind); Assert.Equal(summary, model.Summary);
         Assert.Contains("Tick 345", model.RuntimeDetails); Assert.Contains("PID 1732", model.RuntimeDetails);
@@ -41,8 +42,9 @@ public sealed class EditorStatusBarViewModelTests
     public void EmptyProject_ReportsExplicitEmptyStateAndNoUnavailableCommands()
     {
         using var source = new HeaderFixture(false);
-        using var editor = new EditorViewModel(new(new("empty", 0, []), false), source.Commands, source.Documents, source.Transform);
-        using var model = new EditorStatusBarViewModel(editor, source.Documents, source.Transform);
+        var empty = new EditorWorkspace(new("empty", 0, []), hasProject: false);
+        var simulation = new EditorSimulation(empty, source.Commands, source.Documents.Service, source.Transform.Editing, null);
+        using var model = new EditorStatusBarViewModel(empty, simulation, source.Documents.Service, source.Transform.Editing);
         Assert.Equal(EditorStatusKind.Ready, model.Kind); Assert.Equal("Проект не открыт", model.Summary);
         Assert.Equal("0 объектов", model.EntityText); Assert.Equal("Edit Preview: выкл.", model.PreviewSummary);
         Assert.False(model.CanCancel); Assert.False(model.CanPreview); Assert.False(model.CanStopPreview);
@@ -58,7 +60,7 @@ public sealed class EditorStatusBarViewModelTests
     public void ActiveGameOperation_OverridesRuntimeAndKeepsDiagnostics(GameEditorOperation operation, string expected)
     {
         using var source = new HeaderFixture();
-        using var model = new EditorStatusBarViewModel(source.Model, source.Documents, source.Transform);
+        using var model = new EditorStatusBarViewModel(source.Workspace, source.Simulation, source.Documents.Service, source.Transform.Editing);
         source.Model.Refresh(new(SessionState.Playing, ProcessId: 42, Tick: 99), EditorWorkspaceTests.Status(operation, true),
             new IOException("complete diagnostic: first line\nsecond line"));
         Assert.Equal(EditorStatusKind.Busy, model.Kind); Assert.Equal(expected, model.Summary);
@@ -71,18 +73,22 @@ public sealed class EditorStatusBarViewModelTests
     public void GameCancellation_InvokesExistingCancelExactlyOnceAndIdleCancellationIsInert()
     {
         using var source = new HeaderFixture();
-        using var model = new EditorStatusBarViewModel(source.Model, source.Documents, source.Transform);
+        source.Model.Dispose();
+        using var model = new EditorStatusBarViewModel(source.Workspace, source.Simulation, source.Documents.Service, source.Transform.Editing);
         var cancel = model.CancelCommand;
         var changes = new List<bool>();
         cancel.CanExecuteChanged += () => changes.Add(cancel.CanExecute);
-        source.Model.Refresh(new(SessionState.Stopped), EditorWorkspaceTests.Status(GameEditorOperation.Build, false));
+        source.Workspace.Refresh(new(SessionState.Stopped), EditorWorkspaceTests.Status(GameEditorOperation.Build, false));
+        source.Simulation.RefreshAvailability();
         Assert.True(model.CanCancel);
-        source.Model.Refresh(new(SessionState.Stopped, Tick: 42), EditorWorkspaceTests.Status(GameEditorOperation.Build, false));
+        source.Workspace.Refresh(new(SessionState.Stopped, Tick: 42), EditorWorkspaceTests.Status(GameEditorOperation.Build, false));
+        source.Simulation.RefreshAvailability();
         Assert.Contains("Tick 42", model.RuntimeDetails);
         Assert.Equal(new[] { true }, changes);
         cancel.Execute(); DocumentUiFixture.Wait(source.Commands.Pending);
         Assert.Equal(new[] { EditorCommand.Cancel }, source.RuntimeCalls.ToArray());
-        source.Refresh(SessionState.Stopped); Assert.False(model.CanCancel);
+        source.Workspace.Refresh(new(SessionState.Stopped), EditorWorkspaceTests.Status(GameEditorOperation.Idle, false));
+        source.Simulation.RefreshAvailability(); Assert.False(model.CanCancel);
         cancel.Execute(); Assert.Single(source.RuntimeCalls);
         Assert.Equal(new[] { true, false }, changes);
     }
@@ -91,7 +97,7 @@ public sealed class EditorStatusBarViewModelTests
     public void PendingDocumentSave_TakesStatusAndCancellationPriorityOverGame()
     {
         using var source = new HeaderFixture(openDocument: true);
-        using var model = new EditorStatusBarViewModel(source.Model, source.Documents, source.Transform);
+        using var model = new EditorStatusBarViewModel(source.Workspace, source.Simulation, source.Documents.Service, source.Transform.Editing);
         source.Transform.Fields[0].Value = "52"; source.Transform.Apply();
         var started = DocumentData.Signal(); var release = DocumentData.Signal(); var cancelled = false;
         source.Owner.Store.Write = async (_, _, _, token) =>
@@ -119,7 +125,7 @@ public sealed class EditorStatusBarViewModelTests
     public void DirtyDocumentDecision_UsesWaitingStatusAndCancelKeepsDocumentAndDraft()
     {
         using var source = new HeaderFixture(openDocument: true);
-        using var model = new EditorStatusBarViewModel(source.Model, source.Documents, source.Transform);
+        using var model = new EditorStatusBarViewModel(source.Workspace, source.Simulation, source.Documents.Service, source.Transform.Editing);
         source.Transform.Fields[0].Value = "71"; source.Transform.Apply();
         var document = source.Owner.Document.Read().Content;
         Assert.True(source.Owner.Commands.Execute(DocumentCommand.New)); source.Owner.Decision(); source.Documents.Refresh();
@@ -133,7 +139,7 @@ public sealed class EditorStatusBarViewModelTests
     public void DocumentError_PreservesFullRuntimeAndDocumentDiagnosticsAndClearsOnRecovery()
     {
         using var source = new HeaderFixture(openDocument: true);
-        using var model = new EditorStatusBarViewModel(source.Model, source.Documents, source.Transform);
+        using var model = new EditorStatusBarViewModel(source.Workspace, source.Simulation, source.Documents.Service, source.Transform.Editing);
         source.Owner.Store.Write = (_, _, _, _) => Task.FromException<SceneFileStamp>(new IOException("document failure\nkeep this complete"));
         source.Owner.Run(DocumentCommand.Save); source.Documents.Refresh();
         source.Model.Refresh(new(SessionState.Faulted, ProcessId: 81, Tick: 12), EditorWorkspaceTests.Status(GameEditorOperation.Idle, false), new IOException("runtime failure"));
@@ -149,7 +155,7 @@ public sealed class EditorStatusBarViewModelTests
     public void PreviewActions_UseCommittedRevisionAndStopWithoutDiscardingDraftOrHistory()
     {
         using var source = new HeaderFixture(openDocument: true);
-        using var model = new EditorStatusBarViewModel(source.Model, source.Documents, source.Transform);
+        using var model = new EditorStatusBarViewModel(source.Workspace, source.Simulation, source.Documents.Service, source.Transform.Editing);
         var before = source.Owner.Document.Read().Content;
         source.Transform.Fields[0].Value = "88";
         Assert.True(model.CanPreview); model.ShowPreview(); DocumentUiFixture.Wait(source.Preview.Pending);
@@ -173,7 +179,7 @@ public sealed class EditorStatusBarViewModelTests
         SessionState runtimeState, bool commandFailure, EditorStatusKind withoutPreviewKind, string withoutPreviewSummary)
     {
         using var source = new HeaderFixture(openDocument: true);
-        using var model = new EditorStatusBarViewModel(source.Model, source.Documents, source.Transform);
+        using var model = new EditorStatusBarViewModel(source.Workspace, source.Simulation, source.Documents.Service, source.Transform.Editing);
         var runtime = new SessionStatus(runtimeState, ProcessId: 1234, Tick: 17);
         var editor = EditorWorkspaceTests.Status(GameEditorOperation.Idle, false);
         var failure = commandFailure ? new IOException("preview runtime diagnostic") : null;
@@ -216,7 +222,7 @@ public sealed class EditorStatusBarViewModelTests
         }, () => { stops++; return Task.CompletedTask; });
         using var transform = new EditorTransformViewModel(source.Owner.Commands, preview);
         transform.Refresh(DocumentData.Child.Value.ToString());
-        using var model = new EditorStatusBarViewModel(source.Model, source.Documents, transform);
+        using var model = new EditorStatusBarViewModel(source.Workspace, source.Simulation, source.Documents.Service, transform.Editing);
         model.ShowPreview(); DocumentUiFixture.Wait(entered.Task); transform.Refresh(DocumentData.Child.Value.ToString());
         Assert.Equal(EditorStatusKind.Busy, model.Kind); Assert.Equal("Обновление Edit Preview…", model.Summary);
         Assert.Equal("Операция: Обновление Edit Preview…", model.OperationDetails);
@@ -234,7 +240,7 @@ public sealed class EditorStatusBarViewModelTests
             Task.FromResult(EditingFixture.Receipt(scene)), () => Task.CompletedTask);
         using var transform = new EditorTransformViewModel(source.Owner.Commands, preview);
         transform.Refresh(DocumentData.Child.Value.ToString());
-        using var model = new EditorStatusBarViewModel(source.Model, source.Documents, transform);
+        using var model = new EditorStatusBarViewModel(source.Workspace, source.Simulation, source.Documents.Service, transform.Editing);
         model.ShowPreview(); DocumentUiFixture.Wait(preview.Pending); transform.Refresh(DocumentData.Child.Value.ToString());
         Assert.Equal(EditorStatusKind.Error, model.Kind); Assert.Equal("Ошибка Edit Preview", model.Summary);
         Assert.Equal("preview complete failure\nline two", model.ErrorDetails); Assert.Equal("Edit Preview: ошибка", model.PreviewSummary);
@@ -245,10 +251,53 @@ public sealed class EditorStatusBarViewModelTests
     }
 
     [Fact]
+    public void HeaderDraftAndHistoryAndStatusPreviewRemainUsableAfterTheInspectorIsDisposed()
+    {
+        using var owner = new DocumentUiFixture();
+        owner.Run(DocumentCommand.Open, "room.aetherscene");
+        var originalX = DocumentData.X(owner.Document.Read().Content!);
+        using var documents = new EditorDocumentService(owner.Commands);
+        using var preview = new EditorPreview((scene, _) => Task.FromResult(EditingFixture.Receipt(scene)), () => Task.CompletedTask);
+        var workspace = new EditorWorkspace(EditorScene.Demo());
+        using var editing = new EditorSceneEditing(owner.Commands, preview, workspace);
+        var simulation = new EditorSimulation(workspace, new((_, _) => Task.CompletedTask, default), documents, editing, null);
+        using var inspector = new EditorInspectorViewModel(editing);
+        var selected = DocumentData.Child.Value.ToString("D");
+        inspector.Refresh(selected);
+        inspector.Fields[0].Value = "42";
+        using var header = new EditorHeaderViewModel(simulation, documents, editing,
+            new("Editor", () => { }) { Post = action => action() });
+        IEditorHeaderViewModel actions = header;
+        using var status = new EditorStatusBarViewModel(workspace, simulation, documents, editing);
+        inspector.Dispose();
+
+        actions.ApplyCommand.Execute();
+        Assert.Equal(42, DocumentData.X(owner.Document.Read().Content!));
+        Assert.True(actions.Undo.Command.CanExecute);
+        actions.Undo.Command.Execute();
+        Assert.Equal(originalX, DocumentData.X(owner.Document.Read().Content!));
+        Assert.True(actions.Redo.Command.CanExecute);
+        actions.Redo.Command.Execute();
+        Assert.Equal(42, DocumentData.X(owner.Document.Read().Content!));
+
+        var committed = owner.Document.Read().Content;
+        Assert.True(status.CanPreview);
+        status.ShowPreview();
+        DocumentUiFixture.Wait(preview.Pending);
+        editing.Refresh(selected);
+        Assert.Equal("Edit Preview: вкл.", status.PreviewSummary);
+        Assert.NotNull(preview.Read().Presented);
+        DocumentUiFixture.Wait(status.StopPreviewAsync());
+        editing.Refresh(selected);
+        Assert.Equal("Edit Preview: выкл.", status.PreviewSummary);
+        Assert.Same(committed, owner.Document.Read().Content);
+    }
+
+    [Fact]
     public void Disposal_UnsubscribesAndRejectsActionsWhileBorrowedModelsStayUsable()
     {
         using var source = new HeaderFixture();
-        var model = new EditorStatusBarViewModel(source.Model, source.Documents, source.Transform);
+        var model = new EditorStatusBarViewModel(source.Workspace, source.Simulation, source.Documents.Service, source.Transform.Editing);
         var changed = new List<string?>(); model.PropertyChanged += (_, args) => changed.Add(args.PropertyName);
         source.Refresh(SessionState.Playing); Assert.Contains(nameof(model.Summary), changed); Assert.Contains(nameof(model.Kind), changed);
         changed.Clear(); var snapshot = model.Summary; model.Dispose(); model.Dispose();

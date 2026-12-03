@@ -10,14 +10,14 @@ using TrueMoon.Argentis.Bindings;
 
 namespace TrueMoon.Aether.Editor.Tooling.Editing;
 
-public partial class EditorInspectorViewModel
+public sealed partial class EditorSceneEditing
 {
     private readonly MaterialsModel _materials;
 
     /// <inheritdoc />
-    public IEditorMaterialsModel Materials => _materials;
+    internal IEditorMaterialsModel Materials => _materials;
 
-    private sealed class MaterialsModel(EditorInspectorViewModel inspector) : ViewModel, IEditorMaterialsModel
+    private sealed class MaterialsModel(EditorSceneEditing inspector) : ViewModel, IEditorMaterialsModel
     {
         private const string CopyNotAssigned = "Копия создана, слот не изменён.";
         private const string InvalidFields = "Введите имя и конечные значения R, G и B от 0 до 1.";
