@@ -8,7 +8,4 @@ public interface IEditorHierarchyView : IView<IEditorHierarchyViewModel>
 {
     /// <summary>The live scene caption in the prepared hierarchy.</summary>
     Text Caption { get; }
-
-    /// <summary>Whether the inline rename editor currently owns keyboard focus.</summary>
-    bool IsInlineRenameFocused { get; }
 }

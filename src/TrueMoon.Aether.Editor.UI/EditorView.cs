@@ -55,7 +55,6 @@ public sealed class EditorView : View<IEditorViewModel>, IEditorView
     private IEditorTransformView? _transform;
     private IEditorStatusBarView? _statusBar;
     private IEditorHeaderView? _header;
-    private readonly bool _compactHeader;
     private static readonly UiProperty<string> EntityIdProperty = new("EditorEntityId", "");
 
     /// <summary>The live summary in the prepared status bar or runtime footer.</summary>
@@ -130,7 +129,6 @@ public sealed class EditorView : View<IEditorViewModel>, IEditorView
     {
         ArgumentNullException.ThrowIfNull(model);
         ArgumentNullException.ThrowIfNull(style);
-        _compactHeader = compactHeader;
         var shell = new Panel();
         Canvas = OwnDraft(new EditorViewport());
         Overlays = OwnDraft(new OverlayHost(shell));
@@ -139,7 +137,6 @@ public sealed class EditorView : View<IEditorViewModel>, IEditorView
         Content(model, ui =>
         {
             var root = ui.Adopt(Overlays)
-                .OnWindowInput(afterClosingMenus: SelectDocumentShortcut)
                 .OnInput(static (input, context, data) =>
                 {
                     if (context.FocusedElement is TextBox or RichTextEditor) return false;
@@ -163,6 +160,21 @@ public sealed class EditorView : View<IEditorViewModel>, IEditorView
             _transform = form?.Contract;
             Hierarchy = hierarchy?.Contract;
             Diagnostics = console?.Contract as EditorDiagnosticsView;
+
+            if (document != null)
+            {
+                DocumentShortcut(Gestures.Save, DocumentCommand.Save);
+                DocumentShortcut(Gestures.SaveAs, DocumentCommand.SaveAs);
+                DocumentShortcut(EditorGestures.CloseDocument, DocumentCommand.Close);
+                DocumentShortcut(EditorGestures.CloseDocumentWithShift, DocumentCommand.Close);
+            }
+
+            void DocumentShortcut(UiKeyGesture gesture, DocumentCommand command) =>
+                root.WithWindowShortcut(gesture, data =>
+                {
+                    var promptForPath = compactHeader || _header is Element { IsAttached: true };
+                    return () => data.DispatchDocumentShortcut(command, promptForPath);
+                }, closeMenus: true);
 
             UiView<TPanel>? Panel<TPanel>(IFactory<TPanel>? factory, bool registered) where TPanel : class, IView =>
                 registered ? ui.View<TPanel>() : factory == null ? null : ui.AdoptView(factory.Create()!);
@@ -304,12 +316,4 @@ public sealed class EditorView : View<IEditorViewModel>, IEditorView
         return prefix + "-encoded." + Convert.ToHexString(hash);
     }
 
-    private Func<bool>? SelectDocumentShortcut(UiInput input)
-    {
-        if (Hierarchy?.IsInlineRenameFocused == true) return null;
-        if (_documents == null || DataContext is not { } model || EditorDocumentShortcuts.Find(input) is not { } command)
-            return null;
-        var promptForPath = _compactHeader || _header is Element { IsAttached: true };
-        return () => model.DispatchDocumentShortcut(command, promptForPath);
-    }
 }

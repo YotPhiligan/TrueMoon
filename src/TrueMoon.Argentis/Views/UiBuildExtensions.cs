@@ -248,6 +248,11 @@ public static class UiBuildExtensions
             return control.SetValue(InputHandlers.Routed, handler);
         }
 
+        /// <summary>While this element has focus, gives its key input precedence over window shortcuts.</summary>
+        /// <remarks>Unhandled keys can still invoke window shortcuts. Window preview and dialog handling keep their priority.</remarks>
+        public UiControl<TControl, TData> PreferFocusedInput() =>
+            control.SetValue(WindowShortcuts.PreferFocusedInput, true);
+
         /// <summary>Handles input for the attached window, including when it has no focused element.</summary>
         /// <remarks>Runs during preview after the session handles modal Tab and Escape.
         /// Return true to consume input. Focus loss and pointer leave always complete their cleanup.
@@ -721,6 +726,19 @@ public static class UiBuildExtensions
             ArgumentNullException.ThrowIfNull(handler);
             var context = control.Context;
             return control.OnWindowInput((input, services) => handler(input, services, context.DataContext));
+        }
+
+        /// <summary>Declares a key-down shortcut for the attached window, even without keyboard focus.</summary>
+        /// <remarks>Declare each gesture once per element. A null action leaves menus and routing alone.
+        /// A selected action runs after the requested menu dismissal and reports whether it consumed the key.</remarks>
+        public UiControl<TControl, TData> WithWindowShortcut(UiKeyGesture gesture, Func<TData, Func<bool>?> selectAction,
+            bool closeMenus = false)
+        {
+            ArgumentNullException.ThrowIfNull(selectAction);
+            var context = control.Context;
+            WindowShortcuts.Add(control.Element, gesture, () => context.DataContext is { } data ? selectAction(data) : null,
+                closeMenus);
+            return control;
         }
 
         /// <summary>Resolves a focus-scoped shortcut from the current view model on each matching key-down.</summary>

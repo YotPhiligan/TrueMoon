@@ -137,6 +137,74 @@ public sealed class ControlInteractionTests
     }
 
     [Fact]
+    public void WindowShortcutsMatchExactGesturesAndResolveTheCurrentContextBeforeRouting()
+    {
+        var calls = new List<string>();
+        var view = new InputView();
+        view.Content("first", ui => ui.VStack(ui.TextBox().Named("Field"))
+            .WithWindowShortcut(Gestures.Save, data => data == "rename" ? null : () => Record($"save:{data}"))
+            .WithWindowShortcut(Gestures.SaveAs, data => () => Record($"save-as:{data}"))
+            .OnInput((input, _, data) => Gestures.Save.Matches(input) && Record($"field:{data}")));
+        using var session = Create(view);
+        session.Update();
+        var save = new UiInput(InputKind.KeyDown, Key: UiKey.S, Control: true);
+
+        Assert.Null(session.FocusedElement);
+        Assert.False(session.HandleInput(save with { Kind = InputKind.KeyUp }).Handled);
+        Assert.True(session.HandleInput(save).Handled);
+        view.DataContext = "second";
+        Assert.True(session.HandleInput(save with { Shift = true }).Handled);
+        view.DataContext = null;
+        Assert.False(session.HandleInput(save).Handled);
+        view.DataContext = "rename";
+        session.Focus(view.GetRequiredPart<TextBox>("Field"));
+        Assert.True(session.HandleInput(save).Handled);
+        Assert.Equal(new[] { "save:first", "save-as:second", "field:rename" }, calls);
+
+        bool Record(string action)
+        {
+            calls.Add(action);
+            return true;
+        }
+    }
+
+    [Fact]
+    public void FocusedInputCanHandleAKeyBeforeWindowShortcutsAndFallBackWhenUnhandled()
+    {
+        var calls = new List<string>();
+        var view = new InputView();
+        var close = new UiKeyGesture(UiKey.W, Control: true);
+        view.Content("document", ui => ui.VStack(
+                ui.TextBox().Named("Name").PreferFocusedInput()
+                    .OnInput((input, _) => Gestures.Save.Matches(input) && Record("field")),
+                ui.Button("Other").Named("Other"))
+            .OnWindowInput((input, _) =>
+            {
+                if (Gestures.Save.Matches(input)) calls.Add("preview");
+                return false;
+            })
+            .WithWindowShortcut(Gestures.Save, _ => () => Record("save"))
+            .WithWindowShortcut(close, _ => () => Record("close")));
+        using var session = Create(view);
+        session.Update();
+        var save = new UiInput(InputKind.KeyDown, Key: UiKey.S, Control: true);
+
+        session.Focus(view.GetRequiredPart<TextBox>("Name"));
+        Assert.True(session.HandleInput(save).Handled);
+        Assert.True(session.HandleInput(new(InputKind.KeyDown, Key: UiKey.W, Control: true)).Handled);
+        session.Focus(view.GetRequiredPart<Button>("Other"));
+        Assert.True(session.HandleInput(save).Handled);
+
+        Assert.Equal(new[] { "preview", "field", "close", "preview", "save" }, calls);
+
+        bool Record(string call)
+        {
+            calls.Add(call);
+            return true;
+        }
+    }
+
+    [Fact]
     public void WindowInputCannotConsumeFocusLossOrModalEscape()
     {
         var escapes = 0;

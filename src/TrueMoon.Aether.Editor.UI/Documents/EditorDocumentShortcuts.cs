@@ -8,7 +8,8 @@ internal static class EditorDocumentShortcuts
     {
         if (Gestures.Save.Matches(input)) return DocumentCommand.Save;
         if (Gestures.SaveAs.Matches(input)) return DocumentCommand.SaveAs;
-        if (EditorGestures.CloseDocument.Matches(input with { Shift = false })) return DocumentCommand.Close;
+        if (EditorGestures.CloseDocument.Matches(input) || EditorGestures.CloseDocumentWithShift.Matches(input))
+            return DocumentCommand.Close;
         return null;
     }
 

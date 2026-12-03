@@ -20,8 +20,7 @@ public sealed partial class EditorHierarchyView : View<IEditorHierarchyViewModel
     private IReadOnlyList<HierarchyItem>? _observedItems;
     /// <summary>Current scene caption.</summary>
     public Text Caption => this.CaptionPart;
-    /// <inheritdoc />
-    public bool IsInlineRenameFocused => IsAttached && this.NameEditor.IsFocused;
+
     /// <summary>Declares the hierarchy for its first attachment. Model and style remain App-owned.</summary>
     public EditorHierarchyView(IEditorHierarchyViewModel model, IViewStyle<EditorHierarchyView> style)
         : this(model)
@@ -85,6 +84,7 @@ public sealed partial class EditorHierarchyView : View<IEditorHierarchyViewModel
                         .OnPlacementRequested(Place).Element,
                     ui.TextBox()
                         .Named("NameEditor")
+                        .PreferFocusedInput()
                         .BindValueTwoWay(data => data.RenameText)
                         .SemanticId("editor.hierarchy.name")
                         .AccessibleName("Имя сущности")

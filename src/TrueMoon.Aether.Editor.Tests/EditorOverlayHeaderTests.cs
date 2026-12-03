@@ -72,6 +72,32 @@ public sealed class EditorOverlayHeaderTests
     }
 
     [Fact]
+    public void WindowSaveAsAndShiftCloseWorkWithoutFocus()
+    {
+        using var test = new HeaderFixture(openDocument: true);
+        var editor = new EditorView(test.Model, new EditorViewStyle(),
+            new Factory<EditorDocumentView>(() => new(test.Documents, new EditorDocumentViewStyle(), compactHeader: true)),
+            compactHeader: true);
+        using var ui = DocumentUiFixture.Ui(editor);
+        var input = new SemanticUiInput(ui);
+        ui.Update();
+
+        Assert.Null(ui.FocusedElement);
+        input.Send(new(InputKind.KeyDown, Key: UiKey.S, Control: true, Shift: true));
+        Assert.Equal(DocumentCommand.SaveAs, test.Documents.PathRequest);
+        Assert.True(input.IsFocused("editor.document.path"));
+        Assert.Empty(test.Owner.Store.Writes);
+
+        input.Send(new(InputKind.KeyDown, Key: UiKey.Escape));
+        Assert.Null(test.Documents.PathRequest);
+        Assert.Null(ui.FocusedElement);
+        input.Send(new(InputKind.KeyDown, Key: UiKey.W, Control: true, Shift: true));
+        test.Owner.Complete();
+        Assert.Null(test.Owner.Document.Read().Content);
+        Assert.Empty(test.Owner.Store.Writes);
+    }
+
+    [Fact]
     public void WindowSaveShortcutConfirmsPendingCloseForTheEditorsDocumentDespiteADifferentHeaderModel()
     {
         using var previous = new HeaderFixture(openDocument: true);

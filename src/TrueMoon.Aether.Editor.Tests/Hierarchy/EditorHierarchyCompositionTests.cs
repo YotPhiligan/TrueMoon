@@ -107,7 +107,6 @@ public sealed class EditorHierarchyCompositionTests
     private sealed class AlternateHierarchy : View<IEditorHierarchyViewModel>, IEditorHierarchyView
     {
         public Text Caption { get; }
-        public bool IsInlineRenameFocused => false;
 
         public AlternateHierarchy(IEditorHierarchyViewModel model)
         {

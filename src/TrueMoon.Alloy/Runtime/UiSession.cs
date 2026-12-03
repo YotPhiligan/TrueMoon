@@ -341,7 +341,8 @@ public sealed partial class UiSession : IUiSession
         _tooltip.Overlays = nodes.OfType<OverlayHost>().ToArray();
         _participants = nodes.OfType<IUiFrameParticipant>().ToArray();
         _windowInputOwners = nodes.Where(element => element is IUiInputObserver ||
-                element.Get(InputHandlers.Window) != null || element.Get(InputHandlers.Dismissal) != null)
+                element.Get(InputHandlers.Window) != null || WindowShortcuts.HasBindings(element) ||
+                element.Get(InputHandlers.Dismissal) != null)
             .OrderByDescending(element => element.Get(InputHandlers.Window)?.Priority ??
                 (element as IUiInputObserver)?.InputPriority ?? 0).ToArray();
         _participantsDirty = false;
@@ -489,13 +490,16 @@ public sealed partial class UiSession : IUiSession
             _hover = null;
             hovered.IsHovered = false;
         }
+        var preferFocusedInput = input.Kind == InputKind.KeyDown && _focus is { } focused &&
+            focused.Get(WindowShortcuts.PreferFocusedInput) && Eligible(focused, forInput: true);
         foreach (var element in _windowInputOwners)
         {
             if (!Eligible(element, forInput: true)) continue;
             var handledByDeclaration = element.Get(InputHandlers.Window) is { } handler && handler.Handle(previewInput, this) &&
                 input.Kind is not (InputKind.FocusLost or InputKind.PointerLeave);
             if (handledByDeclaration || Eligible(element, forInput: true) &&
-                (HandleDismissal(element, input) || element is IUiInputObserver observer && observer.PreviewInput(previewInput, this)))
+                ((!preferFocusedInput && WindowShortcuts.TryExecute(element, input, this)) || HandleDismissal(element, input) ||
+                    element is IUiInputObserver observer && observer.PreviewInput(previewInput, this)))
             {
                 status = UiSemanticTargetStatus.Intercepted;
                 if (semantic != null) routedId = SemanticIdOf(element);
@@ -538,19 +542,32 @@ public sealed partial class UiSession : IUiSession
             routedId = SemanticIdOf(scope);
             return InputResult(true);
         }
+        var handled = false;
         if (input.Kind == InputKind.KeyDown && input.Key == UiKey.Tab)
         {
             if (_focus != null && RouteElementInput(_focus, input))
                 return new(true, _capture != null, true);
-            return InputResult(MoveTabFocus(Root, input.Shift));
+            handled = MoveTabFocus(Root, input.Shift);
         }
-        var handled = false;
-        try
+        else
         {
-            for (var node = target; node != null && Eligible(node, forInput: true); node = node.Parent)
-                if (RouteElementInput(node, input)) { handled = true; break; }
+            try
+            {
+                for (var node = target; node != null && Eligible(node, forInput: true); node = node.Parent)
+                    if (RouteElementInput(node, input)) { handled = true; break; }
+            }
+            catch (UiClipboardException error) { handled = true; ClipboardFailed?.Invoke(error); }
         }
-        catch (UiClipboardException error) { handled = true; ClipboardFailed?.Invoke(error); }
+        if (!handled && preferFocusedInput)
+        {
+            foreach (var element in _windowInputOwners)
+            {
+                if (!Eligible(element, forInput: true) || !WindowShortcuts.TryExecute(element, input, this)) continue;
+                status = UiSemanticTargetStatus.Intercepted;
+                if (semantic != null) routedId = SemanticIdOf(element);
+                return InputResult(true);
+            }
+        }
         if (input.Kind == InputKind.PointerDown && input.Button == 0 && !handled)
         {
             Root.PendingFocus = null;

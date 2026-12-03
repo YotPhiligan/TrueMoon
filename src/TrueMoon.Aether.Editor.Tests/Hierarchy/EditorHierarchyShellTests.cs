@@ -59,8 +59,10 @@ public sealed class EditorHierarchyShellTests
     }
 
     [Fact]
-    public void InlineNameDraft_ConsumesGlobalDocumentAndHistoryShortcutsUntilCommitted()
+    public void InlineNameDraft_ConsumesWindowShortcutsAndRestoresSaveAndCloseAfterCommit()
     {
+        const string tree = "editor.hierarchy.tree";
+        const string name = "editor.hierarchy.name";
         using var test = new HierarchyFixture(); using var documents = new EditorDocumentViewModel(test.Owner.Commands);
         using var model = new EditorViewModel(test.Workspace, new((_, _) => Task.CompletedTask, CancellationToken.None), documents, test.Transform, test.Model);
         var view = new EditorView(model, new EditorViewStyle(),
@@ -69,21 +71,29 @@ public sealed class EditorHierarchyShellTests
             true);
         using var app = DocumentUiFixture.HierarchyApp(() => new EditorHierarchyView(test.Model, new EditorHierarchyViewStyle()));
         using var ui = DocumentUiFixture.HostedUi(app, view); ui.Update();
-        var hierarchy = Assert.IsType<EditorHierarchyView>(view.Hierarchy);
-        ui.Focus(hierarchy.Tree);
-        ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.F2)); ui.HandleInput(new(InputKind.Text, Text: "Draft"));
-        foreach (var key in new[] { UiKey.S, UiKey.W, UiKey.Z, UiKey.Y })
+        var input = new SemanticUiInput(ui);
+        ui.Focus(input.Control(tree));
+        input.Send(tree, new(InputKind.KeyDown, Key: UiKey.F2));
+        input.Send(name, new(InputKind.Text, Text: "Draft"));
+        foreach (var (key, shift) in new[]
         {
-            Assert.True(ui.HandleInput(new(InputKind.KeyDown, Key: key, Control: true)).Handled);
-            ui.HandleInput(new(InputKind.KeyUp, Key: key, Control: true));
-            Assert.Same(hierarchy.NameEditor, ui.FocusedElement);
+            (UiKey.S, false), (UiKey.S, true), (UiKey.W, false), (UiKey.W, true), (UiKey.Z, false), (UiKey.Y, false)
+        })
+        {
+            input.Send(name, new(InputKind.KeyDown, Key: key, Control: true, Shift: shift));
+            ui.HandleInput(new(InputKind.KeyUp, Key: key, Control: true, Shift: shift));
+            Assert.True(input.IsFocused(name));
         }
         Assert.Null(documents.PathRequest);
         Assert.Empty(test.Owner.Store.Writes); Assert.NotNull(test.Owner.Document.Read().Content);
         Assert.Equal(7, test.Owner.Document.Read().Content!.Document.Revision); Assert.Equal("Draft", test.Model.RenameText);
-        ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.Enter)); ui.Update();
-        ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.S, Control: true)); test.Owner.Complete();
+        input.Send(name, new(InputKind.KeyDown, Key: UiKey.Enter));
+        Assert.True(input.IsFocused(tree));
+        input.Send(new(InputKind.KeyDown, Key: UiKey.S, Control: true)); test.Owner.Complete();
         Assert.Single(test.Owner.Store.Writes); Assert.Equal("Draft", test.Owner.Store.Writes[0].Document.Entities.Single(entity => entity.Id == DocumentData.Child).Name);
+        input.Send(new(InputKind.KeyDown, Key: UiKey.W, Control: true)); test.Owner.Complete();
+        Assert.Null(test.Owner.Document.Read().Content);
+        Assert.Single(test.Owner.Store.Writes);
     }
 
     [Fact]
