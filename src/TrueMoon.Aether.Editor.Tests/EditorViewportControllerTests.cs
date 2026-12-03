@@ -125,8 +125,20 @@ public sealed class EditorViewportControllerTests
     public void Cancellation_ReleasesCaptureAndRestoresOriginalPoseWithNewRevision(string kind)
     {
         using var t=new ViewportInputFixture();t.Start();t.Drag(1);var moving=t.State.Camera;
-        if(kind=="escape")t.Ui.HandleInput(new(InputKind.KeyDown,Key:UiKey.Escape));
-        else if(kind=="focus")t.Ui.HandleInput(new(InputKind.FocusLost));
+        if (kind == "escape")
+        {
+            var escape = t.Ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.Escape));
+            Assert.True(escape.Handled);
+            Assert.False(escape.PointerCaptured);
+            Assert.Same(t.View.Canvas, t.Ui.FocusedElement);
+        }
+        else if (kind == "focus")
+        {
+            var focusLost = t.Ui.HandleInput(new(InputKind.FocusLost));
+            Assert.False(focusLost.Handled);
+            Assert.False(focusLost.PointerCaptured);
+            Assert.Null(t.Ui.FocusedElement);
+        }
         else if(kind=="foreign-capture")t.Ui.Capture(t.View.Entities.Values.First());
         else t.View.Overlays.Open(t.View.Canvas,new Button("popup"),new(400,200,10,10),t.Ui);
         Assert.False(t.Controller.IsGesturing);Assert.Equal(PreviewCamera.Default.World,t.State.Camera.World);
@@ -134,6 +146,42 @@ public sealed class EditorViewportControllerTests
         var point=t.Center;var result=t.Input(InputKind.PointerUp,point.X,point.Y,1);
         if(kind!="foreign-capture")Assert.False(result.PointerCaptured);
         Assert.Equal(PreviewCamera.Default.World,t.State.Camera.World);
+    }
+
+    [Fact]
+    public void CapturedViewportRollsBackBeforeWindowSaveShortcut()
+    {
+        using var t = new ViewportInputFixture(wrap: true);
+        t.Start();
+        PreviewCamera? cameraAtSave = null;
+        var saves = 0;
+        t.Ui.Root.OnWindowInput((input, _) =>
+        {
+            if (!Gestures.Save.Matches(input)) return false;
+            Assert.False(t.Controller.IsGesturing);
+            cameraAtSave = t.State.Camera;
+            saves++;
+            return true;
+        });
+
+        t.Drag(1);
+        var toolbar = t.View.Commands.Values.First().Bounds;
+        var x = toolbar.X + toolbar.Width / 2;
+        var y = toolbar.Y + toolbar.Height / 2;
+        Assert.False(t.View.Canvas.Bounds.Contains(x, y));
+        var move = t.Input(InputKind.PointerMove, x, y, 1);
+        Assert.True(move.Handled);
+        Assert.True(move.PointerCaptured);
+        var moved = t.State.Camera;
+        Assert.NotEqual(PreviewCamera.Default.World, moved.World);
+
+        var save = t.Ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.S, Control: true));
+        Assert.True(save.Handled);
+        Assert.False(save.PointerCaptured);
+        Assert.Equal(1, saves);
+        Assert.NotNull(cameraAtSave);
+        Assert.Equal(PreviewCamera.Default.World, cameraAtSave.World);
+        Assert.Equal(moved.Revision + 1, cameraAtSave.Revision);
     }
 
     [Fact]

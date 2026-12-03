@@ -49,9 +49,9 @@ public sealed class GenericInspectorEditorsTests
         Assert.Same(input, wrapper.Editor); Assert.Equal(draft, input.Value); Assert.Equal(draft, parts.Property.Value);
         Assert.True(input.IsModified); Assert.True(input.HasError); Assert.False(view.ApplyPart.IsEnabled); Assert.True(view.ErrorPart.IsVisible);
         Assert.Contains(parts.Property.Error, view.ErrorPart.Text); Assert.False(parts.Source.IsVisible);
-        view.HandleShortcut(new(InputKind.KeyDown, Key: UiKey.Enter, Control: true)); Drain(ui);
+        new SemanticUiInput(ui).Send(new(InputKind.KeyDown, Key: UiKey.Enter, Control: true));
         Assert.Same(before, test.Owner.Document.Read().Content); Assert.Equal(0, before!.UndoCount);
-        view.HandleShortcut(new(InputKind.KeyDown, Key: UiKey.Escape)); Drain(ui);
+        new SemanticUiInput(ui).Send(new(InputKind.KeyDown, Key: UiKey.Escape));
         Assert.Equal(initial, input.Value); Assert.False(input.IsModified); Assert.False(input.HasError); Assert.False(test.Model.HasDraft);
         Assert.Equal(DocumentData.Text, Assert.IsType<RichTextEditor>(view.Properties[(DocumentData.Local, "text")].Input).Text);
         Assert.Same(wrapper, view.GenericEditors[(DocumentData.Custom, key)].Editor);
@@ -65,7 +65,7 @@ public sealed class GenericInspectorEditorsTests
         using var ui = InspectorFixture.Ui(view); Drain(ui); var input = Assert.IsType<TextBox>(view.Properties[(DocumentData.Custom, key)].Input);
         var initial = input.Value; Enter(ui, view, input, draft);
         Assert.Equal(draft, input.Value); Assert.True(input.IsModified); Assert.False(input.HasError); Assert.False(test.Owner.Document.Read().IsDirty);
-        view.HandleShortcut(new(InputKind.KeyDown, Key: UiKey.Enter, Control: true)); Drain(ui);
+        new SemanticUiInput(ui).Send(new(InputKind.KeyDown, Key: UiKey.Enter, Control: true));
         var state = test.Owner.Document.Read().Content!;
         Assert.Equal(committed, InspectorProperty.Format(state.Resolved.Entities[DocumentData.Child].Components[DocumentData.Custom].Properties[key].Value));
         Assert.Equal(committed, input.Value); Assert.Equal(1, state.UndoCount); Assert.False(input.IsModified);
@@ -91,7 +91,7 @@ public sealed class GenericInspectorEditorsTests
         Assert.Equal(78, input.Bounds.Height); Assert.True(input.IsModified);
         Assert.True(input.Undo()); Drain(ui); Assert.Equal("one line", input.Text); Assert.Equal(26, input.Bounds.Height);
         Assert.True(input.Redo()); Drain(ui); Assert.Equal(longText, input.Text); Assert.Equal(78, input.Bounds.Height);
-        view.HandleShortcut(new(InputKind.KeyDown, Key: UiKey.Escape)); Drain(ui);
+        new SemanticUiInput(ui).Send(new(InputKind.KeyDown, Key: UiKey.Escape));
         Assert.Equal(DocumentData.Text, input.Text); Assert.False(input.IsModified); Assert.False(test.Model.HasDraft); Assert.Equal(0, test.Owner.Document.Read().Content!.UndoCount);
     }
 
@@ -204,7 +204,9 @@ public sealed class GenericInspectorEditorsTests
         Assert.False(nullable.Property.IsNull); Assert.False(nullable.Property.IsReset); Assert.Equal("stored nullable", nullable.Property.Value);
         Assert.Equal("12.5", number.Value); Assert.True(number.IsModified); Assert.True(test.Model.HasDraft); Assert.False(number.IsFocused);
         Assert.Equal(caret, number.CaretIndex); Assert.Equal(selection, number.SelectionLength);
-        DocumentUiFixture.Click(ui, nullAction); view.HandleShortcut(new(InputKind.KeyDown, Key: UiKey.Enter, Control: true)); Drain(ui);
+        DocumentUiFixture.Click(ui, nullAction);
+        ui.Focus(view.DetailsButtons[DocumentData.Custom]);
+        new SemanticUiInput(ui).Send(new(InputKind.KeyDown, Key: UiKey.Enter, Control: true));
         Assert.False(nullable.Property.IsNull); Assert.Equal("stored nullable", nullable.Property.Value); Assert.Same(before, test.Owner.Document.Read().Content); Assert.Equal(0, before!.UndoCount);
         test.Owner.RuntimeIdle = true; test.Refresh(); Drain(ui);
         Assert.True(number.IsEnabled); Assert.True(nullable.Input.IsEnabled); Assert.True(nullAction.IsEnabled); Assert.True(view.ApplyPart.IsEnabled);

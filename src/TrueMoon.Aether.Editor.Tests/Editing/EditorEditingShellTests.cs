@@ -45,7 +45,14 @@ public sealed class EditorEditingShellTests
         Assert.Equal(4, DocumentData.X(test.Owner.Document.Read().Content!)); Assert.Equal("4", input.Value); Assert.False(test.Owner.Document.Read().IsDirty);
         ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.Y, Control: true)); Refresh(); Assert.Equal("42", input.Value); Assert.True(test.Owner.Document.Read().IsDirty);
         ui.Focus(input); ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.A, Control: true)); ui.HandleInput(new(InputKind.Text, Text: "43"));
-        ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.Escape)); Refresh(); Assert.Equal("42", input.Value); Assert.Equal(1, test.Owner.Document.Read().Content!.UndoCount);
+        var semantic = new SemanticUiInput(ui);
+        ui.Focus(view.Entities[model.SelectedId!]);
+        semantic.Send(new(InputKind.KeyDown, Key: UiKey.Escape), handled: false);
+        Assert.Equal("43", test.Field("x").Value);
+        ui.Focus(input);
+        semantic.Send(new(InputKind.KeyDown, Key: UiKey.Escape));
+        Refresh(); Assert.Equal("42", input.Value); Assert.Equal(1, test.Owner.Document.Read().Content!.UndoCount);
+        Assert.Same(input, ui.FocusedElement);
         model.Execute(EditorCommand.Build); DocumentUiFixture.Wait(commands.Pending); Assert.Empty(calls);
         Assert.True(test.Owner.Commands.Execute(DocumentCommand.Close)); test.Owner.Decision(); Assert.True(test.Owner.Commands.Choose(DocumentCloseChoice.Discard)); test.Owner.Complete(); Refresh();
         Assert.Empty(view.Entities); Assert.False(test.Model.CanEdit); Assert.False(input.IsEnabled); Assert.Same(transform, view.Transform); Assert.Same(input, view.Transform.Fields["x"]);

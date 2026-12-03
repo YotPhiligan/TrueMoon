@@ -135,10 +135,10 @@ public sealed class DocumentViewTests
         model.PathDraft = "copy.aetherscene"; ui.Update();
         ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.S, Control: true, Shift: true)); owner.Complete(); model.Refresh(); ui.Update();
         Assert.EndsWith("copy.aetherscene", owner.Store.Writes[1].Path); Assert.Null(owner.Store.Writes[1].Expected);
-        Assert.False(view.HandleShortcut(new(InputKind.KeyUp, Key: UiKey.S, Control: true)));
-        Assert.False(view.HandleShortcut(new(InputKind.KeyDown, Key: UiKey.S)));
+        Assert.False(ui.HandleInput(new(InputKind.KeyUp, Key: UiKey.S, Control: true)).Handled);
+        Assert.False(ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.S)).Handled);
         owner.Run(DocumentCommand.New); Assert.True(owner.Commands.Execute(DocumentCommand.Close)); owner.Decision(); model.Refresh(); ui.Update();
-        Assert.True(view.HandleShortcut(new(InputKind.KeyDown, Key: UiKey.Escape))); owner.Complete(); model.Refresh(); ui.Update();
+        Assert.True(ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.Escape)).Handled); owner.Complete(); model.Refresh(); ui.Update();
         Assert.False(model.AwaitingDecision);
         ui.Focus(view.PathInput); ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.W, Control: true)); owner.Decision(); model.Refresh(); ui.Update();
         Assert.True(owner.Commands.Choose(DocumentCloseChoice.Discard)); owner.Complete(); model.Refresh(); ui.Update();
@@ -152,9 +152,9 @@ public sealed class DocumentViewTests
         using var model = new EditorDocumentViewModel(owner.Commands) { PathDraft = "ordinary-draft.aetherscene", SavePathDraft = "prompt-save.aetherscene" };
         var view = new EditorDocumentView(model, new EditorDocumentViewStyle()); using var ui = DocumentUiFixture.Ui(view); ui.Update();
         Assert.True(owner.Commands.Execute(DocumentCommand.New)); owner.Decision(); model.Refresh(); ui.Update();
-        Assert.True(view.HandleShortcut(new(InputKind.KeyDown, Key: UiKey.W, Control: true)));
+        Assert.True(ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.W, Control: true)).Handled);
         Assert.True(owner.Commands.Read().AwaitingDecision); Assert.Equal(DocumentCommand.New, owner.Commands.Read().Operation); Assert.Empty(owner.Store.Writes);
-        Assert.True(view.HandleShortcut(new(InputKind.KeyDown, Key: UiKey.S, Control: true, Shift: true))); owner.Complete(); model.Refresh(); ui.Update();
+        Assert.True(ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.S, Control: true, Shift: true)).Handled); owner.Complete(); model.Refresh(); ui.Update();
         Assert.False(model.AwaitingDecision); Assert.Same(original, Assert.Single(owner.Store.Writes).Document);
         Assert.EndsWith("prompt-save.aetherscene", owner.Store.Writes[0].Path); Assert.NotEqual(original.Id, model.Document!.Content!.Document.Id);
         Assert.True(model.Document.IsDirty); Assert.Null(model.Document.Path); Assert.Equal("ordinary-draft.aetherscene", model.PathDraft);

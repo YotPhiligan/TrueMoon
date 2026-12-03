@@ -44,7 +44,12 @@ public sealed class EditorViewport : Element, IUiFrameParticipant
         get => _emptyText;
         set { VerifyAccess(); ArgumentNullException.ThrowIfNull(value); if (_emptyText != value) { _emptyText = value; Invalidate(); } }
     }
-    public EditorViewport() => Own(new DisposableAction(ReleaseImage));
+    public EditorViewport()
+    {
+        Own(new DisposableAction(ReleaseImage));
+        // Cancel or roll back an active gesture before a default window command can change the document.
+        this.OnWindowInput((input, context) => _controller?.PreviewInput(input, context) == true, priority: 1);
+    }
     /// <summary>Ticket recorded by the last successful viewport paint, not a host presentation.</summary>
     public ViewportFrame? DrawnFrame => _receipts.Frame;
     /// <summary>Current letterboxed destination, prepared on layout and upload even before paint.</summary>

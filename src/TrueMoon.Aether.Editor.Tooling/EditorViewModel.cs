@@ -4,12 +4,14 @@ using TrueMoon.Aether.Editor.Tooling.Editing;
 using TrueMoon.Aether.Editor.Tooling.Hierarchy;
 using TrueMoon.Aether.Editor.UI;
 using TrueMoon.Aether.Editor.UI.Documents;
+using TrueMoon.Aether.Editor.UI.Editing;
 using TrueMoon.Aether.Runtime.Sessions;
 using TrueMoon.Aether.Scenes;
 using TrueMoon.Aether.Tooling.Editing;
 using TrueMoon.Aether.Tooling.Documents;
 using TrueMoon.Aether.Tooling.SourceTracking;
 using TrueMoon.Argentis;
+using TrueMoon.Argentis.Input;
 
 namespace TrueMoon.Aether.Editor.Tooling;
 
@@ -51,10 +53,11 @@ public sealed class EditorViewModel : ViewModel, IDisposable, IEditorViewModel
         EditorSceneEditing? editing, EditorHierarchyViewModel? hierarchy, EditorScenePlayback? playback,
         IEditorSimulation simulation)
         : this(workspace, commands, documents, simulation,
-            new(workspace, documents, hierarchy?.DocumentCommands ?? documents?.Commands, editing, playback, simulation)) { }
+            new(workspace, documents, hierarchy?.DocumentCommands ?? documents?.Commands, editing, playback, simulation),
+            draft: editing) { }
 
     internal EditorViewModel(EditorWorkspace workspace, EditorCommands commands, EditorDocumentService? documents,
-        IEditorSimulation simulation, EditorSession.StatePublisher state)
+        IEditorSimulation simulation, EditorSession.StatePublisher state, IEditorDraftCommands? draft = null)
     {
         ArgumentNullException.ThrowIfNull(workspace);
         ArgumentNullException.ThrowIfNull(commands);
@@ -63,6 +66,11 @@ public sealed class EditorViewModel : ViewModel, IDisposable, IEditorViewModel
         _simulation = simulation;
         _documents = documents;
         _state = state;
+        if (draft != null)
+        {
+            SceneUndoCommand = new DelegateUiCommand(draft.Undo, () => !_disposed);
+            SceneRedoCommand = new DelegateUiCommand(draft.Redo, () => !_disposed);
+        }
         _workspace.SelectionChanged += SelectionChanged;
         _workspace.SceneChanged += SceneChanged;
         _state.Published += RefreshState;
@@ -108,6 +116,11 @@ public sealed class EditorViewModel : ViewModel, IDisposable, IEditorViewModel
     public bool CanStop => _canStop;
     public bool CanReplace => _canReplace;
     public bool CanCancel => _canCancel;
+
+    /// <inheritdoc />
+    public IUiCommand? SceneUndoCommand { get; }
+    /// <inheritdoc />
+    public IUiCommand? SceneRedoCommand { get; }
 
     public void Select(string id)
     {

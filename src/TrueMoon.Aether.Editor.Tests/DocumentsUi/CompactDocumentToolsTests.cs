@@ -1,4 +1,4 @@
-﻿using TrueMoon.Argentis.Editors;
+using TrueMoon.Argentis.Editors;
 using TrueMoon.Argentis.Input;
 using TrueMoon.Argentis.Layout;
 using TrueMoon.Argentis.Styling;
@@ -14,6 +14,47 @@ namespace TrueMoon.Aether.Editor.Tests.DocumentsUi;
 
 public sealed class CompactDocumentToolsTests
 {
+    private const string ToolsId = "editor.document.tools";
+    private const string DecisionId = "editor.document.decision";
+    private const string SceneId = "test.scene";
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void OpenPrompt_EscapeOrOutsideClickDismissesAndRestoresFocus(bool outsideClick)
+    {
+        using var owner = new DocumentUiFixture();
+        using var model = new EditorDocumentViewModel(owner.Commands);
+        var tools = new EditorDocumentView(model, new EditorDocumentViewStyle(), compactHeader: true);
+        var sceneClicks = 0;
+        var scene = new Button("Scene").SemanticId(SceneId).OnClick(() => sceneClicks++);
+        using var layout = Layout(tools, scene);
+        using var ui = DocumentUiFixture.Ui(layout);
+        var input = new SemanticUiInput(ui);
+        ui.Update();
+        ui.Focus(scene);
+        model.Request(DocumentCommand.Open);
+        input.Drain();
+        Assert.True(tools.PathInput.IsFocused);
+
+        if (outsideClick)
+        {
+            var x = scene.Bounds.X + 4;
+            var y = scene.Bounds.Y + 4;
+            Assert.False(tools.Bounds.Contains(x, y));
+            input.Send(SceneId, new(InputKind.PointerDown, x, y), interceptedBy: ToolsId);
+            input.Send(SceneId, new(InputKind.PointerUp, x, y), handled: false);
+        }
+        else input.Send("editor.document.path", new(InputKind.KeyDown, Key: UiKey.Escape), interceptedBy: ToolsId);
+
+        Assert.Null(model.PathRequest);
+        Assert.False(tools.IsVisible);
+        Assert.True(input.IsFocused(SceneId));
+        Assert.Equal(0, sceneClicks);
+        Assert.Empty(owner.Store.Reads);
+        Assert.Empty(owner.Store.Writes);
+    }
+
     [Fact]
     public void IdleTools_HaveNoDocumentBandAndOpeningOrClosingPromptKeepsSceneAndRetainedControls()
     {
@@ -79,18 +120,27 @@ public sealed class CompactDocumentToolsTests
         using var owner = new DocumentUiFixture(); owner.Run(DocumentCommand.New);
         using var model = new EditorDocumentViewModel(owner.Commands);
         var tools = new EditorDocumentView(model, new EditorDocumentViewStyle(), compactHeader: true);
-        var scene = new TextBox { Value = "scene" }; using var layout = Layout(tools, scene); using var ui = DocumentUiFixture.Ui(layout); ui.Update();
+        var sceneClicks = 0;
+        var scene = new Button("Scene").SemanticId(SceneId).OnClick(() => sceneClicks++);
+        using var layout = Layout(tools, scene); using var ui = DocumentUiFixture.Ui(layout); ui.Update();
+        var input = new SemanticUiInput(ui);
         ui.Focus(scene); model.Request(DocumentCommand.Close); owner.Decision(); model.Refresh(); ui.Update();
         var original = model.Document!.Content;
         Assert.True(tools.IsVisible); Assert.True(tools.Decision.IsVisible); Assert.True(tools.CancelChoice.IsFocused);
         Assert.False(tools.Actions.IsVisible); Assert.False(tools.DismissTools.IsVisible); Assert.True(model.NeedsSavePath);
+        var x = scene.Bounds.X + 4; var y = scene.Bounds.Y + 4;
+        Assert.False(tools.Bounds.Contains(x, y));
+        input.Send(SceneId, new(InputKind.PointerDown, x, y), interceptedBy: ToolsId);
+        input.Send(SceneId, new(InputKind.PointerUp, x, y), handled: false);
+        Assert.True(model.AwaitingDecision); Assert.True(tools.CancelChoice.IsFocused);
+        Assert.Equal(0, sceneClicks);
         model.CancelPath(); ui.Update(); Assert.True(tools.IsVisible); Assert.True(model.AwaitingDecision); Assert.Same(original, model.Document!.Content);
         Tab(tools.SavePathInput);
         Tab(tools.SaveChoice);
         Tab(tools.DiscardChoice);
         Tab(tools.CancelChoice);
         Tab(tools.DiscardChoice, backward: true);
-        Assert.True(ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.Escape)).Handled);
+        input.Send(DecisionId, new(InputKind.KeyDown, Key: UiKey.Escape), interceptedBy: DecisionId);
         owner.Complete(); model.Refresh(); ui.Update();
         Assert.False(tools.IsVisible); Assert.True(scene.IsFocused); Assert.Same(original, model.Document!.Content);
         Assert.True(model.Document.IsDirty); Assert.Empty(owner.Store.Writes);
@@ -109,11 +159,13 @@ public sealed class CompactDocumentToolsTests
         using var model = new EditorDocumentViewModel(owner.Commands);
         var tools = new EditorDocumentView(model, new EditorDocumentViewStyle(), compactHeader: true);
         using var ui = DocumentUiFixture.Ui(tools); ui.Update();
-        Assert.True(tools.HandleShortcut(new(InputKind.KeyDown, Key: UiKey.S, Control: true))); ui.Update();
+        model.Request(DocumentCommand.Open); ui.Update();
+        Assert.True(tools.PathInput.IsFocused);
+        Assert.True(ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.S, Control: true)).Handled); ui.Update();
         Assert.Equal(DocumentCommand.Save, model.PathRequest); Assert.True(tools.IsVisible); Assert.Empty(owner.Store.Writes);
-        Assert.True(tools.HandleShortcut(new(InputKind.KeyDown, Key: UiKey.Escape))); ui.Update();
+        Assert.True(ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.Escape)).Handled); ui.Update();
         Assert.False(tools.IsVisible); Assert.Null(model.PathRequest); Assert.True(model.Document!.IsDirty); Assert.Empty(owner.Store.Writes);
-        Assert.False(tools.HandleShortcut(new(InputKind.KeyUp, Key: UiKey.Escape)));
+        Assert.False(ui.HandleInput(new(InputKind.KeyUp, Key: UiKey.Escape)).Handled);
     }
 
     [Fact]

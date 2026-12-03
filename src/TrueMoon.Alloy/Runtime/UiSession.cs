@@ -340,8 +340,10 @@ public sealed partial class UiSession : IUiSession
         _dialogs = nodes.Where(element => element.Get(DialogFocus.Property) != null).ToArray();
         _tooltip.Overlays = nodes.OfType<OverlayHost>().ToArray();
         _participants = nodes.OfType<IUiFrameParticipant>().ToArray();
-        _windowInputOwners = nodes.Where(element => element is IUiInputObserver || element.Get(InputHandlers.Window) != null)
-            .OrderByDescending(element => (element as IUiInputObserver)?.InputPriority ?? 0).ToArray();
+        _windowInputOwners = nodes.Where(element => element is IUiInputObserver ||
+                element.Get(InputHandlers.Window) != null || element.Get(InputHandlers.Dismissal) != null)
+            .OrderByDescending(element => element.Get(InputHandlers.Window)?.Priority ??
+                (element as IUiInputObserver)?.InputPriority ?? 0).ToArray();
         _participantsDirty = false;
     }
     private void AdvanceParticipants()
@@ -490,10 +492,10 @@ public sealed partial class UiSession : IUiSession
         foreach (var element in _windowInputOwners)
         {
             if (!Eligible(element, forInput: true)) continue;
-            var handledByDeclaration = element.Get(InputHandlers.Window) is { } handler && handler(previewInput, this) &&
+            var handledByDeclaration = element.Get(InputHandlers.Window) is { } handler && handler.Handle(previewInput, this) &&
                 input.Kind is not (InputKind.FocusLost or InputKind.PointerLeave);
-            if (handledByDeclaration || element is IUiInputObserver observer &&
-                Eligible(element, forInput: true) && observer.PreviewInput(previewInput, this))
+            if (handledByDeclaration || Eligible(element, forInput: true) &&
+                (HandleDismissal(element, input) || element is IUiInputObserver observer && observer.PreviewInput(previewInput, this)))
             {
                 status = UiSemanticTargetStatus.Intercepted;
                 if (semantic != null) routedId = SemanticIdOf(element);

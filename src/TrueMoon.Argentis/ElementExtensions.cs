@@ -13,6 +13,30 @@ namespace TrueMoon.Argentis;
 /// <summary>Fluent composition and configuration helpers.</summary>
 public static partial class ElementExtensions
 {
+    /// <summary>Handles input for this element's attached window, including when it has no focused element.</summary>
+    /// <remarks>The session handles modal Tab and Escape first. A higher priority runs before the default window preview.
+    /// Focus loss and pointer leave always complete their cleanup. A subsequent declaration replaces the handler.</remarks>
+    public static T OnWindowInput<T>(this T element, Func<UiInput, IInputContext, bool> handler, int? priority = null)
+        where T : Element
+    {
+        ArgumentNullException.ThrowIfNull(element);
+        ArgumentNullException.ThrowIfNull(handler);
+        element.Set(InputHandlers.Window, new WindowInputHandler(handler, priority));
+        return element;
+    }
+
+    /// <summary>Requests dismissal of this visible element on Escape or a pointer press outside its bounds.</summary>
+    /// <remarks>A modal dialog takes precedence. An outside press is consumed while the element is active,
+    /// including when a contained modal or the optional admission predicate prevents dismissal.</remarks>
+    public static T WithDismissal<T>(this T element, Action dismiss,
+        Func<bool>? isActive = null, Func<bool>? canDismiss = null) where T : Element
+    {
+        ArgumentNullException.ThrowIfNull(element);
+        ArgumentNullException.ThrowIfNull(dismiss);
+        element.Set(InputHandlers.Dismissal, new Dismissal(dismiss, isActive, canDismiss));
+        return element;
+    }
+
     /// <summary>Declares initial focus targets in preference order for a popup opened with WithPopup.</summary>
     public static T WithPopupFocus<T>(this T element, params Func<Element?>[] targets) where T : Element
     {

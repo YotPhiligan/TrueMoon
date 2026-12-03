@@ -51,6 +51,22 @@ public sealed partial class UiSession
         Eligible(container, forInput: true) && (policy.Cancel != null ||
             policy.Initial() is { } target && Inside(target, container) && CanFocus(target));
 
+    private bool HandleDismissal(Element element, UiInput input)
+    {
+        if (element.Get(InputHandlers.Dismissal) is not { } policy) return false;
+        var outside = input.Kind == InputKind.PointerDown && !element.Bounds.Contains(input.X, input.Y);
+        if ((!outside && input is not { Kind: InputKind.KeyDown, Key: UiKey.Escape }) ||
+            policy.IsActive?.Invoke() == false)
+            return false;
+
+        if (_dialogStack.TryPeek(out var dialog) && dialog.Policy.Cancel != null)
+            return outside && Inside(dialog.Container, element);
+        if (policy.CanDismiss?.Invoke() == false) return outside;
+
+        policy.Dismiss();
+        return true;
+    }
+
     private static bool Inside(Element element, Element container)
     {
         for (Element? node = element; node != null; node = node.Parent)

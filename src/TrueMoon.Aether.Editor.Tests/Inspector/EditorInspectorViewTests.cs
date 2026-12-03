@@ -284,8 +284,7 @@ public sealed class EditorInspectorViewTests
         using var ui = InspectorFixture.Ui(view); ui.Update();
         var input = Assert.IsType<RichTextEditor>(view.Properties[(DocumentData.Custom, "text")].Input);
         Enter(ui, view, input, "local edit");
-        Assert.False(view.HandleShortcut(new(InputKind.KeyDown, Key: UiKey.Z, Control: true)));
-        ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.Z, Control: true)); ui.Update();
+        Assert.True(ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.Z, Control: true)).Handled); ui.Update();
         Assert.Equal(7, test.Owner.Document.Read().Content!.Document.Revision);
         Assert.Equal(DocumentData.Text, input.Text); Assert.False(test.Model.HasDraft);
         Enter(ui, view, input, "committed text");
@@ -298,9 +297,9 @@ public sealed class EditorInspectorViewTests
         Assert.Equal("committed text", test.Property(DocumentData.Custom, "text").Value);
         ui.Update(); ui.Update();
         Assert.Equal("committed text", input.Text); Assert.False(test.Model.HasDraft);
-        ui.Focus(view.UndoPart); Assert.True(view.HandleShortcut(new(InputKind.KeyDown, Key: UiKey.Z, Control: true))); ui.Update(); ui.Update();
+        ui.Focus(view.UndoPart); Assert.True(ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.Z, Control: true)).Handled); ui.Update(); ui.Update();
         Assert.Equal(DocumentData.Text, input.Text); Assert.False(test.Owner.Document.Read().IsDirty);
-        Assert.True(view.HandleShortcut(new(InputKind.KeyDown, Key: UiKey.Y, Control: true))); ui.Update(); ui.Update();
+        ui.Focus(view.RedoPart); Assert.True(ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.Y, Control: true)).Handled); ui.Update(); ui.Update();
         Assert.Equal("committed text", input.Text); Assert.Equal(1, test.Owner.Document.Read().Content!.UndoCount);
     }
 

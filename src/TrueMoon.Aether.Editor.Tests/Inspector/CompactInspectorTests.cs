@@ -131,9 +131,9 @@ public sealed class CompactInspectorTests
         Assert.Equal(test.Model.DiagnosticsText, view.ErrorPart.Text); Assert.True(test.Model.HasDiagnostics); Assert.False(test.Model.HasError); Assert.Equal("", test.Model.ErrorText);
         Assert.False(parts.Source.IsVisible); Assert.False(parts.Reset.IsVisible); Assert.False(view.Components[DocumentData.Transform].Metadata.IsVisible);
         Assert.False(view.ApplyPart.IsEnabled); Assert.True(view.CancelPart.IsEnabled);
-        Assert.True(view.HandleShortcut(new(InputKind.KeyDown, Key: UiKey.Enter, Control: true))); ui.Update();
+        new SemanticUiInput(ui).Send(new(InputKind.KeyDown, Key: UiKey.Enter, Control: true));
         Assert.Same(before, test.Owner.Document.Read().Content); Assert.Equal(0, before!.UndoCount);
-        Assert.True(view.HandleShortcut(new(InputKind.KeyDown, Key: UiKey.Escape))); Drain(ui);
+        new SemanticUiInput(ui).Send(new(InputKind.KeyDown, Key: UiKey.Escape));
         Assert.Equal("4", input.Value); Assert.False(input.HasError); Assert.False(input.IsModified);
         Assert.Equal("", input.ErrorMessage); Assert.Equal(default, input.ValidationIconBounds);
         Assert.Equal("1", Assert.IsType<TextBox>(scale.Input).Value); Assert.False(scale.Input.IsModified); Assert.False(scale.Input.HasError);
@@ -158,17 +158,19 @@ public sealed class CompactInspectorTests
         Assert.Equal(Theme.Light.AxisZ, transform.Scale.Third.Prefix.Foreground);
         Assert.True(transform.Position.Label.Bounds.Y + transform.Position.Label.Bounds.Height < transform.Position.FirstCell.Bounds.Y);
         Assert.True(view.ApplyPart.IsEnabled); Assert.False(test.Owner.Document.Read().IsDirty);
-        Assert.True(view.HandleShortcut(new(InputKind.KeyDown, Key: UiKey.Enter, Control: true))); Drain(ui);
+        var semantic = new SemanticUiInput(ui);
+        semantic.Send(new(InputKind.KeyDown, Key: UiKey.Enter, Control: true));
         var state = test.Owner.Document.Read().Content!; var committed = state.Resolved.Entities[DocumentData.Child].Components[DocumentData.Transform];
         Assert.Equal(12.5, committed.Properties["x"].Value.GetNumber()); Assert.Equal(.25, committed.Properties["yaw"].Value.GetNumber()); Assert.Equal(2.5, committed.Properties["sz"].Value.GetNumber());
         Assert.Equal(1, state.UndoCount); Assert.False(test.Model.HasDraft); Assert.False(x.IsModified); Assert.True(scale.IsFocused);
-        ui.Focus(view.UndoPart); Assert.True(view.HandleShortcut(new(InputKind.KeyDown, Key: UiKey.Z, Control: true))); Drain(ui);
+        ui.Focus(view.UndoPart); semantic.Send(new(InputKind.KeyDown, Key: UiKey.Z, Control: true));
         Assert.Equal("4", x.Value); Assert.Equal("0", rotation.Value); Assert.Equal("1", scale.Value); Assert.False(test.Owner.Document.Read().IsDirty);
-        Assert.True(view.HandleShortcut(new(InputKind.KeyDown, Key: UiKey.Y, Control: true))); Drain(ui);
+        ui.Focus(view.RedoPart); semantic.Send(new(InputKind.KeyDown, Key: UiKey.Y, Control: true));
         Assert.Equal("12.5", x.Value); Assert.Equal("0.25", rotation.Value); Assert.Equal("2.5", scale.Value); Assert.Equal(1, test.Owner.Document.Read().Content!.UndoCount);
         Click(ui, view, view.DetailsButtons[DocumentData.Transform]); Click(ui, view, view.Properties[(DocumentData.Transform, "x")].Reset);
         Assert.True(test.Property(DocumentData.Transform, "x").IsReset); Assert.True(x.IsModified); Assert.False(x.IsEnabled);
-        Assert.True(view.HandleShortcut(new(InputKind.KeyDown, Key: UiKey.Enter, Control: true))); Drain(ui);
+        ui.Focus(view.DetailsButtons[DocumentData.Transform]);
+        semantic.Send(new(InputKind.KeyDown, Key: UiKey.Enter, Control: true));
         Assert.Equal("2", x.Value); Assert.False(x.IsModified); Assert.True(x.IsEnabled); Assert.Equal(2, test.Owner.Document.Read().Content!.UndoCount);
         Assert.Equal(tree, DocumentUiFixture.Tree(view)); Assert.Same(transform, view.TransformEditors[DocumentData.Transform]);
     }

@@ -138,7 +138,8 @@ public static class AetherEditorConfigurationExtensions
             services.Singleton<EditorSession.StatePublisher>(r => new(r.Resolve<EditorWorkspace>(), r.Resolve<EditorDocumentService>(),
                 r.Resolve<EditorDocumentCommands>(), r.Resolve<EditorSceneEditing>(), r.Resolve<EditorScenePlayback>(), r.Resolve<IEditorSimulation>()));
             if (!services.Exist<EditorViewModel>()) services.Singleton<EditorViewModel>(r => new(r.Resolve<EditorWorkspace>(), r.Resolve<EditorCommands>(),
-                r.Resolve<EditorDocumentService>(), r.Resolve<IEditorSimulation>(), r.Resolve<EditorSession.StatePublisher>()));
+                r.Resolve<EditorDocumentService>(), r.Resolve<IEditorSimulation>(), r.Resolve<EditorSession.StatePublisher>(),
+                draft: r.Resolve<EditorSceneEditing>()));
             if (!services.Exist<IFactory<IEditorView>>()) services.ViewFactory<IEditorView>(r =>
                 new Factory<IEditorView>(() => new EditorView(r.Resolve<EditorViewModel>(), r.Resolve<IViewStyle<EditorView>>(),
                     null, null, true, r.Resolve<IFactory<IEditorStatusBarView>>(),

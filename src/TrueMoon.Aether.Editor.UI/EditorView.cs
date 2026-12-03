@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using TrueMoon.Argentis.Bindings;
+using TrueMoon.Argentis.Editors;
 using TrueMoon.Argentis.Input;
 using TrueMoon.Argentis.Layout;
 using TrueMoon.Argentis.Menus;
@@ -138,8 +139,16 @@ public sealed class EditorView : View<IEditorViewModel>, IEditorView
         Content(model, ui =>
         {
             var root = ui.Adopt(Overlays)
-                .OnWindowInput(PreviewViewportInput, afterClosingMenus: SelectDocumentShortcut)
-                .OnInput(HandleEditorInput);
+                .OnWindowInput(afterClosingMenus: SelectDocumentShortcut)
+                .OnInput(static (input, context, data) =>
+                {
+                    if (context.FocusedElement is TextBox or RichTextEditor) return false;
+                    var command = Gestures.Undo.Matches(input) ? data?.SceneUndoCommand :
+                        EditorGestures.IsRedo(input) ? data?.SceneRedoCommand : null;
+                    if (command?.CanExecute != true) return false;
+                    command.Execute();
+                    return true;
+                });
             var canvas = ui.Adopt(Canvas);
 
             var status = Panel(statusBar, false);
@@ -294,13 +303,6 @@ public sealed class EditorView : View<IEditorViewModel>, IEditorView
         var hash = SHA256.HashData(MemoryMarshal.AsBytes(id.AsSpan()));
         return prefix + "-encoded." + Convert.ToHexString(hash);
     }
-
-    private bool HandleEditorInput(UiInput input, IInputContext _) => _documents?.HandleShortcut(input) == true ||
-        (input is { Kind: InputKind.KeyDown, Control: true, Key: UiKey.Z or UiKey.Y } && _inspector?.HandleShortcut(input) == true) ||
-        _transform?.HandleShortcut(input) == true;
-
-    private bool PreviewViewportInput(UiInput input, IInputContext context) =>
-        ViewportController?.PreviewInput(input, context) == true;
 
     private Func<bool>? SelectDocumentShortcut(UiInput input)
     {

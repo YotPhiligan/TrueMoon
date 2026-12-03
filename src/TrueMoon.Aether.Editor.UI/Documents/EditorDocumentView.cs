@@ -11,15 +11,13 @@ namespace TrueMoon.Aether.Editor.UI.Documents;
 /// <summary>Contract for the editor document view.</summary>
 public interface IEditorDocumentView : IView<IEditorDocumentViewModel>
 {
-    bool HandleShortcut(UiInput input);
-    bool DispatchShortcut(DocumentCommand command);
     [Obsolete("Dialog focus is managed by Argentis.")]
     void SynchronizeFocus(IInputContext context) { }
 }
 
 
 /// <summary>Retained document path/actions and an inline Save/Discard/Cancel decision, borrowing model/style.</summary>
-public sealed class EditorDocumentView : View<IEditorDocumentViewModel>, IEditorDocumentView, IUiInputObserver
+public sealed class EditorDocumentView : View<IEditorDocumentViewModel>, IEditorDocumentView
 {
     /// <summary>Whether idle tools collapse into the window header instead of reserving a document toolbar.</summary>
     public bool CompactHeader { get; }
@@ -63,7 +61,7 @@ public sealed class EditorDocumentView : View<IEditorDocumentViewModel>, IEditor
                     compactHeader ? actions.Element : title.Element,
                     ui.Text().WithRole(EditorDocumentViewRoles.ScenesRoot).Bind(Text.ValueProperty, x => x.PathHint),
                     ui.Text().Named("Error").Bind(Text.ValueProperty, x => x.ErrorText),
-                    ui.Border().Named("Decision").Content(ui.VStack(
+                    ui.Border().Named("Decision").SemanticId("editor.document.decision").Content(ui.VStack(
                         ui.Text().Bind(Text.ValueProperty, x => x.DecisionText),
                         ui.HStack(ui.Text("Путь сохранения:"),
                             ui.TextBox().Named("SavePathInput").BindValueTwoWay(x => x.SavePathDraft)
@@ -76,12 +74,28 @@ public sealed class EditorDocumentView : View<IEditorDocumentViewModel>, IEditor
                             .WithRole(EditorDocumentViewRoles.Choices)))
                         .Bind(UiProperties.Visible, x => x.AwaitingDecision)
                         .WithDialogFocus(() => this.CancelChoice, () => DataContext?.Choose(EditorDocumentCloseChoice.Cancel),
-                            () => compactHeader ? null : this.PathInput));
+                            () => compactHeader ? null : this.PathInput))
+                    .OnInput((input, _, data) =>
+                    {
+                        if (data == null || input.Kind != InputKind.KeyDown) return false;
+                        if (compactHeader && data.IsPathPromptOpen && input.Key == UiKey.Enter && !input.Control)
+                        {
+                            data.ConfirmPath();
+                            return true;
+                        }
+                        return EditorDocumentShortcuts.Find(input) is { } command &&
+                            EditorDocumentShortcuts.Dispatch(data, command, compactHeader);
+                    });
                 if (compactHeader)
                     content.WithChildren(ui.Button("Закрыть").Named("DismissTools")
                         .Bind(UiProperties.Visible, x => x.CanDismissTools).OnClick(() => DataContext?.CancelPath()));
                 return content;
             });
+            if (compactHeader)
+                this.SemanticId("editor.document.tools")
+                    .WithDismissal(() => DataContext?.CancelPath(),
+                        isActive: () => DataContext?.IsToolsVisible == true,
+                        canDismiss: () => DataContext?.AwaitingDecision == false);
             this.WithViewStyle(style);
         }
         catch (Exception error)
@@ -107,40 +121,6 @@ public sealed class EditorDocumentView : View<IEditorDocumentViewModel>, IEditor
     {
         IsEnabled = DataContext != null;
         if (CompactHeader) IsVisible = DataContext?.IsToolsVisible == true;
-    }
-
-    /// <summary>Routes document shortcuts through the same model actions as buttons.</summary>
-    /// <param name="input">Normalized owner-thread input.</param><returns>Whether a document shortcut was consumed.</returns>
-    public bool HandleShortcut(UiInput input)
-    {
-        VerifyAccess();
-        if (input.Kind != InputKind.KeyDown || DataContext is not { } model) return false;
-        if (CompactHeader && model.IsPathPromptOpen && input.Key == UiKey.Enter && !input.Control)
-        { model.ConfirmPath(); return true; }
-        if (input.Key == UiKey.Escape)
-        {
-            if (model.AwaitingDecision) { model.Choose(EditorDocumentCloseChoice.Cancel); return true; }
-            if (CompactHeader && model.IsToolsVisible) { model.CancelPath(); return true; }
-        }
-        return EditorDocumentShortcuts.Find(input) is { } command && DispatchShortcut(command);
-    }
-
-    public bool DispatchShortcut(DocumentCommand command) =>
-        DataContext is { } model && EditorDocumentShortcuts.Dispatch(model, command, CompactHeader);
-
-    /// <inheritdoc />
-    public override bool HandleInput(UiInput input, IInputContext context) => HandleShortcut(input);
-    /// <inheritdoc />
-    public bool PreviewInput(UiInput input, IInputContext context)
-    {
-        if (!CompactHeader || DataContext is not { IsToolsVisible: true } model || !IsVisible) return false;
-        if (input.Kind == InputKind.KeyDown && input.Key == UiKey.Escape) return HandleShortcut(input);
-        if (input.Kind == InputKind.PointerDown && !Bounds.Contains(input.X, input.Y))
-        {
-            if (!model.AwaitingDecision) model.CancelPath();
-            return true;
-        }
-        return false;
     }
 
     /// <summary>Retained for previously compiled hosts. The session now applies dialog focus automatically.</summary>

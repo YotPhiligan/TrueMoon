@@ -11,10 +11,7 @@ using TrueMoon.Argentis;
 namespace TrueMoon.Aether.Editor.UI.Editing;
 
 /// <summary>Contract for the editor inspector view.</summary>
-public interface IEditorInspectorView : IView<IEditorInspectorViewModel>
-{
-    bool HandleShortcut(UiInput input);
-}
+public interface IEditorInspectorView : IView<IEditorInspectorViewModel> { }
 
 
 /// <summary>Schema-driven retained inspector. Borrows one model/style and owns only its control tree and subscriptions.</summary>
@@ -127,6 +124,7 @@ public sealed partial class EditorInspectorView : View<IEditorInspectorViewModel
         _cancelDraft = new(CancelDraft, CanCancelDraft);
         SemanticId = "editor.inspector";
         Content(model, ui => ui.ScrollViewer().Named("ScrollPart")
+            .OnInput((input, _) => HandleHistoryShortcut(input))
             .WithFocusShortcut(EditorGestures.ApplyDraft, _applyDraft)
             .WithFocusShortcut(EditorGestures.ApplyDraftWithShift, _applyDraft)
             .WithFocusShortcut(new(UiKey.Escape), _cancelDraft)
@@ -711,24 +709,6 @@ public sealed partial class EditorInspectorView : View<IEditorInspectorViewModel
         else DataContext?.Cancel();
     }
 
-    /// <summary>Invokes a shortcut explicitly for this inspector.</summary>
-    /// <param name="input">Normalized input.</param><returns>Whether consumed.</returns>
-    public bool HandleShortcut(UiInput input)
-    {
-        VerifyAccess();
-        if (input.Kind != InputKind.KeyDown) return false;
-        var command = input.Key switch
-        {
-            UiKey.Enter when input.Control => _applyDraft,
-            UiKey.Escape => _cancelDraft,
-            _ => null
-        };
-        if (command == null) return HandleHistoryShortcut(input);
-        if (!command.CanExecute) return false;
-        command.Execute();
-        return true;
-    }
-
     private bool HandleHistoryShortcut(UiInput input)
     {
         if (input is not { Kind: InputKind.KeyDown, Control: true, Key: UiKey.Z or UiKey.Y } ||
@@ -739,8 +719,6 @@ public sealed partial class EditorInspectorView : View<IEditorInspectorViewModel
         return true;
     }
 
-    /// <inheritdoc />
-    public override bool HandleInput(UiInput input, IInputContext context) => HandleHistoryShortcut(input);
     internal static IconButton Action(UiSymbol symbol, string name)
         => ConfigureAction(new IconButton(symbol, name));
     internal static void SetActionName(Button button, string name)

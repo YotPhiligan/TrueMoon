@@ -481,6 +481,9 @@ public sealed class AetherEditorCompositionTests
             Assert.True(document.IsAttached);
             Assert.Null(shell.Documents); // concrete getter is only for the default implementation
             ui.Focus(shell.Canvas);
+            Assert.False(ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.F2)).Handled);
+            Assert.Equal(0, document.Shortcuts);
+            ui.Focus(new SemanticUiInput(ui).Control("test.document.replacement"));
             Assert.True(ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.F2)).Handled);
             Assert.Equal(1, document.Shortcuts);
             Assert.Same(app.Services.Resolve<EditorDocumentViewModel>(), document.DataContext);
@@ -490,11 +493,14 @@ public sealed class AetherEditorCompositionTests
 
     private sealed class ReplacementDocuments : View<IEditorDocumentViewModel>, IEditorDocumentView
     {
-        internal ReplacementDocuments(IEditorDocumentViewModel model) => Content(model, ui => ui.Text("Document replacement"));
+        internal ReplacementDocuments(IEditorDocumentViewModel model) => Content(model, ui =>
+            ui.Button("Document replacement").SemanticId("test.document.replacement").OnInput((input, _) =>
+            {
+                if (input is not { Kind: InputKind.KeyDown, Key: UiKey.F2 }) return false;
+                Shortcuts++;
+                return true;
+            }));
         internal int Shortcuts { get; private set; }
-        public bool HandleShortcut(UiInput input) { Shortcuts++; return true; }
-        public bool DispatchShortcut(DocumentCommand command) => false;
-        public void SynchronizeFocus(IInputContext context) { }
     }
 
     private sealed class ProbeStyle : IViewStyle<EditorView>

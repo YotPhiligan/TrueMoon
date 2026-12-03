@@ -254,9 +254,13 @@ public static class UiBuildExtensions
         /// A subsequent declaration replaces the handler.</remarks>
         public UiControl<TControl, TData> OnWindowInput(Func<UiInput, IInputContext, bool> handler)
         {
-            ArgumentNullException.ThrowIfNull(handler);
-            return control.SetValue(InputHandlers.Window, handler);
+            control.Element.OnWindowInput(handler);
+            return control;
         }
+
+        /// <summary>Runs a matching window action after dismissing the window's menus.</summary>
+        public UiControl<TControl, TData> OnWindowInput(Func<UiInput, Func<bool>?> afterClosingMenus) =>
+            control.OnWindowInput(static (_, _) => false, afterClosingMenus);
 
         /// <summary>Runs a matching window action after dismissing the window's menus.</summary>
         /// <param name="preview">The input preview. A handled event bypasses the action selector.</param>

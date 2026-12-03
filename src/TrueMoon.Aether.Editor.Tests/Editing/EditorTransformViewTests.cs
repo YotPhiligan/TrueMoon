@@ -139,19 +139,23 @@ public sealed class EditorTransformViewTests
     {
         using var test = new EditingFixture(); var view = new EditorTransformView(test.Model, new EditorTransformViewStyle()); using var ui = DocumentUiFixture.Ui(view); ui.Update();
         var input = view.Fields["x"]; Enter(ui, input, "31");
-        Assert.False(view.HandleShortcut(new(InputKind.KeyDown, Key: UiKey.Z, Control: true)));
-        ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.Z, Control: true)); Assert.Equal(7, test.Owner.Document.Read().Content!.Document.Revision);
+        Assert.False(ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.Z, Control: true)).Handled);
+        Assert.Equal(7, test.Owner.Document.Read().Content!.Document.Revision);
         Assert.Equal("31", input.Value); Assert.Equal("31", test.Field("x").Value);
-        Enter(ui, input, "32"); Assert.True(view.HandleShortcut(new(InputKind.KeyDown, Key: UiKey.Enter, Control: true))); ui.Update();
+        Enter(ui, input, "32"); Assert.True(ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.Enter, Control: true)).Handled); ui.Update();
         Assert.Equal(32, DocumentData.X(test.Owner.Document.Read().Content!)); Assert.Equal(1, test.Owner.Document.Read().Content!.UndoCount);
-        Enter(ui, input, "33"); Assert.True(view.HandleShortcut(new(InputKind.KeyDown, Key: UiKey.Escape))); ui.Update();
+        Enter(ui, input, "33"); Assert.True(ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.Escape)).Handled); ui.Update();
         Assert.Equal("32", input.Value); Assert.Equal(1, test.Owner.Document.Read().Content!.UndoCount);
-        ui.Focus(view.Undo); Assert.True(view.HandleShortcut(new(InputKind.KeyDown, Key: UiKey.Z, Control: true))); ui.Update();
-        Assert.Equal("4", input.Value); Assert.True(view.HandleShortcut(new(InputKind.KeyDown, Key: UiKey.Z, Control: true, Shift: true))); ui.Update(); Assert.Equal("32", input.Value);
-        ui.Focus(view.Undo); Assert.True(view.HandleShortcut(new(InputKind.KeyDown, Key: UiKey.Z, Control: true))); ui.Update();
-        Assert.True(view.HandleShortcut(new(InputKind.KeyDown, Key: UiKey.Y, Control: true))); ui.Update(); Assert.Equal("32", input.Value);
-        Assert.False(view.HandleShortcut(new(InputKind.KeyUp, Key: UiKey.Z, Control: true))); Assert.False(view.HandleShortcut(new(InputKind.KeyDown, Key: UiKey.Z)));
-        Assert.False(view.HandleShortcut(new(InputKind.KeyDown, Key: UiKey.Escape)));
+        ui.Focus(view.Undo); Assert.True(ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.Z, Control: true)).Handled); ui.Update();
+        Assert.Equal("4", input.Value);
+        ui.Focus(view.Redo); Assert.True(ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.Z, Control: true, Shift: true)).Handled); ui.Update();
+        Assert.Equal("32", input.Value);
+        ui.Focus(view.Undo); Assert.True(ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.Z, Control: true)).Handled); ui.Update();
+        ui.Focus(view.Redo); Assert.True(ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.Y, Control: true)).Handled); ui.Update();
+        Assert.Equal("32", input.Value);
+        ui.Focus(view.Undo);
+        Assert.False(ui.HandleInput(new(InputKind.KeyUp, Key: UiKey.Z, Control: true)).Handled); Assert.False(ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.Z)).Handled);
+        Assert.False(ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.Escape)).Handled);
     }
 
     [Fact]

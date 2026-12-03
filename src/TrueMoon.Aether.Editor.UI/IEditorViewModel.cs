@@ -1,6 +1,7 @@
 using TrueMoon.Aether.Editor.UI.Documents;
 using TrueMoon.Aether.Runtime.Sessions;
 using TrueMoon.Aether.Scenes;
+using TrueMoon.Argentis.Input;
 
 namespace TrueMoon.Aether.Editor.UI;
 
@@ -46,6 +47,11 @@ public interface IEditorViewModel : TrueMoon.Argentis.Bindings.IViewModel
     bool CanStop { get; }
     bool CanReplace { get; }
     bool CanCancel { get; }
+    /// <summary>Undoes a scene edit from the editor workspace.</summary>
+    IUiCommand? SceneUndoCommand => null;
+    /// <summary>Redoes a scene edit from the editor workspace.</summary>
+    IUiCommand? SceneRedoCommand => null;
+
     void Select(string id);
 
     /// <summary>Ends entity inspection and discards the uncommitted selection draft.</summary>

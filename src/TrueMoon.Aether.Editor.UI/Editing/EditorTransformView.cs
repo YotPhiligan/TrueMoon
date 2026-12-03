@@ -9,10 +9,7 @@ using TrueMoon.Argentis;
 namespace TrueMoon.Aether.Editor.UI.Editing;
 
 /// <summary>Contract for the editor transform view.</summary>
-public interface IEditorTransformView : IView<IEditorInspectorViewModel>
-{
-    bool HandleShortcut(UiInput input);
-}
+public interface IEditorTransformView : IView<IEditorInspectorViewModel> { }
 
 
 /// <summary>Retained numeric Transform form; borrows its UI model/style and never owns authoring sessions.</summary>
@@ -41,9 +38,26 @@ public sealed class EditorTransformView : View<IEditorInspectorViewModel>, IEdit
     public EditorTransformView(IEditorInspectorViewModel model, IViewStyle<EditorTransformView> style, bool showPreviewControls)
     {
         ArgumentNullException.ThrowIfNull(model); ArgumentNullException.ThrowIfNull(style);
+        var applyDraft = new DelegateUiCommand(() => DataContext?.Apply(), () => DataContext != null);
         Content(model, ui =>
         {
-            var form = ui.VStack(ui.Text("Transform · десятичная точка")).WithRole(EditorTransformViewRoles.Form);
+            var form = ui.VStack(ui.Text("Transform · десятичная точка")).WithRole(EditorTransformViewRoles.Form)
+                .WithFocusShortcut(EditorGestures.ApplyDraft, applyDraft)
+                .WithFocusShortcut(EditorGestures.ApplyDraftWithShift, applyDraft)
+                .OnInput(static (input, context, data) =>
+                {
+                    if (data == null || input.Kind != InputKind.KeyDown) return false;
+                    if (input.Key == UiKey.Escape && data.CanCancel)
+                    {
+                        data.Cancel();
+                        return true;
+                    }
+                    if (context.FocusedElement is TextBox) return false;
+                    if (Gestures.Undo.Matches(input)) data.Undo();
+                    else if (EditorGestures.IsRedo(input)) data.Redo();
+                    else return false;
+                    return true;
+                });
             _fieldRows = ui.VStack().WithRole(EditorTransformViewRoles.Form).Element;
             SynchronizeFields();
             form.Element.Add(_fieldRows);
@@ -169,20 +183,4 @@ public sealed class EditorTransformView : View<IEditorInspectorViewModel>, IEdit
     }
 
     private static async Task Observe(Task work) { try { await work.ConfigureAwait(false); } catch { /* Error is retained by the preview coordinator. */ } }
-    /// <summary>Routes explicit Transform/history shortcuts. Plain Ctrl+Z in a TextBox is left to the focused control.</summary>
-    /// <param name="input">Owner-thread normalized input.</param><returns>Whether consumed.</returns>
-    public bool HandleShortcut(UiInput input)
-    {
-        VerifyAccess();
-        if (input.Kind != InputKind.KeyDown || DataContext is not { } model) return false;
-        if (input.Key == UiKey.Escape && model.CanCancel) { model.Cancel(); return true; }
-        if (!input.Control) return false;
-        if (input.Key == UiKey.Enter) { model.Apply(); return true; }
-        if (_fields.Values.Any(f => f.IsFocused)) return false;
-        if (input.Key == UiKey.Z) { if (input.Shift) model.Redo(); else model.Undo(); return true; }
-        if (input.Key == UiKey.Y) { model.Redo(); return true; }
-        return false;
-    }
-    /// <inheritdoc />
-    public override bool HandleInput(UiInput input, IInputContext context) => HandleShortcut(input);
 }
