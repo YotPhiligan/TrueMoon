@@ -27,7 +27,7 @@ public sealed partial class EditorViewportController
     public void TranslationPresentationChanged()
     {
         if (_disposed || !IsActive) return;
-        var receipt = Ready(); var enabled = _model.CanTranslateViewport;
+        var receipt = Ready(); var enabled = _editing?.CanTranslateViewport == true;
         if (_translationObservedView == receipt?.State && _translationObservedLayout == (receipt?.LayoutRevision ?? 0) &&
             _translationObservedSelection == _workspace.SelectionRevision && _translationObservedEnabled == enabled) return;
         _translationObservedView = receipt?.State; _translationObservedLayout = receipt?.LayoutRevision ?? 0;
@@ -38,7 +38,7 @@ public sealed partial class EditorViewportController
     private bool CaptureTranslation(PreviewPresentedView receipt, out TranslationTarget? target, out TranslationGeometry? geometry)
     {
         target = null; geometry = null;
-        return _model.CanTranslateViewport && _workspace.Document is { } document &&
+        return _editing?.CanTranslateViewport == true && _workspace.Document is { } document &&
             Guid.TryParse(_workspace.SelectedId, out var entity) &&
             TranslationTarget.TryCapture(document, receipt.Picks, new(entity), out target) &&
             TranslationGeometry.TryCreate(receipt.Projection, receipt.ImageBounds, target!.World.Translation, out geometry);
@@ -52,7 +52,7 @@ public sealed partial class EditorViewportController
         var selection = _workspace.SelectionRevision;
         context.Focus(_view.Canvas);
         if (Ready() is not { } current || current.State != receipt.State || current.LayoutRevision != receipt.LayoutRevision ||
-            selection != _workspace.SelectionRevision || !_model.CanTranslateViewport) return true;
+            selection != _workspace.SelectionRevision || _editing?.CanTranslateViewport != true) return true;
         _translationTarget = target; _translationDrag = drag; _translationPosition = target!.Original; _translationDelta = default;
         _gesture = Gesture.Translate; _start = receipt; _viewport = _geometry!.Viewport; _selection = selection; _capture = context;
         _workspace.ViewportGestureOwner = ViewId;
@@ -63,7 +63,7 @@ public sealed partial class EditorViewportController
 
     private bool TranslationCurrent(PreviewPresentedView receipt) => _translationTarget != null &&
         _workspace.SelectionRevision == _selection && _workspace.SelectedId == _translationTarget.Entity.Value.ToString("D") &&
-        ReferenceEquals(_workspace.Document?.Document, _translationTarget.Document) && _model.CanTranslateViewport && _preview.IsCurrent(receipt);
+        ReferenceEquals(_workspace.Document?.Document, _translationTarget.Document) && _editing?.CanTranslateViewport == true && _preview.IsCurrent(receipt);
 
     private bool HandleTranslation(UiInput input)
     {
@@ -86,9 +86,9 @@ public sealed partial class EditorViewportController
             var selection = _selection; var viewport = _viewport;
             End(false); // Release before callbacks, then repeat every semantic admission fence.
             if (valid && _geometry?.Viewport == viewport && _workspace.SelectionRevision == selection &&
-                ReferenceEquals(_workspace.Document?.Document, target.Document) && _model.CanTranslateViewport &&
+                ReferenceEquals(_workspace.Document?.Document, target.Document) && _editing is { CanTranslateViewport: true } editing &&
                 Ready() is { } current && current.State == receipt.State && current.LayoutRevision == receipt.LayoutRevision)
-                _model.CommitViewportTranslation(target, position);
+                editing.CommitViewportTranslation(target, position);
             return true;
         }
         return input.Kind == InputKind.Wheel;

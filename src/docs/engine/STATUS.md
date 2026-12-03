@@ -1,5 +1,11 @@
 # Aether / Editor: состояние и точка продолжения
 
+03.12.2026 UTC — viewport получает допуск и фиксирует перемещение через `EditorSceneEditing`. Проверены отмена жеста при смене выбора и документа, Undo и Redo. На `1.2612.3.12-alpha` прошли 1773 Release-теста Editor в рабочем дереве и 1768 в чистой копии набора для коммита. [Результаты](HISTORY.md#editor-viewport-shared-scene-editing).
+
+03.12.2026 UTC — `EditorSession` публикует проект, документ и runtime. Иерархия обновляет команды по событиям выбора, черновика и допуска. На Cobalt и Microsoft DI проверены смена документа и команды во время решения о сохранении. На `1.2612.3.10-alpha` в рабочем дереве прошли 1772 Release-теста Editor. [Результаты](HISTORY.md#editor-session-published-state).
+
+03.12.2026 UTC — выбор из иерархии и viewport идёт через `EditorWorkspace`. Иерархия работает с `EditorSceneEditing` без регистрации модели инспектора. Проверены Cobalt, Microsoft DI, правила черновика и Undo. На `1.2612.3.7-alpha` в рабочем дереве прошли 1770 Release-тестов Editor. [Результаты](HISTORY.md#editor-hierarchy-shared-selection).
+
 03.12.2026 UTC — заголовок и строка состояния используют `EditorSceneEditing` через контракты команд черновика и Edit Preview. Проверена работа после освобождения модели инспектора, сохранён порядок отмены. На `1.2612.3.6-alpha` прошли 1768 тестов Editor в рабочем дереве и 1763 в чистой копии набора изменений для коммита. [Результаты](HISTORY.md#editor-scene-editing-service).
 
 03.12.2026 UTC — заголовок, строка состояния и панель документов используют общий `EditorDocumentService`. Сохранены Ctrl+S в диалоге и порядок отмены. На `1.2612.3.5-alpha` прошли 1767 тестов Editor. [Результаты](HISTORY.md#editor-shared-document-service).

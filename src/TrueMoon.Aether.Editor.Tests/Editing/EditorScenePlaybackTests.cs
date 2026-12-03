@@ -348,7 +348,7 @@ public sealed class EditorScenePlaybackTests
         using var inspector = new EditorInspectorViewModel(h.Documents.Commands, h.Preview);
         var legacy = 0; var commands = new EditorCommands((_, _) => { legacy++; return Task.CompletedTask; }, default);
         var simulation = new EditorSimulation(workspace, commands, documents.Service, inspector.Editing, h.Playback);
-        using var model = new EditorViewModel(workspace, commands, documents.Service, inspector, null, h.Playback, simulation);
+        using var model = new EditorViewModel(workspace, commands, documents.Service, inspector.Editing, null, h.Playback, simulation);
         var pending = new Queue<Action>();
         using var header = new EditorHeaderViewModel(simulation, documents.Service, inspector.Editing, new("Editor", () => { }) { Post = pending.Enqueue });
         model.Refresh(h.Runtime(), h.Editor()); model.Select(DocumentData.Child.Value.ToString("D"));

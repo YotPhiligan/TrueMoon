@@ -135,9 +135,10 @@ public static class AetherEditorConfigurationExtensions
             if (!services.Exist<IEditorSimulation>()) services.Singleton<IEditorSimulation>(r => new EditorSimulation(
                 r.Resolve<EditorWorkspace>(), r.Resolve<EditorCommands>(), r.Resolve<EditorDocumentService>(),
                 r.Resolve<EditorSceneEditing>(), r.Resolve<EditorScenePlayback>()));
+            services.Singleton<EditorSession.StatePublisher>(r => new(r.Resolve<EditorWorkspace>(), r.Resolve<EditorDocumentService>(),
+                r.Resolve<EditorDocumentCommands>(), r.Resolve<EditorSceneEditing>(), r.Resolve<EditorScenePlayback>(), r.Resolve<IEditorSimulation>()));
             if (!services.Exist<EditorViewModel>()) services.Singleton<EditorViewModel>(r => new(r.Resolve<EditorWorkspace>(), r.Resolve<EditorCommands>(),
-                r.Resolve<EditorDocumentService>(), r.Resolve<EditorInspectorViewModel>(), r.Resolve<EditorHierarchyViewModel>(),
-                r.Resolve<EditorScenePlayback>(), r.Resolve<IEditorSimulation>()));
+                r.Resolve<EditorDocumentService>(), r.Resolve<IEditorSimulation>(), r.Resolve<EditorSession.StatePublisher>()));
             if (!services.Exist<IFactory<IEditorView>>()) services.ViewFactory<IEditorView>(r =>
                 new Factory<IEditorView>(() => new EditorView(r.Resolve<EditorViewModel>(), r.Resolve<IViewStyle<EditorView>>(),
                     null, null, true, r.Resolve<IFactory<IEditorStatusBarView>>(),
@@ -147,10 +148,11 @@ public static class AetherEditorConfigurationExtensions
         context.UseAetherEditorHierarchy(); context.UseAetherEditorHeader(); context.UseAetherEditorStatusBar();
         context.Services(services => services
             .Singleton<IFactory<TrueMoon.Aether.Editor.UI.IEditorViewportController,EditorViewportArguments>>(r => new Factory<TrueMoon.Aether.Editor.UI.IEditorViewportController,EditorViewportArguments>(args =>
-                new EditorViewportController(args,r.Resolve<EditorViewportState>(),r.Resolve<EditorWorkspace>(),r.Resolve<EditorDocumentCommands>(),r.Resolve<EditorViewModel>(),
+                new EditorViewportController(args,r.Resolve<EditorViewportState>(),r.Resolve<EditorWorkspace>(),r.Resolve<EditorDocumentCommands>(),r.Resolve<EditorSceneEditing>(),
                     r.Resolve<EditorPreview>(),r.Resolve<AetherHost>().Preview)))
             .Singleton<EditorSession>(r => new(snapshot, r.Resolve<AetherHost>(), r.Resolve<EditorProjects>(),
-                r.Resolve<EditorWorkspace>(), r.Resolve<EditorCommands>(), r.Resolve<EditorDocumentCommands>(), r.Resolve<EditorViewModel>(), r.Resolve<RuntimeViewportBinding>(), r.Resolve<EditorDiagnosticsViewModel>(),
+                r.Resolve<EditorWorkspace>(), r.Resolve<EditorCommands>(), r.Resolve<EditorDocumentCommands>(), r.Resolve<EditorViewModel>(),
+                r.Resolve<EditorSession.StatePublisher>(), r.Resolve<RuntimeViewportBinding>(), r.Resolve<EditorDiagnosticsViewModel>(),
                 r.Resolve<IFactory<TrueMoon.Aether.Editor.UI.IEditorViewportController,EditorViewportArguments>>(), r.TryResolve<EditorPresentationSource>()))
             .Singleton<IStartable>(r => r.Resolve<EditorSession>()).Singleton<IStoppable>(r => r.Resolve<EditorSession>()));
         return context;

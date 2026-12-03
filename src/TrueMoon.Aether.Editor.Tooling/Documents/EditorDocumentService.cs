@@ -52,6 +52,8 @@ public sealed class EditorDocumentService : Bindable, IDisposable, IEditorDocume
         if (_draft != null) _draft.PropertyChanged += DraftChanged;
     }
 
+    internal EditorDocumentCommands Commands => _commands;
+
     /// <summary>Gets/sets the input used by Open, SaveAs and first Save. Completion never replaces this draft.</summary>
     public string PathDraft { get => _path; set { VerifyOwner(); ArgumentNullException.ThrowIfNull(value); if (_path == value) return; SetProperty(ref _path, value, nameof(PathDraft)); if (_pathRequest is not (DocumentCommand.OpenProject or DocumentCommand.OpenBuild or DocumentCommand.ImportModel)) OnPropertyChanged(nameof(RequestedPath)); } }
     /// <summary>Retained project manifest draft, separate from scene and first-save paths.</summary>

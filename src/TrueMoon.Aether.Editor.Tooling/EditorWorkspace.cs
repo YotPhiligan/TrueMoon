@@ -42,7 +42,7 @@ public sealed class EditorWorkspace
         DocumentEpoch = Guid.NewGuid(); ContentToken = Guid.NewGuid(); SelectionRevision = checked(SelectionRevision + 1);
         _document = null; _entities = []; _selected = null; HasCandidate = false;
         Scene = _initialScene = new(project == null ? "Проект не открыт" : "Сцена не открыта", 0, []);
-        UpdateHierarchy(); SceneChanged?.Invoke(); SelectionChanged?.Invoke();
+        UpdateHierarchy(); SceneChanged?.Invoke(); PublishSelection(changed: true);
         PublishStatus(Operation, null, []);
     }
     public int EntityCount => _document?.Document.Entities.Length ?? _entities.Length;
@@ -67,6 +67,8 @@ public sealed class EditorWorkspace
     public ulong Tick { get; private set; }
     public int? ProcessId { get; private set; }
     public event Action? SelectionChanged;
+    /// <summary>Observes every selection intent and document transition, including repeated selection.</summary>
+    internal event Action? SelectionRevisionChanged;
     /// <summary>Raised on the UI owner when the authoring document identity/content changes.</summary>
     public event Action? SceneChanged;
     internal EditorWorkspaceStatus Status { get; private set; }
@@ -87,7 +89,7 @@ public sealed class EditorWorkspace
         Scene = document == null ? _initialScene : new(document.Document.Id.Value.ToString("D"), document.Document.Revision, []);
         UpdateHierarchy();
         if (reopened || previousScene != Scene.Id || _selected != null && !EntityIds.Contains(_selected)) _selected = EntityIds.FirstOrDefault();
-        SceneChanged?.Invoke(); SelectionChanged?.Invoke();
+        SceneChanged?.Invoke(); PublishSelection(changed: true);
         PublishStatus(Status.Operation, Status.Source, reopened || document == null ? [] : Status.ModelImports);
     }
     private void UpdateHierarchy()
@@ -108,14 +110,23 @@ public sealed class EditorWorkspace
         ArgumentNullException.ThrowIfNull(id);
         if (!EntityIds.Contains(id)) throw new ArgumentException("Entity is not in this scene.", nameof(id));
         SelectionRevision = checked(SelectionRevision + 1);
-        if (_selected == id) return; _selected = id; SelectionChanged?.Invoke();
+        var changed = _selected != id;
+        _selected = id;
+        PublishSelection(changed);
     }
     /// <summary>Clears inspection while retaining the scene and all entities.</summary>
     public void ClearSelection()
     {
         SelectionRevision = checked(SelectionRevision + 1);
-        if (_selected == null) return;
-        _selected = null; SelectionChanged?.Invoke();
+        var changed = _selected != null;
+        _selected = null;
+        PublishSelection(changed);
+    }
+
+    private void PublishSelection(bool changed)
+    {
+        SelectionRevisionChanged?.Invoke();
+        if (changed) SelectionChanged?.Invoke();
     }
     public void Refresh(SessionStatus runtime, GameEditorStatus editor, Exception? commandError = null)
         => Refresh(runtime, editor, commandError, GameEditorOperation.Idle);

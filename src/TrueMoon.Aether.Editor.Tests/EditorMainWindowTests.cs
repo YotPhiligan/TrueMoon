@@ -349,7 +349,9 @@ public sealed class EditorMainWindowTests
 internal sealed class EditorMainWindowFixture : IDisposable
 {
     internal DocumentUiFixture Owner { get; } = new();
+    internal EditorWorkspace Workspace { get; } = new(EditorScene.Demo());
     internal EditorDocumentViewModel Documents { get; }
+    internal EditorSession.StatePublisher State { get; }
     internal IEditorSimulation Simulation { get; }
     internal EditorViewModel Model { get; }
     internal EditorWindowStyleCounter RootStyle { get; } = new();
@@ -360,10 +362,10 @@ internal sealed class EditorMainWindowFixture : IDisposable
     internal EditorMainWindowFixture()
     {
         Documents = new(Owner.Commands); Documents.Refresh();
-        var workspace = new EditorWorkspace(EditorScene.Demo());
         var commands = new EditorCommands((_, _) => Task.CompletedTask, default);
-        Simulation = new EditorSimulation(workspace, commands, Documents.Service, null, null);
-        Model = new(workspace, commands, Documents.Service, null, null, null, Simulation);
+        Simulation = new EditorSimulation(Workspace, commands, Documents.Service, null, null);
+        State = new(Workspace, Documents.Service, Owner.Commands, null, null, Simulation);
+        Model = new(Workspace, commands, Documents.Service, Simulation, State);
         Views = new Factory<EditorView>(() => { ViewCreations++; return ViewFactory == null ? new(Model, ViewStyle) : ViewFactory()!; });
     }
     internal EditorMainWindow Create(string title = "Editor", Size? size = null) => new(Model, Documents, Views, RootStyle, new(title, size ?? new(1280, 800)));

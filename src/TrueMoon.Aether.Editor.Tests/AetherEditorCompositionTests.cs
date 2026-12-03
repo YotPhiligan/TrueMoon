@@ -1,4 +1,5 @@
 using TrueMoon.Alloy.Hosting;
+using TrueMoon.Alloy.Runtime;
 using TrueMoon.Argentis.Input;
 using TrueMoon.Argentis.Styling;
 using TrueMoon.Argentis.Views;
@@ -326,30 +327,112 @@ public sealed class AetherEditorCompositionTests
             context.Services(s => s.Singleton<IProjectStore>(_ => new EditorProjectsTests.Store(files.Resolved))
                 .Singleton<IProjectToolchain>(_ => new EditorProjectsTests.Toolchain()));
             context.UseAetherEditor(engine => Configure(engine, files, runtime), editor => editor.ProjectPath = files.Manifest);
+            InspectorFixture.ConfigureRaster(context);
         }).Build();
         DocumentUiFixture.Wait(app.StartAsync());
         var project = app.Services.Resolve<EditorProjects>()!.Active!;
         DocumentUiFixture.Wait(project.Documents!.NewAsync(DocumentData.Scene()));
         var playback = app.Services.Resolve<EditorScenePlayback>()!;
         Assert.Same(playback, app.Services.Resolve<EditorScenePlayback>());
-        var model = app.Services.Resolve<EditorViewModel>()!; var engine = app.Services.Resolve<AetherHost>()!;
-        model.Refresh(engine.Supervisor.Status, engine.Editor.Status);
-        // Accepted asset reads are serialized. Each receipt is published by the next owner refresh.
-        var documents = app.Services.Resolve<EditorDocumentCommands>()!;
-        DocumentUiFixture.Wait(documents.Pending);
-        model.Refresh(engine.Supervisor.Status, engine.Editor.Status);
+        using var view = (EditorView)app.Services.Resolve<IFactory<IEditorView>>()!.Create()!;
+        using var ui = InspectorFixture.HostedUi(app, view);
+        PresentWithSceneCatalogs(app.Services.Resolve<EditorSession>()!, app.Services.Resolve<EditorDocumentCommands>()!, ui, view);
+
         Assert.Empty(Assert.IsType<ProjectMaterialCatalogSnapshot>(project.Documents.MaterialSnapshot).Materials);
-        Assert.Null(project.Documents.TextureSnapshot);
-        DocumentUiFixture.Wait(documents.Pending);
-        model.Refresh(engine.Supervisor.Status, engine.Editor.Status);
         Assert.Empty(Assert.IsType<ProjectTextureCatalogSnapshot>(project.Documents.TextureSnapshot).Textures);
-        Assert.Null(project.Documents.MeshSnapshot);
-        DocumentUiFixture.Wait(documents.Pending);
-        model.Refresh(engine.Supervisor.Status, engine.Editor.Status);
         Assert.Empty(Assert.IsType<ProjectMeshCatalogSnapshot>(project.Documents.MeshSnapshot).Meshes);
+        var model = view.DataContext!;
         Assert.True(model.CanRun); Assert.True(model.CanBuild);
         Assert.Null(app.Services.Resolve<AetherHost>()!.Editor.Status.Candidate);
         Assert.True(project.Documents.Read().IsDirty); Assert.Null(project.Documents.Read().Path); Assert.Equal(0, runtime.Launches);
+    }
+
+    [Theory]
+    [InlineData(false)] [InlineData(true)]
+    public void Session_PublishesDocumentReplacementAndCommandAdmission(bool microsoft)
+    {
+        using var files = new ProjectFixture(); var runtime = new NeverRuntime();
+        using var app = Builder(microsoft).Setup(context =>
+        {
+            context.Services(s => s.Singleton<IProjectStore>(_ => new EditorProjectsTests.Store(files.Resolved))
+                .Singleton<IProjectToolchain>(_ => new EditorProjectsTests.Toolchain()));
+            context.UseAetherEditor(engine => Configure(engine, files, runtime), editor => editor.ProjectPath = files.Manifest);
+            InspectorFixture.ConfigureRaster(context);
+        }).Build();
+        DocumentUiFixture.Wait(app.StartAsync());
+        var document = app.Services.Resolve<EditorProjects>()!.Active!.Documents!;
+        DocumentUiFixture.Wait(document.NewAsync(DocumentData.Scene()));
+        var opening = document.Read().OpeningId;
+        var commands = app.Services.Resolve<EditorDocumentCommands>()!;
+        var session = app.Services.Resolve<EditorSession>()!;
+        var workspace = app.Services.Resolve<EditorWorkspace>()!;
+        using var view = (EditorView)app.Services.Resolve<IFactory<IEditorView>>()!.Create()!;
+        using var ui = InspectorFixture.HostedUi(app, view);
+        PresentWithSceneCatalogs(session, commands, ui, view);
+
+        var hierarchy = view.Hierarchy!.DataContext!;
+        var model = view.DataContext!;
+        var child = DocumentData.Child.Value.ToString("D");
+        hierarchy.Select(child);
+        Assert.Equal(child, model.SelectedId);
+        Assert.Equal(opening, workspace.DocumentEpoch);
+        Assert.True(model.CanRun);
+        Assert.Equal(SessionState.Stopped, model.RuntimeState);
+        var moveToRoot = hierarchy.EntityCommands["root"];
+        Assert.True(moveToRoot.CanExecute);
+        var changes = new List<bool>();
+        moveToRoot.CanExecuteChanged += () => changes.Add(moveToRoot.CanExecute);
+
+        RequestNew();
+        session.Present(ui, view);
+        session.Present(ui, view);
+        Assert.Equal(opening, workspace.DocumentEpoch);
+        Assert.Equal(child, hierarchy.SelectedId);
+        Assert.False(model.CanRun);
+        Assert.False(moveToRoot.CanExecute);
+        Assert.Equal(new[] { false }, changes);
+
+        Assert.True(commands.Choose(DocumentCloseChoice.Cancel));
+        DocumentUiFixture.Wait(commands.Pending);
+        session.Present(ui, view);
+        Assert.Equal(opening, workspace.DocumentEpoch);
+        Assert.True(model.CanRun);
+        Assert.True(moveToRoot.CanExecute);
+        Assert.Equal(new[] { false, true }, changes);
+
+        RequestNew();
+        Assert.True(commands.Choose(DocumentCloseChoice.Discard));
+        DocumentUiFixture.Wait(commands.Pending);
+        session.Present(ui, view);
+        ui.Update();
+        Assert.NotEqual(opening, workspace.DocumentEpoch);
+        Assert.Equal(document.Read().OpeningId, workspace.DocumentEpoch);
+        Assert.Same(document.Read().Content, workspace.Document);
+        Assert.Empty(hierarchy.Items);
+        Assert.Null(hierarchy.SelectedId);
+        Assert.Null(model.SelectedId);
+        Assert.False(moveToRoot.CanExecute);
+        Assert.Equal(new[] { false, true, false }, changes);
+        Assert.Equal(0, runtime.Launches);
+
+        void RequestNew()
+        {
+            Assert.True(commands.Execute(DocumentCommand.New));
+            Assert.True(SpinWait.SpinUntil(() => commands.Read().AwaitingDecision, TimeSpan.FromSeconds(5)));
+        }
+    }
+
+    private static void PresentWithSceneCatalogs(EditorSession session, EditorDocumentCommands documents, IUiSession ui, EditorView view)
+    {
+        ui.Update();
+        // The owner accepts material, texture and mesh reads on successive observations.
+        for (var read = 0; read < 3; read++)
+        {
+            session.Present(ui, view);
+            DocumentUiFixture.Wait(documents.Pending);
+        }
+        session.Present(ui, view);
+        ui.Update();
     }
 
     // Keep all UI access on the test's owner thread, as the neighboring UI fixtures do.

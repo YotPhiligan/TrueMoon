@@ -41,6 +41,7 @@ internal sealed class ViewportInputFixture : IDisposable
     internal readonly EditorViewportState State;
     internal readonly EditorPreview Coordinator;
     internal readonly EditorInspectorViewModel Inspector;
+    internal EditorSceneEditing Editing => Inspector.Editing;
     internal readonly EditorDocumentViewModel Documents;
     internal readonly EditorCommands Commands=new((_,_)=>Task.CompletedTask,CancellationToken.None);
     internal readonly EditorViewModel Model;
@@ -89,7 +90,7 @@ internal sealed class ViewportInputFixture : IDisposable
         Inspector=new(Owner.Commands,Coordinator,Workspace);Documents=new(Owner.Commands);
         Model=new(Workspace,Commands,Documents,Inspector);View=new(Model,new EditorViewStyle());
         Ui=InspectorFixture.Ui(wrap?new OverlayHost(View):View);Ui.Update();
-        ((IEditorView)View).EnsureViewportController(new Factory<EditorViewportController,EditorViewportArguments>(a=>new(a,State,Workspace,Owner.Commands,Model,Coordinator,Preview)));
+        ((IEditorView)View).EnsureViewportController(new Factory<EditorViewportController,EditorViewportArguments>(a=>new(a,State,Workspace,Owner.Commands,Editing,Coordinator,Preview)));
         Controller.ObserveGeometry(Ui);Ui.Update();
     }
     internal void SyncSource()=>Workspace.SetDocument(Content,Owner.Document.Read().OpeningId);

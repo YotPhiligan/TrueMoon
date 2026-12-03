@@ -2,10 +2,8 @@ using TrueMoon.Argentis.Bindings;
 using TrueMoon.Aether.Editor.Tooling.Documents;
 using TrueMoon.Aether.Editor.Tooling.Editing;
 using TrueMoon.Aether.Editor.Tooling.Hierarchy;
-using TrueMoon.Aether.Editor.Tooling.Translation;
 using TrueMoon.Aether.Editor.UI;
 using TrueMoon.Aether.Editor.UI.Documents;
-using TrueMoon.Aether.Editor.UI.Translation;
 using TrueMoon.Aether.Runtime.Sessions;
 using TrueMoon.Aether.Scenes;
 using TrueMoon.Aether.Tooling.Editing;
@@ -24,9 +22,7 @@ public sealed class EditorViewModel : ViewModel, IDisposable, IEditorViewModel
     private readonly EditorCommands _commands;
     private readonly IEditorSimulation _simulation;
     private readonly EditorDocumentService? _documents;
-    private readonly EditorInspectorViewModel? _transform;
-    private readonly EditorHierarchyViewModel? _hierarchy;
-    private readonly EditorScenePlayback? _playback;
+    private readonly EditorSession.StatePublisher _state;
     private bool _disposed;
     private string? _selectedId;
     private string _selectedName = "", _statusText = "", _errorText = "";
@@ -36,7 +32,6 @@ public sealed class EditorViewModel : ViewModel, IDisposable, IEditorViewModel
     private GameEditorOperation _operation;
     private ulong _tick;
     private int? _processId;
-    private int _presentationOwner;
     private EditorSourceSnapshot? _source;
     private IReadOnlyList<SceneModelImportStatus> _imports = [];
     private string _modelImportDetails = "";
@@ -49,12 +44,17 @@ public sealed class EditorViewModel : ViewModel, IDisposable, IEditorViewModel
     /// <summary>Creates presentation with optional shared-admission scene playback; all injected services are borrowed.</summary>
     public EditorViewModel(EditorWorkspace workspace, EditorCommands commands, EditorDocumentViewModel? documents,
         EditorInspectorViewModel? transform, EditorHierarchyViewModel? hierarchy, EditorScenePlayback? playback)
-        : this(workspace, commands, documents?.Service, transform, hierarchy, playback,
+        : this(workspace, commands, documents?.Service, transform?.Editing, hierarchy, playback,
             new EditorSimulation(workspace, commands, documents?.Service, transform?.Editing, playback)) { }
 
     internal EditorViewModel(EditorWorkspace workspace, EditorCommands commands, EditorDocumentService? documents,
-        EditorInspectorViewModel? transform, EditorHierarchyViewModel? hierarchy, EditorScenePlayback? playback,
+        EditorSceneEditing? editing, EditorHierarchyViewModel? hierarchy, EditorScenePlayback? playback,
         IEditorSimulation simulation)
+        : this(workspace, commands, documents, simulation,
+            new(workspace, documents, hierarchy?.DocumentCommands ?? documents?.Commands, editing, playback, simulation)) { }
+
+    internal EditorViewModel(EditorWorkspace workspace, EditorCommands commands, EditorDocumentService? documents,
+        IEditorSimulation simulation, EditorSession.StatePublisher state)
     {
         ArgumentNullException.ThrowIfNull(workspace);
         ArgumentNullException.ThrowIfNull(commands);
@@ -62,11 +62,10 @@ public sealed class EditorViewModel : ViewModel, IDisposable, IEditorViewModel
         _commands = commands;
         _simulation = simulation;
         _documents = documents;
-        _transform = transform;
-        _hierarchy = hierarchy;
-        _playback = playback;
+        _state = state;
         _workspace.SelectionChanged += SelectionChanged;
         _workspace.SceneChanged += SceneChanged;
+        _state.Published += RefreshState;
         SelectionChanged();
         RefreshState();
     }
@@ -77,9 +76,6 @@ public sealed class EditorViewModel : ViewModel, IDisposable, IEditorViewModel
     public string? SelectedId => _selectedId;
     /// <summary>Shows entity properties only while there is a selected entity context.</summary>
     public bool IsInspectorVisible => _selectedId != null;
-    internal bool CanTranslateViewport => _transform?.CanTranslateViewport == true;
-    internal bool CommitViewportTranslation(TranslationTarget target, TranslationPosition position)
-        => _transform?.CommitViewportTranslation(target, position) == true;
     public string SelectedName => _selectedName;
     public string StatusText => _statusText;
     public string ErrorText => _errorText;
@@ -117,8 +113,6 @@ public sealed class EditorViewModel : ViewModel, IDisposable, IEditorViewModel
     {
         VerifyOpen();
         _workspace.Select(id);
-        _transform?.Refresh(_workspace.SelectedId);
-        _hierarchy?.Refresh();
     }
 
     /// <summary>Ends entity inspection and discards the uncommitted selection draft.</summary>
@@ -126,8 +120,6 @@ public sealed class EditorViewModel : ViewModel, IDisposable, IEditorViewModel
     {
         VerifyOpen();
         _workspace.ClearSelection();
-        _transform?.Refresh(null);
-        _hierarchy?.Refresh();
     }
 
     public void Execute(EditorCommand command)
@@ -160,32 +152,7 @@ public sealed class EditorViewModel : ViewModel, IDisposable, IEditorViewModel
     public void Refresh(Func<SessionStatus> runtime, Func<GameEditorStatus> editor, Exception? commandError = null)
     {
         VerifyOpen();
-        ArgumentNullException.ThrowIfNull(runtime); ArgumentNullException.ThrowIfNull(editor);
-        _documents?.Refresh();
-        if (_documents?.ProjectSwitchEnabled == true) _workspace.SetProject(_documents.Project);
-        if (_documents != null) _workspace.SetDocument(_documents.Document?.Content, _documents.Document?.OpeningId ?? Guid.Empty);
-        if (_workspace.Project != null || _presentationOwner != 0)
-        {
-            var thread = Environment.CurrentManagedThreadId;
-            if (Interlocked.CompareExchange(ref _presentationOwner, thread, 0) is var owner && owner != 0 && owner != thread)
-                throw new InvalidOperationException("Editor presentation must be refreshed on its owner thread.");
-        }
-        _transform?.Refresh(_workspace.SelectedId);
-        var runtimeStatus = runtime();
-        var gameStatus = editor();
-        var usesPlayback = UsesScenePlayback;
-        _workspace.Refresh(runtimeStatus, gameStatus, usesPlayback ? _playback!.Error ?? commandError : commandError,
-            usesPlayback ? _documents?.RuntimeOperation ?? GameEditorOperation.Idle : GameEditorOperation.Idle);
-        var status = _workspace.Status;
-        SetProperty(ref _source, status.Source, nameof(Source));
-        if (!ReferenceEquals(status.ModelImports, _imports))
-        {
-            _imports = status.ModelImports;
-            SetProperty(ref _modelImportDetails, status.ModelImportDetails, nameof(ModelImportDetails));
-            OnPropertyChanged(nameof(ModelImports));
-        }
-        RefreshState();
-        _hierarchy?.Refresh();
+        _state.Publish(runtime, editor, commandError);
     }
 
     /// <summary>Closes command admission and drains accepted asynchronous work.</summary>
@@ -197,7 +164,15 @@ public sealed class EditorViewModel : ViewModel, IDisposable, IEditorViewModel
 
     private void RefreshState()
     {
-        _simulation.RefreshAvailability();
+        if (_disposed) return;
+        var status = _workspace.Status;
+        SetProperty(ref _source, status.Source, nameof(Source));
+        if (!ReferenceEquals(status.ModelImports, _imports))
+        {
+            _imports = status.ModelImports;
+            SetProperty(ref _modelImportDetails, status.ModelImportDetails, nameof(ModelImportDetails));
+            OnPropertyChanged(nameof(ModelImports));
+        }
         SetProperty(ref _runtimeState, _workspace.State, nameof(RuntimeState));
         SetProperty(ref _operation, _workspace.Status.Operation, nameof(Operation));
         SetProperty(ref _tick, _workspace.Tick, nameof(Tick));
@@ -251,8 +226,6 @@ public sealed class EditorViewModel : ViewModel, IDisposable, IEditorViewModel
         OnPropertyChanged(nameof(HasSourceContext));
     }
 
-    private bool UsesScenePlayback => EditorSimulation.UsesScenePlayback(_playback, _documents);
-
     private void VerifyOpen() => ObjectDisposedException.ThrowIf(_disposed, this);
 
     /// <summary>Disconnects subscriptions; borrowed services remain owned by App.</summary>
@@ -262,6 +235,7 @@ public sealed class EditorViewModel : ViewModel, IDisposable, IEditorViewModel
         _disposed = true;
         _workspace.SelectionChanged -= SelectionChanged;
         _workspace.SceneChanged -= SceneChanged;
+        _state.Published -= RefreshState;
         ClearPropertyChangedSubscribers();
     }
 }

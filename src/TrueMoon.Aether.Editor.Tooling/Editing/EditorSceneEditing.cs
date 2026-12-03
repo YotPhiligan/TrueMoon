@@ -24,6 +24,7 @@ public sealed partial class EditorSceneEditing : Bindable, IDisposable, IEditorD
     private readonly EditorDocumentCommands _commands;
     private readonly EditorPreview _preview;
     private readonly EditorWorkspace? _workspace;
+    private EditorWorkspace? _selectionWorkspace;
     private readonly Func<bool>? _replaceWholeTransform;
     private SceneDocument? _baseline;
     private Guid _openingId;
@@ -37,7 +38,7 @@ public sealed partial class EditorSceneEditing : Bindable, IDisposable, IEditorD
     private InspectorProperty[] _active = [];
     private bool _canEditProperties, _canChangeComponents;
     private int _owner;
-    private bool _loading, _disposed, _available, _conflict;
+    private bool _loading, _disposed, _available, _conflict, _publishingDocument;
     private bool _canEdit, _canApply, _canCancel, _canUndo, _canRedo, _canPreview, _canStopPreview;
     private string _error = "", _previewText = "Preview выключен · до 64 объектов";
     private string _validationText = "";
@@ -119,6 +120,21 @@ public sealed partial class EditorSceneEditing : Bindable, IDisposable, IEditorD
         Fields = new[] { ("x", "X"), ("y", "Y"), ("z", "Z"), ("pitch", "Pitch, рад"), ("yaw", "Yaw, рад"), ("roll", "Roll, рад"), ("sx", "Scale X"), ("sy", "Scale Y"), ("sz", "Scale Z") }
             .Select(x => new TransformField(x.Item1, x.Item2, VerifyOwner)).ToArray();
         foreach (var field in Fields) field.Changed += DraftChanged;
+        if (workspace != null) FollowSelection(workspace);
+    }
+
+    internal void FollowSelection(EditorWorkspace workspace)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        if (ReferenceEquals(_selectionWorkspace, workspace)) return;
+        if (_selectionWorkspace != null) throw new InvalidOperationException("Scene editing already follows another workspace.");
+        _selectionWorkspace = workspace;
+        workspace.SelectionRevisionChanged += WorkspaceSelectionChanged;
+    }
+
+    private void WorkspaceSelectionChanged()
+    {
+        if (!_disposed && !_publishingDocument) Refresh(_selectionWorkspace!.SelectedId, publishDocument: false);
     }
     /// <summary>Gets the nine stable numeric fields for legacy Transform form consumers. Dynamic UI uses Components.</summary>
     internal IReadOnlyList<TransformField> Fields { get; }
@@ -169,10 +185,18 @@ public sealed partial class EditorSceneEditing : Bindable, IDisposable, IEditorD
     /// <summary>Copies committed state on the UI thread. Selection changes discard the previous selection's draft;
     /// external revision changes preserve a draft and require explicit cancellation.</summary>
     /// <param name="selectedId">Stable entity GUID, or null.</param>
-    public void Refresh(string? selectedId)
+    public void Refresh(string? selectedId) => Refresh(selectedId, publishDocument: true);
+
+    private void Refresh(string? selectedId, bool publishDocument)
     {
         VerifyOwner(); var state = _commands.Read(); var content = state.Document?.Content;
-        _workspace?.SetDocument(content, state.Document?.OpeningId ?? Guid.Empty);
+        if (publishDocument && _workspace != null)
+        {
+            // Publishing our own document observation also raises SelectionChanged.
+            _publishingDocument = true;
+            try { _workspace.SetDocument(content, state.Document?.OpeningId ?? Guid.Empty); }
+            finally { _publishingDocument = false; }
+        }
         var opening = state.Document?.OpeningId ?? Guid.Empty;
         var changedOpening = opening != _openingId;
         var changedSelection = selectedId != _selection || _baseline?.Id != content?.Document.Id;
@@ -659,6 +683,8 @@ public sealed partial class EditorSceneEditing : Bindable, IDisposable, IEditorD
     public void Dispose()
     {
         if (_disposed) return; _disposed = true; _numericGesture = null;
+        if (_selectionWorkspace != null) _selectionWorkspace.SelectionRevisionChanged -= WorkspaceSelectionChanged;
+        _selectionWorkspace = null;
         ClearReplacementLens();
         _committedCamera = null; _destinationCameraSchema = null;
         _materials.Release();

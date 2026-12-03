@@ -5,6 +5,7 @@ using TrueMoon.Argentis.Views;
 using TrueMoon.Aether.Editor.Tests.Documents;
 using TrueMoon.Aether.Editor.UI;
 using TrueMoon.Aether.Editor.UI.Translation;
+using TrueMoon.Aether.Tooling.Documents;
 using TrueMoon.Alloy.Runtime;
 using TrueMoon.Argentis;
 using Xunit;
@@ -98,8 +99,8 @@ public sealed class EditorViewportTranslationTests
         Assert.Equal(1, transform.Properties["y"].Value.GetNumber()); Assert.Equal(0, transform.Properties["yaw"].Value.GetNumber());
         var overrides = t.Content.Document.Entities.Single(e => e.Id == DocumentData.Parent).Changes.PropertyOverrides;
         Assert.Equal(new[] { "x", "y" }, overrides.Select(e => e.PropertyId));
-        t.Inspector.Undo(); Assert.Equal(-1.2, t.Content.Resolved.Entities[DocumentData.Parent].Components[DocumentData.Transform].Properties["x"].Value.GetNumber());
-        Assert.Equal(1, t.Content.RedoCount); t.Inspector.Redo();
+        t.Editing.Undo(); Assert.Equal(-1.2, t.Content.Resolved.Entities[DocumentData.Parent].Components[DocumentData.Transform].Properties["x"].Value.GetNumber());
+        Assert.Equal(0, t.Content.UndoCount); Assert.Equal(1, t.Content.RedoCount); t.Editing.Redo();
         Assert.Equal(position.X, t.Content.Resolved.Entities[DocumentData.Parent].Components[DocumentData.Transform].Properties["x"].Value.GetNumber());
         Assert.Same(nodes, t.View.Canvas); Assert.Equal(DocumentData.Parent.Value.ToString("D"), t.Workspace.SelectedId);
     }
@@ -141,8 +142,8 @@ public sealed class EditorViewportTranslationTests
             case "resize": t.Ui.Resize(new(900, 700)); break;
             case "dpi": t.Ui.Resize(t.Ui.Viewport with { Scale = 1.5f }); break;
             case "selection-same": t.Workspace.Select(t.Workspace.SelectedId!); break;
-            case "selection-other": t.Model.Select(DocumentData.Child.Value.ToString("D")); break;
-            case "selection-clear": t.Model.ClearSelection(); break;
+            case "selection-other": t.Workspace.Select(DocumentData.Child.Value.ToString("D")); break;
+            case "selection-clear": t.Workspace.ClearSelection(); break;
             case "opening": t.Workspace.SetDocument(t.Content, Guid.NewGuid()); break;
             case "camera": Assert.True(EditorCameraNavigation.TryDolly(camera, 1, out var moved)); Assert.True(t.State.Queue(t.Controller.ViewId, t.Preview.DesiredView!.Context, moved)); camera = moved; break;
             case "draft": t.Inspector.Fields.Single(f => f.Key == "x").Value = "-"; break;
@@ -158,6 +159,31 @@ public sealed class EditorViewportTranslationTests
         Assert.False(t.Input(InputKind.PointerUp, p.X + 30, p.Y).PointerCaptured);
         Assert.Same(original.Document, t.Content.Document);
         detached?.Dispose();
+    }
+
+    [Fact]
+    public void ReplacingDocumentDuringDrag_LeavesTheNewOpeningAndHistoryUntouched()
+    {
+        using var t = new ViewportInputFixture();
+        t.Start();
+        var old = t.Content;
+        var opening = t.Workspace.DocumentEpoch;
+        var point = Begin(t);
+        t.Input(InputKind.PointerMove, point.X + 30, point.Y);
+        Assert.NotNull(t.Controller.TranslationCandidate);
+
+        var scene = DocumentData.Scene(old.Document.Revision);
+        DocumentsUi.DocumentUiFixture.Wait(t.Owner.Document.NewAsync(scene, DocumentCloseChoice.Discard));
+        t.SyncSource();
+        var replacement = t.Content;
+        Assert.Equal(old.Document.Id, replacement.Document.Id);
+        Assert.NotEqual(opening, t.Workspace.DocumentEpoch);
+        Assert.False(t.Controller.IsTranslating);
+        Assert.Null(t.Controller.TranslationCandidate);
+
+        Assert.False(t.Input(InputKind.PointerUp, point.X + 30, point.Y).PointerCaptured);
+        Assert.Same(replacement.Document, t.Content.Document);
+        Assert.Equal(0, t.Content.UndoCount);
     }
 
     [Theory]
@@ -211,7 +237,7 @@ public sealed class EditorViewportTranslationTests
     {
         var p = Handle(t); var result = t.Input(InputKind.PointerDown, p.X, p.Y);
         Assert.True(result.PointerCaptured, $"No capture: point={p}, canvas={t.View.Canvas.Bounds}, selected={t.Workspace.SelectedId}, ready={t.View.Canvas.CanAcknowledgeDraw}, edit={t.Inspector.CanEdit}, draft={t.Inspector.HasDraft}");
-        Assert.True(t.Controller.IsTranslating, $"Not translation: point={p}, selected={t.Workspace.SelectedId}, canTranslate={t.Model.CanTranslateViewport}, gesture={t.Controller.IsGesturing}"); return p;
+        Assert.True(t.Controller.IsTranslating, $"Not translation: point={p}, selected={t.Workspace.SelectedId}, canTranslate={t.Editing.CanTranslateViewport}, gesture={t.Controller.IsGesturing}"); return p;
     }
     private static (float X, float Y) Handle(ViewportInputFixture t)
     {

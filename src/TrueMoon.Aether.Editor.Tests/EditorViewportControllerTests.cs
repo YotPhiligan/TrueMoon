@@ -3,6 +3,7 @@ using TrueMoon.Argentis.Menus;
 using TrueMoon.Argentis.Views;
 using System.Numerics;
 using TrueMoon.Aether.Editor.Tests.Documents;
+using TrueMoon.Aether.Editor.Tooling.Hierarchy;
 using TrueMoon.Aether.Editor.UI;
 using TrueMoon.Aether.Editor.UI.Documents;
 using TrueMoon.Aether.Preview;
@@ -139,12 +140,15 @@ public sealed class EditorViewportControllerTests
     public void Picking_UsesSharedSelectionAndDraftPolicyForSameDifferentAndBackground()
     {
         using var t=new ViewportInputFixture();t.Start();var left=t.Point(DocumentData.Parent);var right=t.Point(DocumentData.Child);
-        t.Model.Select(DocumentData.Child.Value.ToString("D"));var field=t.Inspector.Fields.Single(f=>f.Key=="x");field.Value="draft";
+        using var hierarchy = new EditorHierarchyViewModel(t.Workspace, t.Owner.Commands, t.Inspector.Editing);
+        hierarchy.Select(DocumentData.Child.Value.ToString("D"));var field=t.Inspector.Fields.Single(f=>f.Key=="x");field.Value="draft";
         t.Click(right.X,right.Y);Assert.Equal(DocumentData.Child.Value.ToString("D"),t.Model.SelectedId);Assert.Equal("draft",field.Value);Assert.True(t.Inspector.HasDraft);
         t.Click(left.X,left.Y);Assert.Equal(DocumentData.Parent.Value.ToString("D"),t.Model.SelectedId);Assert.False(t.Inspector.HasDraft);
+        Assert.Equal(DocumentData.Parent.Value.ToString("D"), hierarchy.SelectedId);
         Assert.Equal("-1.2",t.Inspector.Fields.Single(f=>f.Key=="x").Value);
         var b=t.View.Canvas.ImageBounds;t.Click(b.X+b.Width/2,b.Y+10);
         Assert.Null(t.Workspace.SelectedId);Assert.Null(t.Model.SelectedId);Assert.False(t.Model.IsInspectorVisible);Assert.False(t.Inspector.HasDraft);
+        Assert.Null(hierarchy.SelectedId);
         Assert.Equal(0,t.Content.UndoCount);
     }
 

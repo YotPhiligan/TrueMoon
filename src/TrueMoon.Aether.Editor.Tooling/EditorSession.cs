@@ -1,9 +1,12 @@
 using TrueMoon.Aether.Editor.Tooling.Diagnostics;
 using TrueMoon.Aether.Editor.Tooling.Documents;
+using TrueMoon.Aether.Editor.Tooling.Editing;
 using TrueMoon.Aether.Editor.UI;
 using TrueMoon.Aether.Editor.UI.Documents;
 using TrueMoon.Aether.Runtime.Frames;
 using TrueMoon.Aether.Runtime.Preview;
+using TrueMoon.Aether.Runtime.Sessions;
+using TrueMoon.Aether.Tooling.Editing;
 using TrueMoon.Aether.Tooling.Hosting;
 using TrueMoon.Aether.Tooling.Projects;
 using TrueMoon.Alloy.Runtime;
@@ -22,6 +25,7 @@ public sealed class EditorSession : IStartable, IStoppable
     private readonly EditorCommands _commands;
     private readonly EditorDocumentCommands _documents;
     private readonly EditorViewModel _model;
+    private readonly StatePublisher _state;
     private readonly RuntimeViewportBinding _viewport;
     private readonly EditorDiagnosticsViewModel? _diagnostics;
     private readonly EditorPresentationSource? _presentation;
@@ -32,12 +36,12 @@ public sealed class EditorSession : IStartable, IStoppable
 
     internal EditorSession(AetherEditorOptions options, AetherHost engine, EditorProjects projects,
         EditorWorkspace workspace, EditorCommands commands, EditorDocumentCommands documents,
-        EditorViewModel model, RuntimeViewportBinding viewport, EditorDiagnosticsViewModel? diagnostics = null,
+        EditorViewModel model, StatePublisher state, RuntimeViewportBinding viewport, EditorDiagnosticsViewModel? diagnostics = null,
         IFactory<TrueMoon.Aether.Editor.UI.IEditorViewportController,EditorViewportArguments>? controllers = null,
         EditorPresentationSource? presentation = null)
     {
         _options = options; _engine = engine; _projects = projects; _workspace = workspace;
-        _commands = commands; _documents = documents; _model = model; _viewport = viewport;
+        _commands = commands; _documents = documents; _model = model; _state = state; _viewport = viewport;
         _diagnostics = diagnostics;
         _presentation = presentation;
         _controllers = controllers;
@@ -93,7 +97,7 @@ public sealed class EditorSession : IStartable, IStoppable
             _presentation?.Present(ui);
             _viewport.Observe(ui, view);
         }
-        _model.Refresh(() => _engine.Supervisor.Status, () => _engine.Editor.Status, _commands.Error ?? _engine.Frames.TransportError);
+        _state.Publish(() => _engine.Supervisor.Status, () => _engine.Editor.Status, _commands.Error ?? _engine.Frames.TransportError);
         if (active && view.Canvas.CurrentDraw is {} draw)
         {
             var (frame, image, clip, revision) = draw;
@@ -160,5 +164,64 @@ public sealed class EditorSession : IStartable, IStoppable
         try { await _engine.Frames.PresentedAsync(frame).ConfigureAwait(false); }
         catch (Exception error)
         { await _engine.Supervisor.ReportFrameFaultAsync(frame.Presentation.Surface.Identity, "MeshPresentation", error).ConfigureAwait(false); }
+    }
+
+    /// <summary>Publishes the shared state on the UI owner. Directly constructed models use the same path.</summary>
+    internal sealed class StatePublisher
+    {
+        private readonly EditorWorkspace _workspace;
+        private readonly EditorDocumentService? _documents;
+        private readonly EditorDocumentCommands? _documentCommands;
+        private readonly EditorSceneEditing? _editing;
+        private readonly EditorScenePlayback? _playback;
+        private readonly IEditorSimulation _simulation;
+        private int _owner;
+
+        internal StatePublisher(EditorWorkspace workspace, EditorDocumentService? documents, EditorDocumentCommands? documentCommands,
+            EditorSceneEditing? editing, EditorScenePlayback? playback, IEditorSimulation simulation)
+        {
+            _workspace = workspace;
+            _documents = documents;
+            _documentCommands = documentCommands;
+            _editing = editing;
+            _playback = playback;
+            _simulation = simulation;
+            editing?.FollowSelection(workspace);
+        }
+
+        internal event Action? Published;
+
+        internal void Publish(Func<SessionStatus> runtime, Func<GameEditorStatus> editor, Exception? commandError)
+        {
+            ArgumentNullException.ThrowIfNull(runtime);
+            ArgumentNullException.ThrowIfNull(editor);
+            VerifyOwner();
+            _documents?.Refresh();
+            if (_documents?.ProjectSwitchEnabled == true) _workspace.SetProject(_documents.Project);
+            if (_documents != null)
+            {
+                var document = _documents.Document;
+                _workspace.SetDocument(document?.Content, document?.OpeningId ?? Guid.Empty);
+            }
+            VerifyOwner();
+
+            _editing?.Refresh(_workspace.SelectedId);
+            var runtimeStatus = runtime();
+            var editorStatus = editor();
+            var usesPlayback = EditorSimulation.UsesScenePlayback(_playback, _documents);
+            _workspace.Refresh(runtimeStatus, editorStatus, usesPlayback ? _playback!.Error ?? commandError : commandError,
+                usesPlayback ? _documents?.RuntimeOperation ?? GameEditorOperation.Idle : GameEditorOperation.Idle);
+            _simulation.RefreshAvailability();
+            Published?.Invoke();
+            _documentCommands?.PublishSceneEditAdmission();
+        }
+
+        private void VerifyOwner()
+        {
+            if (_workspace.Project == null && _owner == 0) return;
+            var thread = Environment.CurrentManagedThreadId;
+            if (Interlocked.CompareExchange(ref _owner, thread, 0) is var owner && owner != 0 && owner != thread)
+                throw new InvalidOperationException("Editor presentation must be refreshed on its owner thread.");
+        }
     }
 }

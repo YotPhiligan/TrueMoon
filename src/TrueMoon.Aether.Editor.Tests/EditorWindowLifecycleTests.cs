@@ -172,9 +172,9 @@ internal sealed class EditorCloseFixture : IDisposable
     internal EditorCloseFixture()
     {
         _app = EditorWindowTestGraph.Build(_files, Runtime); Engine = _app.Services.Resolve<AetherHost>()!;
-        var viewport = new RuntimeViewportBinding(false); var workspace = new EditorWorkspace(EditorScene.Demo());
+        var viewport = new RuntimeViewportBinding(false); var workspace = Data.Workspace;
         var session = new EditorSession(new AetherEditorOptions(), Engine, Data.Owner.Projects, workspace,
-            new EditorCommands((_, _) => Task.CompletedTask, default), Data.Owner.Commands, Data.Model, viewport);
+            new EditorCommands((_, _) => Task.CompletedTask, default), Data.Owner.Commands, Data.Model, Data.State, viewport);
         Hosted = new(new SilkUiWindowOptions(), new Sessions(), () => throw new Exception("No native allocation expected"));
         Adapter = new(Hosted, session, workspace, viewport, Engine);
         DocumentUiFixture.Wait(Adapter.StartAsync(default)); DocumentUiFixture.Wait(Adapter.StartAsync(default));

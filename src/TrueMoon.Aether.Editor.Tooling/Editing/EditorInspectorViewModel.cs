@@ -1,8 +1,6 @@
 using System.ComponentModel;
 using TrueMoon.Aether.Editor.Tooling.Documents;
-using TrueMoon.Aether.Editor.Tooling.Translation;
 using TrueMoon.Aether.Editor.UI.Editing;
-using TrueMoon.Aether.Editor.UI.Translation;
 using TrueMoon.Aether.Scenes;
 using TrueMoon.Aether.Tooling.Preview;
 using TrueMoon.Argentis.Bindings;
@@ -114,10 +112,6 @@ public class EditorInspectorViewModel : ViewModel, IDisposable, IEditorInspector
     public void SelectRenderSlotMaterial(InspectorRenderAssetSelection selection, Guid slot, Guid material) =>
         ActiveEditing.SelectRenderSlotMaterial(selection, slot, material);
     public void RestoreMeshMaterial(InspectorRenderAssetSelection selection) => ActiveEditing.RestoreMeshMaterial(selection);
-
-    internal bool CanTranslateViewport => !_disposed && Editing.CanTranslateViewport;
-    internal bool CommitViewportTranslation(TranslationTarget target, TranslationPosition position) =>
-        ActiveEditing.CommitViewportTranslation(target, position);
 
     bool IEditorInspectorViewModel.CanAdjustNumeric(InspectorProperty property) => CanAdjustNumeric(property);
     bool IEditorInspectorViewModel.IsNumericGestureCurrent(InspectorProperty property, long id) => IsNumericGestureCurrent(property, id);

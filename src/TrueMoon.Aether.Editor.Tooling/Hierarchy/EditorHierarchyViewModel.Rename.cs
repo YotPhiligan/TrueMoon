@@ -57,8 +57,9 @@ public sealed partial class EditorHierarchyViewModel
                 if (result.Error == SceneAuthoringError.InvalidName) SetRenameError(diagnostic);
                 Set(ref _error, diagnostic, nameof(ErrorText)); return false;
             }
-            ClearRename(); _workspace.SetDocument(_commands.Read().Document!.Content);
-            _transform.Refresh(_workspace.SelectedId); Refresh(); return true;
+            ClearRename();
+            PublishDocument();
+            return true;
         }
         catch (Exception error) { ClearRenameError(); Set(ref _error, error.Message.ReplaceLineEndings("\n"), nameof(ErrorText)); return false; }
     }

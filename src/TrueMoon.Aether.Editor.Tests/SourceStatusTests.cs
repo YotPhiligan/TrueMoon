@@ -186,7 +186,7 @@ internal sealed class SourcePresentationFixture : IDisposable
                 return Task.CompletedTask;
             }, (_, _) => { RuntimeCalls.Enqueue(EditorCommand.Start); Runtime = new(SessionState.Paused) { Identity = new(Guid.NewGuid(), 1, new('A', 64), new('B', 64), new('C', 64)) }; return Task.CompletedTask; });
         var simulation = new EditorSimulation(Workspace, Commands, Documents.Service, Transform.Editing, Playback);
-        Model = new(Workspace, Commands, Documents.Service, Transform, null, Playback, simulation); Refresh();
+        Model = new(Workspace, Commands, Documents.Service, Transform.Editing, null, Playback, simulation); Refresh();
         Status = new(Workspace, simulation, Documents.Service, Transform.Editing);
         Draft.HorizontalAlignment = LayoutAlignment.Start; Draft.VerticalAlignment = LayoutAlignment.Start; Content.Add(Draft);
     }

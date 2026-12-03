@@ -1,6 +1,8 @@
+using System.ComponentModel;
 using TrueMoon.Argentis.Bindings;
 using TrueMoon.Aether.Editor.Tooling.Documents;
 using TrueMoon.Aether.Editor.Tooling.Editing;
+using TrueMoon.Aether.Editor.UI.Editing;
 using TrueMoon.Aether.Editor.UI.Hierarchy;
 using TrueMoon.Aether.Scenes;
 using TrueMoon.Aether.Tooling.Documents;
@@ -9,13 +11,13 @@ using TrueMoon.Argentis;
 
 namespace TrueMoon.Aether.Editor.Tooling.Hierarchy;
 
-/// <summary>UI-owner hierarchy presentation; borrows document admission, selection and Transform presentation.
+/// <summary>UI-owner hierarchy presentation over shared document, selection and draft state.
 /// Parent changes use the same authoring session/history as inspector edits; no controls or theme are held.</summary>
 public sealed partial class EditorHierarchyViewModel : ViewModel, IDisposable
 {
     private readonly EditorWorkspace _workspace;
     private readonly EditorDocumentCommands _commands;
-    private readonly EditorInspectorViewModel _transform;
+    private readonly IEditorDraftCommands _draft;
     private SceneDocument? _baseline;
     private IReadOnlyList<HierarchyItem> _items;
     private string _caption, _error = "", _hint = "";
@@ -23,17 +25,26 @@ public sealed partial class EditorHierarchyViewModel : ViewModel, IDisposable
     private bool _canMove, _canMoveToRoot, _disposed;
     private int _owner;
     private long _version;
-    /// <summary>Creates App-owned presentation borrowing existing owners.</summary>
-    /// <param name="workspace">Shared scene selection.</param><param name="commands">Shared mutation/file admission.</param>
-    /// <param name="transform">Shared draft admission and committed preview synchronization.</param>
+    /// <summary>Creates standalone presentation sharing the inspector's scene editing service.</summary>
     public EditorHierarchyViewModel(EditorWorkspace workspace, EditorDocumentCommands commands, EditorInspectorViewModel transform)
+        : this(workspace, commands, (transform ?? throw new ArgumentNullException(nameof(transform))).Editing) { }
+
+    /// <summary>Creates presentation over shared selection, document commands and scene editing.</summary>
+    public EditorHierarchyViewModel(EditorWorkspace workspace, EditorDocumentCommands commands, EditorSceneEditing editing)
     {
-        ArgumentNullException.ThrowIfNull(workspace); ArgumentNullException.ThrowIfNull(commands); ArgumentNullException.ThrowIfNull(transform);
-        _workspace = workspace; _commands = commands; _transform = transform;
+        ArgumentNullException.ThrowIfNull(workspace);
+        ArgumentNullException.ThrowIfNull(commands);
+        ArgumentNullException.ThrowIfNull(editing);
+        _workspace = workspace; _commands = commands; _draft = editing;
         _items = workspace.HierarchyItems; _caption = workspace.Scene.Id; _selected = workspace.SelectedId;
         EntityCommands = CreateCommands();
-        workspace.SceneChanged += Changed; workspace.SelectionChanged += Changed;
+        editing.FollowSelection(workspace);
+        Synchronize(commands.Read());
+        workspace.SelectionChanged += Changed;
+        commands.SceneEditAdmissionChanged += Changed;
+        _draft.PropertyChanged += DraftChanged;
     }
+    internal EditorDocumentCommands DocumentCommands => _commands;
     /// <summary>Gets immutable hierarchy values, independent of UI controls.</summary>
     public IReadOnlyList<HierarchyItem> Items => _items;
     /// <summary>Gets scene caption.</summary>
@@ -53,11 +64,20 @@ public sealed partial class EditorHierarchyViewModel : ViewModel, IDisposable
     /// <summary>Gets whether a complete selectable mutation diagnostic is present.</summary>
     public bool HasError => _error.Length != 0;
     private void Changed() { if (!_disposed) Refresh(); }
+    private void DraftChanged(object? sender, PropertyChangedEventArgs change)
+    {
+        if (change.PropertyName is null or "" or nameof(IEditorDraftCommands.CanCancel)) Changed();
+    }
     /// <summary>Observes the current committed document/admission on its UI owner thread.</summary>
     public void Refresh()
     {
         VerifyOwner();
-        var state = _commands.Read(); var document = state.Document?.Content?.Document;
+        Synchronize(_commands.Read());
+    }
+
+    private void Synchronize(EditorDocumentCommandState state)
+    {
+        var document = state.Document?.Content?.Document;
         if (!ReferenceEquals(_baseline, document))
         {
             _baseline = document; _version++; OnPropertyChanged(nameof(SnapshotVersion));
@@ -67,8 +87,7 @@ public sealed partial class EditorHierarchyViewModel : ViewModel, IDisposable
         { _items = _workspace.HierarchyItems; OnPropertyChanged(nameof(Items)); }
         Set(ref _caption, _workspace.Scene.Id, nameof(Caption));
         Set(ref _selected, _workspace.SelectedId, nameof(SelectedId));
-        var canMove = document != null && state.RuntimeIdle && !state.Busy && !state.Exiting && !state.Closed &&
-            state.Document?.Operation == DocumentOperation.None && !_transform.CanCancel;
+        var canMove = state.CanEditScene && !_draft.CanCancel;
         if (IsRenaming && (!canMove || _renameId != _selected || !ReferenceEquals(_renameState, state.Document?.Content))) ClearRename();
         canMove &= !IsRenaming;
         Set(ref _canMove, canMove, nameof(CanMove));
@@ -77,17 +96,16 @@ public sealed partial class EditorHierarchyViewModel : ViewModel, IDisposable
         if (SetProperty(ref _canMoveToRoot, canMove && _items.Any(item => item.Id == _selected && item.ParentId != null), nameof(CanMoveToRoot)))
             EntityCommands["root"].Refresh();
         RefreshEntityActions(document);
-        Set(ref _hint, document == null ? "Иерархия · только просмотр" : _transform.CanCancel ? "Завершите правку свойств перед переносом" :
+        Set(ref _hint, document == null ? "Иерархия · только просмотр" : _draft.CanCancel ? "Завершите правку свойств перед переносом" :
             IsRenaming ? "Имя · Enter сохранить · Esc отменить" : canMove ? "F2 имя · Ctrl+Up/Down порядок" : "Перенос временно недоступен", nameof(Hint));
     }
-    /// <summary>Selects an existing occurrence and updates the borrowed inspector.</summary>
+    /// <summary>Selects an existing occurrence in the shared workspace.</summary>
     /// <param name="id">Existing key, or null to clear inspection.</param>
     public void Select(string? id)
     {
         VerifyOwner();
-        if (id == null) { _workspace.ClearSelection(); _transform.Refresh(null); Refresh(); return; }
-        if (!_workspace.EntityIds.Contains(id)) return;
-        _workspace.Select(id); _transform.Refresh(id); Refresh();
+        if (id == null) _workspace.ClearSelection();
+        else if (_workspace.EntityIds.Contains(id)) _workspace.Select(id);
     }
     /// <summary>Requests an atomic scene parent change, preserving local component values.</summary>
     /// <param name="id">Source occurrence.</param><param name="parentId">New parent, or null for root.</param>
@@ -120,11 +138,15 @@ public sealed partial class EditorHierarchyViewModel : ViewModel, IDisposable
                 [new(new(source), parentId == null ? null : new EntityId(Guid.Parse(parentId)), placement,
                     anchorId == null ? null : new EntityId(Guid.Parse(anchorId)))]));
             if (!result.Succeeded) { Set(ref _error, (result.Error + ": " + result.Message).ReplaceLineEndings("\n"), nameof(ErrorText)); return false; }
-            _workspace.SetDocument(_commands.Read().Document!.Content);
-            _transform.Refresh(_workspace.SelectedId); Refresh();
+            PublishDocument();
             return true;
         }
         catch (Exception error) { Set(ref _error, error.Message.ReplaceLineEndings("\n"), nameof(ErrorText)); return false; }
+    }
+    private void PublishDocument()
+    {
+        var document = _commands.Read().Document!;
+        _workspace.SetDocument(document.Content, document.OpeningId);
     }
     /// <summary>Moves the selected child to the scene root through the same guarded operation.</summary>
     public void MoveToRoot() { VerifyOwner(); if (_selected != null) Move(_selected, null); }
@@ -144,7 +166,10 @@ public sealed partial class EditorHierarchyViewModel : ViewModel, IDisposable
     public void Dispose()
     {
         if (_disposed) return; _disposed = true;
-        _workspace.SceneChanged -= Changed; _workspace.SelectionChanged -= Changed; ClearPropertyChangedSubscribers();
+        _workspace.SelectionChanged -= Changed;
+        _commands.SceneEditAdmissionChanged -= Changed;
+        _draft.PropertyChanged -= DraftChanged;
+        ClearPropertyChangedSubscribers();
         foreach (var command in EntityCommands.Values) command.Refresh();
     }
     bool IEditorHierarchyViewModel.Place(string id, string? parent, string? anchor, TrueMoon.Aether.Editor.UI.Hierarchy.EditorEntityPlacement placement)

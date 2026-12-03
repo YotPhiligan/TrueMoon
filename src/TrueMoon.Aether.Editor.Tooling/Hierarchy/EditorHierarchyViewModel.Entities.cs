@@ -145,9 +145,9 @@ public sealed partial class EditorHierarchyViewModel : IEditorHierarchyViewModel
         {
             var result = _commands.EditEntities(expected, batch);
             if (!result.Succeeded) { Set(ref _error, (result.Error + ": " + result.Message).ReplaceLineEndings("\n"), nameof(ErrorText)); return false; }
-            _workspace.SetDocument(_commands.Read().Document!.Content);
+            PublishDocument();
             if (selection == null) _workspace.ClearSelection(); else _workspace.Select(selection);
-            _transform.Refresh(_workspace.SelectedId); Refresh(); return true;
+            return true;
         }
         catch (Exception error) { Set(ref _error, error.Message.ReplaceLineEndings("\n"), nameof(ErrorText)); return false; }
     }

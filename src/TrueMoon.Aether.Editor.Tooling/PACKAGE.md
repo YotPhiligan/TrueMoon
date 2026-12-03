@@ -40,6 +40,24 @@ For standalone composition, create one `EditorSceneEditing` and pass it to the
 status bar and to `new EditorInspectorViewModel(editing)`. The caller owns the
 service. The existing inspector constructors still create a standalone owner.
 
+From `1.2612.3.7-alpha`, `UseAetherEditorHierarchy` takes `EditorWorkspace`,
+`EditorDocumentCommands` and `EditorSceneEditing`. Tree and viewport selection
+update the workspace, which notifies the hierarchy and scene editing service.
+For standalone composition, pass the same editing service to
+`EditorHierarchyViewModel(workspace, commands, editing)` and the inspector.
+The older hierarchy constructor also accepts an inspector model and borrows
+its editing service.
+
+From `1.2612.3.10-alpha`, `EditorSession.Present` publishes project, document
+and runtime state on the UI owner. The root model projects the published state,
+and the hierarchy observes selection, draft and document admission changes.
+Direct callers of `EditorViewModel.Refresh` use the same publication path.
+
+From `1.2612.3.12-alpha`, `EditorViewportController` takes the shared
+`EditorSceneEditing` service as its fifth constructor argument. The App factory
+passes the same editing service used by the inspector. Direct camera and picking
+consumers can pass `null` for this argument.
+
 From `1.2612.3.4-alpha`, `UseAetherEditorStatusBar` takes its workspace state
 from the shared `EditorWorkspace` and routes runtime cancellation through
 `IEditorSimulation`. Applications using `UseAetherEditor` receive both services

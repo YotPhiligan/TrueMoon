@@ -44,6 +44,9 @@ public sealed class EditorDocumentCommands : IDisposable, IAsyncDisposable
     private Exception? _cancellationError;
     private bool _busy, _exiting;
     private volatile bool _closed;
+    private bool? _presentedSceneEditAdmission;
+
+    internal event Action? SceneEditAdmissionChanged;
 
     /// <summary>Creates an initially idle coordinator borrowing project and runtime boundaries.</summary>
     /// <param name="projects">App-owned active project service.</param>
@@ -89,6 +92,15 @@ public sealed class EditorDocumentCommands : IDisposable, IAsyncDisposable
                 { AttemptId = _attemptId, Project = project, ProjectReady = BindingReady, ProjectSwitchEnabled = _selectProject != null, RuntimeOperation = _runtimeOperation,
                     ModelCatalog = _modelCatalog is { } catalog && ReferenceEquals(catalog.Project, project) ? catalog.Items : null };
         }
+    }
+
+    /// <summary>Notifies UI observers on the presentation owner when structural edits become available or blocked.</summary>
+    internal void PublishSceneEditAdmission()
+    {
+        var available = Read().CanEditScene;
+        if (_presentedSceneEditAdmission == available) return;
+        _presentedSceneEditAdmission = available;
+        SceneEditAdmissionChanged?.Invoke();
     }
 
     /// <summary>Checks the same admission rules used by Execute.</summary>

@@ -2,6 +2,7 @@ using TrueMoon.Argentis.Input;
 using TrueMoon.Argentis.Menus;
 using TrueMoon.Argentis.Views;
 using TrueMoon.Aether.Editor.Tooling.Documents;
+using TrueMoon.Aether.Editor.Tooling.Editing;
 using TrueMoon.Aether.Editor.UI;
 using TrueMoon.Aether.Preview;
 using TrueMoon.Aether.Rendering;
@@ -21,7 +22,7 @@ public sealed partial class EditorViewportController : TrueMoon.Aether.Editor.UI
     private readonly EditorViewportState _state;
     private readonly EditorWorkspace _workspace;
     private readonly EditorDocumentCommands _documents;
-    private readonly EditorViewModel _model;
+    private readonly EditorSceneEditing? _editing;
     private readonly EditorPreview _coordinator;
     private readonly ScenePreview _preview;
     private IUiViewportGeometry? _geometry;
@@ -38,18 +39,21 @@ public sealed partial class EditorViewportController : TrueMoon.Aether.Editor.UI
     /// <summary>Creates a caller-owned controller through the registered factory, on the UI owner.</summary>
     /// <param name="arguments">Caller-owned view.</param><param name="state">Borrowed App-owned camera/binding state.</param>
     /// <param name="workspace">Borrowed selection/content owner.</param><param name="documents">Borrowed document admission.</param>
-    /// <param name="model">Borrowed common selection actions.</param><param name="coordinator">Borrowed preview drain owner.</param>
+    /// <param name="editing">Borrowed scene editing service, or null for camera and picking only.</param>
+    /// <param name="coordinator">Borrowed preview drain owner.</param>
     /// <param name="preview">Borrowed camera transport and actual receipts.</param>
     public EditorViewportController(EditorViewportArguments arguments, EditorViewportState state, EditorWorkspace workspace,
-        EditorDocumentCommands documents, EditorViewModel model, EditorPreview coordinator, ScenePreview preview)
+        EditorDocumentCommands documents, EditorSceneEditing? editing, EditorPreview coordinator, ScenePreview preview)
     {
         ArgumentNullException.ThrowIfNull(arguments); ArgumentNullException.ThrowIfNull(arguments.View);
         ArgumentNullException.ThrowIfNull(state);ArgumentNullException.ThrowIfNull(workspace);
-        ArgumentNullException.ThrowIfNull(documents);ArgumentNullException.ThrowIfNull(model);
+        ArgumentNullException.ThrowIfNull(documents);
         ArgumentNullException.ThrowIfNull(coordinator);ArgumentNullException.ThrowIfNull(preview);
         _element = arguments.View as Element ?? throw new ArgumentException("Expected an Argentis View.", nameof(arguments));
-        _view=arguments.View;_state=state;_workspace=workspace;_documents=documents;_model=model;_coordinator=coordinator;_preview=preview;
-        _element.VerifyAccess(); _view.Canvas.AttachController(this);
+        _view=arguments.View;_state=state;_workspace=workspace;_documents=documents;_editing=editing;_coordinator=coordinator;_preview=preview;
+        _element.VerifyAccess();
+        editing?.FollowSelection(workspace);
+        _view.Canvas.AttachController(this);
         _view.Canvas.AttachmentChanged+=Attachment;
         Attachment();
     }
@@ -250,8 +254,8 @@ public sealed partial class EditorViewportController : TrueMoon.Aether.Editor.UI
         End(false); // Release capture before any selection callbacks, then repeat admission.
         if(!valid||_geometry?.Viewport!=viewport||_workspace.SelectionRevision!=selection||Ready() is not {} current||
             current.State!=receipt.State||current.LayoutRevision!=receipt.LayoutRevision||!_preview.IsCurrent(receipt))return;
-        if(result.Kind==PreviewPickKind.Hit&&result.Entity is {} id&&_workspace.EntityIds.Contains(id.Value.ToString("D")))_model.Select(id.Value.ToString("D"));
-        else if(result.Kind==PreviewPickKind.Miss)_model.ClearSelection();
+        if(result.Kind==PreviewPickKind.Hit&&result.Entity is {} id&&_workspace.EntityIds.Contains(id.Value.ToString("D")))_workspace.Select(id.Value.ToString("D"));
+        else if(result.Kind==PreviewPickKind.Miss)_workspace.ClearSelection();
     }
     public void CancelInput()=>End(true);
     private void End(bool rollback)

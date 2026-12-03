@@ -187,7 +187,7 @@ public sealed class EditorSceneScenarioTests(ITestOutputHelper output)
         using var hierarchy = new EditorHierarchyViewModel(workspace, owner.Commands, inspector);
         var commands = new EditorCommands((_, _) => Task.CompletedTask, CancellationToken.None);
         var simulation = new EditorSimulation(workspace, commands, documents.Service, inspector.Editing, null);
-        using var model = new EditorViewModel(workspace, commands, documents.Service, inspector, hierarchy, null, simulation);
+        using var model = new EditorViewModel(workspace, commands, documents.Service, inspector.Editing, hierarchy, null, simulation);
         var views = new Factory<EditorView>(() => new(model, new EditorViewStyle(),
             new Factory<EditorDocumentView>(() => new(documents, new EditorDocumentViewStyle(), compactHeader: true)),
             null, true, null, true,
@@ -203,7 +203,8 @@ public sealed class EditorSceneScenarioTests(ITestOutputHelper output)
         title.SetHeader(header);
         view.Header = header;
         using var app = InspectorFixture.HierarchyApp(() => new EditorHierarchyView(hierarchy, new EditorHierarchyViewStyle()));
-        var clock = capture ? new HeaderClock() : null;
+        // Keep semantic input on the same layout between capturing the target and dispatching the event.
+        var clock = new HeaderClock();
         using var ui = InspectorFixture.HostedUi(app, frame, width: scenario.Width, height: scenario.Height, clock: clock);
         Refresh();
 
@@ -281,7 +282,7 @@ public sealed class EditorSceneScenarioTests(ITestOutputHelper output)
                 }
             }
 
-            if (clock != null && view.InspectorIsland.NeedsFrame)
+            if (view.InspectorIsland.NeedsFrame)
             {
                 clock.Advance(200);
                 ui.Update();

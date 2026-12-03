@@ -1255,7 +1255,7 @@ internal sealed class HeaderFixture : IDisposable
         Commands = new((command, _) => { RuntimeCalls.Enqueue(command); return Task.CompletedTask; }, CancellationToken.None);
         Workspace = new(EditorScene.Demo(), hasProject);
         Simulation = new EditorSimulation(Workspace, Commands, Documents.Service, Transform.Editing, null);
-        Model = new(Workspace, Commands, Documents.Service, Transform, null, null, Simulation);
+        Model = new(Workspace, Commands, Documents.Service, Transform.Editing, null, null, Simulation);
         if (openDocument)
         {
             Model.Refresh(new(SessionState.Stopped), EditorWorkspaceTests.Status(GameEditorOperation.Idle, false));

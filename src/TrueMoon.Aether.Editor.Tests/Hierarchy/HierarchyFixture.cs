@@ -33,14 +33,16 @@ internal sealed class HierarchyFixture : IDisposable
         else DocumentUiFixture.Wait(Owner.Document.NewAsync(scene ?? DocumentData.Scene()));
         Preview = new((snapshot, _) => { Shown.Add(snapshot); return Task.FromResult(EditingFixture.Receipt(snapshot)); }, () => Task.CompletedTask);
         Transform = new(Owner.Commands, Preview);
-        Workspace.SetDocument(Owner.Document.Read().Content);
+        var opened = Owner.Document.Read();
+        Workspace.SetDocument(opened.Content, opened.OpeningId);
         if (Workspace.EntityIds.Contains(Child)) Workspace.Select(Child); else Workspace.ClearSelection();
         Transform.Refresh(Workspace.SelectedId);
         Model = new(Workspace, Owner.Commands, Transform); Model.Refresh();
     }
     public void Synchronize()
     {
-        Workspace.SetDocument(Owner.Document.Read().Content);
+        var opened = Owner.Document.Read();
+        Workspace.SetDocument(opened.Content, opened.OpeningId);
         Transform.Refresh(Workspace.SelectedId); Model.Refresh();
     }
     public void Dispose() { Model.Dispose(); Transform.Dispose(); Preview.Dispose(); Owner.Dispose(); }
