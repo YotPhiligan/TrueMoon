@@ -14,7 +14,27 @@ public sealed class TransformField : InspectorProperty
     internal TransformField(string key, string label, Action changed)
         : base(default, new(key, PropertyValueKind.Number, PropertyValue.From(key is "sx" or "sy" or "sz" ? 1d : 0d)), label, changed) => _verifyOwner = changed;
 
+    /// <summary>Creates a numeric Transform field with a clean draft on the current UI owner thread.</summary>
+    /// <param name="component">Transform occurrence displayed by the inspector.</param>
+    /// <param name="key">Stable field key, such as x, yaw, or sx.</param>
+    /// <param name="label">Display label.</param>
+    /// <param name="value">Effective numeric value in canonical units, including radians for rotation.</param>
+    /// <param name="isEditable">Whether the inspector may edit the field.</param>
+    /// <param name="sourceText">Display text for the provenance of the effective value.</param>
+    /// <param name="isLocal">Whether the effective value is an explicit local override.</param>
+    public TransformField(ComponentId component, string key, string label, double value,
+        bool isEditable = true, string sourceText = "", bool isLocal = false)
+        : this(key, label ?? throw new ArgumentNullException(nameof(label)), CaptureOwnerThread())
+    {
+        if (!AcceptsNumber(value))
+            throw new ArgumentOutOfRangeException(nameof(value), "Transform requires a finite Float value and positive scale.");
+        ComponentId = component;
+        Initialize(PropertyValue.From(value), isEditable, sourceText, isLocal);
+    }
+
     internal bool IsAngle => Key is "pitch" or "yaw" or "roll";
+    internal bool IsScale => Key is "sx" or "sy" or "sz";
+    internal bool AcceptsNumber(double value) => float.IsFinite((float)value) && (!IsScale || (float)value > 0);
     internal bool HasValidAngle => !IsNull && TryNumber(Value, out var radians) && float.IsFinite((float)radians);
     /// <summary>The label in the inspector's selected display units. Value and schema remain canonical.</summary>
     public string DisplayLabel => IsAngle && _degrees ? Label.Replace("рад", "°", StringComparison.Ordinal) : Label;

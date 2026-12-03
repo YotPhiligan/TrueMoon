@@ -1,3 +1,14 @@
+<a id="editor-inspector-public-fields-2026-12-03"></a>
+## 03.12.2026 UTC — Создание полей инспектора из внешней модели
+
+Публичные конструкторы `InspectorProperty` и `TransformField` принимают идентификатор компонента и исходное значение на UI-потоке. Поля начинают работу с чистым черновиком. Внешняя модель задаёт доступность редактирования и описание источника значения. Для Transform исходные значения используют канонические единицы, углы задаются в радианах.
+
+На `1.2612.3.33-alpha` отдельная сборка `EditorUiConsumer` в профиле `--inspector-contract` создала свой компонент и поля встроенного Transform. Реальный Raster-инспектор отобразил исходные значения. Маршрутизируемый ввод обновил текстовый и числовой черновики внешней модели. В Release/net11.0 прошли 347 тестов с фильтром `FullyQualifiedName~Inspector|FullyQualifiedName~TransformView|FullyQualifiedName~EditorTransform`. Отчёт сохранён в `TestResults/EditorInspectorPublicFields-20261203/editor-inspector.trx`.
+
+На свежих пакетах `1.2612.3.33-alpha` тот же профиль прошёл из опубликованного Release-потребителя в отдельном каталоге. В локальный feed собрали 16 пакетов TrueMoon. Потребитель восстановил 44 пакета, в том числе 15 пакетов TrueMoon этой версии, и 0 ссылок на проекты. SHA-256 `TrueMoon.Aether.Editor.UI.dll` в опубликованном приложении совпал с DLL внутри нового пакета. Ввод в оба поля подтвердил маркер `INSPECTOR_CONTRACT_VERIFIED`. Отчёт и граф восстановления сохранены в `TestResults/EditorInspectorNuGet-20261203/`.
+
+Перед публикацией в изолированной копии коммита на `1.2612.3.34-alpha` прошли 344 Release-теста инспектора и Transform. Из этой же копии собрали свежие пакеты и повторили `--inspector-contract` с 0 ссылок на проекты. Пакетный запуск вернул `INSPECTOR_CONTRACT_VERIFIED`, SHA-256 DLL Editor.UI совпал с пакетом. Итоговые отчёты сохранены в `TestResults/EditorInspectorDelivery-20261203/verified/`.
+
 <a id="editor-header-public-contract-2026-12-03"></a>
 ## 03.12.2026 UTC — Публичный контракт модели заголовка
 

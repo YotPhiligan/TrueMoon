@@ -13,6 +13,42 @@ public class InspectorProperty : Bindable
     private bool _null, _originalNull, _reset, _local, _enabled;
     internal InspectorProperty(ComponentId component, ComponentPropertySchema schema, string label, Action verifyOwner)
     { ComponentId = component; Schema = schema; Label = label; _verifyOwner = verifyOwner; }
+
+    /// <summary>Creates a field with an effective value and a clean draft on the current UI owner thread.</summary>
+    /// <param name="component">Occurrence displayed by the inspector.</param>
+    /// <param name="schema">Scalar type and nullability of the field.</param>
+    /// <param name="label">Display label.</param>
+    /// <param name="value">Effective value that the draft starts from.</param>
+    /// <param name="isEditable">Whether the inspector may edit the field.</param>
+    /// <param name="sourceText">Display text for the provenance of the effective value.</param>
+    /// <param name="isLocal">Whether the effective value is an explicit local override.</param>
+    public InspectorProperty(ComponentId component, ComponentPropertySchema schema, string label, PropertyValue value,
+        bool isEditable = true, string sourceText = "", bool isLocal = false)
+        : this(component, schema ?? throw new ArgumentNullException(nameof(schema)),
+            label ?? throw new ArgumentNullException(nameof(label)), CaptureOwnerThread())
+    {
+        Initialize(value, isEditable, sourceText, isLocal);
+    }
+
+    private protected static Action CaptureOwnerThread()
+    {
+        var thread = Environment.CurrentManagedThreadId;
+        return () =>
+        {
+            if (Environment.CurrentManagedThreadId != thread)
+                throw new InvalidOperationException("The inspector field requires its UI owner thread.");
+        };
+    }
+
+    private protected void Initialize(PropertyValue value, bool isEditable, string sourceText, bool isLocal)
+    {
+        ArgumentNullException.ThrowIfNull(sourceText);
+        if (value.Kind != Kind && !(IsNullable && value.Kind == PropertyValueKind.Null))
+            throw new ArgumentException("The effective value does not satisfy the property schema.", nameof(value));
+        SetBaseline(value, sourceText, isLocal);
+        _enabled = isEditable;
+    }
+
     /// <summary>Gets the component occurrence addressed by this field.</summary>
     public ComponentId ComponentId { get; internal set; }
     /// <summary>Gets the exact property contract.</summary>
@@ -87,10 +123,7 @@ public class InspectorProperty : Bindable
         var oldValue = Value; var oldBoolean = BooleanValue; var oldNull = IsNull;
         var oldDraft = HasDraft; var oldReset = IsReset; var oldSource = SourceText;
         var oldWrite = CanWrite; var oldChangeNull = CanChangeNull; var oldCanReset = CanReset;
-        _value = _original = DisplayNumberInDegrees
-            ? TransformField.ToDegrees(value.GetNumber()).ToString("G15", CultureInfo.InvariantCulture)
-            : Format(value).ReplaceLineEndings("\n");
-        _null = _originalNull = value.Kind == PropertyValueKind.Null; _reset = false; _source = source; _local = local;
+        SetBaseline(value, source, local);
         // Reusing fields across selection/history must not enqueue reads for unchanged presentation values.
         if (oldValue != Value) OnPropertyChanged(nameof(Value));
         if (oldBoolean != BooleanValue) OnPropertyChanged(nameof(BooleanValue));
@@ -102,6 +135,13 @@ public class InspectorProperty : Bindable
         if (oldChangeNull != CanChangeNull) OnPropertyChanged(nameof(CanChangeNull));
         if (oldCanReset != CanReset) OnPropertyChanged(nameof(CanReset));
         SetError("");
+    }
+    private void SetBaseline(PropertyValue value, string source, bool local)
+    {
+        _value = _original = DisplayNumberInDegrees
+            ? TransformField.ToDegrees(value.GetNumber()).ToString("G15", CultureInfo.InvariantCulture)
+            : Format(value).ReplaceLineEndings("\n");
+        _null = _originalNull = value.Kind == PropertyValueKind.Null; _reset = false; _source = source; _local = local;
     }
     internal void Reset()
     { _verifyOwner(); if (!CanReset) return; _reset = true; OnPropertyChanged(nameof(IsReset)); DraftChanged(); }
@@ -130,8 +170,8 @@ public class InspectorProperty : Bindable
                 if (double.TryParse(Value, NumberStyles.Float, CultureInfo.InvariantCulture, out var number) && double.IsFinite(number))
                 {
                     value = PropertyValue.From(DisplayNumberInDegrees ? TransformField.ToRadians(number) : number);
-                    if (this is TransformField && (!float.IsFinite((float)number) || Key is "sx" or "sy" or "sz" && (float)number <= 0))
-                        error = Key is "sx" or "sy" or "sz" ? "Масштаб должен быть > 0" : "Введите конечное число с точкой";
+                    if (this is TransformField transform && !transform.AcceptsNumber(number))
+                        error = transform.IsScale ? "Масштаб должен быть > 0" : "Введите конечное число с точкой";
                 }
                 else error = "Введите конечное число с точкой"; break;
             case PropertyValueKind.String:

@@ -1,5 +1,7 @@
 # Aether / Editor: состояние и точка продолжения
 
+03.12.2026 UTC — внешняя модель инспектора может создавать `InspectorProperty` и `TransformField` с исходными значениями. На `1.2612.3.34-alpha` `EditorUiConsumer --inspector-contract` проверил ввод в оба поля из свежих NuGet-пакетов при 0 ссылок на проекты. В изолированной копии коммита прошли 344 Release-теста инспектора и Transform. [Результаты](HISTORY.md#editor-inspector-public-fields-2026-12-03).
+
 03.12.2026 UTC — `EditorUiConsumer --header-contract` прошёл в Release на свежих NuGet-пакетах `1.2612.3.29-alpha` из изолированной копии коммита. Отдельная сборка реализовала и подменила модель заголовка в Raster-сессии. Граф восстановления содержит 0 ссылок на проекты, DLL Editor.UI совпадает с пакетом. В этой же копии прошли 85 тестов заголовка. [Результаты](HISTORY.md#editor-header-public-contract-2026-12-03).
 
 03.12.2026 UTC — `IEditorHeaderViewModel` доступен для внешней реализации. `EditorUiAction` принимает `IUiCommand`. На `1.2612.3.27-alpha` отдельный потребитель проверил подмену модели, прошли 85 Release-тестов заголовка. [Результаты](HISTORY.md#editor-header-public-contract-2026-12-03).

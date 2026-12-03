@@ -9,6 +9,12 @@ Applications can implement `IEditorHeaderViewModel` and pass their own model to
 `IUiCommand`. The model also provides the apply command and handles cancellation
 and document shortcuts.
 
+An application implementing `IEditorInspectorViewModel` can construct
+`InspectorProperty` and `TransformField` with initial effective values on the
+UI owner thread. The constructors initialize a clean draft and accept field
+editability and value provenance. Transform values use canonical units,
+including radians for rotation.
+
 On `1.2612.2.20-alpha`, `EditorHierarchyView` declares its commands with
 `WithContextMenu` on the tree. Rebuild consumers that used the hierarchy as
 an `IUiFrameParticipant`. The toolbar button and tree gestures open the same

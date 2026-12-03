@@ -83,7 +83,7 @@ try{
         [void][IO.Directory]::CreateDirectory("$fresh/$($spec.Name)");$refs=($spec.References|ForEach-Object {'<PackageReference Include="'+$_+'" Version="'+$version+'"/>'}) -join '';$output=if($spec.Exe){'<OutputType>Exe</OutputType>'}else{''}
         [IO.File]::WriteAllText("$fresh/$($spec.Name)/Consumer.csproj",'<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup>'+$output+'<AssemblyName>'+$spec.Assembly+'</AssemblyName><RootNamespace>'+$spec.Namespace+'</RootNamespace></PropertyGroup><ItemGroup>'+$refs+'</ItemGroup></Project>')
         if($spec.Name -eq 'probe'){
-            foreach($file in @('Program.cs','HeaderContractProbe.cs')){
+            foreach($file in @('Program.cs','HeaderContractProbe.cs','InspectorContractProbe.cs')){
                 Copy-Item -LiteralPath "$PSScriptRoot/$file" -Destination "$fresh/probe/$file"
             }
         }

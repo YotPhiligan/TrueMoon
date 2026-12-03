@@ -10,6 +10,11 @@ from `src`. The probe uses a CPU raster session and prints
 `HEADER_CONTRACT_VERIFIED` after swapping two models implemented in the consumer
 assembly and checking button metadata, command availability, and keyboard input.
 
+Run the inspector contract probe with
+`dotnet run --project ManualTests/EditorUiConsumer -c Release -- --inspector-contract`
+from `src`. It creates component and Transform fields in the consumer model,
+then verifies routed text and numeric edits in a live Raster inspector session.
+
 Run `Verify.ps1 -ValidationDirectory <existing-layer-directory> -EvidenceDirectory <fresh-directory>`
 with PowerShell7 on Windows x64. BuildProfile.ps1 supplies SDK/TFM/language/features
 and independent CPM isolation. The runner builds/publishes a mesh game and separate
