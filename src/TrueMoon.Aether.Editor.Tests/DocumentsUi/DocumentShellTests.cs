@@ -1,5 +1,5 @@
 using TrueMoon.Argentis.Styling;
-using TrueMoon.Argentis.Layout;
+using TrueMoon.Argentis.Editors;
 using System.Collections.Concurrent;
 using TrueMoon.Aether.Editor.Tests.Documents;
 using TrueMoon.Aether.Editor.Tooling;
@@ -76,15 +76,17 @@ public sealed class DocumentShellTests
         Assert.Same(path, view.Documents!.PathInput); Assert.Same(canvas, view.Canvas); Assert.True(canvas.Bounds.Height > 0);
         model.Select(DocumentData.Child.Value.ToString("D")); ui.Update(); var entityButton = view.Entities[model.SelectedId!];
         Assert.Equal(ControlTone.Accent, entityButton.Tone);
-        var panel = Assert.IsType<ContentControl>(view.PropertiesPanel);
-        var slot = Assert.IsType<ConditionalContent<EditorView.PropertySetToken?>>(panel.Child);
-        var inspector = slot.Child;
+        var input = new SemanticUiInput(ui);
+        const string xTarget = "editor.properties.value.0.x";
+        var field = Assert.IsType<TextBox>(input.Control(xTarget));
+        Assert.Equal("4", field.Value);
         owner.Run(DocumentCommand.Save); model.Refresh(new(SessionState.Stopped), EditorWorkspaceTests.Status(GameEditorOperation.Idle, false)); ui.Update();
-        Assert.Same(entityButton, view.Entities[model.SelectedId!]); Assert.Same(inspector, slot.Child); Assert.Same(nested, view.Documents);
+        Assert.Same(entityButton, view.Entities[model.SelectedId!]); Assert.Same(field, input.Control(xTarget)); Assert.Same(nested, view.Documents);
         Assert.True(owner.Document.Apply(DocumentData.Edit(7, 81)).Succeeded);
         model.Refresh(new(SessionState.Stopped), EditorWorkspaceTests.Status(GameEditorOperation.Idle, false)); ui.Update();
         Assert.Equal(DocumentData.Child.Value.ToString("D"), model.SelectedId); Assert.Same(entityButton, view.Entities[model.SelectedId!]);
-        Assert.Contains(model.Properties, x => x.Key == "x" && x.Value == "81"); Assert.True(inspector!.IsDisposed); Assert.False(path.IsDisposed);
+        Assert.Contains(model.Properties, x => x.Key == "x" && x.Value == "81");
+        Assert.Same(field, input.Control(xTarget)); Assert.Equal("81", field.Value); Assert.False(path.IsDisposed);
         var notifications = 0; model.PropertyChanged += (_, _) => notifications++; model.Dispose(); workspace.SetDocument(null); Assert.Equal(0, notifications);
         Assert.False(owner.Commands.Read().Closed); Assert.False(documents.Document!.IsClosed);
     }

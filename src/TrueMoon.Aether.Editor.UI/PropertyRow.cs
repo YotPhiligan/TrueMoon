@@ -10,14 +10,16 @@ namespace TrueMoon.Aether.Editor.UI;
 public sealed class PropertyRow : ElementList
 {
     private readonly Grid _layout = new();
+    internal TextBox ValueEditor { get; }
 
     public PropertyRow(string name, string value)
     {
+        ValueEditor = new TextBox { Value = value, IsReadOnly = true, MinWidth = 0, AccessibleName = name };
         _layout.AddRow(GridLength.Star());
         _layout.AddColumn(GridLength.Star(45), maximum: 116);
         _layout.AddColumn(GridLength.Star(55));
         _layout.Cell(0, 0, new Text(name).WithRole(EditorView.PropertyNameRole))
-            .Cell(0, 1, new TextBox { Value = value, IsReadOnly = true, MinWidth = 0, AccessibleName = name });
+            .Cell(0, 1, ValueEditor);
         Add(_layout);
     }
 

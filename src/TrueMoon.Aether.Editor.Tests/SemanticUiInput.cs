@@ -15,6 +15,12 @@ internal sealed class SemanticUiInput(IUiSession ui)
 
     internal bool IsFocused(string id) => Find(id).Node?.IsFocused == true;
 
+    internal Element Control(string id)
+    {
+        Drain();
+        return Assert.Single(DocumentUiFixture.Tree(ui.Root), candidate => candidate.SemanticId == id);
+    }
+
     internal void MoveTo(string id)
     {
         var (x, y) = VisibleCenter(id);
@@ -23,8 +29,7 @@ internal sealed class SemanticUiInput(IUiSession ui)
 
     internal void Click(string id)
     {
-        Drain();
-        var element = Assert.Single(DocumentUiFixture.Tree(ui.Root), candidate => candidate.SemanticId == id);
+        var element = Control(id);
         for (var parent = element.Parent; parent != null; parent = parent.Parent)
         {
             if (parent is not ScrollViewer scroll) continue;

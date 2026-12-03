@@ -24,7 +24,7 @@ internal sealed class CollectionBinding<TItem, TKey> : IItemsBinding where TItem
     private Element[] _desired = [];
     private TItem[] _snapshot = [];
     private TKey[] _snapshotKeys = [];
-    private ItemsBindingConnection? _connection;
+    private volatile ItemsBindingConnection? _connection;
     private bool _disposed;
 
     // The live subtree of one key plus the source instance its row currently observes.

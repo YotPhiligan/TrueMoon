@@ -5,10 +5,13 @@ using TrueMoon.Argentis.Input;
 using TrueMoon.Argentis.Painting;
 using TrueMoon.Argentis.Styling;
 using System.Collections.Concurrent;
+using TrueMoon.Aether.Editor.Tests.Documents;
 using TrueMoon.Aether.Editor.Tooling;
 using TrueMoon.Aether.Editor.UI;
 using TrueMoon.Aether.Runtime.Sessions;
+using TrueMoon.Aether.Scenes;
 using TrueMoon.Aether.Tooling.Editing;
+using TrueMoon.Aether.Tooling.Scenes.Authoring;
 using TrueMoon.Alloy.Runtime;
 using TrueMoon.Argentis;
 using Xunit;
@@ -83,8 +86,123 @@ public sealed class EditorScreenTests
         ui.Focus(field); ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.A, Control: true)); var selected = field.SelectionLength;
         ui.HandleInput(new(InputKind.Text, Text: "99")); Assert.Equal("1.5", field.Value);
         ui.SetTheme(Theme.Light); ui.Update(); Assert.True(field.IsFocused); Assert.Equal(selected, field.SelectionLength); Assert.Equal("green-cube", workspace.SelectedId); Assert.Equal(Theme.Light.ReadOnly, field.Background);
-        workspace.Select("switch"); ui.Update(); Assert.True(field.IsDisposed); Assert.Equal("0", Descendants(view).OfType<TextBox>().Single(x => x.AccessibleName == "X").Value);
+        workspace.Select("switch"); ui.Update();
+        Assert.Same(field, Descendants(view).OfType<TextBox>().Single(x => x.AccessibleName == "X"));
+        Assert.Equal("0", field.Value);
+        Assert.True(field.IsFocused);
     }
+    [Fact]
+    public void FallbackExplorer_RetainsRowAndFocusAcrossReorderAndModelReplacement()
+    {
+        var source = DocumentData.Scene();
+        using var authoring = DocumentData.Factory().Create(source);
+        var workspace = new EditorWorkspace(EditorScene.Demo());
+        workspace.SetDocument(authoring.Read());
+        using var model = Model(workspace);
+        var view = new EditorView(model, new EditorViewStyle());
+        using var ui = Create(view);
+        var input = new SemanticUiInput(ui);
+        var parentId = DocumentData.Parent.Value.ToString("D");
+        var childId = DocumentData.Child.Value.ToString("D");
+        var parentTarget = "editor.scene.entity." + parentId;
+        var childTarget = "editor.scene.entity." + childId;
+        var row = Assert.IsType<Button>(input.Control(childTarget));
+        ui.Focus(row);
+        Assert.True(input.IsFocused(childTarget));
+        Assert.Equal(source.Id.Value.ToString("D"), view.SceneTitle.Value);
+        Assert.True(input.Control(parentTarget).Bounds.Y < row.Bounds.Y);
+
+        Assert.True(authoring.EditHierarchy(new(DocumentData.Operation(source.Revision),
+            placements: [new(DocumentData.Child, null, EntityPlacement.Before, DocumentData.Parent)])).Succeeded);
+        workspace.SetDocument(authoring.Read());
+        Assert.Same(row, input.Control(childTarget));
+        Assert.True(row.Bounds.Y < input.Control(parentTarget).Bounds.Y);
+        Assert.True(input.IsFocused(childTarget));
+
+        var replacement = new SceneDocument(new(DocumentData.Id(101)), source.Revision,
+            source.Entities, source.Definitions, source.Schemas);
+        using var replacementAuthoring = DocumentData.Factory().Create(replacement);
+        var replacementWorkspace = new EditorWorkspace(EditorScene.Demo());
+        replacementWorkspace.SetDocument(replacementAuthoring.Read());
+        using var replacementModel = Model(replacementWorkspace);
+        view.DataContext = replacementModel;
+        Assert.Same(row, input.Control(childTarget));
+        Assert.True(input.Control(parentTarget).Bounds.Y < row.Bounds.Y);
+        Assert.True(input.IsFocused(childTarget));
+        Assert.Equal(replacement.Id.Value.ToString("D"), view.SceneTitle.Value);
+        Assert.Equal(parentId, replacementModel.SelectedId);
+
+        workspace.SetDocument(null);
+        workspace.Select("red-cube");
+        Assert.Same(row, input.Control(childTarget));
+        Assert.Equal(replacement.Id.Value.ToString("D"), view.SceneTitle.Value);
+        Assert.Equal(ControlTone.Neutral, row.Tone);
+
+        input.Click(childTarget);
+        Assert.Equal(childId, replacementModel.SelectedId);
+        Assert.Equal(ControlTone.Accent, row.Tone);
+        Assert.Equal("red-cube", model.SelectedId);
+
+        view.DataContext = null;
+        input.Drain();
+        Assert.Empty(view.SceneTitle.Value);
+        Assert.Empty(view.Entities);
+        Assert.True(row.IsDisposed);
+    }
+
+    [Fact]
+    public void FallbackProperties_RetainRowAndFocusAcrossValueUpdateAndModelReplacement()
+    {
+        const string xTarget = "editor.properties.value.0.x";
+        const string firstFlagTarget = "editor.properties.value.0.flag";
+        const string secondFlagTarget = "editor.properties.value.1.flag";
+        var source = DocumentData.Scene();
+        using var authoring = DocumentData.Factory().Create(source);
+        var workspace = new EditorWorkspace(EditorScene.Demo());
+        workspace.SetDocument(authoring.Read());
+        workspace.Select(DocumentData.Child.Value.ToString("D"));
+        using var model = Model(workspace);
+        var view = new EditorView(model, new EditorViewStyle());
+        using var ui = Create(view);
+        var input = new SemanticUiInput(ui);
+        var field = Assert.IsType<TextBox>(input.Control(xTarget));
+        var row = Assert.IsType<PropertyRow>(field.Parent!.Parent);
+        Assert.True(field.IsReadOnly);
+        Assert.Equal("4", field.Value);
+        Assert.Equal("false", Assert.IsType<TextBox>(input.Control(firstFlagTarget)).Value);
+        Assert.Equal("true", Assert.IsType<TextBox>(input.Control(secondFlagTarget)).Value);
+        ui.Focus(field);
+        Assert.True(input.IsFocused(xTarget));
+
+        Assert.True(authoring.Apply(DocumentData.Edit(source.Revision, 81)).Succeeded);
+        workspace.SetDocument(authoring.Read());
+        AssertRetained("81");
+
+        using var replacementAuthoring = DocumentData.Factory().Create(source);
+        Assert.True(replacementAuthoring.Apply(DocumentData.Edit(source.Revision, 19)).Succeeded);
+        var replacementWorkspace = new EditorWorkspace(EditorScene.Demo());
+        replacementWorkspace.SetDocument(replacementAuthoring.Read());
+        replacementWorkspace.Select(DocumentData.Child.Value.ToString("D"));
+        using var replacementModel = Model(replacementWorkspace);
+        view.DataContext = replacementModel;
+        AssertRetained("19");
+
+        workspace.ClearSelection();
+        AssertRetained("19");
+        view.DataContext = null;
+        input.Drain();
+        Assert.True(row.IsDisposed);
+
+        void AssertRetained(string value)
+        {
+            var current = Assert.IsType<TextBox>(input.Control(xTarget));
+            Assert.Same(field, current);
+            Assert.Same(row, current.Parent!.Parent);
+            Assert.Equal(value, current.Value);
+            Assert.True(input.IsFocused(xTarget));
+        }
+    }
+
     [Fact]
     public async Task CommandButtons_DispatchOnlyEnabledCommandsAndBusyStateCanStopOrCancel()
     {

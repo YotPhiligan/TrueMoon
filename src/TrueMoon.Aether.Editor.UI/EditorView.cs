@@ -6,8 +6,10 @@ using TrueMoon.Argentis.Menus;
 using TrueMoon.Argentis.Painting;
 using TrueMoon.Argentis.Styling;
 using TrueMoon.Argentis.Views;
-using System.ComponentModel;
+using System.Globalization;
 using System.Linq.Expressions;
+using System.Runtime.InteropServices;
+using System.Security.Cryptography;
 using TrueMoon.Aether.Editor.UI.Diagnostics;
 using TrueMoon.Aether.Editor.UI.Documents;
 using TrueMoon.Aether.Editor.UI.Editing;
@@ -53,7 +55,7 @@ public sealed class EditorView : View<IEditorViewModel>, IEditorView
     private IEditorStatusBarView? _statusBar;
     private IEditorHeaderView? _header;
     private readonly bool _compactHeader;
-    private readonly Dictionary<string, Button> _entities = new(StringComparer.Ordinal);
+    private static readonly UiProperty<string> EntityIdProperty = new("EditorEntityId", "");
 
     /// <summary>The live summary in the prepared status bar or runtime footer.</summary>
     public Text Status => _statusBar?.Summary ?? this.FallbackStatus ?? throw new InvalidOperationException("Editor content is not prepared.");
@@ -79,7 +81,9 @@ public sealed class EditorView : View<IEditorViewModel>, IEditorView
     public Element InspectorPanel => this.InspectorIsland;
     /// <summary>Standalone toolbar buttons. Compact actions are provided by the window header.</summary>
     public IReadOnlyDictionary<EditorCommand, Button> Commands { get; private set; } = ImmutableDictionary<EditorCommand, Button>.Empty;
-    public IReadOnlyDictionary<string, Button> Entities => _entities;
+    public IReadOnlyDictionary<string, Button> Entities => this.EntityList is { } list
+        ? list.Items.OfType<Button>().ToDictionary(row => row.Get(EntityIdProperty), StringComparer.Ordinal)
+        : ImmutableDictionary<string, Button>.Empty;
     /// <summary>Owns editor popups; the window title borrows it before the editor attaches.</summary>
     public OverlayHost Overlays { get; }
     /// <summary>Borrowed window-owned compact header, when configured by the application.</summary>
@@ -184,8 +188,10 @@ public sealed class EditorView : View<IEditorViewModel>, IEditorView
 
             Element footer = (Element?)status?.Element ?? ui.Text().NamedOptional("FallbackStatus").Bind(Text.ValueProperty, x => x.StatusText);
             Element explorer = (Element?)hierarchy?.Element ?? Pane(ui, "СЦЕНА",
-                ui.Text(DataContext?.Scene.Id ?? "").NamedOptional("FallbackSceneTitle").WithRole(SceneCaptionRole),
-                ui.ScrollViewer(ui.VStack().NamedOptional("EntityList").WithRole(EntityListRole)))
+                ui.Text(DataContext?.Scene.Id ?? "").NamedOptional("FallbackSceneTitle").WithRole(SceneCaptionRole)
+                    .BindText(static data => data.Scene, static scene => scene.Id, fallback: ""),
+                ui.ScrollViewer(ui.VStack().NamedOptional("EntityList").WithRole(EntityListRole)
+                    .BindItems(static data => data.EntityIds, CreateEntityRow, static id => id)))
                 .WithRole(IslandSurfaceRole).Element;
             var left = ui.Create<EditorIsland>(UiArgument.Named("content", explorer), UiArgument.Named("fromRight", false))
                 .Named("HierarchyIsland").WithRole(IslandRole);
@@ -212,8 +218,11 @@ public sealed class EditorView : View<IEditorViewModel>, IEditorView
             {
                 var hint = ui.Text(form == null ? "Свойства сцены · только просмотр" : "Transform · Ctrl+Enter — применить")
                     .NamedOptional("InspectorHint").WithRole(EditorViewRoles.LegacyInspectorHint);
-                var properties = ui.Create<ContentControl>().NamedOptional("PropertiesPanel");
-                properties.Element.SetContent(_propertySlot = CreatePropertySlot());
+                var properties = ui.Create<ContentControl>().NamedOptional("PropertiesPanel")
+                    .Content(ui.VStack().WithRole(PropertyRowsRole)
+                        .BindItems(static data => data.Properties, ProjectProperties, CreatePropertyRow,
+                            static property => (property.Name, property.Occurrence),
+                            static (row, property) => ((PropertyRow)row).ValueEditor.Value = property.Value));
                 inspectorSurface = form is { } transformView
                     ? Pane(ui, "ИНСПЕКТОР", ui.ScrollViewer(ui.VStack(selection, hint, transformView.Element, properties, error).WithRole(PaneItemsRole)))
                     : Pane(ui, "ИНСПЕКТОР", selection, hint, properties, error);
@@ -243,46 +252,52 @@ public sealed class EditorView : View<IEditorViewModel>, IEditorView
         ui.Border(ui.VStack(ui.Text(title).WithRole(PaneTitleRole), ui.VStack(children).WithRole(PaneItemsRole))
             .WithRole(PaneContentRole)).WithRole(PaneRole);
 
-    /// <inheritdoc />
-    protected override void OnContentPrepared()
+    private Element CreateEntityRow(string id) => BuildSubtree(ui =>
+        ui.Button(EditorScene.Name(id)).WithRole(EntityButtonRole)
+            .SetValue(EntityIdProperty, id).AccessibleName(id).SemanticId(RowSemanticId("editor.scene.entity", id))
+            .Bind(UiProperties.Tone, static data => data.SelectedId,
+                selected => selected == id ? ControlTone.Accent : ControlTone.Neutral, fallback: ControlTone.Neutral)
+            .OnClick(() =>
+            {
+                if (DataContext is { } data && data.EntityIds.Contains(id))
+                    data.Select(id);
+            }).Element);
+
+    private Element CreatePropertyRow(PropertyItem property) => BuildSubtree(ui =>
+        ui.Create<PropertyRow>(UiArgument.Named("name", property.Name), UiArgument.Named("value", property.Value))
+            .WithRole(PropertyRowRole)
+            .Configure(row => row.ValueEditor.SemanticId = RowSemanticId("editor.properties.value",
+                string.Create(CultureInfo.InvariantCulture, $"{property.Occurrence}.{property.Name}")))
+            .Element);
+
+    private static IReadOnlyList<PropertyItem> ProjectProperties(IReadOnlyList<KeyValuePair<string, string>> properties)
     {
-        if (Hierarchy != null && _inspector != null) return;
-        this.ObservePropertyChanged(this, ModelChanged, SynchronizeLegacyParts, UiSynchronization.AfterTreeChange);
+        var occurrences = new Dictionary<string, int>(StringComparer.Ordinal);
+        var items = new PropertyItem[properties.Count];
+        for (var index = 0; index < properties.Count; index++)
+        {
+            var (name, value) = properties[index];
+            var occurrence = occurrences.GetValueOrDefault(name);
+            items[index] = new(name, value, occurrence);
+            occurrences[name] = occurrence + 1;
+        }
+        return items;
     }
 
-    private void SynchronizeLegacyParts()
-    {
-        if (this.FallbackSceneTitle is { } title)
-        {
-            title.Value = DataContext?.Scene.Id ?? "";
-            UpdateEntities();
-        }
-        if (_inspector == null) UpdateProperties();
-    }
+    private sealed record PropertyItem(string Name, string Value, int Occurrence);
 
-    private void ModelChanged(object? sender, PropertyChangedEventArgs change)
+    private static string RowSemanticId(string prefix, string id)
     {
-        switch (change.PropertyName)
-        {
-            case null or "": SynchronizeLegacyParts(); break;
-            case nameof(IEditorViewModel.Scene) when this.FallbackSceneTitle is { } title: title.Value = DataContext?.Scene.Id ?? ""; break;
-            case nameof(IEditorViewModel.EntityIds) when Hierarchy == null: UpdateEntities(); break;
-            case nameof(IEditorViewModel.SelectedId) when Hierarchy == null: UpdateSelection(); break;
-            case nameof(IEditorViewModel.Properties) when _inspector == null: UpdateProperties(); break;
-        }
+        if (prefix.Length + 1 + id.Length <= 128 && id.All(static c => char.IsAsciiLetterOrDigit(c) || c is '.' or '_' or '-'))
+            return prefix + "." + id;
+
+        var hash = SHA256.HashData(MemoryMarshal.AsBytes(id.AsSpan()));
+        return prefix + "-encoded." + Convert.ToHexString(hash);
     }
 
     private bool HandleEditorInput(UiInput input, IInputContext _) => _documents?.HandleShortcut(input) == true ||
         (input is { Kind: InputKind.KeyDown, Control: true, Key: UiKey.Z or UiKey.Y } && _inspector?.HandleShortcut(input) == true) ||
         _transform?.HandleShortcut(input) == true;
-    /// <summary>Routes document shortcuts even when an exposed scene has no focused UI element.</summary>
-    public bool PreviewInput(UiInput input, IInputContext context)
-    {
-        if (PreviewViewportInput(input, context)) return true;
-        if (SelectDocumentShortcut(input) is not { } execute) return false;
-        context.CloseMenus();
-        return execute();
-    }
 
     private bool PreviewViewportInput(UiInput input, IInputContext context) =>
         ViewportController?.PreviewInput(input, context) == true;
@@ -295,93 +310,4 @@ public sealed class EditorView : View<IEditorViewModel>, IEditorView
         var promptForPath = _compactHeader || _header is Element { IsAttached: true };
         return () => model.DispatchDocumentShortcut(command, promptForPath);
     }
-
-    private void UpdateEntities()
-    {
-        VerifyAccess();
-        if (this.EntityList is not { } list) return;
-        var ids = DataContext?.EntityIds ?? [];
-        var wanted = ids.ToHashSet(StringComparer.Ordinal);
-        foreach (var id in _entities.Keys.Where(id => !wanted.Contains(id)).ToArray())
-        {
-            var old = _entities[id]; list.Items.Remove(old); old.Dispose(); _entities.Remove(id);
-        }
-        foreach (var id in ids)
-        {
-            if (_entities.ContainsKey(id)) continue;
-            var button = new Button(EditorScene.Name(id)).WithRole(EntityButtonRole)
-                .AccessibleName(id).OnClick(() => { if (DataContext is { } data && data.EntityIds.Contains(id)) data.Select(id); });
-            _entities.Add(id, button); list.Add(button);
-        }
-        for (var index = 0; index < ids.Count; index++)
-        {
-            var button = _entities[ids[index]];
-            if (ReferenceEquals(list.Children[index], button)) continue;
-            list.Items.Move(list.Items.IndexOf(button), index);
-        }
-        UpdateSelection();
-    }
-
-    private void UpdateSelection()
-    {
-        VerifyAccess();
-        foreach (var (id, button) in _entities)
-            button.Tone = id == DataContext?.SelectedId ? ControlTone.Accent : ControlTone.Neutral;
-    }
-
-    private void UpdateProperties()
-    {
-        VerifyAccess();
-        if (_propertySlot is not { } slot) return;
-        // The model publishes a fresh property list on every refresh: the token compares keys and values by content,
-        // so a notification that changes nothing keeps the installed rows, their drafts and focus.
-        slot.State = DataContext is { } data ? Token(data.Properties) : null;
-    }
-
-    private ConditionalContent<PropertySetToken?>? _propertySlot;
-
-    /// <summary>The identity of a presented property block: equal keys and equal values keep the installed rows.</summary>
-    /// <param name="Keys">Property names in display order.</param>
-    /// <param name="Values">Property values in the same order.</param>
-    /// <remarks><c>ImmutableArray</c> itself compares by reference, so the token compares its own contents.</remarks>
-    public sealed record PropertySetToken(ImmutableArray<string> Keys, ImmutableArray<string> Values)
-    {
-        /// <inheritdoc />
-        public bool Equals(PropertySetToken? other) => other != null &&
-            Keys.AsSpan().SequenceEqual(other.Keys.AsSpan()) && Values.AsSpan().SequenceEqual(other.Values.AsSpan());
-
-        /// <inheritdoc />
-        public override int GetHashCode()
-        {
-            var hash = new HashCode();
-            foreach (var key in Keys) hash.Add(key);
-            foreach (var value in Values) hash.Add(value);
-            return hash.ToHashCode();
-        }
-    }
-
-    private ConditionalContent<PropertySetToken?> CreatePropertySlot() => new(null, CreatePropertyRows);
-
-    private static VStack? CreatePropertyRows(PropertySetToken? token)
-    {
-        if (token == null) return null;
-        var rows = new VStack().WithRole(PropertyRowsRole);
-        for (var index = 0; index < token.Keys.Length; index++)
-            rows.Add(new PropertyRow(token.Keys[index], token.Values[index]).WithRole(PropertyRowRole));
-        return rows;
-    }
-
-    private static PropertySetToken Token(IReadOnlyList<KeyValuePair<string, string>> properties)
-    {
-        var keys = ImmutableArray.CreateBuilder<string>(properties.Count);
-        var values = ImmutableArray.CreateBuilder<string>(properties.Count);
-        foreach (var property in properties)
-        {
-            keys.Add(property.Key);
-            values.Add(property.Value);
-        }
-
-        return new PropertySetToken(keys.ToImmutable(), values.ToImmutable());
-    }
-
 }

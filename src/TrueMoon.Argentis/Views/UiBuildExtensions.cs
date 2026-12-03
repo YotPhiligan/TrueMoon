@@ -518,6 +518,11 @@ public static class UiBuildExtensions
         public UiControl<TControl, TData> BindText<TSourceValue>(Expression<Func<TData, TSourceValue>> selector,
             Func<TSourceValue, string> convert) =>
             control.Bind(global::TrueMoon.Argentis.Text.ValueProperty, selector, convert);
+
+        /// <summary>Binds text built by a converter and displays a fallback while the context is null.</summary>
+        public UiControl<TControl, TData> BindText<TSourceValue>(Expression<Func<TData, TSourceValue>> selector,
+            Func<TSourceValue, string> convert, string fallback) =>
+            control.Bind(global::TrueMoon.Argentis.Text.ValueProperty, selector, convert, fallback);
     }
 
     extension<TControl, TData>(UiControl<TControl, TData> control) where TControl : ElementList
@@ -555,6 +560,45 @@ public static class UiBuildExtensions
             where TItem : class where TKey : notnull
         {
             control.Element.BindItems(items, factory, keySelector, rebind);
+            return control;
+        }
+    }
+
+    extension<TControl, TData>(UiControl<TControl, TData> control)
+        where TControl : ElementList where TData : class, INotifyPropertyChanged
+    {
+        /// <summary>Binds keyed children to a list property of the current data context.</summary>
+        /// <remarks>The source must notify when the property or its items change. A null context or list is empty.</remarks>
+        public UiControl<TControl, TData> BindItems<TItem, TKey>(Expression<Func<TData, IReadOnlyList<TItem>?>> selector,
+            Func<TItem, Element> factory, Func<TItem, TKey> keySelector, Action<Element, TItem>? rebind = null)
+            where TItem : class where TKey : notnull =>
+            control.BindItems(selector, static items => items, factory, keySelector, rebind);
+
+        /// <summary>Binds keyed children to items projected from a property of the current data context.</summary>
+        /// <remarks>The source must notify when the property or its items change. A null context or projected list is empty.</remarks>
+        public UiControl<TControl, TData> BindItems<TSource, TItem, TKey>(Expression<Func<TData, TSource>> selector,
+            Func<TSource, IReadOnlyList<TItem>?> convert, Func<TItem, Element> factory,
+            Func<TItem, TKey> keySelector, Action<Element, TItem>? rebind = null)
+            where TItem : class where TKey : notnull
+        {
+            ArgumentNullException.ThrowIfNull(factory);
+            ArgumentNullException.ThrowIfNull(keySelector);
+            var source = ContextItemsSource<TData, TItem>.Create(control.Context, selector, convert);
+            var element = control.Element;
+            var binding = new CollectionBinding<TItem, TKey>(element, source, null, factory, keySelector, null, rebind);
+            IDisposable? observation = null;
+            try
+            {
+                observation = source.Observe(element, binding.Refresh);
+                element.Own(binding);
+                element.Own(observation);
+            }
+            catch
+            {
+                try { observation?.Dispose(); }
+                finally { binding.Dispose(); }
+                throw;
+            }
             return control;
         }
     }
