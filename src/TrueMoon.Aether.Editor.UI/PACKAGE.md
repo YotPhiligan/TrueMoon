@@ -3,6 +3,12 @@
 Independent Editor views, data, styles and presentation ports over Runtime and Alloy.Hosting.
 This package has no Tooling/compiler/project dependency.
 
+Applications can implement `IEditorHeaderViewModel` and pass their own model to
+`EditorHeaderView` or provide it through the header model factory. Use
+`EditorUiAction` to supply a button label, symbol, hint metadata and an
+`IUiCommand`. The model also provides the apply command and handles cancellation
+and document shortcuts.
+
 On `1.2612.2.20-alpha`, `EditorHierarchyView` declares its commands with
 `WithContextMenu` on the tree. Rebuild consumers that used the hierarchy as
 an `IUiFrameParticipant`. The toolbar button and tree gestures open the same

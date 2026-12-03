@@ -21,6 +21,7 @@ internal static class Program
     {
         try
         {
+            if (args is ["--header-contract"]) { HeaderContractProbe.Run(); return 0; }
             if (args.SequenceEqual(new[] { "--runtime" })) { await Child(); return 0; }
             if (args.Length is < 2 or > 3 || args.Length == 3 && args[2] != "microsoft") throw new ArgumentException("EditorUiConsumer <artifact-directory> <report-directory> [microsoft]");
             await Probe(args[0], args[1], args.Length == 3); return 0;

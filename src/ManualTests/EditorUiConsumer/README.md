@@ -4,6 +4,12 @@
 it has no Tooling/Editor.Tooling reference. The same executable implements an explicit
 protected child-runtime role. The host does not load game code or invoke a compiler.
 
+Run the header contract probe with
+`dotnet run --project ManualTests/EditorUiConsumer -c Release -- --header-contract`
+from `src`. The probe uses a CPU raster session and prints
+`HEADER_CONTRACT_VERIFIED` after swapping two models implemented in the consumer
+assembly and checking button metadata, command availability, and keyboard input.
+
 Run `Verify.ps1 -ValidationDirectory <existing-layer-directory> -EvidenceDirectory <fresh-directory>`
 with PowerShell7 on Windows x64. BuildProfile.ps1 supplies SDK/TFM/language/features
 and independent CPM isolation. The runner builds/publishes a mesh game and separate

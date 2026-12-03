@@ -17,16 +17,26 @@ public interface IEditorHeaderViewModel : IViewModel, IDisposable
     IUiCommand RunCommand { get; }
     IReadOnlyDictionary<EditorCommand, IUiCommand> RuntimeCommands { get; }
     IReadOnlyDictionary<DocumentCommand, IUiCommand> DocumentCommands { get; }
-    internal EditorUiAction Run { get; }
-    internal EditorUiAction Pause { get; }
-    internal EditorUiAction Stop { get; }
-    internal EditorUiAction Open { get; }
-    internal EditorUiAction Save { get; }
-    internal EditorUiAction Undo { get; }
-    internal EditorUiAction Redo { get; }
-    internal bool TryCancel();
-    internal bool DispatchDocumentShortcut(DocumentCommand command);
-    internal IUiCommand ApplyCommand { get; }
+    /// <summary>Runs or resumes the simulation.</summary>
+    EditorUiAction Run { get; }
+    /// <summary>Pauses the simulation.</summary>
+    EditorUiAction Pause { get; }
+    /// <summary>Stops the simulation.</summary>
+    EditorUiAction Stop { get; }
+    /// <summary>Opens a document.</summary>
+    EditorUiAction Open { get; }
+    /// <summary>Saves the current document.</summary>
+    EditorUiAction Save { get; }
+    /// <summary>Undoes the latest edit.</summary>
+    EditorUiAction Undo { get; }
+    /// <summary>Redoes the latest undone edit.</summary>
+    EditorUiAction Redo { get; }
+    /// <summary>Tries to cancel the current decision or draft.</summary>
+    bool TryCancel();
+    /// <summary>Handles a document shortcut and reports whether it was consumed.</summary>
+    bool DispatchDocumentShortcut(DocumentCommand command);
+    /// <summary>Applies the current edit draft.</summary>
+    IUiCommand ApplyCommand { get; }
 }
 
 /// <summary>Caption and close request associated with one editor window.</summary>
@@ -47,8 +57,6 @@ public sealed class EditorHeaderViewModel : ViewModel, IEditorHeaderViewModel
     private readonly List<(DelegateUiCommand Command, bool LastAvailability)> _commands = [];
     private readonly Dictionary<EditorCommand, EditorUiAction> _runtime = [];
     private readonly Dictionary<DocumentCommand, EditorUiAction> _documents = [];
-    private readonly EditorUiAction _run, _undo, _redo;
-    private readonly IUiCommand _applyCommand;
     private string _caption, _captionDescription;
     private readonly Action<Action> _post;
     private readonly int _ownerThread = Environment.CurrentManagedThreadId;
@@ -69,7 +77,7 @@ public sealed class EditorHeaderViewModel : ViewModel, IEditorHeaderViewModel
         _simulation = simulation;
         _documentService = documents;
         _draft = draft;
-        _applyCommand = new DelegateUiCommand(draft.Apply);
+        ApplyCommand = new DelegateUiCommand(draft.Apply);
         _baseTitle = arguments.Title;
         _caption = documents.GetWindowCaption(_baseTitle);
         _captionDescription = documents.GetWindowCaptionDescription(_baseTitle);
@@ -91,13 +99,13 @@ public sealed class EditorHeaderViewModel : ViewModel, IEditorHeaderViewModel
         Document(DocumentCommand.CloseProject, "Закрыть проект", UiSymbol.Close);
         Document(DocumentCommand.OpenBuild, "Выбрать опубликованную сборку", UiSymbol.Folder);
         Document(DocumentCommand.ImportModel, "Импортировать модель", UiSymbol.File);
-        _run = new("Запустить / продолжить", UiSymbol.Play, Command(simulation.RunSimulation,
+        Run = new("Запустить / продолжить", UiSymbol.Play, Command(simulation.RunSimulation,
             () => simulation.IsAvailable(EditorCommand.Start) || simulation.IsAvailable(EditorCommand.Play)),
             Description: "Запустить / продолжить симуляцию");
-        _undo = new("Отменить изменение", UiSymbol.Undo, Command(draft.Undo, () => draft.CanUndo), Gestures.Undo);
-        _redo = new("Повторить изменение", UiSymbol.Redo, Command(draft.Redo, () => draft.CanRedo), Gestures.Redo);
-        RuntimeCommands = _runtime.ToDictionary(x => x.Key, x => (IUiCommand)x.Value.Command);
-        DocumentCommands = _documents.ToDictionary(x => x.Key, x => (IUiCommand)x.Value.Command);
+        Undo = new("Отменить изменение", UiSymbol.Undo, Command(draft.Undo, () => draft.CanUndo), Gestures.Undo);
+        Redo = new("Повторить изменение", UiSymbol.Redo, Command(draft.Redo, () => draft.CanRedo), Gestures.Redo);
+        RuntimeCommands = _runtime.ToDictionary(x => x.Key, x => x.Value.Command);
+        DocumentCommands = _documents.ToDictionary(x => x.Key, x => x.Value.Command);
         MenuGroups = Array.AsReadOnly(CreateGroups(arguments.RequestClose, diagnostics));
         _simulation.AvailabilityChanged += QueueRefresh;
         try
@@ -121,20 +129,28 @@ public sealed class EditorHeaderViewModel : ViewModel, IEditorHeaderViewModel
     /// <summary>Ordered menu declarations sharing commands with the header buttons.</summary>
     public IReadOnlyList<MenuGroup> MenuGroups { get; }
     /// <summary>Command shared by the Run button and the simulation menu.</summary>
-    public IUiCommand RunCommand => _run.Command;
+    public IUiCommand RunCommand => Run.Command;
     /// <summary>Runtime commands keyed by action identity.</summary>
     public IReadOnlyDictionary<EditorCommand, IUiCommand> RuntimeCommands { get; }
     /// <summary>Document commands keyed by action identity.</summary>
     public IReadOnlyDictionary<DocumentCommand, IUiCommand> DocumentCommands { get; }
 
-    EditorUiAction IEditorHeaderViewModel.Run => _run;
-    EditorUiAction IEditorHeaderViewModel.Pause => _runtime[EditorCommand.Pause];
-    EditorUiAction IEditorHeaderViewModel.Stop => _runtime[EditorCommand.Stop];
-    EditorUiAction IEditorHeaderViewModel.Open => _documents[DocumentCommand.Open];
-    EditorUiAction IEditorHeaderViewModel.Save => _documents[DocumentCommand.Save];
-    EditorUiAction IEditorHeaderViewModel.Undo => _undo;
-    EditorUiAction IEditorHeaderViewModel.Redo => _redo;
-    IUiCommand IEditorHeaderViewModel.ApplyCommand => _applyCommand;
+    /// <inheritdoc />
+    public EditorUiAction Run { get; }
+    /// <inheritdoc />
+    public EditorUiAction Pause => _runtime[EditorCommand.Pause];
+    /// <inheritdoc />
+    public EditorUiAction Stop => _runtime[EditorCommand.Stop];
+    /// <inheritdoc />
+    public EditorUiAction Open => _documents[DocumentCommand.Open];
+    /// <inheritdoc />
+    public EditorUiAction Save => _documents[DocumentCommand.Save];
+    /// <inheritdoc />
+    public EditorUiAction Undo { get; }
+    /// <inheritdoc />
+    public EditorUiAction Redo { get; }
+    /// <inheritdoc />
+    public IUiCommand ApplyCommand { get; }
 
     private static Action<Action> CaptureOwnerContext()
     {
@@ -215,8 +231,8 @@ public sealed class EditorHeaderViewModel : ViewModel, IEditorHeaderViewModel
             ]),
             new("edit", "Правка",
             [
-                _undo.Menu("edit.undo"),
-                _redo.Menu("edit.redo")
+                Undo.Menu("edit.undo"),
+                Redo.Menu("edit.redo")
             ]),
             new("view", "Вид", diagnostics == null
                 ? [themeToggle]
@@ -233,7 +249,7 @@ public sealed class EditorHeaderViewModel : ViewModel, IEditorHeaderViewModel
             ]),
             new("simulation", "Симуляция",
             [
-                _run.Menu("simulation.run"),
+                Run.Menu("simulation.run"),
                 Runtime(EditorCommand.Start),
                 Runtime(EditorCommand.Pause),
                 Runtime(EditorCommand.Step),
@@ -252,7 +268,8 @@ public sealed class EditorHeaderViewModel : ViewModel, IEditorHeaderViewModel
         return command;
     }
 
-    bool IEditorHeaderViewModel.TryCancel()
+    /// <inheritdoc />
+    public bool TryCancel()
     {
         if (_documentService.TryCancelDecision()) return true;
 
@@ -261,7 +278,8 @@ public sealed class EditorHeaderViewModel : ViewModel, IEditorHeaderViewModel
         return true;
     }
 
-    bool IEditorHeaderViewModel.DispatchDocumentShortcut(DocumentCommand command) =>
+    /// <inheritdoc />
+    public bool DispatchDocumentShortcut(DocumentCommand command) =>
         _documentService.DispatchShortcut(command, promptForPath: true);
 
 }

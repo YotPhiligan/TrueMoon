@@ -4,7 +4,13 @@ using TrueMoon.Argentis.Painting;
 
 namespace TrueMoon.Aether.Editor.UI;
 
-internal sealed record EditorUiAction(string Label, UiSymbol Icon, DelegateUiCommand Command, UiKeyGesture Shortcut = default,
+/// <summary>Presentation and command for an editor action shown on a button or in a menu.</summary>
+/// <param name="Label">Short action label.</param>
+/// <param name="Icon">Symbol displayed for the action.</param>
+/// <param name="Command">Command and availability shared by the action's presentations.</param>
+/// <param name="Shortcut">Gesture shown in the action's hint.</param>
+/// <param name="Description">Full accessible label, when it differs from the short label.</param>
+public sealed record EditorUiAction(string Label, UiSymbol Icon, IUiCommand Command, UiKeyGesture Shortcut = default,
     string? Description = null)
 {
     internal string AccessibleLabel => Description ?? Label;
