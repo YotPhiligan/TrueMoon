@@ -849,7 +849,7 @@ retained Argentis. Контролы объявляются там, где они
    Фактические ограничения навигации в Rider сохранены в отчёте.
 
    <a id="uia1f4a-fluent-setters"></a>
-   **UIA1f.4a — Fluent-имена и opt-in генерация сеттеров.** Соглашение для
+   **UIA1f.4a — Fluent-имена и генерация сеттеров.** Соглашение для
    нового и целенаправленно обновляемого Fluent API:
 
    - `Property(value)` задаёт одно значение через существующий setter.
@@ -865,9 +865,22 @@ retained Argentis. Контролы объявляются там, где они
      источником. `Named()` и `Fill()` остаются отдельными операциями дерева
      и layout.
 
-   Прототип `[FluentSetter]` подключается при сборке Argentis. Он создаёт
+   С 03.12.2026 генератор при сборке Argentis обнаруживает публичные свойства
+   контролов с публичным сеттером, которые читают и пишут один и тот же
+   `UiProperty<T>` через `Element.Get` и `Element.Set`. Он вызывает исходный
+   CLR-сеттер. Рукописные Fluent-методы и служебные свойства учитываются в общем
+   списке исключений. `MinWidth` сохраняет прежний Fluent API со своим сеттером.
+   Сигнатуры `MinWidth`, `AccessibleName` и `ReorderEnabled` по-прежнему объявлены
+   в `ElementExtensions`. [Результаты](HISTORY.md#uia1f4a-automatic-fluent-setters).
+
+   Для локальных контролов проект может включить `ArgentisGenerateLocalFluentSetters`
+   и передать его генератору через `CompilerVisibleProperty`. Сеттеры генерируются
+   с доступом `internal` в пространстве имён контрола. Так собирается
+   `TrueMoon.Aether.Editor.UI`. [Проверки](HISTORY.md#uia1f4a-local-fluent-setters).
+
+   Первый прототип использовал `[FluentSetter]` при сборке Argentis. Он создавал
    методы в `ElementExtensions` через C# 14 extension blocks для
-   `AccessibleName`, `MinWidth` и `ReorderEnabled`. Атрибут применяется
+   `AccessibleName`, `MinWidth` и `ReorderEnabled`. Атрибут применялся
    к поддерживаемым публичным свойствам с публичным сеттером, доступным после
    создания контрола. Подпись сохраняет nullable-аннотацию типа свойства.
    Для расширяемого контрола сохраняется тип наследника через ограничение

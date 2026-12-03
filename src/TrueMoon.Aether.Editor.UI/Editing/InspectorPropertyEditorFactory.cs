@@ -41,12 +41,12 @@ internal static class InspectorPropertyEditorFactory
                 editor.ValueWidth = float.NaN;
             });
         var reset = ui.IconButton(UiSymbol.Undo, ResetLabel(component, property)).Configure(button => ConfigureAction(button))
-            .WithRole(ResetRole).SetValue(UiProperties.Visible, showDetails)
+            .WithRole(ResetRole).IsVisible(showDetails)
             .Bind(UiProperties.Enabled, binding, field => field.CanReset).OnClick(binding.Reset);
         var source = ui.Text().WithRole(MetadataRole).Bind(Text.ValueProperty, binding, field => field.SourceText)
-            .SetValue(UiProperties.Visible, showDetails);
+            .IsVisible(showDetails);
         var row = ui.Create<FieldRow>().WithRole(StackRole).WithChildren(line,
-            ui.HStack(reset, source).WithRole(RowRole).SetValue(UiProperties.Visible, showDetails)).Element;
+            ui.HStack(reset, source).WithRole(RowRole).IsVisible(showDetails)).Element;
         binding.Initialize(new(property, row, input.Element, nullable, reset.Element, source.Element), null);
         row.Initialize(binding, line.Element, null);
         return row;

@@ -194,7 +194,7 @@ public sealed class EditorView : View<IEditorViewModel>, IEditorView
                 ui.Grid().WithRows("Auto, *").WithColumns("*")
                     .Cell(1, 0, canvas)
                     .Cell(0, 0, ui.Text("VIEWPORT · Предпросмотр сцены").Named("ViewportTitle")
-                        .SetValue(UiProperties.Visible, false)));
+                        .IsVisible(false)));
 
             var selection = ui.Text().Named("Selection").Bind(Text.ValueProperty, x => x.SelectedName);
             var error = ui.Text().Named("Error").Bind(Text.ValueProperty, x => x.ErrorText);
@@ -222,7 +222,7 @@ public sealed class EditorView : View<IEditorViewModel>, IEditorView
                     UiArgument.Named("content", inspectorSurface.WithRole(IslandSurfaceRole).Element),
                     UiArgument.Named("fromRight", true))
                 .Named("InspectorIsland").WithRole(IslandRole)
-                .SetValue(EditorIsland.IsOpenProperty, DataContext?.IsInspectorVisible == true)
+                .IsOpen(DataContext?.IsInspectorVisible == true)
                 .Bind(EditorIsland.IsOpenProperty, x => x.IsInspectorVisible);
 
             shell.Add(ui.Create<EditorLayout>(
@@ -310,7 +310,7 @@ public sealed class EditorView : View<IEditorViewModel>, IEditorView
         {
             if (_entities.ContainsKey(id)) continue;
             var button = new Button(EditorScene.Name(id)).WithRole(EntityButtonRole)
-                .SetValue(UiProperties.AccessibleName, id).OnClick(() => { if (DataContext is { } data && data.EntityIds.Contains(id)) data.Select(id); });
+                .AccessibleName(id).OnClick(() => { if (DataContext is { } data && data.EntityIds.Contains(id)) data.Select(id); });
             _entities.Add(id, button); list.Add(button);
         }
         for (var index = 0; index < ids.Count; index++)

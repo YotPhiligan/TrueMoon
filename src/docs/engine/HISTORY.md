@@ -1,3 +1,21 @@
+<a id="editor-local-fluent-setters-2026-12-03"></a>
+## 03.12.2026 UTC — Локальный Fluent-сеттер панели инспектора
+
+`TrueMoon.Aether.Editor.UI` включает генерацию локальных Fluent-сеттеров через `ArgentisGenerateLocalFluentSetters`. `EditorView` задаёт начальное состояние панели через `.IsOpen(...)`, а привязка к `IsInspectorVisible` ведёт её после подключения.
+
+Тесты проверяют состояние панели до первой раскладки при наличии выбора и при пустом запуске. Панель начинает открытой или закрытой сразу. Изменения выбора после запуска закрывают и вновь открывают ту же панель через привязку.
+
+На `1.2612.3.23-alpha` и затем на общей версии `1.2612.3.24-alpha` в Release/net11.0 прошли 64 теста `TrueMoon.Argentis.Generator.Tests` и все 1777 тестов `TrueMoon.Aether.Editor.Tests`. Итоговые отчёты TRX лежат в `TestResults/EditorLocalFluentSetters-20261203-final/`.
+
+Перед публикацией на `1.2612.3.25-alpha` в изолированной копии набора для коммита прошли 1768 Release-тестов редактора, без падений и пропусков. Отчёт `editor-release.trx` сохранён в `TestResults/FluentSetterDelivery-20261203/verified/`.
+
+<a id="editor-fluent-setters-2026-12-03"></a>
+## 03.12.2026 UTC — Fluent-сеттеры в композиции редактора
+
+Семь вызовов `SetValue` в рабочем экране, панели документов, диагностике и фабрике полей инспектора заменены на `AccessibleName`, `IsVisible` и `Spacing`. Сеттеры передают прежние значения тем же `UiProperty`. Начальное открытие панели инспектора по-прежнему задаётся через `EditorIsland.IsOpenProperty`, у которого нет сгенерированного Fluent-сеттера.
+
+На `1.2612.3.22-alpha` прошёл весь `TrueMoon.Aether.Editor.Tests` в Release/net11.0. Пройдено 1777 тестов, падений и пропусков нет. Отчёт сохранён в `TestResults/EditorFluentSetters-20261203/editor-release.trx`.
+
 <a id="editor-viewport-shared-scene-editing"></a>
 ## 2026-12-03 UTC — Перемещение в viewport через EditorSceneEditing
 

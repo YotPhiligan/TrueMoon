@@ -8,11 +8,13 @@
     <IsPackable>true</IsPackable>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <ArgentisGenerateLocalFluentSetters>true</ArgentisGenerateLocalFluentSetters>
     <Description>Independent runtime editor views, presentation ports and styles.</Description>
     <PackageReadmeFile>PACKAGE.md</PackageReadmeFile>
     <PackageTags>$(PackageTags);aether;editor;ui;authoring</PackageTags>
   </PropertyGroup>
   <ItemGroup>
+    <CompilerVisibleProperty Include="ArgentisGenerateLocalFluentSetters" />
     <ProjectReference Include="../TrueMoon.Contracts/TrueMoon.Contracts.csproj" />
     <ProjectReference Include="../TrueMoon.Core/TrueMoon.Core.csproj" />
     <ProjectReference Include="../TrueMoon.Aether.Runtime/TrueMoon.Aether.Runtime.csproj" />

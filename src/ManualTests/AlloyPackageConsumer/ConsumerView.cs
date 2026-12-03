@@ -117,9 +117,12 @@ internal sealed class ConsumerView : View<ConsumerModel>, IConsumerView
         ArgumentNullException.ThrowIfNull(model);
         _model = model;
         Content(model, ui => ui.VStack(
-            ui.Text("TrueMoon from NuGet").Named("Heading"),
+            ui.HStack(
+                ui.Icon(UiSymbol.TrueMoon).Width(24).Height(24).MinWidth(24).IconSize(16)
+                    .AccessibleName("TrueMoon").WindowRegion(WindowRegionRole.Caption).Named("PackageIcon"),
+                ui.Text("TrueMoon from NuGet").Named("Heading")),
             ui.Text("First line\nSecond line").Wrap().LineSpacing(2).Named("WrappedLabel"),
-            ui.TreeView().Named("TypedTree").Height(24).Configure(tree =>
+            ui.TreeView().Named("TypedTree").Height(24).ReorderEnabled(true).Configure(tree =>
                 tree.SetItems(new[] { ("root", "Root", 1) }, item => new TreeItem(item.Item1, null, item.Item2)
                     { Detail = new TreeRowDetail(item.Item3) })),
             _editor = ui.TextBox().BindValueTwoWay(state => state.Name),
@@ -160,8 +163,11 @@ internal sealed class ConsumerView : View<ConsumerModel>, IConsumerView
                 Require(this.WrappedLabel.WrappedLines.SequenceEqual(["First line", "Second line"]) &&
                     this.WrappedLabel.DesiredSize.Height == 2 * this.WrappedLabel.WrappedLineHeight,
                     "Packaged text did not use the measured wrapped lines.");
-                Require(this.TypedTree.Items.Count == 1 && this.TypedTree.Items[0].Detail == new TreeRowDetail(1),
+                Require(this.TypedTree.ReorderEnabled && this.TypedTree.Items.Count == 1 &&
+                    this.TypedTree.Items[0].Detail == new TreeRowDetail(1),
                     "Packaged tree row projection did not preserve its typed count.");
+                Require(this.PackageIcon is { IconSize: 16, AccessibleName: "TrueMoon", WindowRegion: WindowRegionRole.Caption } &&
+                    this.PackageIcon.Bounds is { Width: 24, Height: 24 }, "Packaged Fluent icon setters did not apply.");
                 Require(this.RenameButton.Tooltip == "Rename the item" &&
                     new UiKeyGesture(UiKey.S, Control: true).Matches(new(InputKind.KeyDown, Key: UiKey.S, Control: true)),
                     "Packaged tooltip or key gesture contract is missing.");

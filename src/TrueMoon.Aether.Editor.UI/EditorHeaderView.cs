@@ -65,9 +65,9 @@ public sealed class EditorHeaderView : View<IEditorHeaderViewModel>, IEditorHead
             })
             .Cell(0, 0, ui.HStack(
                 ui.Icon(UiSymbol.TrueMoon).Width(BrandWidth).Height(BrandHeight)
-                    .SetValue(Icon.IconSizeProperty, 20f)
-                    .SetValue(UiProperties.AccessibleName, "TrueMoon")
-                    .SetValue(UiProperties.WindowRegion, WindowRegionRole.Caption)
+                    .IconSize(20f)
+                    .AccessibleName("TrueMoon")
+                    .WindowRegion(WindowRegionRole.Caption)
                     .Configure(static icon => icon.VerticalAlignment = LayoutAlignment.Center)
                     .Element.Named<Element>("BrandIcon"),
                 ui.MenuBar()

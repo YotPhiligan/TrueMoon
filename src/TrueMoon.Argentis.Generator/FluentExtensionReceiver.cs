@@ -17,9 +17,10 @@ internal sealed record FluentExtensionReceiver(string OwnerName, string OwnerTyp
     internal string DeclareControl(string name) => IsSealed ? $"extension<TData>({ControlType} {name})" :
         $"extension<T, TData>({ControlType} {name}) where T : {OwnerType}";
 
-    internal static FluentExtensionReceiver? TryCreate(INamedTypeSymbol owner, Compilation compilation)
+    internal static FluentExtensionReceiver? TryCreate(INamedTypeSymbol owner, Compilation compilation, bool allowInternal = false)
     {
-        if (owner is not { DeclaredAccessibility: Accessibility.Public, ContainingType: null, IsGenericType: false } ||
+        if (owner is not { ContainingType: null, IsGenericType: false } ||
+            (owner.DeclaredAccessibility != Accessibility.Public && !(allowInternal && owner.DeclaredAccessibility == Accessibility.Internal)) ||
             compilation.GetTypeByMetadataName("TrueMoon.Argentis.Element") is not { } element)
         {
             return null;

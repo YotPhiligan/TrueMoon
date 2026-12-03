@@ -1,5 +1,23 @@
 # Alloy / Argentis: история работ и проверок
 
+<a id="uia1f4a-local-fluent-setters"></a>
+## 03.12.2026 UTC — Fluent-сеттеры локальных контролов
+
+При включённом `ArgentisGenerateLocalFluentSetters` генератор применяет правила `UiProperty<T>` к исходникам проекта. Допускаются публичные и внутренние контролы без параметров типа, объявленные на верхнем уровне. Расширения для контрола и его типизированной Fluent-цепочки генерируются с доступом `internal` в пространстве имён контрола. Сборка Argentis по-прежнему генерирует прежний публичный API. У обычных потребителей пакета локальная генерация выключена.
+
+Два сценария Roslyn проверяют одну и ту же сборку-потребителя со ссылкой на Argentis. При включённой настройке оба вызова `.IsOpen(false)` компилируются. При выключенной настройке исходник сеттера отсутствует. Прикладная проверка записана в [истории редактора](../engine/HISTORY.md#editor-local-fluent-setters-2026-12-03).
+
+В изолированной копии коммита на `1.2612.3.25-alpha` прошли 64 теста генератора в Release/net11.0. Провели `RunPackageSmoke.ps1 -ViewCompositionOnly` со свежими девятью пакетами. Прошли все 6 независимых Debug-сценариев с Raster и OpenGL, Cobalt и Microsoft DI. Отчёты `argentis-generator.trx` и `package-summary.json` сохранены в `TestResults/FluentSetterDelivery-20261203/verified/`.
+
+<a id="uia1f4a-automatic-fluent-setters"></a>
+## 03.12.2026 UTC — Автоматические Fluent-сеттеры из UiProperty
+
+`FluentSetterGenerator` находит тонкие публичные CLR-обёртки одного `UiProperty<T>` в исходниках Argentis. Он генерирует C#-расширение для контрола и его типизированной цепочки с моделью. Рукописные расширения и служебные свойства указаны в одном списке исключений. `AccessibleName`, `MinWidth` и `ReorderEnabled` сохраняют свои объявления в `ElementExtensions`. В заголовке Aether часть `BrandIcon` получает размер знака, доступное имя и роль `Caption` через эти Fluent-сеттеры.
+
+В Release на SDK 11.0.100 прошли 62 теста `TrueMoon.Argentis.Generator.Tests` и 85 тестов `TrueMoon.Aether.Editor.Tests` с фильтром `FullyQualifiedName~EditorHeader|FullyQualifiedName~EditorOverlayHeader`. Профиль `RunPackageSmoke.ps1 -ViewCompositionOnly` на свежих девяти пакетах прошёл 6/6 сценариев в Debug на Raster и OpenGL с Cobalt и Microsoft DI. Пакетный View проверяет размер иконки и её области, доступное имя, роль окна и доступность прежних Fluent-методов.
+
+Проверки прошли сначала на `1.2612.3.20-alpha`, затем на общей версии `1.2612.3.21-alpha`. Отчёты итогового прогона находятся в `TestResults/FluentSetter-20261203-final/` и `TestResults/AlloyPackages/fluent-setters-20261203-final/summary.json`.
+
 <a id="uia6-tree-context-menu"></a>
 ## UIA6. Контекстное меню дерева — 02.12.2026
 

@@ -76,7 +76,7 @@ public sealed class EditorDiagnosticsView : View<IEditorDiagnosticsViewModel>, I
                     .AccessibleName("Детали события · выделение и Ctrl+C")
                     .Bind(RichTextEditor.TextProperty, data => data.Details)
                     .Fill())
-                .SetValue(UiProperties.Spacing, 8f).Fill(),
+                .Spacing(8f).Fill(),
             ui.VStack(
                 Row(ui,
                     ui.CheckBox("Включить текст").Named("IncludeText")

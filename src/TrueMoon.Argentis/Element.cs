@@ -93,7 +93,6 @@ public abstract class Element : PropertiesBase, IElement, IDisposable
     /// <summary>Explicit height; NaN selects automatic sizing.</summary>
     public float Height { get => Get(UiProperties.Height); set => Set(UiProperties.Height, value); }
     /// <summary>Minimum width.</summary>
-    [FluentSetter]
     public float MinWidth { get => _minWidth; set { VerifySize(value); if (value > MaxWidth) throw new ArgumentOutOfRangeException(nameof(value)); _minWidth = value; Invalidate(Invalidation.Layout); } }
     /// <summary>Minimum height.</summary>
     public float MinHeight { get => _minHeight; set { VerifySize(value); if (value > MaxHeight) throw new ArgumentOutOfRangeException(nameof(value)); _minHeight = value; Invalidate(Invalidation.Layout); } }
@@ -171,7 +170,6 @@ public abstract class Element : PropertiesBase, IElement, IDisposable
         }
     }
     /// <summary>Semantic name for icon-only controls and future accessibility adapters.</summary>
-    [FluentSetter]
     public string AccessibleName { get => Get(UiProperties.AccessibleName); set => Set(UiProperties.AccessibleName, value); }
     /// <summary>Pointer hint shown by the session after the theme's hover delay.</summary>
     public string Tooltip { get => Get(UiProperties.Tooltip); set => Set(UiProperties.Tooltip, value); }

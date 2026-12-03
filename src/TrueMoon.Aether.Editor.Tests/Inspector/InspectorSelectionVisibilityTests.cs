@@ -88,7 +88,10 @@ public sealed class InspectorSelectionVisibilityTests
         var view = new EditorView(model, new EditorViewStyle(), null, null, false, null, false,
             new Factory<EditorInspectorView>(() => new(test.Model, new EditorInspectorViewStyle())));
         var clock = new HeaderClock();
-        using var ui = InspectorFixture.Ui(view, clock); Drain();
+        using var ui = InspectorFixture.Ui(view, clock);
+        Assert.True(view.InspectorIsland.IsOpen); Assert.Equal(1f, view.InspectorIsland.Reveal);
+        Assert.False(view.InspectorIsland.NeedsFrame);
+        Drain();
         var inspector = view.Inspector!; var form = inspector.FormPart; var scroll = inspector.ScrollPart; var apply = inspector.ApplyPart;
         var input = inspector.Properties[(DocumentData.Custom, "text")].Input;
         ui.Focus(input); test.Property(DocumentData.Custom, "text").Value = "uncommitted draft"; Drain();
@@ -104,7 +107,9 @@ public sealed class InspectorSelectionVisibilityTests
         Assert.Equal(viewport, view.ViewportFrame.Bounds);
         Assert.True(input.IsDisposed); Assert.False(input.IsFocused); Assert.False(test.Model.HasDraft);
         Assert.Same(document, test.Owner.Document.Read().Content); Assert.False(test.Owner.Document.Read().IsDirty);
-        ui.SetTheme(Theme.Light); Drain(); model.Select(InspectorFixture.Child); Drain(); clock.Advance(160); Drain();
+        ui.SetTheme(Theme.Light); Drain(); model.Select(InspectorFixture.Child); Drain();
+        Assert.True(view.InspectorIsland.IsOpen); Assert.True(view.InspectorIsland.NeedsFrame);
+        clock.Advance(160); Drain();
         Assert.True(view.InspectorPanel.IsVisible); Assert.Equal(viewport, view.ViewportFrame.Bounds);
         Assert.Same(inspector, view.Inspector); Assert.Same(form, inspector.FormPart); Assert.Same(scroll, inspector.ScrollPart); Assert.Same(apply, inspector.ApplyPart);
         Assert.False(inspector.IsDisposed); Assert.False(apply.IsDisposed);
@@ -123,7 +128,10 @@ public sealed class InspectorSelectionVisibilityTests
         using var model = new EditorViewModel(workspace, new((_, _) => Task.CompletedTask, CancellationToken.None), transform: test.Model);
         var view = new EditorView(model, new EditorViewStyle(), null, null, false, null, false,
             new Factory<EditorInspectorView>(() => new(test.Model, new EditorInspectorViewStyle())));
-        using var ui = InspectorFixture.Ui(view); ui.Update(); ui.Update();
+        using var ui = InspectorFixture.Ui(view);
+        Assert.False(view.InspectorIsland.IsOpen); Assert.Equal(0f, view.InspectorIsland.Reveal);
+        Assert.False(view.InspectorIsland.NeedsFrame);
+        ui.Update(); ui.Update();
         Assert.Null(model.SelectedId); Assert.False(model.IsInspectorVisible); Assert.False(view.InspectorPanel.IsVisible);
         Assert.False(view.InspectorIsland.IsOpen); Assert.Equal(0f, view.InspectorIsland.Reveal);
         Assert.False(view.InspectorIsland.NeedsFrame); Assert.Equal(0f, view.InspectorPanel.Bounds.Width); Assert.Empty(view.Inspector!.Components);

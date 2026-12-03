@@ -67,7 +67,7 @@ public sealed class EditorDocumentView : View<IEditorDocumentViewModel>, IEditor
                         ui.Text().Bind(Text.ValueProperty, x => x.DecisionText),
                         ui.HStack(ui.Text("Путь сохранения:"),
                             ui.TextBox().Named("SavePathInput").BindValueTwoWay(x => x.SavePathDraft)
-                                .SetValue(UiProperties.AccessibleName, "Сохранить новую сцену как"))
+                                .AccessibleName("Сохранить новую сцену как"))
                             .Bind(UiProperties.Visible, x => x.NeedsSavePath),
                         ui.HStack(
                             ui.Button("Сохранить").Named("SaveChoice").OnClick(() => DataContext?.Choose(EditorDocumentCloseChoice.Save)),

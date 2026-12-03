@@ -48,7 +48,6 @@ public sealed partial class TreeView : Element, ITreeView
     /// <summary>Gets or sets parent-move admission.</summary>
     public bool MoveEnabled { get => Get(MoveEnabledProperty); set => Set(MoveEnabledProperty, value); }
     /// <summary>Gets or sets optional sibling placement input.</summary>
-    [FluentSetter]
     public bool ReorderEnabled { get => Get(ReorderEnabledProperty); set => Set(ReorderEnabledProperty, value); }
     /// <summary>Gets or sets logical row height.</summary>
     public float RowHeight { get => Get(RowHeightProperty); set => Set(RowHeightProperty, value); }

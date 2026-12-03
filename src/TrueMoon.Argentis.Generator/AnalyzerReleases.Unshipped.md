@@ -2,7 +2,6 @@
 
 Rule ID | Category | Severity | Notes
 --------|----------|----------|------
-ARG001 | Argentis.Generation | Error | Unsupported Fluent setter property
 ARG002 | Argentis.Generation | Error | Unsupported Fluent event or receiver name
 ARG003 | Argentis.Generation | Error | Unsupported Fluent two-way binding property
 ARG004 | Argentis.Generation | Error | Unsupported Fluent style property
