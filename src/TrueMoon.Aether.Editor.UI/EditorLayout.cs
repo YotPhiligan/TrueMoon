@@ -1,6 +1,7 @@
 using TrueMoon.Argentis.Layout;
 using TrueMoon.Argentis.Painting;
 using TrueMoon.Argentis.Styling;
+using TrueMoon.Argentis.Windows;
 using TrueMoon.Argentis;
 
 namespace TrueMoon.Aether.Editor.UI;
@@ -8,8 +9,6 @@ namespace TrueMoon.Aether.Editor.UI;
 /// <summary>A scene surface with anchored islands and optional chrome painted over the full client area.</summary>
 public sealed class EditorLayout : ElementList
 {
-    internal const float DefaultChromeInset = 36;
-
     /// <summary>Standalone toolbar, or contextual document tools in overlay mode, if supplied.</summary>
     public Element? Toolbar { get; }
     /// <summary>Scene surface painted below chrome and islands.</summary>
@@ -24,17 +23,17 @@ public sealed class EditorLayout : ElementList
     public Element? Diagnostics { get; }
     /// <summary>Whether the viewport extends behind window chrome and the status row.</summary>
     public bool OverlayChrome { get; }
-    /// <summary>Logical title-bar space kept clear of tools and islands, without reducing the viewport.</summary>
+    /// <summary>Optional minimum top inset in overlay mode. The window's title bar may require more space.</summary>
     public float ChromeInset { get; }
     /// <summary>Adopts distinct fresh regions. Default composition retains standalone toolbar layout.</summary>
     /// <param name="toolbar">Toolbar, or contextual tools (which may be absent in overlay mode).</param><param name="hierarchy">Left island.</param>
     /// <param name="viewport">Scene surface.</param><param name="inspector">Right island.</param><param name="status">Footer.</param>
-    /// <param name="overlayChrome">Whether chrome overlays a full-area scene.</param><param name="chromeInset">Logical title-bar height in overlay mode.</param>
-    public EditorLayout(Element? toolbar, Element hierarchy, Element viewport, Element inspector, Element status, bool overlayChrome = false, float chromeInset = DefaultChromeInset)
+    /// <param name="overlayChrome">Whether chrome overlays a full-area scene.</param><param name="chromeInset">Optional minimum top inset in overlay mode.</param>
+    public EditorLayout(Element? toolbar, Element hierarchy, Element viewport, Element inspector, Element status, bool overlayChrome = false, float chromeInset = 0)
         : this(toolbar, hierarchy, viewport, inspector, status, null, overlayChrome, chromeInset) { }
 
     /// <summary>Adopts the existing regions and an optional bottom diagnostics overlay.</summary>
-    public EditorLayout(Element? toolbar, Element hierarchy, Element viewport, Element inspector, Element status, Element? diagnostics, bool overlayChrome = false, float chromeInset = DefaultChromeInset)
+    public EditorLayout(Element? toolbar, Element hierarchy, Element viewport, Element inspector, Element status, Element? diagnostics, bool overlayChrome = false, float chromeInset = 0)
     {
         if (!float.IsFinite(chromeInset) || chromeInset < 0) throw new ArgumentOutOfRangeException(nameof(chromeInset));
         if (!overlayChrome) ArgumentNullException.ThrowIfNull(toolbar);
@@ -48,12 +47,13 @@ public sealed class EditorLayout : ElementList
         Diagnostics = diagnostics;
         try { foreach (var child in children) Add(child); } catch { Dispose(); throw; }
     }
-    private float Top(float height) => Math.Min(OverlayChrome ? ChromeInset : Math.Max(52, Toolbar!.DesiredSize.Height), height);
+    private float ResolveChromeInset(float windowInset, float height) =>
+        Math.Min(height, OverlayChrome ? Math.Max(ChromeInset, windowInset) : windowInset);
 
     // These constraints express the shell's anchored islands and the console's fraction of the client area.
-    private Regions ResolveRegions(Size available)
+    private Regions ResolveRegions(Size available, float chromeInset)
     {
-        var top = Top(available.Height);
+        var top = OverlayChrome ? chromeInset : Math.Min(available.Height, chromeInset + Math.Max(52, Toolbar!.DesiredSize.Height));
         var footer = Math.Min(28, Math.Max(0, available.Height - top));
         var body = Math.Max(0, available.Height - top - footer);
         var console = ConsoleHeight(body);
@@ -72,9 +72,12 @@ public sealed class EditorLayout : ElementList
     /// <inheritdoc />
     protected override Size MeasureCore(Size available, ITextLayoutService text)
     {
-        Toolbar?.Measure(OverlayChrome ? new(Math.Min(640, available.Width), Math.Max(0, available.Height - ChromeInset - 44)) : available, text);
+        var chromeInset = ResolveChromeInset(WindowFrame.GetMeasuredContentTopInset(this), available.Height);
+        Toolbar?.Measure(OverlayChrome
+            ? new(Math.Min(640, available.Width), Math.Max(0, available.Height - chromeInset - 44))
+            : new(available.Width, available.Height - chromeInset), text);
         Status.Measure(available, text);
-        var regions = ResolveRegions(available);
+        var regions = ResolveRegions(available, chromeInset);
         Diagnostics?.Measure(new(available.Width, regions.Console), text);
         Viewport.Measure(OverlayChrome ? available : new(available.Width, regions.Body), text);
         Hierarchy.Measure(new(regions.Left, regions.PanelHeight), text);
@@ -84,7 +87,9 @@ public sealed class EditorLayout : ElementList
     /// <inheritdoc />
     protected override void ArrangeCore(Rect area)
     {
-        var regions = ResolveRegions(new(area.Width, area.Height));
+        var safeArea = WindowFrame.GetContentSafeArea(this, area);
+        var chromeInset = ResolveChromeInset(safeArea.Y - area.Y, area.Height);
+        var regions = ResolveRegions(new(area.Width, area.Height), chromeInset);
         var footerY = area.Y + area.Height - regions.Footer;
         var y = area.Y + regions.Top;
         var panelY = y + regions.Inset;
@@ -101,7 +106,7 @@ public sealed class EditorLayout : ElementList
             toolbar.Arrange(new(area.X + (area.Width - toolsWidth) / 2, panelY, toolsWidth,
                 Math.Min(regions.PanelHeight, toolbar.DesiredSize.Height)));
         }
-        else toolbar.Arrange(new(area.X, area.Y, area.Width, regions.Top));
+        else toolbar.Arrange(new(area.X, area.Y + chromeInset, area.Width, regions.Top - chromeInset));
     }
     /// <inheritdoc />
     protected override Color ThemeBackground => Theme.Surface;

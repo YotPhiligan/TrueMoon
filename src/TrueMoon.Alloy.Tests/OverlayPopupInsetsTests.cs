@@ -1,6 +1,7 @@
 ﻿using TrueMoon.Argentis.Layout;
 using TrueMoon.Argentis.Menus;
 using TrueMoon.Argentis.Painting;
+using TrueMoon.Argentis.Windows;
 using TrueMoon.Alloy.Runtime;
 using TrueMoon.Argentis;
 using Xunit;
@@ -48,6 +49,33 @@ public sealed class OverlayPopupInsetsTests
         fixture.Host.PopupInsets = default; fixture.Ui.Update();
         Assert.Equal(new Rect(0, 10, 100, 60), popup.Bounds);
         Assert.True(popup.IsFocused);
+    }
+
+    [Fact]
+    public void PopupInsets_CombineWithArrangedTitleBarForAnInsetHost()
+    {
+        var owner = new Button("owner");
+        var host = new OverlayHost(owner) { PopupInsets = new(8, 12, 4, 6) };
+        var title = new WindowTitleBar("Window") { Height = 50 };
+        var body = new Border { Padding = new(0, 20, 0, 0), BorderWidth = 0 };
+        body.SetContent(host);
+        using var root = new WindowFrame(title, body) { TitleBarOverContent = true };
+        using var ui = new UiSession(root, new Surface(), new UiViewport(240, 180));
+        ui.Update();
+        var popup = new SizedElement(500, 300);
+        host.Open(owner, popup, new Rect(0, 0, 1, 1), ui);
+        ui.Update();
+
+        Assert.Equal(new Rect(0, 20, 240, 160), owner.Bounds);
+        Assert.Equal(new Rect(8, 50, 228, 124), popup.Bounds);
+        Assert.Equal(new Size(228, 124), popup.Available);
+
+        title.Height = 15;
+        ui.Update();
+        Assert.Equal(new Rect(8, 32, 228, 142), popup.Bounds);
+        Assert.Equal(new Size(228, 142), popup.Available);
+        Assert.Same(popup, host.Popup);
+        Assert.False(ui.NeedsUpdate);
     }
 
     [Theory]

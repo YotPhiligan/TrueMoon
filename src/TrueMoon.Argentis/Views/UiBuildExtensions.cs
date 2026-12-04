@@ -710,6 +710,10 @@ public static class UiBuildExtensions
             return control;
         }
 
+        /// <summary>Switches between light and dark in the session containing this button.</summary>
+        public UiControl<TControl, TData> WithThemeToggle() =>
+            control.WithCommand(new ThemeToggleCommand(control.Element));
+
         /// <summary>Connects a command selected from an explicit context.</summary>
         public UiControl<TControl, TData> WithCommand<TSource>(IDataContext<TSource> context, Func<TSource, IUiCommand?> selector)
             where TSource : class

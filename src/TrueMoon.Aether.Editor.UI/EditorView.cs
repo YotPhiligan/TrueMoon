@@ -127,7 +127,6 @@ public sealed class EditorView : View<IEditorViewModel>, IEditorView
         var shell = new Panel();
         Canvas = OwnDraft(new EditorViewport());
         Overlays = OwnDraft(new OverlayHost(shell));
-        if (compactHeader) Overlays.PopupInsets = new(0, 36, 0, 0);
 
         Content(model, ui =>
         {
@@ -180,7 +179,8 @@ public sealed class EditorView : View<IEditorViewModel>, IEditorView
                     Command(EditorCommand.Stop, "Стоп", x => x.CanStop).WithRole(EditorViewRoles.StopCommand),
                     Command(EditorCommand.Replace, "Применить сборку", x => x.CanReplace),
                     Command(EditorCommand.Cancel, "Отмена", x => x.CanCancel),
-                    ui.Button("Тема").OnClick(() => Themes?.ToggleLightDark())).NamedOptional("Toolbar").WithRole(EditorViewRoles.RuntimeToolbar);
+                    ui.Button("Тема").SemanticId("editor.toolbar.theme").WithThemeToggle())
+                    .NamedOptional("Toolbar").WithRole(EditorViewRoles.RuntimeToolbar);
                 if (console is { } diagnosticPanel && diagnosticsModel != null)
                     toolbar.WithChildren(ui.Button("Диагностика").OnClick(() => diagnosticPanel.Contract.DataContext?.Toggle()));
                 tools = document is { } documentsView ? ui.VStack(toolbar, documentsView.Element).Element : toolbar.Element;
@@ -249,8 +249,7 @@ public sealed class EditorView : View<IEditorViewModel>, IEditorView
                 UiArgument.Named("inspector", right.Element),
                 UiArgument.Named("status", footer),
                 UiArgument.Named("diagnostics", console?.Element),
-                UiArgument.Named("overlayChrome", compactHeader),
-                UiArgument.Named("chromeInset", EditorLayout.DefaultChromeInset)));
+                UiArgument.Named("overlayChrome", compactHeader)));
             return root;
         });
         this.WithViewStyle(style);

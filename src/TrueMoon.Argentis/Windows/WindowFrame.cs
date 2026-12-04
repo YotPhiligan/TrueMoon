@@ -25,6 +25,7 @@ public sealed class WindowFrame : Element, IUiFrameParticipant
     private readonly IReadOnlyList<Element> _children;
     private readonly IReadOnlyList<Element> _overlayChildren;
     private readonly WindowResizeGrip? _grip;
+    private float _measuredContentTopInset, _arrangedContentTopInset;
     /// <summary>Whether content extends beneath the title bar. Default framing reserves its height.</summary>
     public static readonly UiProperty<bool> TitleBarOverContentProperty = new("TitleBarOverContent", false, Invalidation.Layout | Invalidation.Tree);
     /// <summary>Owned title bar, independent of painting order.</summary>
@@ -37,6 +38,27 @@ public sealed class WindowFrame : Element, IUiFrameParticipant
     public WindowTitleBar? DefaultTitleBar => TitleBar as WindowTitleBar;
     /// <summary>Visible sizing widget, or null for caller-supplied frames.</summary>
     public WindowResizeGrip? ResizeGrip => _grip;
+
+    /// <summary>Gets the estimated top reservation for measuring full-window content beneath an overlaid title bar.</summary>
+    /// <remarks>Use the arranged safe area for placement, especially for content inset within the window.</remarks>
+    public static float GetMeasuredContentTopInset(Element element) =>
+        FindContentFrame(element)?._measuredContentTopInset ?? 0;
+
+    /// <summary>Clips a content rectangle to the space beneath its window's arranged overlay title bar.</summary>
+    /// <remarks>The rectangle uses the same logical coordinates as element bounds.</remarks>
+    public static Rect GetContentSafeArea(Element element, Rect area)
+    {
+        if (FindContentFrame(element) is not { TitleBarOverContent: true, TitleBar: { IsVisible: true } title }) return area;
+        var inset = Math.Clamp(title.Bounds.Y + title.Bounds.Height - area.Y, 0, area.Height);
+        return new Rect(area.X, area.Y + inset, area.Width, area.Height - inset);
+    }
+
+    private static WindowFrame? FindContentFrame(Element element)
+    {
+        for (var child = element; child.Parent is { } parent; child = parent)
+            if (parent is WindowFrame frame) return ReferenceEquals(child, frame.Content) ? frame : null;
+        return null;
+    }
     /// <summary>Creates the reusable default borderless composition. Window actions are connected by the host.</summary>
     /// <param name="title">Caption.</param><param name="content">Fresh unowned content.</param>
     public static WindowFrame CreateDefault(string title, Element content) => new(new WindowTitleBar(title), content, new WindowResizeGrip());
@@ -115,6 +137,12 @@ public sealed class WindowFrame : Element, IUiFrameParticipant
     {
         var title = TitleBar; var content = Content;
         title.Measure(available, text);
+        var topInset = TitleBarOverContent ? Math.Min(available.Height, title.DesiredSize.Height) : 0;
+        if (_measuredContentTopInset != topInset)
+        {
+            _measuredContentTopInset = topInset;
+            content.ResetLayoutSubtree(measure: true);
+        }
         _grip?.Measure(available, text);
         content.Measure(new Size(available.Width, Math.Max(0, available.Height - (TitleBarOverContent ? 0 : title.DesiredSize.Height))), text);
         return new(Math.Max(title.DesiredSize.Width, content.DesiredSize.Width), TitleBarOverContent ? Math.Max(title.DesiredSize.Height, content.DesiredSize.Height) : title.DesiredSize.Height + content.DesiredSize.Height);
@@ -124,6 +152,12 @@ public sealed class WindowFrame : Element, IUiFrameParticipant
     {
         var height = Math.Min(area.Height, TitleBar.DesiredSize.Height);
         TitleBar.Arrange(new Rect(area.X, area.Y, area.Width, height));
+        var topInset = GetContentSafeArea(Content, area).Y - area.Y;
+        if (_arrangedContentTopInset != topInset)
+        {
+            _arrangedContentTopInset = topInset;
+            Content.ResetLayoutSubtree(measure: false);
+        }
         var inset = TitleBarOverContent ? 0 : height;
         var contentHeight = Math.Max(0, area.Height - inset);
         Content.Arrange(new Rect(area.X, area.Y + inset, area.Width, contentHeight));

@@ -9,7 +9,7 @@ internal sealed class PointerTooltip(Element root, TimeProvider clock, Action wa
 {
     private Element? _target;
     private object? _context;
-    private Rect _anchor;
+    private Rect _anchor, _placementArea;
     private float _x, _y;
     private long _entered;
     private TimeSpan _delay;
@@ -60,8 +60,10 @@ internal sealed class PointerTooltip(Element root, TimeProvider clock, Action wa
         }
 
         var message = target.EffectiveTooltip;
+        var area = root is WindowFrame ? WindowFrame.GetContentSafeArea(_layer, _layer.Bounds) :
+            new Rect(0, 0, available.Width, available.Height);
         if (_layer.PointerHintVisual is Border { Child: Text label } existing && label.Value == message &&
-            ReferenceEquals(existing.Theme, target.Theme)) return false;
+            ReferenceEquals(existing.Theme, target.Theme) && _placementArea == area) return false;
         var remaining = _delay - clock.GetElapsedTime(_entered);
         if (remaining > TimeSpan.Zero)
         {
@@ -77,9 +79,9 @@ internal sealed class PointerTooltip(Element root, TimeProvider clock, Action wa
         hint.Backdrop = target.Theme.MenuBackdrop;
         hint.Background = hint.Backdrop == null ? target.Theme.Surface : Color.Transparent;
         hint.Shadow = target.Theme.MenuShadow;
-        var area = root is WindowFrame ? _layer.Bounds : new Rect(0, 0, available.Width, available.Height);
         hint.Measure(new(area.Width, area.Height), text);
         hint.Arrange(OverlayHost.PlacePopup(area, _anchor, hint.DesiredSize));
+        _placementArea = area;
         _layer.PointerHintVisual = hint;
         return true;
     }

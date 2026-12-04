@@ -36,7 +36,11 @@ internal sealed class ButtonCommandBinding : IDisposable
         if (!_button.IsAttached || !IsCurrent) return;
 
         var dispatch = _button.CaptureAttachmentDispatcher();
-        _changed = () => { if (IsCurrent) dispatch(Refresh); };
+        _changed = () =>
+        {
+            // A detach notification may still invoke a handler captured before Disconnect.
+            if (_button.IsAttached && IsCurrent) dispatch(Refresh);
+        };
         try
         {
             _command.CanExecuteChanged += _changed;

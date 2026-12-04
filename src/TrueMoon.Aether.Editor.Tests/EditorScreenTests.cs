@@ -20,6 +20,8 @@ namespace TrueMoon.Aether.Editor.Tests;
 
 public sealed class EditorScreenTests
 {
+    private const string ThemeButtonId = "editor.toolbar.theme";
+
     [Fact]
     public void ThemeAction_PreservesTypographyAndRetainedReadOnlyDraftSelection()
     {
@@ -29,13 +31,46 @@ public sealed class EditorScreenTests
         ui.Update(); Click(ui, view.Entities["green-cube"]); ui.Update();
         var field = Descendants(view).OfType<TextBox>().Single(value => value.AccessibleName == "X");
         ui.Focus(field); ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.A, Control: true));
-        var theme = Assert.IsType<HStack>(view.Toolbar).Children.OfType<Button>().Single(button => button.Value == "Тема");
-        Click(ui, theme); ui.Update();
+        var input = new SemanticUiInput(ui);
+        var theme = Assert.IsType<Button>(input.Control(ThemeButtonId));
+        input.Click(ThemeButtonId);
         Assert.Equal(Theme.Light.Surface, view.Theme.Surface);
         Assert.Equal(("Consolas", 19f, 500, true), (view.Theme.FontFamily, view.Theme.FontSize, view.Theme.FontWeight, view.Theme.FontItalic));
         Assert.Same(field, Descendants(view).OfType<TextBox>().Single(value => value.AccessibleName == "X"));
         Assert.Equal("1.5", field.Value); Assert.Equal(3, field.SelectionLength); Assert.True(theme.IsFocused);
         Assert.Equal("green-cube", workspace.SelectedId); Assert.False(ui.Update());
+    }
+
+    [Fact]
+    public void ToolbarThemeAction_SwitchesOnlyTheWindowWhoseButtonWasActivated()
+    {
+        using var model = Model();
+        var firstView = new EditorView(model, new EditorViewStyle());
+        var secondView = new EditorView(model, new EditorViewStyle());
+        using var firstUi = Create(WindowFrame.CreateDefault("First", firstView));
+        using var secondUi = Create(WindowFrame.CreateDefault("Second", secondView));
+        firstUi.SetTheme(Theme.Dark with { FontSize = 17 });
+        secondUi.SetTheme(Theme.Dark with { FontSize = 23 });
+        firstUi.Update();
+        secondUi.Update();
+        var firstInput = new SemanticUiInput(firstUi);
+        var secondInput = new SemanticUiInput(secondUi);
+        var secondDark = secondUi.Themes.Current;
+
+        firstInput.Click(ThemeButtonId);
+        var firstLight = firstUi.Themes.Current;
+        Assert.Equal(Theme.Light.Id, firstLight.Id);
+        Assert.Equal(17, firstLight.FontSize);
+        Assert.Same(firstLight, firstView.Theme);
+        Assert.Same(secondDark, secondUi.Themes.Current);
+        Assert.Same(secondDark, secondView.Theme);
+        Assert.False(secondUi.NeedsUpdate);
+
+        secondInput.Click(ThemeButtonId);
+        Assert.Equal(Theme.Light.Id, secondUi.Themes.Current.Id);
+        Assert.Equal(23, secondUi.Themes.Current.FontSize);
+        Assert.Same(secondUi.Themes.Current, secondView.Theme);
+        Assert.Same(firstLight, firstUi.Themes.Current);
     }
 
     [Fact]

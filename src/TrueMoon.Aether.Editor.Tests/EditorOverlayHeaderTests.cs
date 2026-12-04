@@ -299,7 +299,6 @@ public sealed class EditorOverlayHeaderTests
     public void CaptionHover_ShowsFullPathAfterDelayBelowHeaderWithoutChangingContentOrStealingFocus()
     {
         using var test = new HeaderFixture(openDocument: true); test.Frame.TitleBarOverContent = true;
-        test.Overlays.PopupInsets = new(0, 36, 0, 0);
         using var ui = test.Ui(); ui.Update(); ui.Focus(test.Header.Menu.MoreButton);
         var body = test.Frame.Content.Bounds; var caption = test.Header.Caption.Bounds;
         ui.HandleInput(new(InputKind.PointerMove, caption.X + caption.Width / 2, caption.Y + caption.Height / 2));
@@ -319,7 +318,6 @@ public sealed class EditorOverlayHeaderTests
     public void CaptionTooltip_WrapsLongPathIntoSeparateGraphemeSafeLinesWithoutClippingOrMovingFocus()
     {
         using var test = new HeaderFixture(openDocument: true); test.Frame.TitleBarOverContent = true;
-        test.Overlays.PopupInsets = new(0, 36, 0, 0);
         using var ui = test.Ui(); ui.Update(); ui.Focus(test.Header.Menu.MoreButton);
         var fullText = test.Header.Caption.Value + "\r\nC:\\Scenes\\" +
             string.Concat(Enumerable.Repeat("Мир/🛰️/e\u0301/👩‍💻/", 20)) + "scene.aetherscene";
@@ -355,7 +353,6 @@ public sealed class EditorOverlayHeaderTests
     public void FileMenuKeepsFrostedHeaderActiveUntilItClosesAndFocusLeaves()
     {
         using var test = new HeaderFixture(); test.Frame.TitleBarOverContent = true;
-        test.Overlays.PopupInsets = new(0, 36, 0, 0);
         var outside = new Button("Body");
         Assert.IsType<Panel>(test.Overlays.Content).Add(outside);
         using var ui = test.Ui(); ui.Update();

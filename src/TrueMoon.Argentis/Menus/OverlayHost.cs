@@ -14,13 +14,14 @@ public sealed partial class OverlayHost : ElementList, IOverlayHost, IUiInputObs
     private ModelessPopup? _modeless;
     private Func<bool>? _contextMenuIsCurrent;
     private Rect _anchor;
+    private ITextLayoutService? _layoutText;
     private int _ownerAttachmentVersion;
     private bool _tooltip;
     /// <summary>Space reserved from popup placement, without reducing the main content area.</summary>
     public static readonly UiProperty<Thickness> PopupInsetsProperty = new("PopupInsets", default, Invalidation.Layout,
         value => float.IsFinite(value.Left) && float.IsFinite(value.Top) && float.IsFinite(value.Right) && float.IsFinite(value.Bottom) &&
             value.Left >= 0 && value.Top >= 0 && value.Right >= 0 && value.Bottom >= 0);
-    /// <summary>Insets restricting popup placement, for example beneath overlaid window chrome.</summary>
+    /// <summary>Minimum insets restricting popup placement. An overlaid window title bar also limits the popup area.</summary>
     public Thickness PopupInsets { get => Get(PopupInsetsProperty); set => Set(PopupInsetsProperty, value); }
     /// <summary>Creates a host and adopts fresh content.</summary>
     /// <param name="content">Unowned main content.</param>
@@ -298,9 +299,12 @@ public sealed partial class OverlayHost : ElementList, IOverlayHost, IUiInputObs
     /// <inheritdoc />
     protected override Size MeasureCore(Size available, ITextLayoutService text)
     {
+        _layoutText = text;
         var content = Content;
         content?.Measure(available, text);
-        _popup?.Measure(new(Math.Max(0, available.Width - PopupInsets.Left - PopupInsets.Right), Math.Max(0, available.Height - PopupInsets.Top - PopupInsets.Bottom)), text);
+        var insets = PopupInsets;
+        var top = Math.Max(insets.Top, WindowFrame.GetMeasuredContentTopInset(this));
+        _popup?.Measure(new(Math.Max(0, available.Width - insets.Horizontal), Math.Max(0, available.Height - top - insets.Bottom)), text);
         return content?.DesiredSize ?? default;
     }
     /// <inheritdoc />
@@ -308,8 +312,12 @@ public sealed partial class OverlayHost : ElementList, IOverlayHost, IUiInputObs
     {
         Content?.Arrange(area);
         if (_popup == null) return;
-        var left = Math.Min(area.Width, PopupInsets.Left); var top = Math.Min(area.Height, PopupInsets.Top);
-        area = new(area.X + left, area.Y + top, Math.Max(0, area.Width - left - PopupInsets.Right), Math.Max(0, area.Height - top - PopupInsets.Bottom));
+        var insets = PopupInsets;
+        var safeArea = WindowFrame.GetContentSafeArea(this, area);
+        var left = Math.Min(area.Width, insets.Left);
+        var top = Math.Min(area.Height, Math.Max(insets.Top, safeArea.Y - area.Y));
+        area = new(area.X + left, area.Y + top, Math.Max(0, area.Width - left - insets.Right), Math.Max(0, area.Height - top - insets.Bottom));
+        if (_layoutText is { } text) _popup.Measure(new(area.Width, area.Height), text);
         var anchor = _modeless != null && _owner != null ? _modeless.Anchor(_owner) : _anchor;
         _popup.Arrange(PlacePopup(area, anchor, _popup.DesiredSize));
     }
@@ -335,6 +343,7 @@ public sealed partial class OverlayHost : ElementList, IOverlayHost, IUiInputObs
                 ForgetTooltip();
                 _tooltipScopes.Clear();
                 _popup = _owner = _returnFocus = null;
+                _layoutText = null;
                 _context = null;
                 _modeless = null;
                 _contextMenuIsCurrent = null;

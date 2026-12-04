@@ -707,6 +707,15 @@ public abstract class Element : PropertiesBase, IElement, IDisposable
         }
     }
 
+    // An external layout input can change without altering a subtree's assigned slot.
+    internal void ResetLayoutSubtree(bool measure)
+    {
+        if (measure) _measureValid = false;
+        _arrangeValid = false;
+        var children = Children;
+        for (var index = 0; index < children.Count; index++) children[index].ResetLayoutSubtree(measure);
+    }
+
     /// <summary>Measures custom content excluding margins and padding.</summary>
     protected virtual Size MeasureCore(Size available, ITextLayoutService text) => default;
     /// <summary>Arranges custom content inside the padded bounds.</summary>

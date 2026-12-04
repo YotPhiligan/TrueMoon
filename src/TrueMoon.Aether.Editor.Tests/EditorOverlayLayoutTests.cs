@@ -18,7 +18,7 @@ public sealed class EditorOverlayLayoutTests
         var hierarchy = new EditorIsland(hierarchyContent) { Padding = new(8) };
         var inspector = new EditorIsland(inspectorContent, true) { Padding = new(8) };
         using var layout = new EditorLayout(new Box(600, 180) { IsVisible = false }, hierarchy,
-            new Box(2000, 2000), inspector, new Box(10, 10), overlayChrome: true);
+            new Box(2000, 2000), inspector, new Box(10, 10), overlayChrome: true, chromeInset: 36);
         Arrange(layout, new(10, 20, 1280, 720));
         Assert.Equal(new Rect(10, 20, 1280, 720), layout.Viewport.Bounds);
         Assert.Equal(new Rect(10, 712, 1280, 28), layout.Status.Bounds);
@@ -40,9 +40,11 @@ public sealed class EditorOverlayLayoutTests
     [InlineData(1280f, 720f)]
     public void OverlayChrome_TinyAndNarrowWindowsKeepSceneFullAndEveryOverlayClipped(float width, float height)
     {
-        using var layout = new EditorLayout(new Box(1000, 1000), new Box(1000, 1000),
+        var layout = new EditorLayout(new Box(1000, 1000), new Box(1000, 1000),
             new Box(1000, 1000), new Box(1000, 1000), new Box(1000, 1000), overlayChrome: true);
-        Arrange(layout, new(0, 0, width, height));
+        var title = new WindowTitleBar("Editor") { Height = 47 };
+        using var frame = new WindowFrame(title, layout) { TitleBarOverContent = true };
+        Arrange(frame, new(0, 0, width, height));
         Assert.Equal(new Rect(0, 0, width, height), layout.Viewport.Bounds);
         foreach (var child in layout.Children)
         {
@@ -53,7 +55,7 @@ public sealed class EditorOverlayLayoutTests
             Assert.InRange(b.Y, 0, height); Assert.InRange(b.Y + b.Height, 0, height);
         }
         Assert.True(layout.Hierarchy.Bounds.X + layout.Hierarchy.Bounds.Width <= layout.Inspector.Bounds.X);
-        Assert.True(layout.Hierarchy.Bounds.Y >= Math.Min(36, height));
+        Assert.True(layout.Hierarchy.Bounds.Y >= title.Bounds.Y + title.Bounds.Height);
     }
 
     [Fact]
@@ -69,7 +71,7 @@ public sealed class EditorOverlayLayoutTests
         using var presenters = UiPresenters.Create(p => p.Register<Box>((box, _) => painted.Add(box.Label)));
         UiTreeRenderer.Draw(layout, new Drawing(), presenters);
         Assert.Equal(new[] { "viewport", "hierarchy", "inspector", "status", "tools" }, painted);
-        Assert.Equal(scene, viewport.Bounds); Assert.Equal(new Rect(80, 44, 640, 120), tools.Bounds);
+        Assert.Equal(scene, viewport.Bounds); Assert.Equal(new Rect(80, 8, 640, 120), tools.Bounds);
         Click(ui, 100, 60); Click(ui, 30, 200); Click(ui, 400, 300); Click(ui, 400, 490);
         Assert.Equal(1, tools.Clicks); Assert.Equal(1, hierarchy.Clicks); Assert.Equal(1, viewport.Clicks); Assert.Equal(1, status.Clicks);
         Assert.Equal(0, inspector.Clicks);
@@ -94,6 +96,55 @@ public sealed class EditorOverlayLayoutTests
         Assert.Equal(new Rect(2, 2, 1276, 796), view.Canvas.Bounds);
         Assert.Equal(53f, view.HierarchyIsland.Child!.Bounds.Y); Assert.False(view.ViewportTitle.IsVisible);
         Assert.False(ui.NeedsUpdate); Assert.False(ui.Update());
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void TitleBarResizeUpdatesPanelAndPopupBoundsInBothEditorLayouts(bool compact, bool overContent)
+    {
+        using var model = new EditorViewModel(new(EditorScene.Demo()), new((_, _) => Task.CompletedTask, CancellationToken.None));
+        var view = new EditorView(model, new EditorViewStyle(), compactHeader: compact);
+        var frame = WindowFrame.CreateDefault("Editor", view);
+        frame.TitleBarOverContent = overContent;
+        var title = frame.DefaultTitleBar!;
+        title.Height = 23;
+        using var ui = new UiSession(frame, new Surface(), new(1280, 800));
+        ui.Update();
+
+        var popup = new Button("Popup") { Width = 100, Height = 60 };
+        view.Overlays.Open(view.Canvas, popup, new Rect(10, 1, 1, 1), ui);
+        ui.Update();
+        ui.Focus(popup);
+        var initialViewport = view.ViewportFrame.Bounds;
+        CheckBounds();
+
+        title.Height = 61;
+        Assert.True(ui.Update());
+        CheckBounds();
+        if (compact && overContent) Assert.Equal(initialViewport, view.ViewportFrame.Bounds);
+
+        title.Height = 17;
+        Assert.True(ui.Update());
+        CheckBounds();
+        Assert.False(ui.NeedsUpdate);
+        Assert.False(ui.Update());
+
+        void CheckBounds()
+        {
+            var titleBottom = title.Bounds.Y + title.Bounds.Height;
+            Assert.Equal(titleBottom, popup.Bounds.Y);
+            Assert.Same(popup, view.Overlays.Popup);
+            Assert.Same(popup, ui.FocusedElement);
+            var toolbar = view.Toolbar;
+            if (toolbar != null) Assert.Equal(titleBottom, toolbar.Bounds.Y);
+            var panelTop = (toolbar != null ? toolbar.Bounds.Y + toolbar.Bounds.Height : titleBottom) + 8;
+            Assert.Equal(panelTop, view.HierarchyIsland.Bounds.Y);
+            Assert.Equal(panelTop, view.InspectorIsland.Bounds.Y);
+            if (compact) Assert.Equal(view.Bounds, view.ViewportFrame.Bounds);
+        }
     }
 
     [Theory]

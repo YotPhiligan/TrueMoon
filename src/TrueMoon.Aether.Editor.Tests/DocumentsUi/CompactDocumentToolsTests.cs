@@ -66,7 +66,7 @@ public sealed class CompactDocumentToolsTests
         var tree = DocumentUiFixture.Tree(tools).ToArray(); var body = scene.Bounds;
         ui.Focus(scene); model.Request(DocumentCommand.Open); ui.Update();
         Assert.True(tools.IsVisible); Assert.True(tools.PathInput.IsFocused); Assert.True(tools.Actions.IsVisible);
-        Assert.Equal(body, scene.Bounds); Assert.Equal(44, tools.Bounds.Y); Assert.InRange(tools.Bounds.Height, 1, 300);
+        Assert.Equal(body, scene.Bounds); Assert.Equal(8, tools.Bounds.Y); Assert.InRange(tools.Bounds.Height, 1, 300);
         Assert.DoesNotContain(DocumentUiFixture.Tree(tools), element =>
             element.SemanticId?.StartsWith("editor.document.command.", StringComparison.Ordinal) == true);
         DocumentUiFixture.Click(ui, tools.CancelPath); ui.Update();
