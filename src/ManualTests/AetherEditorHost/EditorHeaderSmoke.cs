@@ -14,6 +14,7 @@ using TrueMoon.Aether.Editor.UI.Documents;
 using TrueMoon.Alloy.Hosting;
 using TrueMoon.Alloy.Rendering.Skia;
 using TrueMoon.Alloy.Runtime;
+using TrueMoon.Alloy.Runtime.Semantics;
 using TrueMoon.Argentis;
 
 namespace TrueMoon.ManualTests.AetherEditorHost;
@@ -34,11 +35,15 @@ internal static partial class EditorHeaderSmoke
         float caption = 0, run = 0;
         Rect brand = default, disclosure = default;
         object? typography = null;
-        await UntilAsync(ui, () => !ui.NeedsUpdate, token);
+        await UiQaProbe.AfterLayoutAsync(window, current =>
+        {
+            Require(UiQaProbe.Target(current, "editor.toolbar.build").Status == UiSemanticTargetStatus.NotFound,
+                "Compact editor still creates standalone runtime controls.");
+            return true;
+        }, token);
         await ui.InvokeAsync(() =>
         {
             header = GetHeader(ui);
-            Require(view.Toolbar == null && view.Commands.Count == 0, "Compact editor still creates standalone runtime controls.");
             var frame = (WindowFrame)ui.Root;
             Require(frame.Theme.FontFamily == FontDefaults.Family && header.Caption.FontWeight == 600,
                 "Editor did not adopt the framework default family and semibold caption style.");

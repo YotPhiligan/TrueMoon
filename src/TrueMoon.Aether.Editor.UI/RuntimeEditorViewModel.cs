@@ -5,6 +5,7 @@ using TrueMoon.Aether.Runtime.Scenes;
 using TrueMoon.Aether.Runtime.Sessions;
 using TrueMoon.Aether.Scenes;
 using TrueMoon.Argentis;
+using TrueMoon.Argentis.Input;
 
 namespace TrueMoon.Aether.Editor.UI;
 
@@ -12,6 +13,7 @@ namespace TrueMoon.Aether.Editor.UI;
 public sealed class RuntimeEditorViewModel : ViewModel, IEditorViewModel
 {
     private readonly IReadOnlyDictionary<string, IReadOnlyList<KeyValuePair<string, string>>> _properties;
+    private readonly EditorToolbarCommands _toolbar;
     private SessionStatus _status;
     private string? _selected;
     private int _owner;
@@ -23,6 +25,7 @@ public sealed class RuntimeEditorViewModel : ViewModel, IEditorViewModel
     internal RuntimeEditorViewModel(PlayerStart start, RuntimeEditorSession session, SceneResolutionService resolution)
     {
         Session = session; _status = session.Status; _closed = session.IsClosed;
+        _toolbar = new(session.CanExecute, Execute);
         Dictionary<string, IReadOnlyList<KeyValuePair<string, string>>> properties = new(StringComparer.Ordinal);
         if (start.World is { } world)
         {
@@ -78,6 +81,9 @@ public sealed class RuntimeEditorViewModel : ViewModel, IEditorViewModel
     public bool CanStep => Session.CanExecute(EditorCommand.Step);
     public bool CanStop => Session.CanExecute(EditorCommand.Stop);
     public bool CanCancel => Session.CanExecute(EditorCommand.Cancel);
+    /// <inheritdoc />
+    public IUiCommand? GetToolbarCommand(EditorCommand command) => _toolbar.Get(command);
+
     public void Select(string id)
     {
         VerifyOwner(); ArgumentNullException.ThrowIfNull(id);
@@ -97,9 +103,12 @@ public sealed class RuntimeEditorViewModel : ViewModel, IEditorViewModel
     public void Refresh()
     {
         VerifyOwner(); var status = Session.Status; var busy = !Session.Pending.IsCompleted; var error = Session.Error; var closed = Session.IsClosed;
-        if (status == _status && busy == _busy && closed == _closed && ReferenceEquals(error, _observedError)) return;
-        _status = status; _busy = busy; _closed = closed; _observedError = error;
-        foreach (var name in RuntimeProperties) OnPropertyChanged(name);
+        if (status != _status || busy != _busy || closed != _closed || !ReferenceEquals(error, _observedError))
+        {
+            _status = status; _busy = busy; _closed = closed; _observedError = error;
+            foreach (var name in RuntimeProperties) OnPropertyChanged(name);
+        }
+        _toolbar.Refresh();
     }
     private static string Format(PropertyValue value) => value.Kind switch
     {

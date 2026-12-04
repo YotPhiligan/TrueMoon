@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text.Json;
 using SkiaSharp;
+using TrueMoon.Alloy.Hosting;
 using TrueMoon.Alloy.Runtime;
 using TrueMoon.Alloy.Runtime.Semantics;
 using TrueMoon.Argentis;
@@ -20,6 +21,34 @@ internal static class UiQaProbe
     internal static UiSemanticTargetResult Target(IUiSession ui, string id) => ui.FindSemanticTarget(ui.CaptureSemantics(), id);
 
     internal static string? Focused(IUiSession ui) => ui.CaptureSemantics().Nodes.SingleOrDefault(node => node.IsFocused)?.Id;
+
+    internal static async Task AfterLayoutAsync(HostedUiWindow window, Func<IUiSession, bool> operation, CancellationToken token)
+    {
+        // Posted callbacks run inside Update. Semantic snapshots require a completed layout.
+        var completed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        void Presented(IUiSession current)
+        {
+            try
+            {
+                if (current.NeedsUpdate || !operation(current))
+                {
+                    window.RequestFrame();
+                    return;
+                }
+                window.FramePresented -= Presented;
+                completed.TrySetResult();
+            }
+            catch (Exception error)
+            {
+                window.FramePresented -= Presented;
+                completed.TrySetException(error);
+            }
+        }
+        window.FramePresented += Presented;
+        window.RequestFrame();
+        try { await completed.Task.WaitAsync(token); }
+        finally { window.FramePresented -= Presented; }
+    }
 
     internal static void Click(IUiSession ui, string id)
     {

@@ -7,7 +7,6 @@ using TrueMoon.Argentis.Painting;
 using TrueMoon.Argentis.Styling;
 using TrueMoon.Argentis.Views;
 using System.Globalization;
-using System.Linq.Expressions;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using TrueMoon.Aether.Editor.UI.Diagnostics;
@@ -75,8 +74,6 @@ public sealed class EditorView : View<IEditorViewModel>, IEditorView
     public EditorInspectorView? Inspector => _inspector as EditorInspectorView;
     /// <summary>Retained inspector island above the full-area viewport, available after preparation.</summary>
     public Element InspectorPanel => this.InspectorIsland;
-    /// <summary>Standalone toolbar buttons. Compact actions are provided by the window header.</summary>
-    public IReadOnlyDictionary<EditorCommand, Button> Commands { get; private set; } = ImmutableDictionary<EditorCommand, Button>.Empty;
     public IReadOnlyDictionary<string, Button> Entities => this.EntityList is { } list
         ? list.Items.OfType<Button>().ToDictionary(row => row.Get(EntityIdProperty), StringComparer.Ordinal)
         : ImmutableDictionary<string, Button>.Empty;
@@ -148,29 +145,22 @@ public sealed class EditorView : View<IEditorViewModel>, IEditorView
             Element? tools = compactHeader && document is { } compactTools ? ui.VStack(compactTools.Element).Element : null;
             if (!compactHeader)
             {
-                var commands = new Dictionary<EditorCommand, Button>();
                 var toolbar = ui.HStack(
-                    Command(EditorCommand.Build, "Собрать", x => x.CanBuild),
-                    Command(EditorCommand.Start, "Запустить", x => x.CanStart).WithRole(EditorViewRoles.StartCommand),
-                    Command(EditorCommand.Play, "Play", x => x.CanPlay).WithRole(EditorViewRoles.PlayCommand),
-                    Command(EditorCommand.Pause, "Пауза", x => x.CanPause),
-                    Command(EditorCommand.Step, "Шаг", x => x.CanStep),
-                    Command(EditorCommand.Stop, "Стоп", x => x.CanStop).WithRole(EditorViewRoles.StopCommand),
-                    Command(EditorCommand.Replace, "Применить сборку", x => x.CanReplace),
-                    Command(EditorCommand.Cancel, "Отмена", x => x.CanCancel),
+                    Command(EditorCommand.Build, "Собрать", "build"),
+                    Command(EditorCommand.Start, "Запустить", "start").WithRole(EditorViewRoles.StartCommand),
+                    Command(EditorCommand.Play, "Play", "play").WithRole(EditorViewRoles.PlayCommand),
+                    Command(EditorCommand.Pause, "Пауза", "pause"),
+                    Command(EditorCommand.Step, "Шаг", "step"),
+                    Command(EditorCommand.Stop, "Стоп", "stop").WithRole(EditorViewRoles.StopCommand),
+                    Command(EditorCommand.Replace, "Применить сборку", "replace"),
+                    Command(EditorCommand.Cancel, "Отмена", "cancel"),
                     ui.Button("Тема").SemanticId("editor.toolbar.theme").WithThemeToggle())
                     .NamedOptional("Toolbar").WithRole(EditorViewRoles.RuntimeToolbar);
                 if (console is { } diagnosticPanel && diagnosticsModel != null)
                     toolbar.WithChildren(ui.Button("Диагностика").OnClick(() => diagnosticPanel.Contract.DataContext?.Toggle()));
                 tools = document is { } documentsView ? ui.VStack(toolbar, documentsView.Element).Element : toolbar.Element;
-                Commands = commands;
-
-                UiControl<Button, IEditorViewModel> Command(EditorCommand command, string label, Expression<Func<IEditorViewModel, bool>> enabled)
-                {
-                    var button = ui.Button(label).Bind(UiProperties.Enabled, enabled).OnClick(() => DataContext?.Execute(command));
-                    commands.Add(command, button.Element);
-                    return button;
-                }
+                UiControl<Button, IEditorViewModel> Command(EditorCommand command, string label, string id) =>
+                    ui.Button(label).SemanticId("editor.toolbar." + id).WithCommand(data => data.GetToolbarCommand(command));
             }
 
             Element footer = (Element?)status?.Element ?? ui.Text().NamedOptional("FallbackStatus").Bind(Text.ValueProperty, x => x.StatusText);

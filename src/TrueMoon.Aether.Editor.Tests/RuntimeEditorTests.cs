@@ -28,8 +28,16 @@ public sealed class RuntimeEditorTests
         await using var app = App.Build(context => context.UseAetherEditorUi(files.Start, options => files.Configure(options, runtime)));
         var model = app.Services.Resolve<RuntimeEditorViewModel>()!; var session = app.Services.Resolve<RuntimeEditorSession>()!;
         var changed = new List<string?>(); model.PropertyChanged += (_, change) => changed.Add(change.PropertyName);
+        var start = model.GetToolbarCommand(EditorCommand.Start)!;
+        var startAvailability = new List<bool>();
+        start.CanExecuteChanged += () => startAvailability.Add(start.CanExecute);
+        Assert.True(start.CanExecute);
+        Assert.False(model.GetToolbarCommand(EditorCommand.Build)!.CanExecute);
         Assert.True(model.CanStart); await session.StopAsync(); model.Refresh();
         Assert.False(model.CanStart); Assert.Contains(nameof(model.CanStart), changed); Assert.Contains(nameof(model.CanRun), changed);
+        model.Refresh();
+        Assert.False(start.CanExecute);
+        Assert.Equal([false], startAvailability);
         Assert.False(model.CanRun); Assert.False(session.Execute(EditorCommand.Start)); Assert.Equal(0, runtime.Launches);
     }
     [Fact]

@@ -13,6 +13,7 @@ using TrueMoon.Aether.Scenes;
 using TrueMoon.Aether.Tooling.Editing;
 using TrueMoon.Aether.Tooling.Scenes.Authoring;
 using TrueMoon.Alloy.Runtime;
+using TrueMoon.Alloy.Runtime.Semantics;
 using TrueMoon.Argentis;
 using Xunit;
 
@@ -246,15 +247,58 @@ public sealed class EditorScreenTests
         using var model = new EditorViewModel(workspace, dispatcher); var view = new EditorView(model, new EditorViewStyle());
         using (var ui = Create(view))
         {
-            ui.Update(); Click(ui, view.Commands[EditorCommand.Start]); Assert.Empty(commands);
-            Click(ui, view.Commands[EditorCommand.Build]);
-            model.Refresh(new(SessionState.Paused), EditorWorkspaceTests.Status(GameEditorOperation.Build, false)); ui.Update();
-            Assert.False(view.Commands[EditorCommand.Play].IsEnabled); Assert.True(view.Commands[EditorCommand.Cancel].IsEnabled);
-            Click(ui, view.Commands[EditorCommand.Play]); Click(ui, view.Commands[EditorCommand.Stop]); Click(ui, view.Commands[EditorCommand.Cancel]);
+            var input = new SemanticUiInput(ui);
+            input.RejectDisabledClick("editor.toolbar.start");
+            Assert.Empty(commands);
+            input.Click("editor.toolbar.build");
+            model.Refresh(new(SessionState.Paused), EditorWorkspaceTests.Status(GameEditorOperation.Build, false));
+            input.RejectDisabledClick("editor.toolbar.play");
+            input.Click("editor.toolbar.stop");
+            input.Click("editor.toolbar.cancel");
         }
         await dispatcher.Pending;
         Assert.Equal(new[] { EditorCommand.Build, EditorCommand.Stop, EditorCommand.Cancel }.Order(), commands.Order());
     }
+
+    [Fact]
+    public async Task Toolbar_UsesCurrentModelAvailabilityAndExecutesOnlyItsCommand()
+    {
+        const string build = "editor.toolbar.build";
+        var oldCalls = new ConcurrentQueue<EditorCommand>();
+        var newCalls = new ConcurrentQueue<EditorCommand>();
+        var oldCommands = new EditorCommands((command, _) => { oldCalls.Enqueue(command); return Task.CompletedTask; }, CancellationToken.None);
+        var newCommands = new EditorCommands((command, _) => { newCalls.Enqueue(command); return Task.CompletedTask; }, CancellationToken.None);
+        using var oldModel = new EditorViewModel(new(EditorScene.Demo()), oldCommands);
+        using var newModel = new EditorViewModel(new(EditorScene.Demo()), newCommands);
+        var idle = EditorWorkspaceTests.Status(GameEditorOperation.Idle, false);
+        var busy = EditorWorkspaceTests.Status(GameEditorOperation.Build, false);
+        newModel.Refresh(new(SessionState.Stopped), busy);
+        var view = new EditorView(oldModel, new EditorViewStyle());
+        using (var ui = Create(view))
+        {
+            var input = new SemanticUiInput(ui);
+            Assert.Equal(UiSemanticTargetStatus.Ready, input.Target(build));
+            var button = input.Control(build);
+
+            view.DataContext = newModel;
+            Assert.Same(button, input.Control(build));
+            input.RejectDisabledClick(build);
+
+            newModel.Refresh(new(SessionState.Stopped), idle);
+            oldModel.Refresh(new(SessionState.Stopped), busy);
+            Assert.Equal(UiSemanticTargetStatus.Ready, input.Target(build));
+            input.Click(build);
+
+            view.DataContext = null;
+            Assert.Same(button, input.Control(build));
+            input.RejectDisabledClick(build);
+        }
+
+        await Task.WhenAll(oldCommands.Pending, newCommands.Pending);
+        Assert.Empty(oldCalls);
+        Assert.Equal(EditorCommand.Build, Assert.Single(newCalls));
+    }
+
     [Theory] [InlineData(1f)] [InlineData(1.5f)] [InlineData(2f)]
     public void DefaultFrame_LayoutUsesLogicalUnitsAndSettlesWithoutRedraw(float scale)
     {

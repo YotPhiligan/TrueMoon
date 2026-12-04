@@ -232,7 +232,7 @@ public sealed class EditorViewportControllerTests
         });
 
         t.Drag(1);
-        var toolbar = t.View.Commands.Values.First().Bounds;
+        var toolbar = new SemanticUiInput(t.Ui).Control("editor.toolbar.build").Bounds;
         var x = toolbar.X + toolbar.Width / 2;
         var y = toolbar.Y + toolbar.Height / 2;
         Assert.False(t.View.Canvas.Bounds.Contains(x, y));
@@ -285,7 +285,11 @@ public sealed class EditorViewportControllerTests
         if(reason=="pending"){t.Drag(1);var p=t.Center;t.Input(InputKind.PointerUp,p.X+24,p.Y+10,1);}
         if(reason=="runtime")t.Owner.RuntimeIdle=false;
         if(reason=="popup")t.View.Overlays.Open(t.View.Canvas,new Button("popup"),new(400,200,10,10),t.Ui);
-        if(reason=="chrome"){var b=t.View.Commands.Values.First().Bounds;right=(b.X+2,b.Y+2);}
+        if (reason == "chrome")
+        {
+            var button = new SemanticUiInput(t.Ui).Control("editor.toolbar.build").Bounds;
+            right = (button.X + 2, button.Y + 2);
+        }
         t.Input(InputKind.PointerDown,right.X,right.Y);if(reason=="drag")t.Input(InputKind.PointerMove,right.X+8,right.Y);
         t.Input(InputKind.PointerUp,right.X+(reason=="drag"?8:0),right.Y);
         Assert.Equal(selected,t.Workspace.SelectedId);Assert.False(t.Controller.IsGesturing);

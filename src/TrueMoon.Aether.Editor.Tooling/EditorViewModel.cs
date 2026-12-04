@@ -23,6 +23,7 @@ public sealed class EditorViewModel : ViewModel, IDisposable, IEditorViewModel
     private readonly EditorWorkspace _workspace;
     private readonly EditorCommands _commands;
     private readonly IEditorSimulation _simulation;
+    private readonly EditorToolbarCommands _toolbar;
     private readonly EditorDocumentService? _documents;
     private readonly EditorSession.StatePublisher _state;
     private bool _disposed;
@@ -64,6 +65,7 @@ public sealed class EditorViewModel : ViewModel, IDisposable, IEditorViewModel
         _workspace = workspace;
         _commands = commands;
         _simulation = simulation;
+        _toolbar = new(command => !_disposed && _simulation.IsAvailable(command), Execute);
         _documents = documents;
         _state = state;
         if (draft != null)
@@ -135,6 +137,9 @@ public sealed class EditorViewModel : ViewModel, IDisposable, IEditorViewModel
         _workspace.ClearSelection();
     }
 
+    /// <inheritdoc />
+    public IUiCommand? GetToolbarCommand(EditorCommand command) => _toolbar.Get(command);
+
     public void Execute(EditorCommand command)
     {
         VerifyOpen();
@@ -200,6 +205,7 @@ public sealed class EditorViewModel : ViewModel, IDisposable, IEditorViewModel
         SetProperty(ref _canStop, _simulation.IsAvailable(EditorCommand.Stop), nameof(CanStop));
         SetProperty(ref _canReplace, _simulation.IsAvailable(EditorCommand.Replace), nameof(CanReplace));
         SetProperty(ref _canCancel, _simulation.IsAvailable(EditorCommand.Cancel), nameof(CanCancel));
+        _toolbar.Refresh();
         var state = _workspace.State switch
         {
             SessionState.Stopped => "Остановлен", SessionState.Starting => "Запуск", SessionState.Paused => "Пауза",
@@ -249,6 +255,7 @@ public sealed class EditorViewModel : ViewModel, IDisposable, IEditorViewModel
         _workspace.SelectionChanged -= SelectionChanged;
         _workspace.SceneChanged -= SceneChanged;
         _state.Published -= RefreshState;
+        _toolbar.Refresh();
         ClearPropertyChangedSubscribers();
     }
 }

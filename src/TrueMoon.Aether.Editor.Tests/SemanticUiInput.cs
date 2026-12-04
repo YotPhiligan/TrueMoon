@@ -42,6 +42,19 @@ internal sealed class SemanticUiInput(IUiSession ui)
         Send(id, new(InputKind.PointerUp, x, y), handled: element is Button or RichTextEditor);
     }
 
+    internal void RejectDisabledClick(string id)
+    {
+        Drain();
+        var snapshot = ui.CaptureSemantics();
+        var target = ui.FindSemanticTarget(snapshot, id);
+        Assert.Equal(UiSemanticTargetStatus.Disabled, target.Status);
+        var bounds = target.Node!.VisibleBounds;
+        var result = ui.HandleSemanticInput(snapshot, id,
+            new(InputKind.PointerDown, bounds.X + bounds.Width / 2, bounds.Y + bounds.Height / 2));
+        Assert.Equal(UiSemanticTargetStatus.Disabled, result.Status);
+        Assert.False(result.Input.Handled);
+    }
+
     internal void Send(string id, UiInput input, string? interceptedBy = null, bool handled = true)
     {
         Drain();

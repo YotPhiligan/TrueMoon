@@ -47,6 +47,8 @@ public interface IEditorViewModel : TrueMoon.Argentis.Bindings.IViewModel
     bool CanStop { get; }
     bool CanReplace { get; }
     bool CanCancel { get; }
+    /// <summary>Gets the command bound by the standalone toolbar, or null when the action is unsupported.</summary>
+    IUiCommand? GetToolbarCommand(EditorCommand command);
     /// <summary>Undoes a scene edit from the editor workspace.</summary>
     IUiCommand? SceneUndoCommand => null;
     /// <summary>Redoes a scene edit from the editor workspace.</summary>

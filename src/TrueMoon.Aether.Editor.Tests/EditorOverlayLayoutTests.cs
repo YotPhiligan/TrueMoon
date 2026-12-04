@@ -4,6 +4,7 @@ using TrueMoon.Argentis.Windows;
 using TrueMoon.Aether.Editor.Tooling;
 using TrueMoon.Aether.Editor.UI;
 using TrueMoon.Alloy.Runtime;
+using TrueMoon.Alloy.Runtime.Semantics;
 using TrueMoon.Argentis;
 using Xunit;
 
@@ -92,7 +93,8 @@ public sealed class EditorOverlayLayoutTests
         var layout = DocumentTree(view).OfType<EditorLayout>().Single();
         Assert.True(layout.OverlayChrome); Assert.Equal(new Rect(1, 1, 1278, 798), view.Bounds);
         Assert.Equal(view.Bounds, view.ViewportFrame.Bounds);
-        Assert.Null(view.Toolbar); Assert.Null(layout.Toolbar); Assert.Empty(view.Commands);
+        Assert.Null(view.Toolbar); Assert.Null(layout.Toolbar);
+        Assert.Equal(UiSemanticTargetStatus.NotFound, new SemanticUiInput(ui).Target("editor.toolbar.build"));
         Assert.Equal(new Rect(2, 2, 1276, 796), view.Canvas.Bounds);
         Assert.Equal(53f, view.HierarchyIsland.Child!.Bounds.Y); Assert.False(view.ViewportTitle.IsVisible);
         Assert.False(ui.NeedsUpdate); Assert.False(ui.Update());

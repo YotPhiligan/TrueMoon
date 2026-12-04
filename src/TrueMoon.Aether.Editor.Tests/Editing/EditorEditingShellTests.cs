@@ -10,6 +10,7 @@ using TrueMoon.Aether.Editor.UI.Editing;
 using TrueMoon.Aether.Runtime.Sessions;
 using TrueMoon.Aether.Tooling.Documents;
 using TrueMoon.Aether.Tooling.Editing;
+using TrueMoon.Alloy.Runtime.Semantics;
 using TrueMoon.Argentis;
 using Xunit;
 
@@ -29,7 +30,8 @@ public sealed class EditorEditingShellTests
             new Factory<EditorDocumentView>(() => { documentProducts++; return new(documents, new EditorDocumentViewStyle()); }),
             new Factory<EditorTransformView>(() => { transformProducts++; return new(test.Model, new EditorTransformViewStyle()); }));
         using var ui = DocumentUiFixture.Ui(view); Refresh();
-        Assert.Equal(1, documentProducts); Assert.Equal(1, transformProducts); Assert.Equal(2, view.Entities.Count); Assert.False(view.Commands[EditorCommand.Build].IsEnabled);
+        Assert.Equal(1, documentProducts); Assert.Equal(1, transformProducts); Assert.Equal(2, view.Entities.Count);
+        Assert.Equal(UiSemanticTargetStatus.Disabled, new SemanticUiInput(ui).Target("editor.toolbar.build"));
         var transform = view.Transform!; var input = transform.Fields["x"]; var canvas = view.Canvas; var documentView = view.Documents;
         Assert.Equal("2", input.Value); DocumentUiFixture.Click(ui, view.Entities[DocumentData.Child.Value.ToString()]); ui.Update();
         Assert.Equal(DocumentData.Child.Value.ToString(), model.SelectedId); Assert.Equal("4", input.Value); Assert.Equal(ControlTone.Accent, view.Entities[model.SelectedId!].Tone);
