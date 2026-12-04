@@ -94,7 +94,7 @@ public sealed class EditorOverlayLayoutTests
         Assert.True(layout.OverlayChrome); Assert.Equal(new Rect(1, 1, 1278, 798), view.Bounds);
         var snapshot = ui.CaptureSemantics();
         Assert.Equal(view.Bounds, SemanticUiInput.Node(snapshot, "editor.viewport.frame").Bounds);
-        Assert.Null(view.Toolbar); Assert.Null(layout.Toolbar);
+        Assert.DoesNotContain(snapshot.Nodes, node => node.Id == "editor.toolbar");
         Assert.Equal(UiSemanticTargetStatus.NotFound, new SemanticUiInput(ui).Target("editor.toolbar.build"));
         Assert.Equal(new Rect(2, 2, 1276, 796), SemanticUiInput.Node(snapshot, "editor.viewport.canvas").Bounds);
         Assert.Equal(53f, view.HierarchyIsland.Child!.Bounds.Y);
@@ -140,12 +140,21 @@ public sealed class EditorOverlayLayoutTests
             Assert.Equal(titleBottom, popup.Bounds.Y);
             Assert.Same(popup, view.Overlays.Popup);
             Assert.Same(popup, ui.FocusedElement);
-            var toolbar = view.Toolbar;
-            if (toolbar != null) Assert.Equal(titleBottom, toolbar.Bounds.Y);
-            var panelTop = (toolbar != null ? toolbar.Bounds.Y + toolbar.Bounds.Height : titleBottom) + 8;
+            var snapshot = ui.CaptureSemantics();
+            var toolbarBottom = titleBottom;
+            if (compact)
+                Assert.DoesNotContain(snapshot.Nodes, node => node.Id == "editor.toolbar");
+            else
+            {
+                var toolbar = SemanticUiInput.Node(snapshot, "editor.toolbar");
+                Assert.True(toolbar.IsVisible);
+                Assert.Equal(titleBottom, toolbar.Bounds.Y);
+                toolbarBottom = toolbar.Bounds.Y + toolbar.Bounds.Height;
+            }
+            var panelTop = toolbarBottom + 8;
             Assert.Equal(panelTop, view.HierarchyIsland.Bounds.Y);
             Assert.Equal(panelTop, view.InspectorIsland.Bounds.Y);
-            var viewport = SemanticUiInput.Node(ui.CaptureSemantics(), "editor.viewport.frame").Bounds;
+            var viewport = SemanticUiInput.Node(snapshot, "editor.viewport.frame").Bounds;
             if (compact) Assert.Equal(view.Bounds, viewport);
             return viewport;
         }

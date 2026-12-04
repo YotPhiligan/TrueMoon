@@ -498,6 +498,43 @@ public sealed class ViewStyleTests
     }
 
     [Fact]
+    public void RoleLayout_UpdatesMarginAndHeightLimitWhileRespectingLocalValues()
+    {
+        var view = new SampleView();
+        var action = view.Action;
+        action.Height = 80;
+        action.MinHeight = 20;
+        var secondary = view.Secondary;
+        secondary.Height = 80;
+        secondary.MinHeight = 20;
+        using var ui = Create(view);
+        ui.Update();
+        var initial = action.Bounds;
+        Assert.Equal(80f, initial.Height);
+
+        view.WithViewStyle(new Declaration<SampleView>(styles =>
+            styles.Role(ActionRole).Margin(new Thickness(2, 3, 4, 5)).MaxHeight(30)));
+        ui.Update();
+        Assert.Equal(initial.X + 2, action.Bounds.X);
+        Assert.Equal(initial.Y + 3, action.Bounds.Y);
+        Assert.Equal(initial.Width - 6, action.Bounds.Width);
+        Assert.Equal(30f, action.Bounds.Height);
+
+        action.Margin = default;
+        action.MaxHeight = 45;
+        ui.Update();
+        Assert.Equal(initial with { Height = 45 }, action.Bounds);
+        Assert.Throws<ArgumentOutOfRangeException>(() => action.MinHeight = 46);
+        view.WithViewStyle(new Declaration<SampleView>(styles => styles.Role(ActionRole).MaxHeight(10)));
+        ui.Update();
+        Assert.Equal(initial with { Height = 45 }, action.Bounds);
+        Assert.Equal(20f, secondary.Bounds.Height);
+        secondary.MinHeight = 25;
+        ui.Update();
+        Assert.Equal(25f, secondary.Bounds.Height);
+    }
+
+    [Fact]
     public void DynamicRoleControls_UseNearestStyleAndClearOldScopeAfterTransfer()
     {
         using var first = new SampleView(); using var second = new SampleView();

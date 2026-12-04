@@ -1,3 +1,55 @@
+<a id="editor-fallback-selection-command-2026-12-04"></a>
+## 04.12.2026 UTC — Команда выбора в запасном обозревателе
+
+Строка запасного обозревателя объявляет `WithCommand`. Команда
+`IEditorViewModel.GetSelectEntityCommand` перед выбором проверяет ID в
+текущем списке сущностей своей модели. Строки по-прежнему сопоставляются по
+ID сущности.
+
+На `1.2612.4.41-alpha` прошли 1803 Release-теста редактора. После перестановки
+строк и замены `DataContext` сохранились экземпляр строки и фокус. Enter
+изменил ревизию выбора новой модели ровно один раз. Вызов сохранённой команды
+с устаревшим ID оставил выбор прежним.
+[TRX редактора](../../TestResults/EditorFallbackSelectionCommand-1.2612.4.41/Editor/editor-release.trx).
+
+На изолированном снимке `1.2612.4.41-alpha` для публикации прошли 1796
+Release-тестов редактора и 159 целевых Release-тестов Alloy. Снимок
+подтвердил геометрию панели, привязки и оформление инспектора, а также
+выбор строки после замены модели. Штатный оконный `--smoke` завершился
+с нулевыми счётчиками ресурсов после закрытия.
+[TRX редактора](../../TestResults/EditorFallbackSelectionCommand-1.2612.4.41/PublishEditor/editor-release.trx) · [TRX Alloy](../../TestResults/EditorFallbackSelectionCommand-1.2612.4.41/PublishAlloy/alloy-layout-release.trx) · [Отчёт smoke](../../TestResults/EditorFallbackSelectionCommand-1.2612.4.41/PublishSmoke/report.json).
+
+<a id="editor-inspector-text-roles-2026-12-04"></a>
+## 04.12.2026 UTC — Fluent-привязки подписей и роли оформления инспектора
+
+`EditorView` привязывает подпись сцены, `Selection` и `Error` через
+`BindText`. Подпись сцены получает текст из привязки при подключении дерева.
+Роли `EditorViewStyle` задают отступы заголовка и подписи выбора, цвет ошибки
+и предел её высоты в инспекторе по схеме. Видимость ошибки по-прежнему
+зависит от `ErrorText` в этом режиме.
+
+Argentis поддерживает `Margin` и `MaxHeight` в правилах стиля. Замена
+стиля сбрасывает кэш раскладки в его области, а предел высоты из стиля
+учитывает минимальную высоту элемента. Проверены локальные переопределения.
+
+На `1.2612.4.39-alpha` прошли 1803 Release-теста редактора и 159 целевых
+Release-тестов Alloy. При замене модели обновляются подписи, сообщение
+исчезает при пустой ошибке, а уведомления прежней модели его не возвращают.
+[TRX редактора](../../TestResults/EditorInspectorTextRoles-1.2612.4.39/Editor/editor-release-final.trx) · [TRX Alloy](../../TestResults/EditorInspectorTextRoles-1.2612.4.39/Alloy/alloy-layout-final.trx).
+
+<a id="editor-toolbar-inspector-hint-semantic-2026-12-04"></a>
+## 04.12.2026 UTC — Панель инструментов и подсказка инспектора в семантическом снимке
+
+Удалены сгенерированные части `EditorView.Toolbar` и `EditorView.InspectorHint`.
+Узлы `editor.toolbar` и `editor.inspector.hint` сохраняют роли
+`RuntimeToolbar` и `LegacyInspectorHint`.
+
+На `1.2612.4.37-alpha` прошли 1802 Release-теста редактора. Проверены точные
+границы панели на масштабах 1, 1,5 и 2, её положение при изменении высоты
+заголовка и отсутствие в компактном режиме. Подсказка видна в вариантах
+с панелью свойств и Transform и отсутствует в инспекторе по схеме.
+[TRX редактора](../../TestResults/EditorToolbarHintSemantics-1.2612.4.37/Editor/editor-release.trx).
+
 <a id="editor-viewport-frame-semantic-2026-12-04"></a>
 ## 04.12.2026 UTC — Геометрия viewport из семантического снимка
 

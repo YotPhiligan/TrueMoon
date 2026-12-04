@@ -54,6 +54,16 @@ public interface IEditorViewModel : TrueMoon.Argentis.Bindings.IViewModel
     /// <summary>Redoes a scene edit from the editor workspace.</summary>
     IUiCommand? SceneRedoCommand => null;
 
+    /// <summary>Creates a row command that selects the entity only while it belongs to the current scene.</summary>
+    IUiCommand GetSelectEntityCommand(string id)
+    {
+        ArgumentNullException.ThrowIfNull(id);
+        return new DelegateUiCommand(() =>
+        {
+            if (EntityIds.Contains(id)) Select(id);
+        });
+    }
+
     void Select(string id);
 
     /// <summary>Ends entity inspection and discards the uncommitted selection draft.</summary>

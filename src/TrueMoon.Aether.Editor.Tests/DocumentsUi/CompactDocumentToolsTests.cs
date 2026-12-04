@@ -181,7 +181,8 @@ public sealed class CompactDocumentToolsTests
         });
         using var ui = DocumentUiFixture.Ui(view); ui.Update();
         var tools = view.Documents!; var viewport = view.Canvas.Bounds;
-        Assert.False(tools.IsVisible); Assert.Null(view.Toolbar);
+        Assert.False(tools.IsVisible);
+        Assert.DoesNotContain(ui.CaptureSemantics().Nodes, node => node.Id == "editor.toolbar");
         ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.S, Control: true)); ui.Update();
         Assert.Equal(DocumentCommand.Save, documents.PathRequest); Assert.True(tools.IsVisible); Assert.Empty(owner.Store.Writes);
         Assert.Equal(tools.Bounds, tools.Parent!.ChildClipBounds);

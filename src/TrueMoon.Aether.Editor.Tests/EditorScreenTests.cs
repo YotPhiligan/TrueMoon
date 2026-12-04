@@ -151,9 +151,14 @@ public sealed class EditorScreenTests
         var parentTarget = "editor.scene.entity." + parentId;
         var childTarget = "editor.scene.entity." + childId;
         var row = Assert.IsType<Button>(input.Control(childTarget));
+        var originalCommand = ((IEditorViewModel)model).GetSelectEntityCommand(childId);
+        var initialRevision = workspace.SelectionRevision;
         input.Click(childTarget);
         Assert.Equal(childId, model.SelectedId);
+        Assert.Equal(initialRevision + 1, workspace.SelectionRevision);
         Assert.True(input.IsFocused(childTarget));
+        var caption = Assert.IsType<Text>(input.Control(captionTarget));
+        Assert.Equal(source.Id.Value.ToString("D"), caption.Value);
         Assert.Equal(source.Id.Value.ToString("D"), input.Node(captionTarget).AccessibleName);
         Assert.Contains("Tick 7", Assert.IsType<string>(input.Node(statusTarget).AccessibleName));
         Assert.True(input.Control(parentTarget).Bounds.Y < row.Bounds.Y);
@@ -176,6 +181,8 @@ public sealed class EditorScreenTests
         Assert.Same(row, input.Control(childTarget));
         Assert.True(input.Control(parentTarget).Bounds.Y < row.Bounds.Y);
         Assert.True(input.IsFocused(childTarget));
+        Assert.Same(caption, input.Control(captionTarget));
+        Assert.Equal(replacement.Id.Value.ToString("D"), caption.Value);
         Assert.Equal(replacement.Id.Value.ToString("D"), input.Node(captionTarget).AccessibleName);
         var replacementStatus = Assert.IsType<string>(input.Node(statusTarget).AccessibleName);
         Assert.Equal(replacementModel.StatusText, replacementStatus);
@@ -184,21 +191,28 @@ public sealed class EditorScreenTests
 
         workspace.SetDocument(null);
         workspace.Select("red-cube");
+        var originalRevision = workspace.SelectionRevision;
+        originalCommand.Execute();
+        Assert.Equal(originalRevision, workspace.SelectionRevision);
         model.Refresh(new(SessionState.Stopped, Tick: 77), idle);
         Assert.Same(row, input.Control(childTarget));
         Assert.Equal(replacement.Id.Value.ToString("D"), input.Node(captionTarget).AccessibleName);
         Assert.Equal(replacementStatus, input.Node(statusTarget).AccessibleName);
         Assert.Equal(ControlTone.Neutral, row.Tone);
 
+        var replacementRevision = replacementWorkspace.SelectionRevision;
         input.Send(childTarget, new(InputKind.KeyDown, Key: UiKey.Enter));
         input.Send(childTarget, new(InputKind.KeyUp, Key: UiKey.Enter));
         Assert.Equal(childId, replacementModel.SelectedId);
+        Assert.Equal(replacementRevision + 1, replacementWorkspace.SelectionRevision);
         Assert.Equal(ControlTone.Accent, row.Tone);
         Assert.Equal("red-cube", model.SelectedId);
+        Assert.Equal(originalRevision, workspace.SelectionRevision);
         Assert.True(input.IsFocused(childTarget));
 
         view.DataContext = null;
         input.Drain();
+        Assert.Empty(caption.Value);
         Assert.Null(input.Node(captionTarget).AccessibleName);
         Assert.Null(input.Node(statusTarget).AccessibleName);
         Assert.Empty(input.TargetIds("editor.scene.entity"));
@@ -220,6 +234,10 @@ public sealed class EditorScreenTests
         var view = new EditorView(model, new EditorViewStyle());
         using var ui = Create(view);
         var input = new SemanticUiInput(ui);
+        var hint = input.Node("editor.inspector.hint");
+        Assert.True(hint.IsVisible);
+        Assert.True(hint.VisibleBounds.Width > 0);
+        Assert.Equal(12f, hint.Bounds.Height);
         var field = Assert.IsType<TextBox>(input.Control(xTarget));
         var row = Assert.IsType<PropertyRow>(field.Parent!.Parent);
         Assert.True(field.IsReadOnly);
@@ -325,6 +343,9 @@ public sealed class EditorScreenTests
         using var ui = new UiSession(frame, new Surface(), new UiViewport((int)(1280 * scale), (int)(800 * scale), scale));
         ui.Update(); Assert.Equal(new Rect(1, 37, 1278, 762), view.Bounds); Assert.Equal(0, view.CornerRadius);
         var snapshot = ui.CaptureSemantics();
+        var toolbar = SemanticUiInput.Node(snapshot, "editor.toolbar");
+        Assert.True(toolbar.IsVisible);
+        Assert.Equal(new Rect(1, 37, 1278, 52), toolbar.Bounds);
         Assert.Equal(new Rect(1, 89, 1278, 682), SemanticUiInput.Node(snapshot, "editor.viewport.frame").Bounds);
         Assert.Equal(new Rect(2, 90, 1276, 680), SemanticUiInput.Node(snapshot, "editor.viewport.canvas").Bounds);
         model.Refresh(new(SessionState.Stopped), EditorWorkspaceTests.Status(GameEditorOperation.Idle, false)); Assert.False(ui.Update());

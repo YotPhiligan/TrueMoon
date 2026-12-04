@@ -104,7 +104,8 @@ public sealed class EditorInspectorShellTests
         using var ui = InspectorFixture.HostedUi(app, view); Refresh();
         Assert.Equal(1, inspectorCalls); Assert.Equal(0, legacyCalls); Assert.Null(view.Transform);
         Assert.NotNull(view.Inspector);
-        Assert.Null(view.PropertiesPanel); Assert.Null(view.InspectorHint);
+        Assert.Null(view.PropertiesPanel);
+        Assert.DoesNotContain(ui.CaptureSemantics().Nodes, node => node.Id == "editor.inspector.hint");
         Assert.Empty(DocumentUiFixture.Tree(view).OfType<PropertyRow>());
         var inspector = view.Inspector!; var explorer = Assert.IsType<EditorHierarchyView>(view.Hierarchy); var tree = explorer.Tree;
         tree.Select(InspectorFixture.Parent); ui.Update(); Assert.Equal(2, inspector.Components.Count);
@@ -132,6 +133,62 @@ public sealed class EditorInspectorShellTests
         Assert.True(test.Model.CanChangeComponents);
 
         void Refresh() { model.Refresh(new(SessionState.Stopped), EditorWorkspaceTests.Status(GameEditorOperation.Idle, false)); ui.Update(); ui.Update(); }
+    }
+
+    [Fact]
+    public void SelectionAndErrorFollowTheCurrentModelAndUseInspectorRoleStyles()
+    {
+        using var test = new InspectorFixture();
+        var workspace = new EditorWorkspace(EditorScene.Demo());
+        workspace.SetDocument(test.Owner.Document.Read().Content);
+        workspace.Select(InspectorFixture.Child);
+        using var model = new EditorViewModel(workspace, new((_, _) => Task.CompletedTask, CancellationToken.None));
+        var replacementWorkspace = new EditorWorkspace(EditorScene.Demo());
+        replacementWorkspace.SetDocument(test.Owner.Document.Read().Content);
+        replacementWorkspace.Select(InspectorFixture.Parent);
+        using var replacement = new EditorViewModel(replacementWorkspace, new((_, _) => Task.CompletedTask, CancellationToken.None));
+        var runtime = new SessionStatus(SessionState.Stopped);
+        var idle = EditorWorkspaceTests.Status(GameEditorOperation.Idle, false);
+        model.Refresh(runtime, idle, new IOException("initial error"));
+        var view = new EditorView(model, new EditorViewStyle(), new()
+        {
+            Inspector = new(new Factory<EditorInspectorView>(() => new(test.Model, new EditorInspectorViewStyle())))
+        });
+        using var ui = InspectorFixture.Ui(view);
+        ui.Update();
+        var selection = view.Selection;
+        var error = view.Error;
+        Assert.Equal(model.SelectedName, selection.Value);
+        Assert.Equal(new Thickness(0, 0, 0, 6), selection.Margin);
+        Assert.Equal(selection.Margin, selection.Parent!.Children[0].Margin);
+        Assert.True(error.IsVisible);
+        Assert.Equal("Ошибка: initial error", error.Value);
+        Assert.Equal(60f, error.MaxHeight);
+        Assert.Equal(error.Theme.Error, error.Foreground);
+
+        view.DataContext = replacement;
+        ui.Update();
+        Assert.Same(selection, view.Selection);
+        Assert.Same(error, view.Error);
+        Assert.Equal(replacement.SelectedName, selection.Value);
+        Assert.False(error.IsVisible);
+        Assert.Empty(error.Value);
+
+        model.Refresh(runtime, idle, new IOException("stale error"));
+        ui.Update();
+        Assert.False(error.IsVisible);
+        Assert.Empty(error.Value);
+
+        replacement.Refresh(runtime, idle, new IOException("current error"));
+        ui.SetTheme(Theme.Light);
+        ui.Update();
+        Assert.True(error.IsVisible);
+        Assert.Equal("Ошибка: current error", error.Value);
+        Assert.Equal(Theme.Light.Error, error.Foreground);
+        replacement.Refresh(runtime, idle);
+        ui.Update();
+        Assert.False(error.IsVisible);
+        Assert.Empty(error.Value);
     }
 
     [Theory]

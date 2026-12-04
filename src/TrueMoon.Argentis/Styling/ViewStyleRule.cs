@@ -57,6 +57,9 @@ public sealed class ViewStyleRule
     /// <summary>Declares internal spacing.</summary>
     public ViewStyleRule Padding(Thickness value) => Set(UiProperties.Padding, value);
 
+    /// <summary>Declares external spacing in logical pixels.</summary>
+    public ViewStyleRule Margin(Thickness value) => Set(UiProperties.Margin, value);
+
     /// <summary>Declares text size.</summary>
     public ViewStyleRule FontSize(float value) => Set(UiProperties.FontSize, value);
 
@@ -103,6 +106,9 @@ public sealed class ViewStyleRule
 
     /// <summary>Declares a fixed height, or NaN for automatic sizing.</summary>
     public ViewStyleRule Height(float value) => Set(UiProperties.Height, value);
+
+    /// <summary>Limits the element's height while respecting its minimum height.</summary>
+    public ViewStyleRule MaxHeight(float value) => Set(UiProperties.MaxHeight, value);
 
     /// <summary>Declares a semantic action tone.</summary>
     public ViewStyleRule Tone(ControlTone value) => Set(UiProperties.Tone, value);

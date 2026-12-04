@@ -47,6 +47,8 @@ public static class UiProperties
     public static readonly UiProperty<float> Width = new("Width", float.NaN, Invalidation.Layout, Dimension);
     /// <summary>Explicit height, or NaN for automatic sizing.</summary>
     public static readonly UiProperty<float> Height = new("Height", float.NaN, Invalidation.Layout, Dimension);
+    internal static readonly UiProperty<float> MaxHeight = new("MaxHeight", float.PositiveInfinity, Invalidation.Layout, value => value >= 0);
+    internal static readonly UiProperty<Thickness> Margin = new("Margin", default, Invalidation.Layout, ThicknessValue);
     /// <summary>Internal spacing in logical pixels; local and style values override the control's theme padding.</summary>
     public static readonly UiProperty<Thickness> Padding = new("Padding", default, Invalidation.Layout, ThicknessValue);
     /// <summary>Distance between visible stack children in logical pixels.</summary>

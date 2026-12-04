@@ -116,7 +116,7 @@ public sealed class EditorView : View<IEditorViewModel>, IEditorView
                     Command(EditorCommand.Replace, "Применить сборку", "replace"),
                     Command(EditorCommand.Cancel, "Отмена", "cancel"),
                     ui.Button("Тема").SemanticId("editor.toolbar.theme").WithThemeToggle())
-                    .NamedOptional("Toolbar").WithRole(EditorViewRoles.RuntimeToolbar);
+                    .SemanticId("editor.toolbar").WithRole(EditorViewRoles.RuntimeToolbar);
                 if (console is { } diagnosticPanel && options.Diagnostics == EditorPanelSource<IEditorDiagnosticsView>.Registered)
                     toolbar.WithChildren(ui.Button("Диагностика").OnClick(() => diagnosticPanel.Contract.DataContext?.Toggle()));
                 tools = document is { } documentsView ? ui.VStack(toolbar, documentsView.Element).Element : toolbar.Element;
@@ -128,7 +128,7 @@ public sealed class EditorView : View<IEditorViewModel>, IEditorView
                 .BindText(static data => data.StatusText)
                 .Bind(UiProperties.AccessibleName, static data => data.StatusText, fallback: "");
             Element explorer = (Element?)hierarchy?.Element ?? Pane(ui, "СЦЕНА",
-                ui.Text(DataContext?.Scene.Id ?? "").SemanticId("editor.scene.caption").WithRole(SceneCaptionRole)
+                ui.Text().SemanticId("editor.scene.caption").WithRole(SceneCaptionRole)
                     .BindText(static data => data.Scene, static scene => scene.Id, fallback: "")
                     .Bind(UiProperties.AccessibleName, static data => data.Scene, static scene => scene.Id, fallback: ""),
                 ui.ScrollViewer(ui.VStack().NamedOptional("EntityList").WithRole(EntityListRole)
@@ -139,22 +139,22 @@ public sealed class EditorView : View<IEditorViewModel>, IEditorView
 
             var viewport = ui.Create<ContentControl>().SemanticId("editor.viewport.frame").WithRole(ViewportFrameRole).Content(canvas);
 
-            var selection = ui.Text().Named("Selection").Bind(Text.ValueProperty, x => x.SelectedName);
-            var error = ui.Text().Named("Error").Bind(Text.ValueProperty, x => x.ErrorText);
+            var selection = ui.Text().Named("Selection").BindText(static data => data.SelectedName);
+            var error = ui.Text().Named("Error").WithRole(EditorViewStyle.ErrorText).BindText(static data => data.ErrorText);
             UiControl<Border, IEditorViewModel> inspectorSurface;
             if (inspection is { } inspectorView)
             {
                 inspectorSurface = ui.Border(ui.VStack(
-                    ui.Text("ИНСПЕКТОР").WithRole(PaneTitleRole).Configure(title => title.Margin = new(0, 0, 0, 6)),
-                    selection.Configure(label => label.Margin = new(0, 0, 0, 6)),
+                    ui.Text("ИНСПЕКТОР").WithRole(PaneTitleRole).WithRole(EditorViewStyle.InspectorHeading),
+                    selection.WithRole(EditorViewStyle.InspectorHeading),
                     inspectorView.Element.Configure(view => view.Set(StackBase.FillProperty, true)),
-                    error.Configure(label => label.MaxHeight = 60)
-                        .Bind(UiProperties.Visible, data => data.ErrorText, static value => value.Length != 0))).WithRole(PaneRole);
+                    error.WithRole(EditorViewStyle.InspectorError)
+                        .Bind(UiProperties.Visible, static data => data.ErrorText, static value => value.Length != 0))).WithRole(PaneRole);
             }
             else
             {
                 var hint = ui.Text(form == null ? "Свойства сцены · только просмотр" : "Transform · Ctrl+Enter — применить")
-                    .NamedOptional("InspectorHint").WithRole(EditorViewRoles.LegacyInspectorHint);
+                    .SemanticId("editor.inspector.hint").WithRole(EditorViewRoles.LegacyInspectorHint);
                 var properties = ui.Create<ContentControl>().NamedOptional("PropertiesPanel")
                     .Content(ui.VStack().WithRole(PropertyRowsRole)
                         .BindItems(static data => data.Properties, ProjectProperties, CreatePropertyRow,
@@ -209,11 +209,7 @@ public sealed class EditorView : View<IEditorViewModel>, IEditorView
             .AccessibleName(id).SemanticId(RowSemanticId("editor.scene.entity", id))
             .Bind(UiProperties.Tone, static data => data.SelectedId,
                 selected => selected == id ? ControlTone.Accent : ControlTone.Neutral, fallback: ControlTone.Neutral)
-            .OnClick(() =>
-            {
-                if (DataContext is { } data && data.EntityIds.Contains(id))
-                    data.Select(id);
-            }).Element);
+            .WithCommand(data => data.GetSelectEntityCommand(id)).Element);
 
     private Element CreatePropertyRow(PropertyItem property) => BuildSubtree(ui =>
         ui.Create<PropertyRow>(UiArgument.Named("name", property.Name), UiArgument.Named("value", property.Value))

@@ -34,8 +34,7 @@ public abstract class Element : PropertiesBase, IElement, IDisposable
     private Style? _style;
     private Style? _viewStyle;
     private HashSet<object>? _viewStyleRoles;
-    private Thickness _margin;
-    private float _minWidth, _minHeight, _maxWidth = float.PositiveInfinity, _maxHeight = float.PositiveInfinity;
+    private float _minWidth, _minHeight, _maxWidth = float.PositiveInfinity;
     private LayoutAlignment _horizontal = LayoutAlignment.Stretch, _vertical = LayoutAlignment.Stretch;
     private bool _disposed;
     private bool _hovered, _focused, _inputBlocked;
@@ -96,13 +95,33 @@ public abstract class Element : PropertiesBase, IElement, IDisposable
     /// <summary>Minimum width.</summary>
     public float MinWidth { get => _minWidth; set { VerifySize(value); if (value > MaxWidth) throw new ArgumentOutOfRangeException(nameof(value)); _minWidth = value; Invalidate(Invalidation.Layout); } }
     /// <summary>Minimum height.</summary>
-    public float MinHeight { get => _minHeight; set { VerifySize(value); if (value > MaxHeight) throw new ArgumentOutOfRangeException(nameof(value)); _minHeight = value; Invalidate(Invalidation.Layout); } }
+    public float MinHeight
+    {
+        get => _minHeight;
+        set
+        {
+            VerifySize(value);
+            if (HasLocalValue(UiProperties.MaxHeight) && value > MaxHeight)
+                throw new ArgumentOutOfRangeException(nameof(value));
+            _minHeight = value;
+            Invalidate(Invalidation.Layout);
+        }
+    }
     /// <summary>Maximum width.</summary>
     public float MaxWidth { get => _maxWidth; set { VerifySize(value, true); if (value < MinWidth) throw new ArgumentOutOfRangeException(nameof(value)); _maxWidth = value; Invalidate(Invalidation.Layout); } }
-    /// <summary>Maximum height.</summary>
-    public float MaxHeight { get => _maxHeight; set { VerifySize(value, true); if (value < MinHeight) throw new ArgumentOutOfRangeException(nameof(value)); _maxHeight = value; Invalidate(Invalidation.Layout); } }
+    /// <summary>Maximum height. A tighter style limit leaves the minimum height in effect.</summary>
+    public float MaxHeight
+    {
+        get => Math.Max(MinHeight, Get(UiProperties.MaxHeight));
+        set
+        {
+            VerifySize(value, true);
+            if (value < MinHeight) throw new ArgumentOutOfRangeException(nameof(value));
+            Set(UiProperties.MaxHeight, value);
+        }
+    }
     /// <summary>External spacing.</summary>
-    public Thickness Margin { get => _margin; set { VerifyThickness(value); _margin = value; Invalidate(Invalidation.Layout); } }
+    public Thickness Margin { get => Get(UiProperties.Margin); set => Set(UiProperties.Margin, value); }
     /// <summary>Internal spacing.</summary>
     public Thickness Padding { get => Get(UiProperties.Padding); set => Set(UiProperties.Padding, value); }
     /// <summary>The control's theme padding when no local or style value is present.</summary>
@@ -650,7 +669,13 @@ public abstract class Element : PropertiesBase, IElement, IDisposable
             if (node.OwnedScope is { } scope) return scope;
         return null;
     }
-    internal void SetViewStyleValue(Style? style) => _viewStyle = style;
+    internal void SetViewStyleValue(Style? style)
+    {
+        _viewStyle = style;
+        // The layout slot can stay the same even when the new view style changes size or spacing.
+        _measureValid = false;
+        _arrangeValid = false;
+    }
     internal bool HasViewStyleRole(object role) => _viewStyleRoles?.Contains(role) == true;
     internal void AddViewStyleRole(object role)
     {
@@ -674,11 +699,13 @@ public abstract class Element : PropertiesBase, IElement, IDisposable
         // A cached result stands for the same constraint and text service. Invalidation clears the flag on the
         // changed element and its ancestors only, so sibling subtrees keep their measured size and are skipped here.
         if (_measureValid && ReferenceEquals(text, _measuredWith) && available == _measuredFor) return;
-        var inner = new Size(Math.Max(0, Math.Min(available.Width - Margin.Horizontal, float.IsNaN(Width) ? MaxWidth : Width) - Padding.Horizontal),
-            Math.Max(0, Math.Min(available.Height - Margin.Vertical, float.IsNaN(Height) ? MaxHeight : Height) - Padding.Vertical));
+        var margin = Margin;
+        var maxHeight = MaxHeight;
+        var inner = new Size(Math.Max(0, Math.Min(available.Width - margin.Horizontal, float.IsNaN(Width) ? MaxWidth : Width) - Padding.Horizontal),
+            Math.Max(0, Math.Min(available.Height - margin.Vertical, float.IsNaN(Height) ? maxHeight : Height) - Padding.Vertical));
         var desired = MeasureCore(inner, text);
-        DesiredSize = new Size(Math.Clamp(float.IsNaN(Width) ? desired.Width + Padding.Horizontal : Width, MinWidth, MaxWidth) + Margin.Horizontal,
-            Math.Clamp(float.IsNaN(Height) ? desired.Height + Padding.Vertical : Height, MinHeight, MaxHeight) + Margin.Vertical);
+        DesiredSize = new Size(Math.Clamp(float.IsNaN(Width) ? desired.Width + Padding.Horizontal : Width, MinWidth, MaxWidth) + margin.Horizontal,
+            Math.Clamp(float.IsNaN(Height) ? desired.Height + Padding.Vertical : Height, MinHeight, maxHeight) + margin.Vertical);
         _measuredFor = available; _measuredWith = text; _measureValid = true;
         // A recomputed size can change the slot this element receives, so its arrangement is recomputed as well.
         _arrangeValid = false;
@@ -688,9 +715,10 @@ public abstract class Element : PropertiesBase, IElement, IDisposable
     {
         if (!IsVisible) { Bounds = default; _arrangeValid = false; return; }
         if (_arrangeValid && slot == _arrangedFor) return;
-        var area = slot.Deflate(Margin);
-        var width = Math.Clamp(float.IsNaN(Width) ? (HorizontalAlignment == LayoutAlignment.Stretch ? area.Width : DesiredSize.Width - Margin.Horizontal) : Width, MinWidth, MaxWidth);
-        var height = Math.Clamp(float.IsNaN(Height) ? (VerticalAlignment == LayoutAlignment.Stretch ? area.Height : DesiredSize.Height - Margin.Vertical) : Height, MinHeight, MaxHeight);
+        var margin = Margin;
+        var area = slot.Deflate(margin);
+        var width = Math.Clamp(float.IsNaN(Width) ? (HorizontalAlignment == LayoutAlignment.Stretch ? area.Width : DesiredSize.Width - margin.Horizontal) : Width, MinWidth, MaxWidth);
+        var height = Math.Clamp(float.IsNaN(Height) ? (VerticalAlignment == LayoutAlignment.Stretch ? area.Height : DesiredSize.Height - margin.Vertical) : Height, MinHeight, MaxHeight);
         width = Math.Min(width, area.Width); height = Math.Min(height, area.Height);
         Bounds = new Rect(area.X + Align(area.Width - width, HorizontalAlignment), area.Y + Align(area.Height - height, VerticalAlignment), width, height);
         ArrangeCore(Bounds.Deflate(Padding));
@@ -751,7 +779,6 @@ public abstract class Element : PropertiesBase, IElement, IDisposable
         VerifyAccess();
         if (value < 0 || float.IsNaN(value) || (!infinite && !float.IsFinite(value))) throw new ArgumentOutOfRangeException(nameof(value));
     }
-    private void VerifyThickness(Thickness t) { VerifySize(t.Left); VerifySize(t.Top); VerifySize(t.Right); VerifySize(t.Bottom); }
     /// <summary>Disposes an unowned subtree and its resources exactly once, continuing cleanup after callback errors.</summary>
     /// <remarks>Remove an owned child before disposing it. Containers dispose their remaining children automatically.</remarks>
     public virtual void Dispose()

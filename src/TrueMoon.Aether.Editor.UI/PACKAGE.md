@@ -13,6 +13,11 @@ registration, or construct the source with an explicit `IFactory<TView>`.
 The editor tree owns the panel products and creates them when preparing content.
 Omit options to use the standalone toolbar, built-in explorer and status text.
 
+Starting with `1.2612.4.37-alpha`, read the standalone toolbar and fallback
+inspector hint from a semantic snapshot by `editor.toolbar` and
+`editor.inspector.hint`. These IDs replace the generated `EditorView.Toolbar`
+and `EditorView.InspectorHint` properties for presence and layout checks.
+
 Independent Editor views, data, styles and presentation ports over Runtime and Alloy.Hosting.
 This package has no Tooling/compiler/project dependency.
 

@@ -46,6 +46,7 @@ public sealed class EditorEditingShellTests
         semantic.Click(childTarget);
         var childButton = Assert.IsType<Button>(semantic.Control(childTarget));
         Assert.Equal(childId, model.SelectedId); Assert.Equal("4", input.Value); Assert.Equal(ControlTone.Accent, childButton.Tone);
+        Assert.True(semantic.Node("editor.inspector.hint").IsVisible);
         ui.Focus(input); ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.A, Control: true)); ui.HandleInput(new(InputKind.Text, Text: "41")); ui.Update();
         Assert.Equal("41", test.Field("x").Value); ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.Z, Control: true));
         Assert.Equal(7, test.Owner.Document.Read().Content!.Document.Revision); Assert.Equal("41", input.Value); Assert.Equal("41", test.Field("x").Value);
