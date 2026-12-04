@@ -1,3 +1,26 @@
+<a id="editor-inspector-island-semantic-2026-12-04"></a>
+## 04.12.2026 UTC — Семантическая видимость острова инспектора и геометрия viewport
+
+Удалены `EditorView.InspectorPanel`, скрытый `ViewportTitle` и его правило
+стиля. Рамка viewport теперь содержит канву напрямую. Тесты и smoke инспектора
+находят остров по `editor.inspector.island`.
+
+В тестах проверены начальная видимость острова, её сохранение во время
+закрытия, переход в `Hidden` после анимации и повторное открытие. Границы
+рамки и канвы совпадают до закрытия, во время него и после открытия.
+Обычная и компактная компоновки сохранили точные границы на масштабах
+1, 1,5 и 2.
+
+На `1.2612.4.33-alpha` в рабочей копии прошли все 1802 Release-теста редактора
+и штатный оконный `--smoke`. Профиль `--smoke-inspector` собран в составе
+тестового хоста. [TRX редактора](../../TestResults/EditorInspectorIsland-1.2612.4.33/Editor/editor-release.trx) · [Отчёт smoke](../../TestResults/EditorInspectorIsland-1.2612.4.33/Smoke/report.json).
+
+На изолированном снимке `1.2612.4.33-alpha` для публикации прошли 1795 из 1795
+Release-тестов, включая проверки обычной и компактной геометрии viewport на
+масштабах 1, 1,5 и 2. Штатный оконный `--smoke` подтвердил освобождение сессии,
+ресурсов и дочерних процессов.
+[TRX снимка](../../TestResults/EditorInspectorIsland-1.2612.4.33/PublishEditor/editor-release.trx) · [Отчёт smoke снимка](../../TestResults/EditorInspectorIsland-1.2612.4.33/PublishSmoke/report.json).
+
 <a id="editor-view-options-2026-12-04"></a>
 ## 04.12.2026 UTC — Один конструктор EditorView и явные источники панелей
 

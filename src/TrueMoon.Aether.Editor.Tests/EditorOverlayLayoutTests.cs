@@ -96,7 +96,7 @@ public sealed class EditorOverlayLayoutTests
         Assert.Null(view.Toolbar); Assert.Null(layout.Toolbar);
         Assert.Equal(UiSemanticTargetStatus.NotFound, new SemanticUiInput(ui).Target("editor.toolbar.build"));
         Assert.Equal(new Rect(2, 2, 1276, 796), view.Canvas.Bounds);
-        Assert.Equal(53f, view.HierarchyIsland.Child!.Bounds.Y); Assert.False(view.ViewportTitle.IsVisible);
+        Assert.Equal(53f, view.HierarchyIsland.Child!.Bounds.Y);
         Assert.False(ui.NeedsUpdate); Assert.False(ui.Update());
     }
 

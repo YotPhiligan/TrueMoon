@@ -26,7 +26,6 @@ public sealed class EditorViewStyle : IViewStyle<EditorView>
         styles.Role(EditorView.SceneCaptionRole).FontSize(14).FontWeight(600);
         styles.Role(EditorViewRoles.LegacyInspectorHint).FontSize(12);
         styles.Part(view => view.ViewportFrame).Padding(1).BorderWidth(1);
-        styles.Part(view => view.ViewportTitle).FontSize(12).FontWeight(600).Padding(8).Height(30);
         styles.Part(view => view.Error).Foreground(theme => theme.Error);
         styles.Role(EditorViewRoles.StartCommand).Tone(ControlTone.Accent);
         styles.Role(EditorViewRoles.PlayCommand).Tone(ControlTone.Positive);

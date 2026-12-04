@@ -12,6 +12,7 @@ using TrueMoon.Aether.Editor.UI.Documents;
 using TrueMoon.Aether.Editor.UI.Editing;
 using TrueMoon.Aether.Editor.UI.Hierarchy;
 using TrueMoon.Aether.Scenes;
+using TrueMoon.Alloy.Runtime.Semantics;
 using TrueMoon.Argentis;
 using Xunit;
 
@@ -19,6 +20,8 @@ namespace TrueMoon.Aether.Editor.Tests.Inspector;
 
 public sealed class InspectorSelectionVisibilityTests
 {
+    private const string InspectorIslandId = "editor.inspector.island";
+
     [Fact]
     public void Workspace_ClearSelectionIsIdempotentAndSurvivesSameSceneRevisionUntilAnotherSceneIsOpened()
     {
@@ -91,28 +94,30 @@ public sealed class InspectorSelectionVisibilityTests
         });
         var clock = new HeaderClock();
         using var ui = InspectorFixture.Ui(view, clock);
+        var semantic = new SemanticUiInput(ui);
         Assert.True(view.InspectorIsland.IsOpen); Assert.Equal(1f, view.InspectorIsland.Reveal);
         Assert.False(view.InspectorIsland.NeedsFrame);
         Drain();
         var inspector = view.Inspector!; var form = inspector.FormPart; var scroll = inspector.ScrollPart; var apply = inspector.ApplyPart;
         var input = inspector.Properties[(DocumentData.Custom, "text")].Input;
         ui.Focus(input); test.Property(DocumentData.Custom, "text").Value = "uncommitted draft"; Drain();
-        var document = test.Owner.Document.Read().Content; var viewport = view.ViewportFrame.Bounds;
-        Assert.Same(view.InspectorIsland, view.InspectorPanel);
-        Assert.True(view.InspectorPanel.IsVisible); Assert.True(model.IsInspectorVisible); Assert.True(test.Model.HasDraft);
+        var document = test.Owner.Document.Read().Content; var viewport = view.ViewportFrame.Bounds; var canvas = view.Canvas.Bounds;
+        Assert.True(semantic.Node(InspectorIslandId).IsVisible); Assert.True(model.IsInspectorVisible); Assert.True(test.Model.HasDraft);
         model.ClearSelection(); Drain();
         Assert.False(model.IsInspectorVisible); Assert.False(view.InspectorIsland.IsOpen);
-        Assert.True(view.InspectorPanel.IsVisible); Assert.True(view.InspectorIsland.Child!.IsInputBlocked);
-        Assert.Equal(viewport, view.ViewportFrame.Bounds);
+        Assert.True(semantic.Node(InspectorIslandId).IsVisible); Assert.True(view.InspectorIsland.Child!.IsInputBlocked);
+        Assert.Equal(viewport, view.ViewportFrame.Bounds); Assert.Equal(canvas, view.Canvas.Bounds);
         clock.Advance(160); Drain();
-        Assert.False(view.InspectorPanel.IsVisible); Assert.Equal(0f, view.InspectorPanel.Bounds.Width);
-        Assert.Equal(viewport, view.ViewportFrame.Bounds);
+        Assert.Equal(UiSemanticTargetStatus.Hidden, semantic.Target(InspectorIslandId));
+        Assert.Equal(0f, semantic.Node(InspectorIslandId).Bounds.Width);
+        Assert.Equal(viewport, view.ViewportFrame.Bounds); Assert.Equal(canvas, view.Canvas.Bounds);
         Assert.True(input.IsDisposed); Assert.False(input.IsFocused); Assert.False(test.Model.HasDraft);
         Assert.Same(document, test.Owner.Document.Read().Content); Assert.False(test.Owner.Document.Read().IsDirty);
         ui.SetTheme(Theme.Light); Drain(); model.Select(InspectorFixture.Child); Drain();
         Assert.True(view.InspectorIsland.IsOpen); Assert.True(view.InspectorIsland.NeedsFrame);
         clock.Advance(160); Drain();
-        Assert.True(view.InspectorPanel.IsVisible); Assert.Equal(viewport, view.ViewportFrame.Bounds);
+        Assert.True(semantic.Node(InspectorIslandId).IsVisible);
+        Assert.Equal(viewport, view.ViewportFrame.Bounds); Assert.Equal(canvas, view.Canvas.Bounds);
         Assert.Same(inspector, view.Inspector); Assert.Same(form, inspector.FormPart); Assert.Same(scroll, inspector.ScrollPart); Assert.Same(apply, inspector.ApplyPart);
         Assert.False(inspector.IsDisposed); Assert.False(apply.IsDisposed);
         Assert.Equal(DocumentData.Text, Assert.IsType<RichTextEditor>(inspector.Properties[(DocumentData.Custom, "text")].Input).Text);
@@ -133,12 +138,15 @@ public sealed class InspectorSelectionVisibilityTests
             Inspector = new(new Factory<EditorInspectorView>(() => new(test.Model, new EditorInspectorViewStyle())))
         });
         using var ui = InspectorFixture.Ui(view);
+        var semantic = new SemanticUiInput(ui);
         Assert.False(view.InspectorIsland.IsOpen); Assert.Equal(0f, view.InspectorIsland.Reveal);
         Assert.False(view.InspectorIsland.NeedsFrame);
         ui.Update(); ui.Update();
-        Assert.Null(model.SelectedId); Assert.False(model.IsInspectorVisible); Assert.False(view.InspectorPanel.IsVisible);
+        Assert.Null(model.SelectedId); Assert.False(model.IsInspectorVisible);
+        Assert.Equal(UiSemanticTargetStatus.Hidden, semantic.Target(InspectorIslandId));
         Assert.False(view.InspectorIsland.IsOpen); Assert.Equal(0f, view.InspectorIsland.Reveal);
-        Assert.False(view.InspectorIsland.NeedsFrame); Assert.Equal(0f, view.InspectorPanel.Bounds.Width); Assert.Empty(view.Inspector!.Components);
+        Assert.False(view.InspectorIsland.NeedsFrame);
+        Assert.Equal(0f, semantic.Node(InspectorIslandId).Bounds.Width); Assert.Empty(view.Inspector!.Components);
         Assert.Equal(view.Bounds.X + view.Bounds.Width, view.ViewportFrame.Bounds.X + view.ViewportFrame.Bounds.Width, 3);
         Assert.False(test.Model.HasSelection); Assert.False(test.Model.CanChangeComponents); Assert.Equal(0, model.EntityCount);
     }
@@ -163,7 +171,8 @@ public sealed class InspectorSelectionVisibilityTests
         Assert.Null(workspace.SelectedId); Assert.Null(tree.SelectedId); Assert.False(model.IsInspectorVisible);
         Assert.False(view.InspectorIsland.IsOpen); Assert.True(view.InspectorIsland.Child!.IsInputBlocked);
         clock.Advance(160); ui.Update(); ui.Update();
-        Assert.False(view.InspectorPanel.IsVisible); Assert.Empty(test.Model.Components);
+        Assert.Equal(UiSemanticTargetStatus.Hidden, new SemanticUiInput(ui).Target(InspectorIslandId));
+        Assert.Empty(test.Model.Components);
         Assert.Same(before, test.Owner.Document.Read().Content); Assert.False(test.Owner.Document.Read().IsDirty);
     }
 

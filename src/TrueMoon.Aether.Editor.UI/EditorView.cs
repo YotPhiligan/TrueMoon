@@ -66,8 +66,6 @@ public sealed class EditorView : View<IEditorViewModel>, IEditorView
     public EditorTransformView? Transform => _transform as EditorTransformView;
     /// <summary>The schema-driven inspector, when configured and prepared.</summary>
     public EditorInspectorView? Inspector => _inspector as EditorInspectorView;
-    /// <summary>Retained inspector island above the full-area viewport, available after preparation.</summary>
-    public Element InspectorPanel => this.InspectorIsland;
     /// <summary>Gets the popup host owned by the prepared content tree.</summary>
     public IOverlayHost Overlays => Child as IOverlayHost ?? throw new InvalidOperationException("Editor content is not prepared.");
     /// <summary>The compact footer, when configured and prepared.</summary>
@@ -138,11 +136,7 @@ public sealed class EditorView : View<IEditorViewModel>, IEditorView
             var left = ui.Create<EditorIsland>(UiArgument.Named("content", explorer), UiArgument.Named("fromRight", false))
                 .Named("HierarchyIsland").WithRole(IslandRole);
 
-            var viewport = ui.Create<ContentControl>().Named("ViewportFrame").Content(
-                ui.Grid().WithRows("Auto, *").WithColumns("*")
-                    .Cell(1, 0, canvas)
-                    .Cell(0, 0, ui.Text("VIEWPORT · Предпросмотр сцены").Named("ViewportTitle")
-                        .IsVisible(false)));
+            var viewport = ui.Create<ContentControl>().Named("ViewportFrame").Content(canvas);
 
             var selection = ui.Text().Named("Selection").Bind(Text.ValueProperty, x => x.SelectedName);
             var error = ui.Text().Named("Error").Bind(Text.ValueProperty, x => x.ErrorText);
@@ -172,7 +166,7 @@ public sealed class EditorView : View<IEditorViewModel>, IEditorView
             var right = ui.Create<EditorIsland>(
                     UiArgument.Named("content", inspectorSurface.WithRole(IslandSurfaceRole).Element),
                     UiArgument.Named("fromRight", true))
-                .Named("InspectorIsland").WithRole(IslandRole)
+                .Named("InspectorIsland").SemanticId("editor.inspector.island").WithRole(IslandRole)
                 .BindIsOpen(static data => data.IsInspectorVisible);
 
             var layout = ui.Create<EditorLayout>(

@@ -47,7 +47,6 @@ public sealed class InspectorIslandStyleTests
         Assert.Equal(255, input.Background.A);
         Assert.Equal(view.Bounds.X + 16, explorer.Bounds.X, 3);
         Assert.Equal(view.Bounds.X + view.Bounds.Width - 16, surface.Bounds.X + surface.Bounds.Width, 3);
-        Assert.False(view.ViewportTitle.IsVisible);
         var viewport = view.ViewportFrame.Bounds;
         field.Property.Value = "15";
         inspector.ScrollPart.Offset = 35; Drain(); var offset = inspector.ScrollPart.Offset;

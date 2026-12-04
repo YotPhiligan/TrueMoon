@@ -326,7 +326,6 @@ public sealed class EditorScreenTests
         ui.Update(); Assert.Equal(new Rect(1, 37, 1278, 762), view.Bounds); Assert.Equal(0, view.CornerRadius); Assert.True(view.Canvas.Bounds.Width > 700); Assert.True(view.Canvas.Bounds.Height > 600);
         Assert.Equal(new Rect(1, 89, 1278, 682), view.ViewportFrame.Bounds);
         Assert.Equal(new Rect(2, 90, 1276, 680), view.Canvas.Bounds);
-        Assert.False(view.ViewportTitle.IsVisible);
         model.Refresh(new(SessionState.Stopped), EditorWorkspaceTests.Status(GameEditorOperation.Idle, false)); Assert.False(ui.Update());
     }
     [Fact]

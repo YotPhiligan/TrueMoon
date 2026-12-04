@@ -24,6 +24,7 @@ using TrueMoon.Aether.Tooling.Scenes;
 using TrueMoon.Alloy.Hosting;
 using TrueMoon.Alloy.Rendering.Skia;
 using TrueMoon.Alloy.Runtime;
+using TrueMoon.Alloy.Runtime.Semantics;
 using TrueMoon.Argentis;
 
 namespace TrueMoon.ManualTests.AetherEditorHost;
@@ -35,6 +36,7 @@ internal static class EditorInspectorSmoke
         EditorWorkspace workspace, EditorDocumentCommands commands, SceneDocumentSession document, ISceneDocumentStore store,
         EditorPreview preview, AetherHost engine, NativeRuntimeFactory runtime)
     {
+        const string inspectorIslandId = "editor.inspector.island";
         using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(3)); var token = deadline.Token;
         var panel = view.Inspector ?? throw new InvalidOperationException("Inspector is missing.");
         var model = (EditorInspectorViewModel)panel.DataContext!;
@@ -49,17 +51,19 @@ internal static class EditorInspectorSmoke
         await ui.InvokeAsync(() => { owner = Environment.CurrentManagedThreadId; model.PropertyChanged += Changed; }).WaitAsync(token);
         try
         {
-            await Until(() => !view.InspectorPanel.IsVisible && !ui.NeedsUpdate);
+            await UiQaProbe.AfterLayoutAsync(window, current =>
+                UiQaProbe.Target(current, inspectorIslandId).Status == UiSemanticTargetStatus.Hidden, token);
             await Capture("inspector-hidden-empty.png");
             await Doc(DocumentCommand.Open, "Inspector.aetherscene");
-            await Until(() => model.HasSelection && panel.Components.Count == 3 && !ui.NeedsUpdate);
+            await UiQaProbe.AfterLayoutAsync(window, current => model.HasSelection && panel.Components.Count == 3 &&
+                UiQaProbe.Target(current, inspectorIslandId).Node is { IsVisible: true }, token);
             await ui.InvokeAsync(() => Require(view.Transform == null && view.PropertiesPanel == null,
                 "Fixed duplicate inspector was composed.")).WaitAsync(token);
             var first = document.Read().Content!;
             var visibleWidth = view.Canvas.Bounds.Width;
             await ui.InvokeAsync(() =>
             {
-                Require(view.InspectorPanel.IsVisible && panel.ActionsPart.Children.All(button => button is IconButton { Width: 26, Height: 26, Value.Length: 0 }),
+                Require(panel.ActionsPart.Children.All(button => button is IconButton { Width: 26, Height: 26, Value.Length: 0 }),
                     "Inspector actions are not compact icon-only buttons.");
                 EditorHeaderSmoke.Move(ui, panel.ApplyPart);
             }).WaitAsync(token);
@@ -76,13 +80,15 @@ internal static class EditorInspectorSmoke
                 EditorHeaderSmoke.Move(ui, view.Canvas);
                 ui.Focus(((EditorHierarchyView)view.Hierarchy!).Tree); ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.Escape));
             }).WaitAsync(token);
-            await Until(() => workspace.SelectedId == null && !view.InspectorPanel.IsVisible && !ui.NeedsUpdate);
+            await UiQaProbe.AfterLayoutAsync(window, current => workspace.SelectedId == null &&
+                UiQaProbe.Target(current, inspectorIslandId).Status == UiSemanticTargetStatus.Hidden, token);
             Require(view.Canvas.Bounds.Width == visibleWidth && Math.Abs(view.Canvas.Bounds.X + view.Canvas.Bounds.Width - (view.Bounds.X + view.Bounds.Width - 1)) <= 2 &&
                 ReferenceEquals(first, document.Read().Content) && !panel.IsDisposed && view.Overlays.Popup == null,
                 "Clearing selection resized the full-area viewport or mutated the document.");
             await Capture("inspector-hidden-selection.png");
             await EditorHierarchySmoke.ClickItemAsync(ui, view, cube.Value.ToString("D"), token);
-            await Until(() => view.InspectorPanel.IsVisible && panel.Components.Count == 3 && !ui.NeedsUpdate);
+            await UiQaProbe.AfterLayoutAsync(window, current => panel.Components.Count == 3 &&
+                UiQaProbe.Target(current, inspectorIslandId).Node is { IsVisible: true }, token);
             var transform = model.Components.Single(c => c.TypeId == BuiltInComponents.TransformId).Id;
             var appearance = model.Components.Single(c => c.TypeId == BuiltInComponents.AppearanceId).Id;
             await ui.InvokeAsync(() =>
