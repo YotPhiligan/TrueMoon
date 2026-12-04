@@ -47,7 +47,7 @@ public sealed class InspectorIslandStyleTests
         Assert.Equal(255, input.Background.A);
         Assert.Equal(view.Bounds.X + 16, explorer.Bounds.X, 3);
         Assert.Equal(view.Bounds.X + view.Bounds.Width - 16, surface.Bounds.X + surface.Bounds.Width, 3);
-        var viewport = view.ViewportFrame.Bounds;
+        var viewport = SemanticUiInput.Node(ui.CaptureSemantics(), "editor.viewport.frame").Bounds;
         field.Property.Value = "15";
         inspector.ScrollPart.Offset = 35; Drain(); var offset = inspector.ScrollPart.Offset;
         Assert.True(offset > 0); ui.Focus(input);
@@ -59,7 +59,8 @@ public sealed class InspectorIslandStyleTests
         Assert.Same(input, inspector.Properties[(DocumentData.Transform, "x")].Input);
         Assert.Same(section, inspector.Components[DocumentData.Transform].Section);
         Assert.True(input.IsFocused); Assert.Equal("15", field.Property.Value); Assert.True(test.Model.HasDraft);
-        Assert.Equal(offset, inspector.ScrollPart.Offset); Assert.Equal(viewport, view.ViewportFrame.Bounds);
+        Assert.Equal(offset, inspector.ScrollPart.Offset);
+        Assert.Equal(viewport, SemanticUiInput.Node(ui.CaptureSemantics(), "editor.viewport.frame").Bounds);
         Assert.Null(surface.Backdrop); Assert.Null(explorer.Backdrop);
         Assert.Equal(fallback.Surface, surface.Background); Assert.Equal(fallback.Surface, explorer.Background);
         Assert.Equal(Color.Transparent, section.Background); Assert.Equal(255, input.Background.A);

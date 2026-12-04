@@ -101,28 +101,36 @@ public sealed class InspectorSelectionVisibilityTests
         var inspector = view.Inspector!; var form = inspector.FormPart; var scroll = inspector.ScrollPart; var apply = inspector.ApplyPart;
         var input = inspector.Properties[(DocumentData.Custom, "text")].Input;
         ui.Focus(input); test.Property(DocumentData.Custom, "text").Value = "uncommitted draft"; Drain();
-        var document = test.Owner.Document.Read().Content; var viewport = view.ViewportFrame.Bounds; var canvas = view.Canvas.Bounds;
+        var document = test.Owner.Document.Read().Content;
+        var viewport = ViewportBounds();
         Assert.True(semantic.Node(InspectorIslandId).IsVisible); Assert.True(model.IsInspectorVisible); Assert.True(test.Model.HasDraft);
         model.ClearSelection(); Drain();
         Assert.False(model.IsInspectorVisible); Assert.False(view.InspectorIsland.IsOpen);
         Assert.True(semantic.Node(InspectorIslandId).IsVisible); Assert.True(view.InspectorIsland.Child!.IsInputBlocked);
-        Assert.Equal(viewport, view.ViewportFrame.Bounds); Assert.Equal(canvas, view.Canvas.Bounds);
+        Assert.Equal(viewport, ViewportBounds());
         clock.Advance(160); Drain();
         Assert.Equal(UiSemanticTargetStatus.Hidden, semantic.Target(InspectorIslandId));
         Assert.Equal(0f, semantic.Node(InspectorIslandId).Bounds.Width);
-        Assert.Equal(viewport, view.ViewportFrame.Bounds); Assert.Equal(canvas, view.Canvas.Bounds);
+        Assert.Equal(viewport, ViewportBounds());
         Assert.True(input.IsDisposed); Assert.False(input.IsFocused); Assert.False(test.Model.HasDraft);
         Assert.Same(document, test.Owner.Document.Read().Content); Assert.False(test.Owner.Document.Read().IsDirty);
         ui.SetTheme(Theme.Light); Drain(); model.Select(InspectorFixture.Child); Drain();
         Assert.True(view.InspectorIsland.IsOpen); Assert.True(view.InspectorIsland.NeedsFrame);
         clock.Advance(160); Drain();
         Assert.True(semantic.Node(InspectorIslandId).IsVisible);
-        Assert.Equal(viewport, view.ViewportFrame.Bounds); Assert.Equal(canvas, view.Canvas.Bounds);
+        Assert.Equal(viewport, ViewportBounds());
         Assert.Same(inspector, view.Inspector); Assert.Same(form, inspector.FormPart); Assert.Same(scroll, inspector.ScrollPart); Assert.Same(apply, inspector.ApplyPart);
         Assert.False(inspector.IsDisposed); Assert.False(apply.IsDisposed);
         Assert.Equal(DocumentData.Text, Assert.IsType<RichTextEditor>(inspector.Properties[(DocumentData.Custom, "text")].Input).Text);
         Assert.False(inspector.Properties[(DocumentData.Custom, "text")].Input.IsFocused);
         Assert.Equal(26f, apply.Width); Assert.Equal(0, test.Owner.Document.Read().Content!.UndoCount);
+
+        (Rect Frame, Rect Canvas) ViewportBounds()
+        {
+            var snapshot = ui.CaptureSemantics();
+            return (SemanticUiInput.Node(snapshot, "editor.viewport.frame").Bounds,
+                SemanticUiInput.Node(snapshot, "editor.viewport.canvas").Bounds);
+        }
 
         void Drain() { ui.Update(); ui.Update(); }
     }
@@ -147,7 +155,8 @@ public sealed class InspectorSelectionVisibilityTests
         Assert.False(view.InspectorIsland.IsOpen); Assert.Equal(0f, view.InspectorIsland.Reveal);
         Assert.False(view.InspectorIsland.NeedsFrame);
         Assert.Equal(0f, semantic.Node(InspectorIslandId).Bounds.Width); Assert.Empty(view.Inspector!.Components);
-        Assert.Equal(view.Bounds.X + view.Bounds.Width, view.ViewportFrame.Bounds.X + view.ViewportFrame.Bounds.Width, 3);
+        var viewport = semantic.Node("editor.viewport.frame").Bounds;
+        Assert.Equal(view.Bounds.X + view.Bounds.Width, viewport.X + viewport.Width, 3);
         Assert.False(test.Model.HasSelection); Assert.False(test.Model.CanChangeComponents); Assert.Equal(0, model.EntityCount);
     }
 

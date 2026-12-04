@@ -92,10 +92,11 @@ public sealed class EditorOverlayLayoutTests
         using var ui = new UiSession(frame, new Surface(), new((int)(1280 * scale), (int)(800 * scale), scale)); ui.Update();
         var layout = DocumentTree(view).OfType<EditorLayout>().Single();
         Assert.True(layout.OverlayChrome); Assert.Equal(new Rect(1, 1, 1278, 798), view.Bounds);
-        Assert.Equal(view.Bounds, view.ViewportFrame.Bounds);
+        var snapshot = ui.CaptureSemantics();
+        Assert.Equal(view.Bounds, SemanticUiInput.Node(snapshot, "editor.viewport.frame").Bounds);
         Assert.Null(view.Toolbar); Assert.Null(layout.Toolbar);
         Assert.Equal(UiSemanticTargetStatus.NotFound, new SemanticUiInput(ui).Target("editor.toolbar.build"));
-        Assert.Equal(new Rect(2, 2, 1276, 796), view.Canvas.Bounds);
+        Assert.Equal(new Rect(2, 2, 1276, 796), SemanticUiInput.Node(snapshot, "editor.viewport.canvas").Bounds);
         Assert.Equal(53f, view.HierarchyIsland.Child!.Bounds.Y);
         Assert.False(ui.NeedsUpdate); Assert.False(ui.Update());
     }
@@ -120,13 +121,12 @@ public sealed class EditorOverlayLayoutTests
         view.Overlays.Open(view.Canvas, popup, new Rect(10, 1, 1, 1), ui);
         ui.Update();
         ui.Focus(popup);
-        var initialViewport = view.ViewportFrame.Bounds;
-        CheckBounds();
+        var initialViewport = CheckBounds();
 
         title.Height = 61;
         Assert.True(ui.Update());
-        CheckBounds();
-        if (compact && overContent) Assert.Equal(initialViewport, view.ViewportFrame.Bounds);
+        var resizedViewport = CheckBounds();
+        if (compact && overContent) Assert.Equal(initialViewport, resizedViewport);
 
         title.Height = 17;
         Assert.True(ui.Update());
@@ -134,7 +134,7 @@ public sealed class EditorOverlayLayoutTests
         Assert.False(ui.NeedsUpdate);
         Assert.False(ui.Update());
 
-        void CheckBounds()
+        Rect CheckBounds()
         {
             var titleBottom = title.Bounds.Y + title.Bounds.Height;
             Assert.Equal(titleBottom, popup.Bounds.Y);
@@ -145,7 +145,9 @@ public sealed class EditorOverlayLayoutTests
             var panelTop = (toolbar != null ? toolbar.Bounds.Y + toolbar.Bounds.Height : titleBottom) + 8;
             Assert.Equal(panelTop, view.HierarchyIsland.Bounds.Y);
             Assert.Equal(panelTop, view.InspectorIsland.Bounds.Y);
-            if (compact) Assert.Equal(view.Bounds, view.ViewportFrame.Bounds);
+            var viewport = SemanticUiInput.Node(ui.CaptureSemantics(), "editor.viewport.frame").Bounds;
+            if (compact) Assert.Equal(view.Bounds, viewport);
+            return viewport;
         }
     }
 

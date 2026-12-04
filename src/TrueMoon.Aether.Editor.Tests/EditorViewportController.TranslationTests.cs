@@ -1,4 +1,5 @@
 using TrueMoon.Argentis.Input;
+using TrueMoon.Argentis.Layout;
 using TrueMoon.Argentis.Painting;
 using TrueMoon.Argentis.Styling;
 using TrueMoon.Argentis.Views;
@@ -149,7 +150,13 @@ public sealed class EditorViewportTranslationTests
             case "draft": t.Inspector.Fields.Single(f => f.Key == "x").Value = "-"; break;
             case "stop": DocumentsUi.DocumentUiFixture.Wait(t.Coordinator.StopAsync()); break;
             case "dispose": t.Controller.Dispose(); break;
-            case "detach": detached = t.View.ViewportFrame.Child; t.View.ViewportFrame.SetContent(null); break;
+            case "detach":
+                detached = t.View.Canvas;
+                var parent = Assert.IsType<ContentControl>(detached.Parent);
+                parent.SetContent(null);
+                Assert.Null(detached.Parent);
+                Assert.False(detached.IsAttached);
+                break;
         }
         t.Ui.Update();
         Assert.False(t.Controller.IsTranslating); Assert.Null(t.Controller.TranslationCandidate);

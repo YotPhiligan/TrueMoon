@@ -60,7 +60,8 @@ internal static class EditorInspectorSmoke
             await ui.InvokeAsync(() => Require(view.Transform == null && view.PropertiesPanel == null,
                 "Fixed duplicate inspector was composed.")).WaitAsync(token);
             var first = document.Read().Content!;
-            var visibleWidth = view.Canvas.Bounds.Width;
+            var visibleWidth = 0f;
+            await CheckViewportAfterLayout(current => visibleWidth = ViewportBounds(current).Canvas.Width);
             await ui.InvokeAsync(() =>
             {
                 Require(panel.ActionsPart.Children.All(button => button is IconButton { Width: 26, Height: 26, Value.Length: 0 }),
@@ -82,9 +83,13 @@ internal static class EditorInspectorSmoke
             }).WaitAsync(token);
             await UiQaProbe.AfterLayoutAsync(window, current => workspace.SelectedId == null &&
                 UiQaProbe.Target(current, inspectorIslandId).Status == UiSemanticTargetStatus.Hidden, token);
-            Require(view.Canvas.Bounds.Width == visibleWidth && Math.Abs(view.Canvas.Bounds.X + view.Canvas.Bounds.Width - (view.Bounds.X + view.Bounds.Width - 1)) <= 2 &&
-                ReferenceEquals(first, document.Read().Content) && !panel.IsDisposed && view.Overlays.Popup == null,
-                "Clearing selection resized the full-area viewport or mutated the document.");
+            await CheckViewportAfterLayout(current =>
+            {
+                var canvas = ViewportBounds(current).Canvas;
+                Require(canvas.Width == visibleWidth && Math.Abs(canvas.X + canvas.Width - (view.Bounds.X + view.Bounds.Width - 1)) <= 2 &&
+                    ReferenceEquals(first, document.Read().Content) && !panel.IsDisposed && view.Overlays.Popup == null,
+                    "Clearing selection resized the full-area viewport or mutated the document.");
+            });
             await Capture("inspector-hidden-selection.png");
             await EditorHierarchySmoke.ClickItemAsync(ui, view, cube.Value.ToString("D"), token);
             await UiQaProbe.AfterLayoutAsync(window, current => panel.Components.Count == 3 &&
@@ -182,7 +187,8 @@ internal static class EditorInspectorSmoke
             });
             await Until(() => preview.Read() is { Busy: false, Presented: { } stamp } && stamp.Revision == document.Read().Content!.Document.Revision);
             await Capture("inspector-preview.png", true);
-            var viewport = view.Canvas.Bounds;
+            (Rect Frame, Rect Canvas) viewport = default;
+            await CheckViewportAfterLayout(current => viewport = ViewportBounds(current));
             Element retainedText = null!;
             await ui.InvokeAsync(() => retainedText = panel.Properties[(custom, "text")].Input).WaitAsync(token);
             foreach (var (theme, name) in new[]
@@ -198,23 +204,24 @@ internal static class EditorInspectorSmoke
                     ui.SetTheme(theme with { FontFamily = panel.Theme.FontFamily });
                     EditorHeaderSmoke.Move(ui, view.Canvas);
                 }).WaitAsync(token);
-                await Until(() => !ui.NeedsUpdate);
-                await ui.InvokeAsync(() =>
+                await CheckViewportAfterLayout(current =>
                 {
                     var tree = view.HierarchyIsland.Child!; var inspector = view.InspectorIsland.Child!;
-                    Require(view.Canvas.Bounds == viewport && view.InspectorIsland.Reveal == 1 &&
-                        tree.Bounds.X - view.ViewportFrame.Bounds.X == 16 &&
-                        tree.Bounds.Y - view.ViewportFrame.Bounds.Y == 52 &&
-                        view.ViewportFrame.Bounds.X + view.ViewportFrame.Bounds.Width - inspector.Bounds.X - inspector.Bounds.Width == 16 &&
-                        tree.Bounds.Height < view.ViewportFrame.Bounds.Height / 2 &&
-                        inspector.Bounds.Height < view.ViewportFrame.Bounds.Height && tree.CornerRadius == 8 && inspector.CornerRadius == 8,
+                    var geometry = ViewportBounds(current);
+                    var frame = geometry.Frame;
+                    Require(geometry == viewport && view.InspectorIsland.Reveal == 1 &&
+                        tree.Bounds.X - frame.X == 16 &&
+                        tree.Bounds.Y - frame.Y == 52 &&
+                        frame.X + frame.Width - inspector.Bounds.X - inspector.Bounds.Width == 16 &&
+                        tree.Bounds.Height < frame.Height / 2 &&
+                        inspector.Bounds.Height < frame.Height && tree.CornerRadius == 8 && inspector.CornerRadius == 8,
                         "Floating panel geometry changed the viewport, margin, content height or reveal state.");
                     Require(tree.Backdrop == theme.PanelBackdrop && inspector.Backdrop == theme.PanelBackdrop &&
                         tree.Background == (theme.PanelBackdrop == null ? theme.Surface : Color.Transparent) &&
                         inspector.Background == (theme.PanelBackdrop == null ? theme.Surface : Color.Transparent) &&
                         ReferenceEquals(retainedText, panel.Properties[(custom, "text")].Input),
                         "Panel material/fallback or retained property controls changed across themes.");
-                }).WaitAsync(token);
+                });
                 await Capture(name, true);
             }
             var titleBar = ((WindowFrame)ui.Root).DefaultTitleBar!;
@@ -224,12 +231,13 @@ internal static class EditorInspectorSmoke
                 ui.Focus(((EditorHierarchyView)view.Hierarchy!).Tree); EditorHeaderSmoke.Move(ui, view.Canvas);
             }).WaitAsync(token);
             await Until(() => titleBar.OverlayReveal == 0 && !ui.NeedsUpdate);
-            Require(view.Canvas.Bounds == viewport && view.Canvas.Bounds.Y < titleBar.Bounds.Y + titleBar.Bounds.Height,
-                "Idle chrome changed the full-area preview.");
+            await CheckViewportAfterLayout(current =>
+                Require(ViewportBounds(current) == viewport && viewport.Canvas.Y < titleBar.Bounds.Y + titleBar.Bounds.Height,
+                    "Idle chrome changed the full-area preview."));
             await Capture("viewport-chrome-idle.png", true);
             await ui.InvokeAsync(() => EditorHeaderSmoke.Move(ui, EditorHeaderSmoke.GetHeader(ui).BrandIcon)).WaitAsync(token);
             await Until(() => titleBar.OverlayReveal == 1 && !ui.NeedsUpdate);
-            Require(view.Canvas.Bounds == viewport, "Hover reframed the scene.");
+            await CheckViewportAfterLayout(current => Require(ViewportBounds(current) == viewport, "Hover reframed the scene."));
             await Capture("viewport-chrome-hover.png", true);
             await ui.InvokeAsync(() => EditorHeaderSmoke.Move(ui, EditorHeaderSmoke.GetHeader(ui).Caption)).WaitAsync(token);
             await EditorHeaderSmoke.UntilAsync(ui, () => UiQaProbe.VisibleTooltip(ui) is Border { Child: Text captionHint } &&
@@ -239,13 +247,13 @@ internal static class EditorInspectorSmoke
             await ui.InvokeAsync(() => EditorHeaderSmoke.Move(ui, view.Canvas)).WaitAsync(token);
             var footer = view.StatusBar!;
             await Until(() => footer.Bar.OverlayReveal == 0 && titleBar.OverlayReveal == 0 && !ui.NeedsUpdate);
-            Require(view.Canvas.Bounds == viewport, "Idle status bar changed the full-area preview.");
+            await CheckViewportAfterLayout(current => Require(ViewportBounds(current) == viewport, "Idle status bar changed the full-area preview."));
             await Capture("viewport-status-idle.png", true);
             await ui.InvokeAsync(() => EditorHeaderSmoke.Move(ui, footer.Bar)).WaitAsync(token);
             await Until(() => footer.Bar.OverlayReveal == 1 && !ui.NeedsUpdate);
-            await ui.InvokeAsync(() =>
-                Require(view.Canvas.Bounds == viewport && footer.Bar.Backdrop == footer.Theme.PanelBackdrop && footer.SummaryButton.Opacity == 1,
-                    "Status hover reframed the scene or faded its foreground.")).WaitAsync(token);
+            await CheckViewportAfterLayout(current =>
+                Require(ViewportBounds(current) == viewport && footer.Bar.Backdrop == footer.Theme.PanelBackdrop && footer.SummaryButton.Opacity == 1,
+                    "Status hover reframed the scene or faded its foreground."));
             await Capture("viewport-status-hover.png", true);
             await Doc(DocumentCommand.Close);
             Require(runtime.Leases.Count == 1 && runtime.Leases.All(c => c.Reaped && c.ResourcesReleased) && engine.Builds.ProcessId == null,
@@ -368,6 +376,19 @@ internal static class EditorInspectorSmoke
             }).WaitAsync(token);
             Require(element is TextBox box ? box.Value == value : ((RichTextEditor)element).Text == value, "Directed scalar text input was not delivered.");
         }
+        Task CheckViewportAfterLayout(Action<IUiSession> check) => UiQaProbe.AfterLayoutAsync(window, current =>
+        {
+            check(current);
+            return true;
+        }, token);
+
+        static (Rect Frame, Rect Canvas) ViewportBounds(IUiSession session)
+        {
+            var snapshot = session.CaptureSemantics();
+            return (snapshot.Nodes.Single(node => node.Id == "editor.viewport.frame").Bounds,
+                snapshot.Nodes.Single(node => node.Id == "editor.viewport.canvas").Bounds);
+        }
+
         async Task Until(Func<bool> condition)
         {
             while (true)

@@ -323,9 +323,10 @@ public sealed class EditorScreenTests
     {
         using var model = Model(); var view = new EditorView(model, new EditorViewStyle()); var frame = WindowFrame.CreateDefault("Editor", view); frame.ApplyWindowState(new(true, false, true, true, true));
         using var ui = new UiSession(frame, new Surface(), new UiViewport((int)(1280 * scale), (int)(800 * scale), scale));
-        ui.Update(); Assert.Equal(new Rect(1, 37, 1278, 762), view.Bounds); Assert.Equal(0, view.CornerRadius); Assert.True(view.Canvas.Bounds.Width > 700); Assert.True(view.Canvas.Bounds.Height > 600);
-        Assert.Equal(new Rect(1, 89, 1278, 682), view.ViewportFrame.Bounds);
-        Assert.Equal(new Rect(2, 90, 1276, 680), view.Canvas.Bounds);
+        ui.Update(); Assert.Equal(new Rect(1, 37, 1278, 762), view.Bounds); Assert.Equal(0, view.CornerRadius);
+        var snapshot = ui.CaptureSemantics();
+        Assert.Equal(new Rect(1, 89, 1278, 682), SemanticUiInput.Node(snapshot, "editor.viewport.frame").Bounds);
+        Assert.Equal(new Rect(2, 90, 1276, 680), SemanticUiInput.Node(snapshot, "editor.viewport.canvas").Bounds);
         model.Refresh(new(SessionState.Stopped), EditorWorkspaceTests.Status(GameEditorOperation.Idle, false)); Assert.False(ui.Update());
     }
     [Fact]

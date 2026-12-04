@@ -16,8 +16,11 @@ internal sealed class SemanticUiInput(IUiSession ui)
     internal UiSemanticNode Node(string id)
     {
         Drain();
-        return Assert.Single(ui.CaptureSemantics(includeAccessibleNames: true).Nodes, node => node.Id == id);
+        return Node(ui.CaptureSemantics(includeAccessibleNames: true), id);
     }
+
+    internal static UiSemanticNode Node(UiSemanticSnapshot snapshot, string id) =>
+        Assert.Single(snapshot.Nodes, node => node.Id == id);
 
     internal string[] TargetIds(string prefix)
     {

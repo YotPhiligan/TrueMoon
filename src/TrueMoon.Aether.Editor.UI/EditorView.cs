@@ -36,6 +36,7 @@ public sealed class EditorView : View<IEditorViewModel>, IEditorView
     public static ViewStyleRole<Border> IslandSurfaceRole { get; } = new("IslandSurface");
     /// <summary>Shadow gutters of the anchored island hosts.</summary>
     public static ViewStyleRole<EditorIsland> IslandRole { get; } = new("Island");
+    internal static ViewStyleRole<ContentControl> ViewportFrameRole { get; } = new("ViewportFrame");
     public static ViewStyleRole<VStack> PaneContentRole { get; } = new("PaneContent");
     public static ViewStyleRole<VStack> PaneItemsRole { get; } = new("PaneItems");
     public static ViewStyleRole<Text> PaneTitleRole { get; } = new("PaneTitle");
@@ -86,7 +87,7 @@ public sealed class EditorView : View<IEditorViewModel>, IEditorView
 
         Content(model, ui =>
         {
-            var canvas = ui.Adopt(Canvas);
+            var canvas = ui.Adopt(Canvas).SemanticId("editor.viewport.canvas");
 
             var status = options.StatusBar?.Create(ui);
             var document = options.Documents?.Create(ui);
@@ -136,7 +137,7 @@ public sealed class EditorView : View<IEditorViewModel>, IEditorView
             var left = ui.Create<EditorIsland>(UiArgument.Named("content", explorer), UiArgument.Named("fromRight", false))
                 .Named("HierarchyIsland").WithRole(IslandRole);
 
-            var viewport = ui.Create<ContentControl>().Named("ViewportFrame").Content(canvas);
+            var viewport = ui.Create<ContentControl>().SemanticId("editor.viewport.frame").WithRole(ViewportFrameRole).Content(canvas);
 
             var selection = ui.Text().Named("Selection").Bind(Text.ValueProperty, x => x.SelectedName);
             var error = ui.Text().Named("Error").Bind(Text.ValueProperty, x => x.ErrorText);
