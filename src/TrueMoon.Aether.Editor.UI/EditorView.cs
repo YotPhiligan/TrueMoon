@@ -218,8 +218,7 @@ public sealed class EditorView : View<IEditorViewModel>, IEditorView
                     UiArgument.Named("content", inspectorSurface.WithRole(IslandSurfaceRole).Element),
                     UiArgument.Named("fromRight", true))
                 .Named("InspectorIsland").WithRole(IslandRole)
-                .IsOpen(DataContext?.IsInspectorVisible == true)
-                .Bind(EditorIsland.IsOpenProperty, x => x.IsInspectorVisible);
+                .BindIsOpen(static data => data.IsInspectorVisible);
 
             var layout = ui.Create<EditorLayout>(
                 UiArgument.Named("toolbar", tools),

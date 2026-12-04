@@ -1,5 +1,14 @@
 # Alloy / Argentis: история работ и проверок
 
+<a id="uia6-reveal-panel"></a>
+## 04.12.2026 UTC — Раскрытие контейнера в Argentis
+
+`RevealPanel` ведёт прозрачность и сдвиг через `UiTransition`. При закрытии слой остаётся видимым и перекрывает указатель до конца затухания. Ввод в содержимое блокируется сразу, а сессия снимает фокус и захват при следующей маршрутизации или обновлении. Привязанное состояние доступности дочерних контролов сохраняется. Закрытие завершает восстановление фокуса для поля, а временная блокировка при обновлении дерева по-прежнему позволяет дождаться замены поля.
+
+`BindIsOpen` задаёт начальное состояние до подключения и следит за заменой модели. Пустой контекст закрывает контейнер. `RevealBinding_InitializesBeforeAttachmentAndFollowsTheCurrentContext` проверяет штатный контейнер в компоновке с текущим `DataContext`, включая `ReduceMotion`. На `1.2612.4.25-alpha` прошли 354 целевых Release-теста Alloy. [TRX Alloy](../../TestResults/ArgentisRevealPanel-1.2612.4.25/Alloy/alloy-release.trx) · [Aether](../engine/HISTORY.md#editor-argentis-reveal-panel-2026-12-04).
+
+В изолированной копии для публикации на `1.2612.4.26-alpha` прошли 354 целевых Release-теста Alloy. [TRX Alloy](../../TestResults/ArgentisRevealPanel-Publish-1.2612.4.26/Alloy/alloy-release.trx).
+
 <a id="uia6-fluent-overlay-interface"></a>
 ## 04.12.2026 UTC — Интерфейс popup и освобождение отсоединённого слоя
 

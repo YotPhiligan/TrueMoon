@@ -100,7 +100,7 @@ public sealed class InspectorSelectionVisibilityTests
         Assert.True(view.InspectorPanel.IsVisible); Assert.True(model.IsInspectorVisible); Assert.True(test.Model.HasDraft);
         model.ClearSelection(); Drain();
         Assert.False(model.IsInspectorVisible); Assert.False(view.InspectorIsland.IsOpen);
-        Assert.True(view.InspectorPanel.IsVisible); Assert.False(inspector.IsEffectivelyEnabled);
+        Assert.True(view.InspectorPanel.IsVisible); Assert.True(view.InspectorIsland.Child!.IsInputBlocked);
         Assert.Equal(viewport, view.ViewportFrame.Bounds);
         clock.Advance(160); Drain();
         Assert.False(view.InspectorPanel.IsVisible); Assert.Equal(0f, view.InspectorPanel.Bounds.Width);
@@ -154,7 +154,7 @@ public sealed class InspectorSelectionVisibilityTests
         var tree = Assert.IsType<EditorHierarchyView>(view.Hierarchy).Tree; var before = test.Owner.Document.Read().Content;
         ui.Focus(tree); ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.Escape)); ui.Update(); ui.Update();
         Assert.Null(workspace.SelectedId); Assert.Null(tree.SelectedId); Assert.False(model.IsInspectorVisible);
-        Assert.False(view.InspectorIsland.IsOpen); Assert.False(view.Inspector!.IsEffectivelyEnabled);
+        Assert.False(view.InspectorIsland.IsOpen); Assert.True(view.InspectorIsland.Child!.IsInputBlocked);
         clock.Advance(160); ui.Update(); ui.Update();
         Assert.False(view.InspectorPanel.IsVisible); Assert.Empty(test.Model.Components);
         Assert.Same(before, test.Owner.Document.Read().Content); Assert.False(test.Owner.Document.Read().IsDirty);

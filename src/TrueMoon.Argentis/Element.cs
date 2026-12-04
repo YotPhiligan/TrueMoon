@@ -79,7 +79,7 @@ public abstract class Element : PropertiesBase, IElement, IDisposable
     /// <summary>Temporarily excludes this subtree from input routing and focus navigation, independently of styled enablement.</summary>
     public bool IsInputBlocked
     {
-        get => _inputBlocked;
+        get => _inputBlocked || Parent?.BlocksChildInput == true;
         set
         {
             VerifyAccess();
@@ -88,6 +88,7 @@ public abstract class Element : PropertiesBase, IElement, IDisposable
             Invalidate(Invalidation.Render);
         }
     }
+    internal virtual bool BlocksChildInput => false;
     /// <summary>Explicit width; NaN selects automatic sizing.</summary>
     public float Width { get => Get(UiProperties.Width); set => Set(UiProperties.Width, value); }
     /// <summary>Explicit height; NaN selects automatic sizing.</summary>

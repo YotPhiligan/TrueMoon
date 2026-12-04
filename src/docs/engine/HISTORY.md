@@ -1,3 +1,12 @@
+<a id="editor-argentis-reveal-panel-2026-12-04"></a>
+## 04.12.2026 UTC — Инспектор привязывает раскрытие к Argentis
+
+`EditorIsland` сохраняет оформление и направление сдвига, а переход выполняет `RevealPanel`. `EditorView` задаёт состояние инспектора через `BindIsOpen`. Начальный выбор сразу определяет видимость, повторный выбор восстанавливает панель без пересоздания её оформления.
+
+Проверены сдвиг в обе стороны, быстрый разворот без скачка, освобождение фокуса и захвата, блокировка клика по viewport во время закрытия и изменение `ReduceMotion` в ходе перехода. После повторного открытия старое поле автоматически не получает фокус. На `1.2612.4.25-alpha` прошли все 1801 Release-тест редактора. [TRX редактора](../../TestResults/ArgentisRevealPanel-1.2612.4.25/EditorVerified/editor-release.trx) · [Argentis](../alloy/HISTORY.md#uia6-reveal-panel).
+
+В изолированной копии для публикации на `1.2612.4.26-alpha` прошли все 1794 Release-теста редактора, smoke-хост собрался без предупреждений и ошибок. [TRX редактора](../../TestResults/ArgentisRevealPanel-Publish-1.2612.4.26/Editor/editor-release.trx) · [Argentis](../alloy/HISTORY.md#uia6-reveal-panel).
+
 <a id="editor-fluent-overlay-host-2026-12-04"></a>
 ## 04.12.2026 UTC — OverlayHost во Fluent-композиции редактора
 

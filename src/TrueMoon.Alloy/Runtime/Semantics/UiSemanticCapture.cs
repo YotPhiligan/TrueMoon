@@ -22,7 +22,7 @@ internal static class UiSemanticCapture
             var element = next.Elements[next.Index];
             if (next.Index + 1 < next.Elements.Count) pending.Push(next with { Index = next.Index + 1 });
             var visible = next.Visible && element.IsVisible;
-            var enabled = next.Enabled && element.IsEnabled && !layerBlocksInput(element);
+            var enabled = next.Enabled && element.IsEnabled && !element.IsInputBlocked && !layerBlocksInput(element);
             var bounds = element.Bounds;
             var visibleBounds = visible ? Intersect(bounds, next.Clip) : default;
             var popup = visible && element.Parent is IOverlayHost overlay && ReferenceEquals(overlay.Popup, element);

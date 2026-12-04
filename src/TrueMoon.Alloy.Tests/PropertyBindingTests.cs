@@ -16,6 +16,40 @@ public sealed class PropertyBindingTests
     private static UiSession Create(Element root) => new(root, new HeadlessSurface(), new UiViewport(240, 140));
 
     [Fact]
+    public void RevealBinding_InitializesBeforeAttachmentAndFollowsTheCurrentContext()
+    {
+        var view = new RevealView();
+        view.Content(new RevealModel(false), ui => ui.Create<RevealPanel>(
+            UiArgument.Named("content", ui.Button("Action").Element)).BindIsOpen(static model => model.IsOpen));
+        using var session = Create(view);
+        var panel = Assert.IsType<RevealPanel>(view.Child);
+        var action = Assert.IsType<Button>(panel.Child);
+        Assert.False(panel.IsVisible);
+        Assert.False(panel.NeedsFrame);
+        Assert.True(action.IsInputBlocked);
+
+        session.SetTheme(panel.Theme with { ReduceMotion = true });
+        view.DataContext = new RevealModel(true);
+        Assert.True(panel.IsVisible);
+        Assert.Equal(1, panel.Reveal);
+        Assert.False(action.IsInputBlocked);
+        Assert.False(panel.NeedsFrame);
+
+        view.DataContext = null;
+        Assert.False(panel.IsVisible);
+        Assert.False(panel.NeedsFrame);
+        Assert.True(action.IsInputBlocked);
+        Assert.Same(action, panel.Child);
+    }
+
+    private sealed class RevealView : View<RevealModel>;
+
+    private sealed class RevealModel(bool open) : ViewModel
+    {
+        public bool IsOpen { get; } = open;
+    }
+
+    [Fact]
     public void FluentBindingAppliesExplicitFallbackOnNullAndFencesQueuedUpdates()
     {
         var view = new FallbackView();

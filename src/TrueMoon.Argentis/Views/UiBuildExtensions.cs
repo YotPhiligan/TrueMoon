@@ -701,6 +701,18 @@ public static class UiBuildExtensions
         }
     }
 
+    extension<TControl, TData>(UiControl<TControl, TData> control)
+        where TControl : RevealPanel where TData : class, INotifyPropertyChanged
+    {
+        /// <summary>Binds the reveal state, using the initial context before attachment and closing for a missing context.</summary>
+        public UiControl<TControl, TData> BindIsOpen(Expression<Func<TData, bool>> selector)
+        {
+            ElementExtensions.BindContext(control.Element, RevealPanel.IsOpenProperty, control.Context, selector,
+                twoWay: false, fallback: static () => false, initializeDetached: true);
+            return control;
+        }
+    }
+
     extension<TControl, TData>(UiControl<TControl, TData> control) where TControl : Button
     {
         /// <summary>Registers a click handler for the control's lifetime.</summary>

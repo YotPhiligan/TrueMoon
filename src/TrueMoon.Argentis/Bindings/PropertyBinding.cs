@@ -32,7 +32,7 @@ internal sealed class PropertyBinding<TSource, TSourceValue, TValue> : IDisposab
         Func<TSourceValue, TValue>? convert = null,
         ITwoWayValueConverter<TSourceValue, TValue>? back = null,
         IDataContext<TSource>? context = null,
-        Func<TValue>? fallback = null)
+        Func<TValue>? fallback = null, bool initializeDetached = false)
     {
         Expression body = selector.Body;
         while (!twoWay && body is UnaryExpression { NodeType: ExpressionType.Convert or ExpressionType.ConvertChecked, Method: null } conversion)
@@ -62,6 +62,12 @@ internal sealed class PropertyBinding<TSource, TSourceValue, TValue> : IDisposab
             _write = Expression.Lambda<Action<TSource, TSourceValue>>(Expression.Assign(member, value), selector.Parameters[0], value).Compile(preferInterpretation: true);
             _back = back;
             _toSource = back == null ? IdentityMap<TValue, TSourceValue>.Map : null;
+        }
+        if (initializeDetached && !_element.IsAttached)
+        {
+            var initial = _context != null ? _context.DataContext : _source;
+            if (initial != null) _element.Set(_property, _convert(_read(initial)));
+            else if (_fallback != null) _element.Set(_property, _fallback());
         }
         _element.AttachmentChanged += AttachmentChanged;
         try { AttachmentChanged(); }

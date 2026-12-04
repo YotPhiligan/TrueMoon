@@ -28,7 +28,7 @@ public sealed partial class UiSession
 
         var sameContext = Equals(context, policy.ContextKey?.Invoke());
         if (sameContext && _focus?.SemanticId == id && TreeFocus.ScopeOf(_focus) == scope) return;
-        if (InputBlocked(scope)) return;
+        if (WaitsForInputUnblock(scope)) return;
 
         Element? replacement = null;
         if (sameContext)
@@ -40,7 +40,7 @@ public sealed partial class UiSession
                 replacement = candidate;
             }
         }
-        if (replacement != null && InputBlocked(replacement)) return;
+        if (replacement != null && WaitsForInputUnblock(replacement)) return;
         if (replacement != null && TryRestoreFocus(replacement)) return;
 
         _treeFocus = null;
@@ -53,10 +53,15 @@ public sealed partial class UiSession
 
     private bool TryRestoreFocus(Element target) => WithinFocusScope(target) && TryFocus(target);
 
-    private static bool InputBlocked(Element element)
+    private static bool WaitsForInputUnblock(Element element)
     {
+        var blocked = false;
         for (Element? node = element; node != null; node = node.Parent)
-            if (node.IsInputBlocked) return true;
-        return false;
+        {
+            // A closing container ends focus recovery. Tree synchronization can still replace the focused field.
+            if (node.Parent?.BlocksChildInput == true) return false;
+            blocked |= node.IsInputBlocked;
+        }
+        return blocked;
     }
 }

@@ -292,7 +292,7 @@ public static partial class ElementExtensions
     internal static T BindContext<T, TData, TSourceValue, TValue>(T element, UiProperty<TValue> property,
         IDataContext<TData> context, Expression<Func<TData, TSourceValue>> selector, bool twoWay,
         Func<TSourceValue, TValue>? convert = null, ITwoWayValueConverter<TSourceValue, TValue>? back = null,
-        Func<TValue>? fallback = null)
+        Func<TValue>? fallback = null, bool initializeDetached = false)
         where T : Element where TData : class, INotifyPropertyChanged
     {
         ArgumentNullException.ThrowIfNull(element);
@@ -300,7 +300,7 @@ public static partial class ElementExtensions
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(selector);
         element.OwnBinding(property, () => new PropertyBinding<TData, TSourceValue, TValue>(
-            element, property, null, selector, twoWay, convert, back, context, fallback));
+            element, property, null, selector, twoWay, convert, back, context, fallback, initializeDetached));
         return element;
     }
 

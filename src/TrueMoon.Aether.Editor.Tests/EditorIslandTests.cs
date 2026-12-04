@@ -24,7 +24,8 @@ public sealed class EditorIslandTests
         Assert.Equal(open ? 1f : 0f, island.Reveal);
         Assert.Equal(open ? 1f : 0f, island.Opacity);
         Assert.Equal(open, island.IsVisible);
-        Assert.Equal(open, child.IsEnabled);
+        Assert.True(child.IsEnabled);
+        Assert.Equal(!open, child.IsInputBlocked);
         Assert.False(island.NeedsFrame);
         Assert.False(ui.NeedsUpdate);
         clock.Advance(1000);
@@ -34,7 +35,7 @@ public sealed class EditorIslandTests
     [Theory]
     [InlineData(false, -4f)]
     [InlineData(true, 4f)]
-    public void Closing_DisablesContentImmediatelyAndKeepsHalfOpacitySlideUntil160Milliseconds(bool fromRight, float halfSlide)
+    public void Closing_BlocksContentImmediatelyAndKeepsHalfOpacitySlideUntil160Milliseconds(bool fromRight, float halfSlide)
     {
         var child = new Probe();
         var island = new EditorIsland(child, fromRight) { Padding = new(8) };
@@ -43,7 +44,8 @@ public sealed class EditorIslandTests
         ui.Update();
         var original = child.Bounds;
         island.IsOpen = false;
-        Assert.False(child.IsEffectivelyEnabled);
+        Assert.True(child.IsInputBlocked);
+        Assert.True(child.IsEffectivelyEnabled);
         Assert.True(island.IsEnabled);
         Assert.True(island.IsVisible);
         Assert.True(island.NeedsFrame);
@@ -83,11 +85,13 @@ public sealed class EditorIslandTests
         var half = child.Bounds;
         island.IsOpen = false;
         Assert.Equal(.5f, island.Reveal, 5);
+        Assert.True(child.IsInputBlocked);
         ui.Update(); Assert.Equal(half, child.Bounds);
         clock.Advance(80); ui.Update(); Assert.Equal(.25f, island.Reveal, 5);
         var reversed = child.Bounds;
         island.IsOpen = true;
         Assert.Equal(.25f, island.Reveal, 5);
+        Assert.False(child.IsInputBlocked);
         ui.Update(); Assert.Equal(reversed, child.Bounds);
         clock.Advance(160); ui.Update();
         Assert.Equal(1f, island.Reveal); Assert.Equal(1f, island.Opacity);
@@ -109,7 +113,7 @@ public sealed class EditorIslandTests
         Assert.True(island.NeedsFrame);
         island.IsOpen = false;
         Assert.False(island.IsVisible);
-        Assert.False(child.IsEffectivelyEnabled);
+        Assert.True(child.IsInputBlocked);
         Assert.False(island.NeedsFrame);
 
         ui.Update();
@@ -139,7 +143,8 @@ public sealed class EditorIslandTests
         Assert.Equal(open ? 1f : 0f, island.Reveal);
         Assert.Equal(island.Reveal, island.Opacity);
         Assert.Equal(open, island.IsVisible);
-        Assert.Equal(open, child.IsEffectivelyEnabled);
+        Assert.Equal(!open, child.IsInputBlocked);
+        Assert.True(child.IsEffectivelyEnabled);
         Assert.False(island.NeedsFrame);
         Assert.True(ui.Update());
         Assert.False(ui.NeedsUpdate);
@@ -168,14 +173,20 @@ public sealed class EditorIslandTests
         Assert.Same(child, island.Child); Assert.Equal(open ? 1f : 0f, island.Reveal); Assert.False(island.NeedsFrame);
     }
 
-    [Fact]
-    public void Reopening_PreservesTheBorrowedContentsDisabledState()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Reopening_PreservesChangesToContentAvailabilityDuringTheFade(bool enabledWhileClosed)
     {
-        var child = new Probe { IsEnabled = false };
+        var child = new Probe { IsEnabled = !enabledWhileClosed };
         var island = new EditorIsland(child);
         using var ui = Create(island, new HeaderClock()); ui.Update();
-        island.IsOpen = false; island.IsOpen = true; ui.Update();
-        Assert.False(child.IsEnabled); Assert.False(child.IsEffectivelyEnabled); Assert.True(island.IsEnabled);
+        island.IsOpen = false;
+        child.IsEnabled = enabledWhileClosed;
+        Assert.True(child.IsInputBlocked);
+        island.IsOpen = true; ui.Update();
+        Assert.Equal(enabledWhileClosed, child.IsEffectivelyEnabled);
+        Assert.False(child.IsInputBlocked);
         Assert.Same(child, island.Child);
     }
 
@@ -195,20 +206,25 @@ public sealed class EditorIslandTests
     [Fact]
     public void ClosingFocusedContent_ClearsFocusAndRejectsInputWhileViewportReceivesClicksAfterFade()
     {
-        var viewport = new Probe(); var content = new Probe();
+        var viewport = new Probe(); var content = new Probe { CaptureOnPress = true };
         var island = new EditorIsland(content) { Padding = new(8) };
         using var root = new EditorLayout(new Probe(), new Probe(), viewport, island, new Probe());
         var clock = new HeaderClock(); using var ui = Create(root, clock); ui.Update();
         var contentBounds = content.Bounds;
-        Click(ui, contentBounds); Assert.Equal(1, content.PointerDowns); Assert.True(content.IsFocused);
+        var x = contentBounds.X + contentBounds.Width / 2;
+        var y = contentBounds.Y + contentBounds.Height / 2;
+        Assert.True(ui.HandleInput(new(InputKind.PointerDown, x, y)).PointerCaptured);
+        Assert.Equal(1, content.PointerDowns); Assert.True(content.IsFocused);
         var fixedViewport = viewport.Bounds;
         island.IsOpen = false;
-        ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.Space));
-        Assert.False(content.IsFocused); Assert.False(content.IsEffectivelyEnabled);
+        Assert.False(ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.Space)).PointerCaptured);
+        Assert.False(content.IsFocused); Assert.True(content.IsInputBlocked);
+        Assert.Equal(1, content.Cancellations);
         Assert.Equal(0, content.Keys);
         clock.Advance(80); ui.Update();
         Assert.Equal(.5f, island.Opacity, 5);
         Click(ui, content.Bounds); Assert.Equal(1, content.PointerDowns);
+        Assert.Equal(0, viewport.PointerDowns);
         clock.Advance(80); ui.Update();
         Assert.False(island.IsVisible); Assert.Equal(fixedViewport, viewport.Bounds);
         Click(ui, contentBounds);
@@ -253,15 +269,24 @@ public sealed class EditorIslandTests
         public int Disposals { get; private set; }
         public int PointerDowns { get; private set; }
         public int Keys { get; private set; }
+        public int Cancellations { get; private set; }
+        public bool CaptureOnPress { get; init; }
         public override bool Focusable => true;
         protected override Size MeasureCore(Size available, ITextLayoutService text) =>
             new(Math.Min(200, available.Width), Math.Min(40, available.Height));
         public override bool HandleInput(UiInput input, IInputContext context)
         {
-            if (input.Kind == InputKind.PointerDown) { PointerDowns++; context.Focus(this); return true; }
+            if (input.Kind == InputKind.PointerDown)
+            {
+                PointerDowns++;
+                context.Focus(this);
+                if (CaptureOnPress) context.Capture(this);
+                return true;
+            }
             if (input.Kind == InputKind.KeyDown) { Keys++; return true; }
             return false;
         }
+        public override void OnInputCancelled() => Cancellations++;
         public override void Dispose() { if (!IsDisposed) Disposals++; base.Dispose(); }
     }
 
