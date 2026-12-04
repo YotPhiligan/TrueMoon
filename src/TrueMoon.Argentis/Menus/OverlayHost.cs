@@ -30,6 +30,7 @@ public sealed partial class OverlayHost : ElementList, IOverlayHost, IUiInputObs
     public Element? Content => Children.Count > 0 && !ReferenceEquals(Children[0], _popup) ? Children[0] : null;
     /// <summary>Gets the owned popup, or null.</summary>
     public Element? Popup => _popup is { IsVisible: true } ? _popup : null;
+    internal Element? InteractivePopup => !_tooltip ? Popup : null;
     /// <summary>Gets the borrowed owner of the active popup.</summary>
     public Element? PopupOwner => _owner;
 

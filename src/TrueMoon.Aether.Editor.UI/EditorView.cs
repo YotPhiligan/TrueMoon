@@ -25,7 +25,6 @@ public interface IEditorView : IView<IEditorViewModel>
     OverlayHost Overlays { get; }
     IEditorViewportController? ViewportController { get; }
     void EnsureViewportController(IFactory<IEditorViewportController, EditorViewportArguments> factory);
-    bool AreDocumentToolsVisible { get; }
     [Obsolete("Dialog focus is managed by Argentis.")]
     void SynchronizeDocumentFocus(IInputContext context) { }
 }
@@ -83,7 +82,6 @@ public sealed class EditorView : View<IEditorViewModel>, IEditorView
         : ImmutableDictionary<string, Button>.Empty;
     /// <summary>Owns editor popups; the window title borrows it before the editor attaches.</summary>
     public OverlayHost Overlays { get; }
-    bool IEditorView.AreDocumentToolsVisible => _documents is Element { IsVisible: true };
     /// <summary>The compact footer, when configured and prepared.</summary>
     public EditorStatusBarView? StatusBar => _statusBar as EditorStatusBarView;
     /// <summary>The hierarchical explorer, when configured and prepared.</summary>
@@ -130,7 +128,7 @@ public sealed class EditorView : View<IEditorViewModel>, IEditorView
 
         Content(model, ui =>
         {
-            var root = ui.Adopt(Overlays)
+            var root = ui.Adopt(Overlays).WithInputBlock(Canvas)
                 .WithFocusShortcutAfterInput(Gestures.Undo, static data => data.SceneUndoCommand)
                 .WithFocusShortcutAfterInput(Gestures.Redo, static data => data.SceneRedoCommand)
                 .WithFocusShortcutAfterInput(Gestures.RedoAlternate, static data => data.SceneRedoCommand)
@@ -152,6 +150,7 @@ public sealed class EditorView : View<IEditorViewModel>, IEditorView
 
             if (document != null)
             {
+                if (compactHeader) document.Value.Element.WithInputBlock(Canvas, whileDismissalIsActive: true);
                 DocumentShortcut(Gestures.Save, DocumentCommand.Save);
                 DocumentShortcut(Gestures.SaveAs, DocumentCommand.SaveAs);
                 DocumentShortcut(EditorGestures.CloseDocument, DocumentCommand.Close);

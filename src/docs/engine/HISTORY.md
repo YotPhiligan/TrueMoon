@@ -1,3 +1,14 @@
+<a id="editor-viewport-input-block-2026-12-04"></a>
+## 04.12.2026 UTC — Argentis блокирует ввод viewport под слоем
+
+`EditorView` связывает свой `OverlayHost` и активную компактную панель документов с viewport через `WithInputBlock`. Компактная панель использует допуск из `WithDismissal` для блокировки. Из `IEditorView` удалён `AreDocumentToolsVisible`, а из контроллера viewport — обход дерева с `AnyPopup`. Контроллер по-прежнему решает, когда можно откатить камеру и изменить сцену.
+
+В `EditorViewportControllerTests` popup и компактный запрос отменяют жест с одной ревизией отката. Внешний клик закрывает слой без выбора объекта под ним. Подсказка пропускает клик, а другая сессия сохраняет выбор в своём viewport. [Пакетная форма](../alloy/HISTORY.md#uia6-input-block).
+
+На `1.2612.4.18-alpha` повторно прошли все 1798 Release-тестов редактора. В предыдущем полном прогоне упала проверка состояния документа и доступности сохранения при запуске проекта на Cobalt. На тех же сборках тест прошёл с целевым набором из 30 тестов и при повторном полном прогоне. [Первый TRX](../../TestResults/UIA6-InputBlock-1.2612.4.18/Editor/editor-release.trx) · [Целевой TRX](../../TestResults/UIA6-InputBlock-1.2612.4.18/EditorFocused/editor-focus.trx) · [Финальный TRX](../../TestResults/UIA6-InputBlock-1.2612.4.18/EditorRetry/editor-release.trx).
+
+В изолированной копии для публикации на `1.2612.4.19-alpha` прошли 1791 Release-тест редактора. [Финальный TRX](../../TestResults/UIA6-InputBlock-Publish-1.2612.4.19/Editor/editor-release.trx) · [Пакетная проверка напрямую и через Hosting](../alloy/HISTORY.md#uia6-input-block).
+
 <a id="editor-toolbar-theme-action-2026-12-04"></a>
 ## 04.12.2026 UTC — Штатная смена темы с панели инструментов
 

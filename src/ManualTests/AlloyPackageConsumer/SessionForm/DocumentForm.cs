@@ -99,6 +99,10 @@ public sealed class DocumentForm : View<DocumentModel>
         Content(first, ui =>
         {
             var body = ui.VStack();
+            var drag = ui.Create<FormDragTarget>().Named("DragTarget").IsVisible(false);
+            var prompt = ui.Text("Input prompt").Named("InputBlockPrompt").IsVisible(false)
+                .WithInputBlock(drag.Element, whileDismissalIsActive: true);
+            prompt.Element.WithDismissal(() => prompt.Element.IsVisible = false);
             var overlays = ui.OverlayHost(ui.Grid().WithColumns("Auto, *").WithRows("*")
                 .Cell(0, 0, ui.ScrollViewer(ui.TreeView().Named("DocumentList").AccessibleName("Documents")
                     .Configure(tree => tree.SetItems(documents.Select(document =>
@@ -107,7 +111,7 @@ public sealed class DocumentForm : View<DocumentModel>
                     {
                         if (id != null) DataContext = _documents[id];
                     })).Width(120).Named("DocumentScroll"))
-                .Cell(0, 1, body)).Named("PopupLayer");
+                .Cell(0, 1, body)).Named("PopupLayer").WithInputBlock(drag.Element);
             body.WithChildren(
                 ui.MenuBar(overlays.Element, []).BindGroups(data => data.MenuGroups).Named("DocumentMenu")
                     .Configure(menu => menu.HorizontalAlignment = LayoutAlignment.Start),
@@ -130,6 +134,8 @@ public sealed class DocumentForm : View<DocumentModel>
                     }, () => this.PopupFallback),
                     ui.Button("Next").Named("PopupFallback"))
                     .Named("PopupScenario").SetValue(UiProperties.Visible, false),
+                drag,
+                prompt,
                 ui.HStack(ui.Button("Discard").Named("Discard").OnClick(() =>
                     {
                         if (DataContext is { } data) { data.Name = data.SavedName ?? ""; data.ShowConfirmation(false); }
@@ -168,5 +174,36 @@ public sealed class DocumentForm : View<DocumentModel>
     {
         base.Dispose();
         DataContextChanged -= SynchronizeSelection;
+    }
+}
+
+public sealed class FormDragTarget() : Button("Drag target")
+{
+    private bool _dragging;
+    public int Presses { get; private set; }
+    public int Releases { get; private set; }
+    public int Cancellations { get; private set; }
+
+    public override bool HandleInput(UiInput input, IInputContext context)
+    {
+        if (input.Kind == InputKind.PointerDown)
+        {
+            context.Focus(this);
+            context.Capture(this);
+            _dragging = true;
+            Presses++;
+            return true;
+        }
+        if (input.Kind != InputKind.PointerUp || !_dragging) return false;
+        _dragging = false;
+        context.ReleaseCapture(this);
+        Releases++;
+        return true;
+    }
+
+    public override void OnInputCancelled()
+    {
+        Cancellations++;
+        _dragging = false;
     }
 }

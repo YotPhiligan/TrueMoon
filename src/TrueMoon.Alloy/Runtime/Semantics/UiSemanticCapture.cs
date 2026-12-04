@@ -9,7 +9,8 @@ namespace TrueMoon.Alloy.Runtime.Semantics;
 internal static class UiSemanticCapture
 {
     internal static UiSemanticSnapshot Take(long sessionId, long treeGeneration, long layoutGeneration, UiViewport viewport,
-        Element root, Element? focus, Element? capture, int maximumNodes, bool includeAccessibleNames)
+        Element root, Element? focus, Element? capture, int maximumNodes, bool includeAccessibleNames,
+        Func<Element, bool> layerBlocksInput)
     {
         var nodes = ImmutableArray.CreateBuilder<UiSemanticNode>();
         var ids = new HashSet<string>(StringComparer.Ordinal);
@@ -21,7 +22,7 @@ internal static class UiSemanticCapture
             var element = next.Elements[next.Index];
             if (next.Index + 1 < next.Elements.Count) pending.Push(next with { Index = next.Index + 1 });
             var visible = next.Visible && element.IsVisible;
-            var enabled = next.Enabled && element.IsEnabled;
+            var enabled = next.Enabled && element.IsEnabled && !layerBlocksInput(element);
             var bounds = element.Bounds;
             var visibleBounds = visible ? Intersect(bounds, next.Clip) : default;
             var popup = visible && element.Parent is OverlayHost overlay && ReferenceEquals(overlay.Popup, element);

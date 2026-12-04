@@ -34,6 +34,7 @@ internal sealed class TwoFormScenario(IUiSession first, IUiSession second, Docum
     private void Exercise()
     {
         Require(first.Id != second.Id && closing.IsAttached && surviving.IsAttached, "Expected two live forms.");
+        VerifyInputBlock();
         first.Themes.Register(_paper);
         second.Themes.Register(_ink);
         second.Themes.Select("document");
@@ -60,6 +61,59 @@ internal sealed class TwoFormScenario(IUiSession first, IUiSession second, Docum
         CheckSurvivingPopup();
         _survivingSubscriptions = _secondModel.Subscribers;
         Require(_firstModel.Subscribers > 0 && _survivingSubscriptions > 0, "Expected live form bindings.");
+    }
+
+    private void VerifyInputBlock()
+    {
+        var target = closing.GetRequiredPart<FormDragTarget>("DragTarget");
+        var other = surviving.GetRequiredPart<FormDragTarget>("DragTarget");
+        var overlay = closing.GetRequiredPart<OverlayHost>("PopupLayer");
+        var owner = closing.GetRequiredPart<Button>("CloseButton");
+        target.IsVisible = other.IsVisible = true;
+        first.HandleInput(new(InputKind.PointerMove, -1, -1));
+        second.HandleInput(new(InputKind.PointerMove, -1, -1));
+        Require(target.Bounds.Width > 0 && other.Bounds.Width > 0, "Drag targets were not laid out.");
+
+        Require(Send(first, target, InputKind.PointerDown).PointerCaptured, "The first drag did not capture input.");
+        var hint = new Text("Hint");
+        overlay.Open(owner, hint, owner.Bounds, first, tooltip: true);
+        Require(Send(first, target, InputKind.PointerMove).PointerCaptured && ReferenceEquals(overlay.Popup, hint) &&
+            target.Cancellations == 0, "A visible hint cancelled or blocked the drag.");
+        Send(first, target, InputKind.PointerUp);
+        Require(target.Releases == 1, "The drag did not finish through the hint.");
+
+        Require(Send(first, target, InputKind.PointerDown).PointerCaptured, "The second drag did not capture input.");
+        var popup = new Button("Popup") { Width = 70, Height = 24 };
+        overlay.Open(owner, popup, new Rect(0, 0, 1, 1), first);
+        Require(!Send(first, target, InputKind.PointerMove).PointerCaptured && target.Cancellations == 1,
+            "An interactive popup did not cancel focused capture exactly once.");
+        Require(!first.TryFocus(target) && Send(second, other, InputKind.PointerDown).PointerCaptured,
+            "The blocker admitted focus or blocked the other session.");
+        Send(second, other, InputKind.PointerUp);
+        Require(other.Releases == 1 && other.Cancellations == 0, "The second form lost its gesture.");
+
+        Require(Send(first, target, InputKind.PointerDown).Handled && popup.IsDisposed,
+            "The outside press did not dismiss the popup.");
+        Send(first, target, InputKind.PointerUp);
+        Require(target.Presses == 2 && target.Releases == 1 && target.Cancellations == 1,
+            "Dismissal passed input through to the blocked target.");
+        Require(Send(first, target, InputKind.PointerDown).PointerCaptured, "The target remained blocked after dismissal.");
+        Send(first, target, InputKind.PointerUp);
+        Require(target.Releases == 2, "The next drag did not complete.");
+
+        Require(Send(first, target, InputKind.PointerDown).PointerCaptured, "The drag before showing inline tools did not start.");
+        var prompt = closing.GetRequiredPart<Text>("InputBlockPrompt");
+        prompt.IsVisible = true;
+        Require(!Send(first, target, InputKind.PointerMove).PointerCaptured && target.Cancellations == 2,
+            "The inline prompt did not cancel its target's capture exactly once.");
+        Require(Send(first, target, InputKind.PointerDown).Handled && !prompt.IsVisible && target.Presses == 4,
+            "The inline prompt forwarded the outside press to the blocked target.");
+        target.IsVisible = other.IsVisible = false;
+        Console.WriteLine("INPUT_BLOCK_CAPTURE_DISMISSAL_TOOLTIP_ISOLATION_PASSED");
+
+        static UiInputResult Send(IUiSession session, FormDragTarget element, InputKind kind) =>
+            session.HandleInput(new(kind, element.Bounds.X + element.Bounds.Width / 2,
+                element.Bounds.Y + element.Bounds.Height / 2));
     }
 
     private void PrepareClose()

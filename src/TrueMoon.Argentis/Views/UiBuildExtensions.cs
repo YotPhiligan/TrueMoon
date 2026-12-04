@@ -334,6 +334,13 @@ public static class UiBuildExtensions
         /// <summary>Sets the background.</summary>
         public UiControl<TControl, TData> Background(Color color) => control.SetValue(UiProperties.Background, color);
 
+        /// <summary>Blocks input to a separate subtree while this layer is visible or its interactive popup is open.</summary>
+        public UiControl<TControl, TData> WithInputBlock(Element target, bool whileDismissalIsActive = false)
+        {
+            control.Element.WithInputBlock(target, whileDismissalIsActive);
+            return control;
+        }
+
         /// <summary>Sets the automation target ID.</summary>
         public UiControl<TControl, TData> SemanticId(string id)
         {

@@ -140,12 +140,79 @@ public sealed class EditorViewportControllerTests
             Assert.Null(t.Ui.FocusedElement);
         }
         else if(kind=="foreign-capture")t.Ui.Capture(t.View.Entities.Values.First());
-        else t.View.Overlays.Open(t.View.Canvas,new Button("popup"),new(400,200,10,10),t.Ui);
+        else
+        {
+            t.View.Overlays.Open(t.View.Canvas, new Button("popup"), new(400, 200, 10, 10), t.Ui);
+            var center = t.Center;
+            Assert.False(t.Input(InputKind.PointerMove, center.X, center.Y, 1).PointerCaptured);
+        }
         Assert.False(t.Controller.IsGesturing);Assert.Equal(PreviewCamera.Default.World,t.State.Camera.World);
         Assert.Equal(moving.Revision+1,t.State.Camera.Revision);t.Present();
         var point=t.Center;var result=t.Input(InputKind.PointerUp,point.X,point.Y,1);
         if(kind!="foreign-capture")Assert.False(result.PointerCaptured);
         Assert.Equal(PreviewCamera.Default.World,t.State.Camera.World);
+        Assert.Equal(moving.Revision + 1, t.State.Camera.Revision);
+    }
+
+    [Fact]
+    public void OverlayInputBlock_DismissalDoesNotPickAndOtherEditorKeepsInput()
+    {
+        using var first = new ViewportInputFixture();
+        using var second = new ViewportInputFixture();
+        first.Start();
+        second.Start();
+        var target = first.Point(DocumentData.Child);
+        var otherTarget = second.Point(DocumentData.Child);
+        var owner = first.View.Entities.Values.First();
+        var initialSelection = first.Workspace.SelectionRevision;
+        var popup = new Button("Popup") { Width = 70, Height = 24 };
+        first.View.Overlays.Open(owner, popup, new Rect(0, 0, 1, 1), first.Ui);
+
+        second.Click(otherTarget.X, otherTarget.Y);
+        Assert.Equal(DocumentData.Child.Value.ToString("D"), second.Workspace.SelectedId);
+        Assert.Same(popup, first.View.Overlays.Popup);
+
+        var outside = first.Input(InputKind.PointerDown, target.X, target.Y);
+        Assert.True(outside.Handled);
+        Assert.False(outside.PointerCaptured);
+        Assert.True(popup.IsDisposed);
+        first.Input(InputKind.PointerUp, target.X, target.Y);
+        Assert.Equal(initialSelection, first.Workspace.SelectionRevision);
+
+        var hint = new Text("Hint");
+        first.View.Overlays.Open(owner, hint, new Rect(0, 0, 1, 1), first.Ui, tooltip: true);
+        Assert.True(first.Input(InputKind.PointerDown, target.X, target.Y).PointerCaptured);
+        first.Input(InputKind.PointerUp, target.X, target.Y);
+        Assert.Equal(DocumentData.Child.Value.ToString("D"), first.Workspace.SelectedId);
+    }
+
+    [Fact]
+    public void CompactDocumentTools_BlockViewportUntilOutsideDismissalCompletes()
+    {
+        using var t = new ViewportInputFixture(compactDocumentTools: true);
+        t.Start();
+        t.Drag(1);
+        var moving = t.State.Camera;
+        t.Documents.Request(DocumentCommand.Open);
+        t.Ui.Update();
+
+        Assert.True(t.View.Documents!.IsVisible);
+        Assert.False(t.Controller.IsGesturing);
+        Assert.Equal(moving.Revision + 1, t.State.Camera.Revision);
+        Assert.Equal(PreviewCamera.Default.World, t.State.Camera.World);
+        t.Present();
+        var point = t.Point(DocumentData.Child);
+        var selection = t.Workspace.SelectionRevision;
+        Assert.True(t.Input(InputKind.PointerDown, point.X, point.Y).Handled);
+        Assert.False(t.Input(InputKind.PointerUp, point.X, point.Y).PointerCaptured);
+        t.Ui.Update();
+        Assert.False(t.View.Documents.IsVisible);
+        Assert.Equal(selection, t.Workspace.SelectionRevision);
+        Assert.Equal(moving.Revision + 1, t.State.Camera.Revision);
+        t.Present();
+        point = t.Point(DocumentData.Child);
+        t.Click(point.X, point.Y);
+        Assert.Equal(DocumentData.Child.Value.ToString("D"), t.Workspace.SelectedId);
     }
 
     [Fact]

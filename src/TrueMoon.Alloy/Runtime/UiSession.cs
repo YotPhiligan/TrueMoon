@@ -222,7 +222,7 @@ public sealed partial class UiSession : IUiSession
         if (!HasCurrentSemanticLayout)
             throw new InvalidOperationException("Semantic capture requires a completed, current UI layout.");
         return UiSemanticCapture.Take(Id, _treeGeneration, _layoutGeneration, Viewport, Root, _focus, _capture,
-            maximumNodes, includeAccessibleNames);
+            maximumNodes, includeAccessibleNames, LayerBlocksInput);
     }
 
     private bool HasCurrentSemanticLayout => !_updating && !_layingOut && !_disposing && _layoutGeneration != 0 &&
@@ -289,7 +289,7 @@ public sealed partial class UiSession : IUiSession
         return element == null ? UiSemanticTargetStatus.NotFound : SemanticAvailability(element);
     }
 
-    private static UiSemanticTargetStatus SemanticAvailability(Element element)
+    private UiSemanticTargetStatus SemanticAvailability(Element element)
     {
         var acceptsInput = true;
         for (Element? ancestor = element; ancestor != null; ancestor = ancestor.Parent)
@@ -297,7 +297,7 @@ public sealed partial class UiSession : IUiSession
             if (!ancestor.IsVisible) return UiSemanticTargetStatus.Hidden;
             acceptsInput &= ancestor.IsEnabled && !ancestor.IsInputBlocked;
         }
-        return acceptsInput ? UiSemanticTargetStatus.Ready : UiSemanticTargetStatus.Disabled;
+        return acceptsInput && !LayerBlocksInput(element) ? UiSemanticTargetStatus.Ready : UiSemanticTargetStatus.Disabled;
     }
 
     private UiSemanticTargetStatus CheckSemanticRoute(SemanticInput request, UiInput input, bool pointer, Element? route)
@@ -340,6 +340,7 @@ public sealed partial class UiSession : IUiSession
         _dialogs = nodes.Where(element => element.Get(DialogFocus.Property) != null).ToArray();
         _tooltip.Overlays = nodes.OfType<OverlayHost>().ToArray();
         _participants = nodes.OfType<IUiFrameParticipant>().ToArray();
+        _inputLayers = nodes.Where(element => element.Get(InputHandlers.Block) != null).ToArray();
         _windowInputOwners = nodes.Where(element => element is IUiInputObserver ||
                 element.Get(InputHandlers.Window) != null || WindowShortcuts.HasBindings(element) ||
                 element.Get(InputHandlers.Dismissal) != null)
@@ -511,6 +512,7 @@ public sealed partial class UiSession : IUiSession
         if (Viewport.IsEmpty) return new(false, false, _focus != null);
         // A non-consuming preview may have moved or replaced the target.
         if (semantic == null && _windowInputOwners.Length != 0) PrepareInputLayout();
+        if (_inputLayers.Length != 0 || _participantsDirty) ClearDetachedInput();
         var target = CurrentInputTarget(input, pointer);
         if (semantic is { } guarded)
         {
@@ -601,7 +603,11 @@ public sealed partial class UiSession : IUiSession
 
     private static bool IsPointer(UiInput input) => input.Kind is InputKind.PointerMove or InputKind.PointerDown or InputKind.PointerUp or InputKind.Wheel;
     private Element? CurrentInputTarget(UiInput input, bool pointer) => pointer ? _capture ?? Hit(Root, input.X, input.Y) : _focus;
-    private UiInputResult InputResult(bool handled) => new(handled, _capture != null, _focus != null);
+    private UiInputResult InputResult(bool handled)
+    {
+        if (_inputLayers.Length != 0 || _participantsDirty) ClearDetachedInput();
+        return new(handled, _capture != null, _focus != null);
+    }
     private static IEnumerable<Element> Descendants(Element root)
     { yield return root; foreach (var child in root.Children) foreach (var item in Descendants(child)) yield return item; }
     private bool Eligible(Element element, bool forInput = false, bool allowUnavailable = false)
@@ -610,7 +616,7 @@ public sealed partial class UiSession : IUiSession
         for (Element? node = element; node != null; node = node.Parent)
         {
             if ((!allowUnavailable && (!node.IsVisible || !node.IsEnabled)) || forInput && node.IsInputBlocked) return false;
-            if (node == Root) return true;
+            if (node == Root) return !forInput || !LayerBlocksInput(element);
         }
         return false;
     }
@@ -624,7 +630,11 @@ public sealed partial class UiSession : IUiSession
     private void ClearDetachedInput()
     {
         if (_focus != null && !Eligible(_focus, forInput: true)) SetFocus(null);
-        if (_capture != null && !Eligible(_capture, forInput: true)) { if (!_capture.IsDisposed) _capture.OnInputCancelled(); _capture = null; }
+        if (_capture is { } capture && !Eligible(capture, forInput: true))
+        {
+            _capture = null;
+            if (!capture.IsDisposed) capture.OnInputCancelled();
+        }
         if (_hover != null && !Eligible(_hover, forInput: true)) { if (!_hover.IsDisposed) _hover.IsHovered = false; _hover = null; }
     }
     private bool _applyingDeferredFocus;
@@ -661,7 +671,13 @@ public sealed partial class UiSession : IUiSession
     private void SetFocus(Element? element)
     {
         if (_focus == element) return;
-        if (_focus != null && !_focus.IsDisposed) { _focus.IsFocused = false; _focus.OnInputCancelled(); }
+        if (_focus is { IsDisposed: false } previous)
+        {
+            // Losing focus already cancels input. Drop an ineligible capture of that same owner before the callback.
+            if (_capture == previous && !Eligible(previous, forInput: true)) _capture = null;
+            previous.IsFocused = false;
+            previous.OnInputCancelled();
+        }
         _focus = element; if (_focus != null) _focus.IsFocused = true;
     }
     /// <inheritdoc />
@@ -753,7 +769,7 @@ public sealed partial class UiSession : IUiSession
         Release(CancelInput); _posted.Close(); Root.Invalidated -= Invalidated;
         Release(Root.Dispose); Release(_presenters.Dispose); Release(Rendering.Dispose);
         _disposed = true; _disposing = false;
-        _participants = []; _windowInputOwners = []; _tooltip.Overlays = [];
+        _participants = []; _windowInputOwners = []; _inputLayers = []; _tooltip.Overlays = [];
         _dialogs = []; _dialogStack.Clear();
         SetDiagnosticState(_diagnostics);
         var handlers = Disposed; Disposed = null; ClipboardFailed = null; RenderingFailed = null;

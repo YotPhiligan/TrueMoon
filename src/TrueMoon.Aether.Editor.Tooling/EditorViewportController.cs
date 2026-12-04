@@ -1,5 +1,4 @@
 using TrueMoon.Argentis.Input;
-using TrueMoon.Argentis.Menus;
 using TrueMoon.Argentis.Views;
 using TrueMoon.Aether.Editor.Tooling.Documents;
 using TrueMoon.Aether.Editor.Tooling.Editing;
@@ -108,7 +107,7 @@ public sealed partial class EditorViewportController : TrueMoon.Aether.Editor.UI
         if (!_view.Canvas.IsAttached) { Disconnect(); return; }
         Activate();
         _outerRoot = Root();
-        _outerRoot.Invalidated += OverlayChanged;
+        _outerRoot.Invalidated += VisibilityChanged;
         _workspace.SceneChanged += SceneChanged;
         _view.Canvas.FocusChanged += FocusChanged;
     }
@@ -116,7 +115,7 @@ public sealed partial class EditorViewportController : TrueMoon.Aether.Editor.UI
     private void Disconnect()
     {
         DisconnectGeometry();
-        if (_outerRoot != null) _outerRoot.Invalidated -= OverlayChanged;
+        if (_outerRoot != null) _outerRoot.Invalidated -= VisibilityChanged;
         _outerRoot = null;
         _workspace.SceneChanged -= SceneChanged;
         _view.Canvas.FocusChanged -= FocusChanged;
@@ -124,7 +123,7 @@ public sealed partial class EditorViewportController : TrueMoon.Aether.Editor.UI
         if (_state.Release(ViewId)) _ = _coordinator.StopAsync();
     }
     private void FocusChanged(Element _) { if(!_view.Canvas.IsFocused)End(true); }
-    private void OverlayChanged(Invalidation _) { ObserveVisibility();if(IsGesturing&&Blocked())End(true); }
+    private void VisibilityChanged(Invalidation _) => ObserveVisibility();
     private void ObserveVisibility()
     {
         if(!IsActive||_geometry==null)return;
@@ -142,25 +141,23 @@ public sealed partial class EditorViewportController : TrueMoon.Aether.Editor.UI
             d.Document.OpeningId==_workspace.DocumentEpoch && ReferenceEquals(content.Document,_workspace.Document?.Document) &&
             (d.Project==null||ReferenceEquals(d.Project,_workspace.Project));
     }
-    private bool Blocked() => _view.AreDocumentToolsVisible || AnyPopup(Root());
-    private static bool AnyPopup(Element root) => root is OverlayHost {Popup:not null} || root.Children.Any(AnyPopup);
     private Element Root() { Element root=_element;while(root.Parent!=null)root=root.Parent;return root; }
     internal bool MatchesPreview(PreviewFrameStamp stamp) => CanPresent && _state.Matches(ViewId, stamp);
     internal bool MatchesPreview(PreviewViewContext context) => CanPresent && _state.Matches(ViewId, context);
 
     private PreviewPresentedView? Ready()
     {
-        if(!CanPresent||_geometry==null||_geometry.Viewport.IsEmpty||!DocumentReady()||Blocked())return null;
+        if(!CanPresent||_geometry==null||_geometry.Viewport.IsEmpty||!DocumentReady())return null;
         var receipt=_preview.PresentedView;
         return receipt!=null&&MatchesPreview(receipt.State.Context)&&_preview.IsCurrent(receipt)&&
             _view.Canvas.DrawnFrame?.Metadata.PreviewView==receipt.State.Stamp&&
             ReferenceEquals(_view.Canvas.DrawnFrame?.Presentation,receipt.Frame.Presentation)&&
             _view.Canvas.MatchesPresentedLayout(receipt.ImageBounds,receipt.ClipBounds,receipt.LayoutRevision)?receipt:null;
     }
-    private bool GestureCurrent(bool interaction=true)
+    private bool GestureCurrent()
     {
         var receipt=_start;
-        if(receipt==null||!IsActive||_geometry==null||_geometry.Viewport!=_viewport||!DocumentReady()||interaction&&Blocked()||
+        if(receipt==null||!IsActive||_geometry==null||_geometry.Viewport!=_viewport||!DocumentReady()||
             !_state.Matches(ViewId,receipt.State.Context)||_preview.Document?.Runtime!=receipt.Frame.Presentation.Surface.Identity||
             !ReferenceEquals(_preview.PresentedView?.Frame.Presentation,receipt.Frame.Presentation)||
             !_view.Canvas.MatchesPresentedLayout(receipt.ImageBounds,receipt.ClipBounds,receipt.LayoutRevision))return false;
@@ -262,7 +259,7 @@ public sealed partial class EditorViewportController : TrueMoon.Aether.Editor.UI
     {
         if(_gesture==Gesture.None)return;
         var translating = _gesture == Gesture.Translate;
-        var restore=rollback&&(_gesture is Gesture.Orbit or Gesture.Pan)&&GestureCurrent(false);var original=_original;var receipt=_start;var capture=_capture;
+        var restore=rollback&&(_gesture is Gesture.Orbit or Gesture.Pan)&&GestureCurrent();var original=_original;var receipt=_start;var capture=_capture;
         _gesture=Gesture.None;_capture=null;_start=null;_original=null;
         if(_workspace.ViewportGestureOwner==ViewId)_workspace.ViewportGestureOwner=Guid.Empty;
         ClearTranslation();

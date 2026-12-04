@@ -54,7 +54,8 @@ internal sealed class ViewportInputFixture : IDisposable
     private ulong _frame;
     internal static readonly TimeSpan Deadline=TimeSpan.FromSeconds(5);
     internal static readonly EntityId MeshEntity = new(DocumentData.Id(200));
-    internal ViewportInputFixture(bool wrap=false, bool? meshEnabled=null, uint meshLayers=uint.MaxValue)
+    internal ViewportInputFixture(bool wrap=false, bool? meshEnabled=null, uint meshLayers=uint.MaxValue,
+        bool compactDocumentTools = false)
     {
         var source=DocumentData.Scene();
         EntityInstance Entity(EntityId id,double x)=>new(id,DocumentData.Base,new(propertyOverrides:
@@ -88,7 +89,11 @@ internal sealed class ViewportInputFixture : IDisposable
                 (scene, view, token) => Preview.ShowCapturedViewAsync(scene, view, 640, 360, token), Preview.StopAsync)
             : new(State.Capture,(scene,view,token)=>Preview.ShowViewAsync(scene,view,640,360,token),Preview.StopAsync);
         Inspector=new(Owner.Commands,Coordinator,Workspace);Documents=new(Owner.Commands);
-        Model=new(Workspace,Commands,Documents,Inspector);View=new(Model,new EditorViewStyle());
+        Model=new(Workspace,Commands,Documents,Inspector);
+        View = compactDocumentTools
+            ? new EditorView(Model, new EditorViewStyle(), new Factory<IEditorDocumentView>(() =>
+                new EditorDocumentView(Documents, new EditorDocumentViewStyle(), compactHeader: true)), compactHeader: true)
+            : new EditorView(Model, new EditorViewStyle());
         Ui=InspectorFixture.Ui(wrap?new OverlayHost(View):View);Ui.Update();
         ((IEditorView)View).EnsureViewportController(new Factory<EditorViewportController,EditorViewportArguments>(a=>new(a,State,Workspace,Owner.Commands,Editing,Coordinator,Preview)));
         Controller.ObserveGeometry(Ui);Ui.Update();

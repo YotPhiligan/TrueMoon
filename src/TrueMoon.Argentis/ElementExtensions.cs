@@ -37,6 +37,17 @@ public static partial class ElementExtensions
         return element;
     }
 
+    /// <summary>Blocks input to a separate subtree in this session while this layer is visible.</summary>
+    /// <remarks>An overlay host only blocks for an interactive popup. With <paramref name="whileDismissalIsActive"/>,
+    /// an inline layer must also declare an active <see cref="WithDismissal{T}"/>. Repeating the declaration replaces it.</remarks>
+    public static T WithInputBlock<T>(this T element, Element target, bool whileDismissalIsActive = false) where T : Element
+    {
+        ArgumentNullException.ThrowIfNull(element);
+        ArgumentNullException.ThrowIfNull(target);
+        element.Set(InputHandlers.Block, new InputBlock(target, whileDismissalIsActive));
+        return element;
+    }
+
     /// <summary>Declares initial focus targets in preference order for a popup opened with WithPopup.</summary>
     public static T WithPopupFocus<T>(this T element, params Func<Element?>[] targets) where T : Element
     {
