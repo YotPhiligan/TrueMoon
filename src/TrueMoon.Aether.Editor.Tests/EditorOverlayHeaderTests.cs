@@ -8,6 +8,7 @@ using TrueMoon.Argentis.Windows;
 using System.Globalization;
 using TrueMoon.Aether.Editor.Tests.Documents;
 using TrueMoon.Aether.Editor.Tests.DocumentsUi;
+using TrueMoon.Aether.Editor.Tooling;
 using TrueMoon.Aether.Editor.UI;
 using TrueMoon.Aether.Editor.UI.Documents;
 using TrueMoon.Alloy.Runtime;
@@ -19,6 +20,76 @@ namespace TrueMoon.Aether.Editor.Tests;
 
 public sealed class EditorOverlayHeaderTests
 {
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void FluentOverlay_ReleasesHeaderAndStatusPopupsOnDetach(bool fromHeader)
+    {
+        using var test = new HeaderFixture(openDocument: true);
+        using var status = new EditorStatusBarViewModel(test.Workspace, test.Simulation, test.Documents.Service, test.Transform.Editing);
+        var editor = new EditorView(test.Model, new EditorViewStyle(), null, null, compactHeader: true,
+            new Factory<IEditorStatusBarView>(() => new EditorStatusBarView(status, new EditorStatusBarViewStyle(),
+                new Factory<IEditorStatusPopupView, EditorStatusPopupArguments>(args => new EditorStatusPopupView(status, new EditorStatusPopupViewStyle(), args)))));
+        var body = new ContentControl();
+        body.SetContent(editor);
+        var frame = WindowFrame.CreateDefault("Editor", body);
+        var title = frame.DefaultTitleBar!;
+        var header = HeaderFixture.CreateHeader(test.Simulation, test.Documents.Service, test.Transform.Editing,
+            new(title, "Editor", static () => { }));
+        title.SetHeader(header);
+        using var ui = DocumentUiFixture.Ui(frame);
+        ui.Update();
+        var input = new SemanticUiInput(ui);
+        IOverlayHost host = editor.Overlays;
+        Assert.Same(editor.Child, host);
+        Assert.IsType<EditorLayout>(Assert.Single(editor.Child!.Children));
+
+        var first = OpenPopup();
+        DismissAndCheckFocus(first);
+        var detached = OpenPopup();
+        body.SetContent(null);
+        Assert.False(host.IsAttached);
+        Assert.Null(host.Popup);
+        Assert.Null(host.PopupOwner);
+        ui.Update();
+        Assert.True(detached.IsDisposed);
+        Assert.False(editor.IsDisposed);
+        Assert.False(header.Menu.IsMenuOpen);
+        Assert.Null(ui.FocusedElement);
+
+        body.SetContent(editor);
+        ui.Update();
+        Assert.Same(host, editor.Overlays);
+        Assert.True(host.IsAttached);
+        var reopened = OpenPopup();
+        Assert.NotSame(detached, reopened);
+        DismissAndCheckFocus(reopened);
+
+        Element OpenPopup()
+        {
+            if (fromHeader)
+            {
+                input.Send(new(InputKind.KeyDown, Key: UiKey.F10));
+                input.Send(new(InputKind.KeyDown, Key: UiKey.Down));
+                Assert.Same(header.Menu, host.PopupOwner);
+                var menu = Assert.IsAssignableFrom<Element>(host.Popup);
+                Assert.Contains(menu.Children, child => child is MenuItem);
+                return menu;
+            }
+            input.Click("editor.status.details");
+            Assert.Same(editor.StatusBar!.DetailsButton, host.PopupOwner);
+            return Assert.IsType<EditorStatusPopupView>(host.Popup);
+        }
+
+        void DismissAndCheckFocus(Element popup)
+        {
+            input.Send(new(InputKind.KeyDown, Key: UiKey.Escape));
+            Assert.True(popup.IsDisposed);
+            Assert.Null(host.Popup);
+            Assert.True(input.IsFocused(fromHeader ? "editor.header.menu.more" : "editor.status.details"));
+        }
+    }
+
     [Theory]
     [InlineData(false, false)]
     [InlineData(true, false)]

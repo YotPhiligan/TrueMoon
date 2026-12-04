@@ -334,7 +334,7 @@ public sealed class OverlayWindowChromeTests
         var contextual = new MenuHeader();
         contextual.Content(ui => ui.MenuBar(groups).Named("Menu").Element);
         var manual = new MenuHeader();
-        manual.Content(ui => ui.MenuBar(windowHost, groups).Named("Menu").Element);
+        manual.Content(ui => ui.MenuBar(new OverlayHandle(windowHost), groups).Named("Menu").Element);
         firstContent.Add(contextual);
         firstContent.Add(manual);
         using var session = Create(windowHost, new ManualTime());
@@ -363,6 +363,25 @@ public sealed class OverlayWindowChromeTests
         explicitMenu.OpenGroup("file", session);
         Assert.Same(explicitMenu, windowHost.PopupOwner);
         Assert.Null(firstHost.Popup);
+        var explicitPopup = Assert.IsAssignableFrom<Element>(windowHost.Popup);
+        Assert.True(firstContent.Items.Remove(manual));
+        session.Update();
+        Assert.Null(windowHost.Popup);
+        Assert.True(explicitPopup.IsDisposed);
+    }
+
+    private sealed class OverlayHandle(IOverlayHost host) : IOverlayHost
+    {
+        public bool IsAttached => host.IsAttached;
+        public Element? Popup => host.Popup;
+        public Element? PopupOwner => host.PopupOwner;
+        public event Action? AttachmentChanged { add => host.AttachmentChanged += value; remove => host.AttachmentChanged -= value; }
+        public event Action? Closed { add => host.Closed += value; remove => host.Closed -= value; }
+        public void Open(Element owner, Element popup, Rect anchor, IInputContext context, Element? returnFocus = null, bool tooltip = false) =>
+            host.Open(owner, popup, anchor, context, returnFocus, tooltip);
+        public void Close(bool restoreFocus = true) => host.Close(restoreFocus);
+        public void UpdatePopupAnchor(Element owner, Rect anchor) => host.UpdatePopupAnchor(owner, anchor);
+        public void ReleasePopupOwner(Element owner) => host.ReleasePopupOwner(owner);
     }
 
     [Fact]

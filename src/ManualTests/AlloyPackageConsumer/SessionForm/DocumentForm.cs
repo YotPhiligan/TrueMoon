@@ -91,6 +91,7 @@ public class DocumentModel : ViewModel
 public sealed class DocumentForm : View<DocumentModel>
 {
     private readonly Dictionary<string, DocumentModel> _documents;
+    public IOverlayHost PopupLayer => (IOverlayHost)Child!;
 
     public DocumentForm(DocumentModel first, params DocumentModel[] others)
     {
@@ -111,9 +112,9 @@ public sealed class DocumentForm : View<DocumentModel>
                     {
                         if (id != null) DataContext = _documents[id];
                     })).Width(120).Named("DocumentScroll"))
-                .Cell(0, 1, body)).Named("PopupLayer").WithInputBlock(drag.Element);
+                .Cell(0, 1, body)).WithInputBlock(drag.Element);
             body.WithChildren(
-                ui.MenuBar(overlays.Element, []).BindGroups(data => data.MenuGroups).Named("DocumentMenu")
+                ui.MenuBar().BindGroups(data => data.MenuGroups).Named("DocumentMenu")
                     .Configure(menu => menu.HorizontalAlignment = LayoutAlignment.Start),
                 ui.Text("Document name"),
                 ui.Create<ConditionalContent<int?>>(UiArgument.Named("state", 0),

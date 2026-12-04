@@ -37,9 +37,8 @@ public sealed class EditorInspectorShellTests
         using var model = new EditorViewModel(workspace, new((_, _) => Task.CompletedTask, CancellationToken.None), transform: inspector);
         var shell = new EditorView(model, new EditorViewStyle(), null, null, false, null, false,
             new Factory<EditorInspectorView>(() => new(inspector, new EditorInspectorViewStyle())));
-        using var ui = InspectorFixture.Ui(shell);
         var outside = new TextBox();
-        ((Panel)shell.Overlays.Content!).Add(outside);
+        using var ui = InspectorFixture.Ui(new Panel().WithChildren(outside, shell));
         ui.Update();
         var field = inspector.Fields.Single(field => field.Key == "x");
         var editor = shell.Inspector!.Properties[(DocumentData.Transform, "x")].Input;

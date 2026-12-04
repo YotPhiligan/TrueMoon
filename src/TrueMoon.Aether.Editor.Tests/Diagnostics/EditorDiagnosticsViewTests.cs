@@ -331,7 +331,7 @@ public sealed class EditorDiagnosticsViewTests
         using var view = new EditorView(model, new EditorViewStyle(), null, null, overlay, null, false, null,
             new Factory<EditorDiagnosticsView>(() => new(diagnostics, new EditorDiagnosticsViewStyle())), diagnostics);
         using var ui = new UiSession(view, new Surface(), new(1280, 720)); ui.Update();
-        var layout = Assert.IsType<EditorLayout>(Assert.IsType<Panel>(view.Overlays.Content).Children.Single()); var original = layout.Viewport.Bounds;
+        var layout = Assert.IsType<EditorLayout>(Assert.Single(view.Child!.Children)); var original = layout.Viewport.Bounds;
         diagnostics.IsOpen = true; ui.Update(); var console = view.Diagnostics!;
         Assert.True(console.Bounds.Height > 100); Assert.Equal(layout.Status.Bounds.Y, console.Bounds.Y + console.Bounds.Height);
         Assert.True(layout.Hierarchy.Bounds.Y + layout.Hierarchy.Bounds.Height <= console.Bounds.Y);

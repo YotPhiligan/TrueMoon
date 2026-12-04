@@ -343,7 +343,7 @@ internal static partial class EditorHeaderSmoke
     }
     // Native focus changes can legitimately dismiss an owned popup between directed gestures.
     // Retry only opening this group; never repeat an application command.
-    private static void HoldGroup(IUiSession ui, MenuBar menu, OverlayHost overlays, string group)
+    private static void HoldGroup(IUiSession ui, MenuBar menu, IOverlayHost overlays, string group)
     {
         if (overlays.Popup != null) return;
         if (!menu.IsExpanded) ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.F10));

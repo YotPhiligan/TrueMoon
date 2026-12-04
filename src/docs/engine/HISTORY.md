@@ -1,3 +1,12 @@
+<a id="editor-fluent-overlay-host-2026-12-04"></a>
+## 04.12.2026 UTC — OverlayHost во Fluent-композиции редактора
+
+`EditorView` создаёт `ui.OverlayHost(layout)` при подготовке дерева. `EditorLayout` становится непосредственным содержимым слоя. `EditorView` и иерархия предоставляют `IOverlayHost` после подготовки содержимого. Заголовок и строка состояния находят слой по дереву. View продолжает владеть ранним viewport, который нужен хосту до подключения.
+
+`FluentOverlay_ReleasesHeaderAndStatusPopupsOnDetach` проверяет открытие меню и сведений о состоянии на одном слое, возврат фокуса после Escape, освобождение popup после отсоединения редактора и повторное открытие на том же слое. Проверки фабрики подтверждают отложенное создание и очистку дерева при ошибке подготовки. В Release на `1.2612.4.21-alpha` прошли 1800 тестов редактора, smoke-хост собрался без предупреждений и ошибок. [TRX редактора](../../TestResults/FluentEditorOverlay-1.2612.4.21/EditorFinal/editor-release.trx).
+
+В изолированной копии для публикации на `1.2612.4.23-alpha` прошли все 1793 Release-теста редактора, smoke-хост собрался без предупреждений и ошибок. [TRX редактора](../../TestResults/FluentEditorOverlay-Publish-1.2612.4.23/Editor/editor-release.trx) · [Пакетная проверка напрямую и через Hosting](../alloy/HISTORY.md#uia6-fluent-overlay-interface).
+
 <a id="editor-viewport-input-block-2026-12-04"></a>
 ## 04.12.2026 UTC — Argentis блокирует ввод viewport под слоем
 

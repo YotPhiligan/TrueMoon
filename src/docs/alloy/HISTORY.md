@@ -1,5 +1,14 @@
 # Alloy / Argentis: история работ и проверок
 
+<a id="uia6-fluent-overlay-interface"></a>
+## 04.12.2026 UTC — Интерфейс popup и освобождение отсоединённого слоя
+
+`MenuBar` и `MenuBarArguments` заимствуют `IOverlayHost`. Меню подписывается на закрытие popup и состояние подключения хоста, обновляет якорь и освобождает владельца через интерфейс. Сессия освобождает popup отсоединённого слоя на следующем обновлении или при закрытии сессии. Переиспользуемый слой остаётся собственностью дерева.
+
+В `ContextualMenuFindsNearestOverlayAgainAfterMovingAndAllowsExplicitOverride` проверены автоматический поиск нового хоста и явная маршрутизация через отдельную реализацию `IOverlayHost`. В Release прошли 138 целевых тестов Alloy на `1.2612.4.21-alpha`. Независимая форма находит слой для меню по дереву и обращается к нему через `IOverlayHost`. Она прошла напрямую через Skia и в Hosting/OpenGL на девяти свежих пакетах. [TRX Alloy](../../TestResults/FluentEditorOverlay-1.2612.4.21/Alloy/alloy-release.trx) · [Пакетная форма](../../TestResults/AlloyPackages/FluentEditorOverlay-1.2612.4.21-final/summary.json) · [Aether](../engine/HISTORY.md#editor-fluent-overlay-host-2026-12-04).
+
+В изолированной копии для публикации на `1.2612.4.23-alpha` прошли 138 целевых Release-тестов Alloy. Независимая форма из девяти свежих пакетов повторно прошла напрямую через Skia и в Hosting/OpenGL. [TRX Alloy](../../TestResults/FluentEditorOverlay-Publish-1.2612.4.23/Alloy/alloy-release.trx) · [Пакетная форма](../../TestResults/FluentEditorOverlay-Publish-1.2612.4.23/SessionForm/summary.json).
+
 <a id="uia6-input-block"></a>
 ## 04.12.2026 UTC — Блокировка ввода под интерактивным слоем
 

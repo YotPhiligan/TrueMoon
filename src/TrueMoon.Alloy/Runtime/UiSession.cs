@@ -25,6 +25,7 @@ public sealed partial class UiSession : IUiSession
     private bool _participantsDirty = true;
     private IUiFrameParticipant[] _participants = [];
     private Element[] _windowInputOwners = [];
+    private List<(OverlayHost Host, Element Popup)>? _detachedPopups;
     private const Invalidation Geometry = Invalidation.Layout | Invalidation.Tree;
     private Invalidation _dirty = Invalidation.Tree | Invalidation.Layout | Invalidation.Render;
     private volatile bool _disposed;
@@ -387,6 +388,7 @@ public sealed partial class UiSession : IUiSession
         try
         {
             Rendering.VerifyAvailable();
+            ReleaseDetachedPopups();
             _posted.Drain();
             if (_posted.TakeFrameRequest()) _dirty |= Invalidation.Render;
             VerifyRendering();
@@ -662,11 +664,27 @@ public sealed partial class UiSession : IUiSession
 
     private void ElementDetaching(Element element)
     {
+        if (!_disposing && element is OverlayHost { OwnedPopup: { } popup } host)
+            (_detachedPopups ??= []).Add((host, popup));
         if (Root.PendingFocus is { } request && (request.Owner == element || request.Target == element))
             Root.PendingFocus = null;
         _tooltip.Detaching(element);
         if (_treeFocus?.Scope == element) _treeFocus = null;
         if (_focus == element) _focus = null; if (_capture == element) _capture = null; if (_hover == element) _hover = null;
+    }
+
+    private void ReleaseDetachedPopups()
+    {
+        if (_detachedPopups is not { } pending) return;
+        _detachedPopups = null;
+        List<Exception>? errors = null;
+        foreach (var (host, popup) in pending)
+        {
+            if (host.IsAttached || host.IsDisposed || !ReferenceEquals(host.OwnedPopup, popup)) continue;
+            try { host.Close(restoreFocus: false); }
+            catch (Exception error) { (errors ??= []).Add(error); }
+        }
+        TreeChange.ThrowErrors(errors);
     }
     private void SetFocus(Element? element)
     {
@@ -766,7 +784,7 @@ public sealed partial class UiSession : IUiSession
         void Release(Action action) { try { action(); } catch (Exception error) { errors.Add(error); } }
         // Focus-loss callbacks may update bound presentation. Cancel input while their dispatcher is still available,
         // then close it before detaching/disposal; any queued UI work is cancelled rather than run during teardown.
-        Release(CancelInput); _posted.Close(); Root.Invalidated -= Invalidated;
+        Release(CancelInput); Release(ReleaseDetachedPopups); _posted.Close(); Root.Invalidated -= Invalidated;
         Release(Root.Dispose); Release(_presenters.Dispose); Release(Rendering.Dispose);
         _disposed = true; _disposing = false;
         _participants = []; _windowInputOwners = []; _inputLayers = []; _tooltip.Overlays = [];

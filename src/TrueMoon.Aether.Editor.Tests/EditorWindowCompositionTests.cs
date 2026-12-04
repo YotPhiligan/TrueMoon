@@ -145,8 +145,9 @@ public sealed class EditorWindowCompositionTests
                 app.Services.Resolve<IViewStyle<EditorMainWindow>>()!, new("Custom Editor", new(1280, 800)));
             var close = 0; var frame = WindowFrame.CreateDefault(root.Title, root);
             Assert.Null(root.Child); Assert.Null(root.EditorView.Parent);
-            var overlays = root.EditorView.Overlays;
+            Assert.Null(root.EditorView.Child);
             configured.ConfigureDefaultTitleBar!(frame.DefaultTitleBar!, root, () => close++);
+            Assert.Null(root.EditorView.Child);
             // Borrow the App's panel factories for a distinct CPU-only session.
             using var rasterApp = App.Build(context =>
             {
@@ -158,7 +159,7 @@ public sealed class EditorWindowCompositionTests
                 DocumentUiFixture.ConfigureHeadless(context);
             });
             using var ui = InspectorFixture.HostedUi(rasterApp, frame); ui.Update();
-            Assert.Same(root.EditorView, root.Child); Assert.Same(overlays, root.EditorView.Child);
+            Assert.Same(root.EditorView, root.Child); Assert.Same(root.EditorView.Overlays, root.EditorView.Child);
             var expected = "Custom Editor · " + files.Resolved.Description.Name + " · Новая сцена *";
             var header = Assert.IsType<EditorHeaderView>(frame.DefaultTitleBar!.HeaderContent);
             Assert.Equal(expected, root.Title); Assert.Equal(expected, header.Caption.Value);

@@ -22,7 +22,7 @@ namespace TrueMoon.Aether.Editor.UI;
 public interface IEditorView : IView<IEditorViewModel>
 {
     EditorViewport Canvas { get; }
-    OverlayHost Overlays { get; }
+    IOverlayHost Overlays { get; }
     IEditorViewportController? ViewportController { get; }
     void EnsureViewportController(IFactory<IEditorViewportController, EditorViewportArguments> factory);
     [Obsolete("Dialog focus is managed by Argentis.")]
@@ -80,8 +80,8 @@ public sealed class EditorView : View<IEditorViewModel>, IEditorView
     public IReadOnlyDictionary<string, Button> Entities => this.EntityList is { } list
         ? list.Items.OfType<Button>().ToDictionary(row => row.Get(EntityIdProperty), StringComparer.Ordinal)
         : ImmutableDictionary<string, Button>.Empty;
-    /// <summary>Owns editor popups; the window title borrows it before the editor attaches.</summary>
-    public OverlayHost Overlays { get; }
+    /// <summary>Gets the popup host owned by the prepared content tree.</summary>
+    public IOverlayHost Overlays => Child as IOverlayHost ?? throw new InvalidOperationException("Editor content is not prepared.");
     /// <summary>The compact footer, when configured and prepared.</summary>
     public EditorStatusBarView? StatusBar => _statusBar as EditorStatusBarView;
     /// <summary>The hierarchical explorer, when configured and prepared.</summary>
@@ -122,17 +122,10 @@ public sealed class EditorView : View<IEditorViewModel>, IEditorView
     {
         ArgumentNullException.ThrowIfNull(model);
         ArgumentNullException.ThrowIfNull(style);
-        var shell = new Panel();
         Canvas = OwnDraft(new EditorViewport());
-        Overlays = OwnDraft(new OverlayHost(shell));
 
         Content(model, ui =>
         {
-            var root = ui.Adopt(Overlays).WithInputBlock(Canvas)
-                .WithFocusShortcutAfterInput(Gestures.Undo, static data => data.SceneUndoCommand)
-                .WithFocusShortcutAfterInput(Gestures.Redo, static data => data.SceneRedoCommand)
-                .WithFocusShortcutAfterInput(Gestures.RedoAlternate, static data => data.SceneRedoCommand)
-                .WithFocusShortcutAfterInput(EditorGestures.RedoWithShiftY, static data => data.SceneRedoCommand);
             var canvas = ui.Adopt(Canvas);
 
             var status = Panel(statusBar, false);
@@ -147,19 +140,6 @@ public sealed class EditorView : View<IEditorViewModel>, IEditorView
             _transform = form?.Contract;
             Hierarchy = hierarchy?.Contract;
             Diagnostics = console?.Contract as EditorDiagnosticsView;
-
-            if (document != null)
-            {
-                if (compactHeader) document.Value.Element.WithInputBlock(Canvas, whileDismissalIsActive: true);
-                DocumentShortcut(Gestures.Save, DocumentCommand.Save);
-                DocumentShortcut(Gestures.SaveAs, DocumentCommand.SaveAs);
-                DocumentShortcut(EditorGestures.CloseDocument, DocumentCommand.Close);
-                DocumentShortcut(EditorGestures.CloseDocumentWithShift, DocumentCommand.Close);
-            }
-
-            void DocumentShortcut(UiKeyGesture gesture, DocumentCommand command) =>
-                root.WithWindowShortcut(gesture, data => () => data.DispatchDocumentShortcut(command, promptForPath: compactHeader),
-                    closeMenus: true);
 
             UiView<TPanel>? Panel<TPanel>(IFactory<TPanel>? factory, bool registered) where TPanel : class, IView =>
                 registered ? ui.View<TPanel>() : factory == null ? null : ui.AdoptView(factory.Create()!);
@@ -241,15 +221,32 @@ public sealed class EditorView : View<IEditorViewModel>, IEditorView
                 .IsOpen(DataContext?.IsInspectorVisible == true)
                 .Bind(EditorIsland.IsOpenProperty, x => x.IsInspectorVisible);
 
-            shell.Add(ui.Create<EditorLayout>(
+            var layout = ui.Create<EditorLayout>(
                 UiArgument.Named("toolbar", tools),
                 UiArgument.Named("hierarchy", left.Element),
                 UiArgument.Named("viewport", viewport.Element),
                 UiArgument.Named("inspector", right.Element),
                 UiArgument.Named("status", footer),
                 UiArgument.Named("diagnostics", console?.Element),
-                UiArgument.Named("overlayChrome", compactHeader)));
+                UiArgument.Named("overlayChrome", compactHeader));
+            var root = ui.OverlayHost(layout).WithInputBlock(Canvas)
+                .WithFocusShortcutAfterInput(Gestures.Undo, static data => data.SceneUndoCommand)
+                .WithFocusShortcutAfterInput(Gestures.Redo, static data => data.SceneRedoCommand)
+                .WithFocusShortcutAfterInput(Gestures.RedoAlternate, static data => data.SceneRedoCommand)
+                .WithFocusShortcutAfterInput(EditorGestures.RedoWithShiftY, static data => data.SceneRedoCommand);
+            if (document is { } documentView)
+            {
+                if (compactHeader) documentView.Element.WithInputBlock(Canvas, whileDismissalIsActive: true);
+                DocumentShortcut(Gestures.Save, DocumentCommand.Save);
+                DocumentShortcut(Gestures.SaveAs, DocumentCommand.SaveAs);
+                DocumentShortcut(EditorGestures.CloseDocument, DocumentCommand.Close);
+                DocumentShortcut(EditorGestures.CloseDocumentWithShift, DocumentCommand.Close);
+            }
             return root;
+
+            void DocumentShortcut(UiKeyGesture gesture, DocumentCommand command) =>
+                root.WithWindowShortcut(gesture, data => () => data.DispatchDocumentShortcut(command, promptForPath: compactHeader),
+                    closeMenus: true);
         });
         this.WithViewStyle(style);
     }

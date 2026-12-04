@@ -162,7 +162,7 @@ public sealed class EditorMainWindowTests
         h.ViewFactory = () => editor;
 
         Assert.Throws<InvalidOperationException>(() => h.Create("Other"));
-        Assert.False(editor.IsDisposed); Assert.False(editor.Overlays.IsDisposed);
+        Assert.False(editor.IsDisposed); Assert.Null(editor.Child);
 
         using var ui = DocumentUiFixture.Ui(owner); ui.Update();
         Assert.Same(editor, owner.Child); Assert.True(editor.Overlays.IsAttached);
@@ -183,7 +183,7 @@ public sealed class EditorMainWindowTests
             item => Assert.Same(failure, item), item => Assert.Same(cleanup, item));
         else Assert.Same(failure, error);
         Assert.Null(root.Child); Assert.False(root.IsAttached); Assert.False(root.IsDisposed);
-        Assert.True(product.IsDisposed); Assert.True(product.Canvas.IsDisposed); Assert.True(product.Overlays.IsDisposed);
+        Assert.True(product.IsDisposed); Assert.True(product.Canvas.IsDisposed); Assert.Null(product.Child);
         Assert.Equal(1, resource.Disposals); Assert.Equal(1, h.ViewCreations); Assert.Equal(1, h.RootStyle.Configurations);
         h.Model.Select("green-cube"); h.Documents.PathDraft = "still borrowed";
         Assert.Equal("green-cube", h.Model.SelectedId); Assert.Equal("still borrowed", h.Documents.PathDraft); Assert.False(h.Owner.Commands.Read().Closed);

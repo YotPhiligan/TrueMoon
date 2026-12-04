@@ -126,7 +126,7 @@ public static class UiBuildExtensions
         public UiControl<MenuBar, TData> MenuBar(IEnumerable<MenuGroup> groups) => ui.Create<MenuBar, IEnumerable<MenuGroup>>(groups);
 
         /// <summary>Creates a menu bar through the session's registered factory.</summary>
-        public UiControl<MenuBar, TData> MenuBar(OverlayHost overlays, IEnumerable<MenuGroup> groups) =>
+        public UiControl<MenuBar, TData> MenuBar(IOverlayHost overlays, IEnumerable<MenuGroup> groups) =>
             ui.Create<MenuBar, MenuBarArguments>(new(overlays, groups));
 
         /// <summary>Creates a passive icon for a built-in symbol.</summary>

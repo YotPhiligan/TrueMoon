@@ -51,8 +51,8 @@ internal sealed class TwoFormScenario(IUiSession first, IUiSession second, Docum
         var firstItem = first.FocusedElement;
         OpenMenu(second);
         _secondPopupFocus = second.FocusedElement;
-        Require(firstItem != null && firstItem.Parent == ((OverlayHost)closing.Child!).Popup &&
-            _secondPopupFocus != null && _secondPopupFocus.Parent == ((OverlayHost)surviving.Child!).Popup &&
+        Require(firstItem != null && firstItem.Parent == closing.PopupLayer.Popup &&
+            _secondPopupFocus != null && _secondPopupFocus.Parent == surviving.PopupLayer.Popup &&
             firstItem != _secondPopupFocus && first.FocusedElement == firstItem && firstItem.IsFocused,
             "The two menus did not keep separate popups and focused items.");
         first.HandleInput(new(InputKind.KeyDown, Key: UiKey.Escape));
@@ -67,7 +67,7 @@ internal sealed class TwoFormScenario(IUiSession first, IUiSession second, Docum
     {
         var target = closing.GetRequiredPart<FormDragTarget>("DragTarget");
         var other = surviving.GetRequiredPart<FormDragTarget>("DragTarget");
-        var overlay = closing.GetRequiredPart<OverlayHost>("PopupLayer");
+        var overlay = closing.PopupLayer;
         var owner = closing.GetRequiredPart<Button>("CloseButton");
         target.IsVisible = other.IsVisible = true;
         first.HandleInput(new(InputKind.PointerMove, -1, -1));

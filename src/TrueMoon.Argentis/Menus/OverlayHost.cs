@@ -31,6 +31,7 @@ public sealed partial class OverlayHost : ElementList, IOverlayHost, IUiInputObs
     /// <summary>Gets the owned popup, or null.</summary>
     public Element? Popup => _popup is { IsVisible: true } ? _popup : null;
     internal Element? InteractivePopup => !_tooltip ? Popup : null;
+    internal Element? OwnedPopup => _popup;
     /// <summary>Gets the borrowed owner of the active popup.</summary>
     public Element? PopupOwner => _owner;
 
@@ -67,7 +68,7 @@ public sealed partial class OverlayHost : ElementList, IOverlayHost, IUiInputObs
         return found;
     }
 
-    internal void ReleasePopupOwner(Element owner)
+    void IOverlayHost.ReleasePopupOwner(Element owner)
     {
         if (!ReferenceEquals(_owner, owner) || _popup == null) return;
         // Attachment callbacks may hide the popup, but tree mutation waits for the host's next pass.
@@ -78,7 +79,7 @@ public sealed partial class OverlayHost : ElementList, IOverlayHost, IUiInputObs
         _popup.IsVisible = false;
     }
 
-    internal void UpdatePopupAnchor(Element owner, Rect anchor)
+    void IOverlayHost.UpdatePopupAnchor(Element owner, Rect anchor)
     {
         if (!ReferenceEquals(owner, _owner) || _anchor == anchor) return;
         _anchor = anchor;
@@ -269,7 +270,7 @@ public sealed partial class OverlayHost : ElementList, IOverlayHost, IUiInputObs
         if (IsAttached) { if (_popup != null && _owner == null) Dispatch(() => Close(false)); return; }
         // A detached retained tree remains caller-owned. Structural changes cannot run in
         // attachment notifications; hide immediately, release host/focus references and
-        // dispose the retained popup on reattachment/Close or parent disposal.
+        // let the session dispose it after the tree change. Reattachment also closes it if it moved.
         _owner = _returnFocus = null; _context = null;
         _modeless = null;
         _contextMenuIsCurrent = null;

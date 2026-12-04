@@ -20,6 +20,8 @@ public sealed partial class EditorHierarchyView : View<IEditorHierarchyViewModel
     private IReadOnlyList<HierarchyItem>? _observedItems;
     /// <summary>Current scene caption.</summary>
     public Text Caption => this.CaptionPart;
+    /// <summary>Gets the popup host owned by the prepared hierarchy.</summary>
+    public IOverlayHost Overlays => Child as IOverlayHost ?? throw new InvalidOperationException("Hierarchy content is not prepared.");
 
     /// <summary>Declares the hierarchy for its first attachment. Model and style remain App-owned.</summary>
     public EditorHierarchyView(IEditorHierarchyViewModel model, IViewStyle<EditorHierarchyView> style)
@@ -39,7 +41,7 @@ public sealed partial class EditorHierarchyView : View<IEditorHierarchyViewModel
         Content(model, ui =>
         {
             var layout = ui.Create<HierarchyLayout>().Element;
-            var overlays = ui.OverlayHost(layout.Named<Element>("Layout")).Named("Overlays");
+            var overlays = ui.OverlayHost(layout.Named<Element>("Layout"));
             layout.WithChildren(
                 ui.HStack(
                     ui.Text("ОБОЗРЕВАТЕЛЬ").Named("Title").Fill(),

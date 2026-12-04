@@ -53,31 +53,35 @@ public sealed class EditorViewFactoryTests
         using var model = new EditorViewModel(new(EditorScene.Demo()), new EditorCommands((_, _) => Task.CompletedTask, CancellationToken.None));
         var expected = new IOException("style creation failed"); var cleanup = new IOException("unpublished view cleanup failed");
         var resource = new CleanupCounter(cleanupFailure ? cleanup : null);
-        var style = new FailingStyle(view => view.Overlays.Own(resource), expected);
+        Element? layer = null;
+        var style = new FailingStyle(view => { layer = view.Child!; layer.Own(resource); }, expected);
         using var view = new EditorView(model, style);
         var error = Record.Exception(() => Create(view));
         if (cleanupFailure) Assert.Collection(Assert.IsType<AggregateException>(error).Flatten().InnerExceptions,
             cause => Assert.Same(expected, cause), cause => Assert.Same(cleanup, cause));
         else Assert.Same(expected, error);
         Assert.False(view.IsDisposed); Assert.False(view.IsAttached); Assert.Null(view.Child);
-        Assert.True(view.Overlays.IsDisposed); Assert.True(view.Canvas.IsDisposed); Assert.Equal(1, resource.Disposals);
+        Assert.True(Assert.IsAssignableFrom<Element>(layer).IsDisposed);
+        Assert.True(view.Canvas.IsDisposed); Assert.Equal(1, resource.Disposals);
         model.Select("green-cube"); Assert.Equal("green-cube", model.SelectedId); Assert.True(model.CanBuild);
     }
 
     [Fact]
-    public void UnshownEditor_ReleasesHostAnchorsWithoutCreatingPanelViews()
+    public void UnshownEditor_ReleasesCanvasWithoutCreatingOverlayOrPanels()
     {
         using var model = new EditorViewModel(new(EditorScene.Demo()), new EditorCommands((_, _) => Task.CompletedTask, CancellationToken.None));
         var panels = 0;
         using var view = new EditorView(model, new EditorViewStyle(),
             new Factory<EditorDocumentView>(() => { panels++; throw new InvalidOperationException("An unshown editor must not create panels."); }));
-        var canvas = new CleanupCounter(); var overlays = new CleanupCounter();
-        view.Canvas.Own(canvas); view.Overlays.Own(overlays);
+        var canvas = new CleanupCounter();
+        view.Canvas.Own(canvas);
+        Assert.Null(view.Child);
+        Assert.Throws<InvalidOperationException>(() => _ = view.Overlays);
 
         view.Dispose();
 
         Assert.Equal(0, panels);
-        Assert.Equal(1, canvas.Disposals); Assert.Equal(1, overlays.Disposals);
+        Assert.Equal(1, canvas.Disposals);
         model.Select("green-cube"); Assert.Equal("green-cube", model.SelectedId);
     }
 
@@ -86,9 +90,10 @@ public sealed class EditorViewFactoryTests
     {
         using var model = new EditorViewModel(new(EditorScene.Demo()), new EditorCommands((_, _) => Task.CompletedTask, CancellationToken.None));
         using var view = new EditorView(model, new EditorViewStyle());
-        var canvas = view.Canvas; var overlays = view.Overlays;
+        var canvas = view.Canvas;
         var parent = new Panel().WithChildren(view);
         using var ui = Create(parent); ui.Update();
+        var overlays = view.Overlays;
         model.Select("red-cube"); ui.Update();
         var red = view.Entities["red-cube"]; var green = view.Entities["green-cube"];
         Assert.Equal(ControlTone.Accent, red.Tone); Assert.Same(overlays, view.Child); Assert.True(canvas.IsAttached);

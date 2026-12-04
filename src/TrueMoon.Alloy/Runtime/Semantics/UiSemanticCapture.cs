@@ -25,7 +25,7 @@ internal static class UiSemanticCapture
             var enabled = next.Enabled && element.IsEnabled && !layerBlocksInput(element);
             var bounds = element.Bounds;
             var visibleBounds = visible ? Intersect(bounds, next.Clip) : default;
-            var popup = visible && element.Parent is OverlayHost overlay && ReferenceEquals(overlay.Popup, element);
+            var popup = visible && element.Parent is IOverlayHost overlay && ReferenceEquals(overlay.Popup, element);
             var id = element.SemanticId;
             if (id != null && !ids.Add(id)) throw new InvalidOperationException($"Duplicate UI semantic ID '{id}'.");
             var index = nodes.Count;

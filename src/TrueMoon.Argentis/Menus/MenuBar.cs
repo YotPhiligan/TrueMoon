@@ -13,8 +13,8 @@ public sealed class MenuBar : ElementList, IMenu, IUiFrameParticipant, IUiInputO
     internal bool KeepsTitleBarActive => IsAttached && Get(TitleBarActivityProperty) && (IsExpanded || IsMenuOpen);
 
     internal override bool SquareDescendantButtons => true;
-    private readonly OverlayHost? _explicitHost;
-    private OverlayHost? _host;
+    private readonly IOverlayHost? _explicitHost;
+    private IOverlayHost? _host;
     private MenuGroup[] _groups;
     private readonly Dictionary<string, Button> _headings = new(StringComparer.Ordinal);
     private readonly UiTransition _reveal;
@@ -30,14 +30,14 @@ public sealed class MenuBar : ElementList, IMenu, IUiFrameParticipant, IUiInputO
     private TimeSpan _animationDuration = TimeSpan.FromMilliseconds(180), _closeDelay = TimeSpan.FromMilliseconds(240);
     /// <summary>Creates an independent bar. Its parent owns it, and the host owns each open popup.</summary>
     /// <param name="overlays">Borrowed host in the same UI tree.</param><param name="groups">Frozen top-level groups.</param>
-    public MenuBar(OverlayHost overlays, IEnumerable<MenuGroup> groups)
+    public MenuBar(IOverlayHost overlays, IEnumerable<MenuGroup> groups)
         : this(groups, overlays ?? throw new ArgumentNullException(nameof(overlays))) { }
     /// <summary>Creates a menu bar that uses its containing window's overlay host.</summary>
     public MenuBar() : this([]) { }
     /// <summary>Creates a contextual menu bar with the given top-level groups.</summary>
     public MenuBar(IEnumerable<MenuGroup> groups) : this(groups, null) { }
 
-    private MenuBar(IEnumerable<MenuGroup> groups, OverlayHost? explicitHost)
+    private MenuBar(IEnumerable<MenuGroup> groups, IOverlayHost? explicitHost)
     {
         _reveal = new(this, Invalidation.Layout);
         _explicitHost = explicitHost;
@@ -204,14 +204,27 @@ public sealed class MenuBar : ElementList, IMenu, IUiFrameParticipant, IUiInputO
         Expand(false);
     }
 
-    private OverlayHost? ConnectHost()
+    private IOverlayHost? ConnectHost()
     {
-        var host = _explicitHost ?? OverlayHost.FindAttached(this);
+        var host = _explicitHost ?? OverlayHost.FindFor(this);
+        if (host is { IsAttached: false }) host = null;
         if (ReferenceEquals(host, _host)) return host;
         DisconnectHost();
         _host = host;
-        if (host != null) host.Closed += PopupClosed;
+        if (host != null)
+        {
+            host.Closed += PopupClosed;
+            host.AttachmentChanged += HostAttachmentChanged;
+        }
         return host;
+    }
+
+    private void HostAttachmentChanged()
+    {
+        if (_host is not { IsAttached: false }) return;
+        DisconnectHost();
+        _pinned = false;
+        Expand(false, immediate: true);
     }
 
     private void DisconnectHost()
@@ -220,6 +233,7 @@ public sealed class MenuBar : ElementList, IMenu, IUiFrameParticipant, IUiInputO
         _host = null;
         _open = -1;
         host.Closed -= PopupClosed;
+        host.AttachmentChanged -= HostAttachmentChanged;
         host.ReleasePopupOwner(this);
     }
     private bool ContainsFocus(Element? focused)

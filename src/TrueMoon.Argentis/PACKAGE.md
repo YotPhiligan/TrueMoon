@@ -457,9 +457,11 @@ After input preview, the session checks the focused element and its ancestors up
 to the active modal boundary. The nearest available command handles the key-down
 before the focused control. Each scope may declare multiple distinct gestures.
 
-Use `ui.MenuBar(overlays, groups)` to create a menu through the session's
-`IFactory<MenuBar, MenuBarArguments>`. It copies the ordered menu groups at
-creation and borrows the overlay host in the same UI tree.
+Use `ui.OverlayHost(content)` to compose the popup layer. `ui.MenuBar()` resolves
+its host from the attached tree. For explicit routing, `ui.MenuBar(overlays, groups)`
+accepts `IOverlayHost` and uses the session's `IFactory<MenuBar, MenuBarArguments>`.
+It copies the ordered groups and borrows the host in the same tree. Rebuild callers
+of the explicit overload against the interface signature.
 
 `ui.Icon(UiSymbol.Stop)` creates a passive icon. The stock presenter centers
 the glyph in the padded bounds and fits it to the available space.
