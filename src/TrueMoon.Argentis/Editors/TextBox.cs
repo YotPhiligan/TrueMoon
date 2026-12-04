@@ -51,6 +51,7 @@ public sealed class TextBox : Element
     protected override Thickness ThemePadding => Theme.EditorPadding;
     /// <inheritdoc />
     public override bool Focusable => true;
+    internal override bool ReservesFocusShortcutAfterInput(UiKeyGesture gesture) => Gestures.IsTextHistory(gesture);
     /// <inheritdoc />
     protected override bool SupportsValidationIcon => true;
     /// <summary>The editor content.</summary>

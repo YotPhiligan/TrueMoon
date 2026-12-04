@@ -558,6 +558,14 @@ public sealed partial class UiSession : IUiSession
             }
             catch (UiClipboardException error) { handled = true; ClipboardFailed?.Invoke(error); }
         }
+        if (!handled && input.Kind == InputKind.KeyDown && target != null && ReferenceEquals(target, _focus) &&
+            Eligible(target, forInput: true) &&
+            ExecuteFocusShortcut(target, new(input.Key, input.Control, input.Shift), afterInput: true) is { } fallbackScope)
+        {
+            status = UiSemanticTargetStatus.Intercepted;
+            routedId = SemanticIdOf(fallbackScope);
+            return InputResult(true);
+        }
         if (!handled && preferFocusedInput)
         {
             foreach (var element in _windowInputOwners)
@@ -579,14 +587,14 @@ public sealed partial class UiSession : IUiSession
     private bool RouteElementInput(Element element, UiInput input) => element.HandleInput(input, this) ||
         element.Get(InputHandlers.Routed) is { } handler && Eligible(element, forInput: true) && handler(input, this);
 
-    private Element? ExecuteFocusShortcut(Element target, UiKeyGesture gesture)
+    private Element? ExecuteFocusShortcut(Element target, UiKeyGesture gesture, bool afterInput = false)
     {
         var modal = _dialogStack.TryPeek(out var dialog) && dialog.Policy.Cancel != null ? dialog.Container : null;
         if (modal != null && !Inside(target, modal)) return null;
         for (Element? scope = target; scope != null; scope = scope.Parent)
         {
-            if (FocusShortcuts.TryExecute(scope, gesture)) return scope;
-            if (scope == modal) break;
+            if (FocusShortcuts.TryExecute(scope, gesture, afterInput)) return scope;
+            if (scope == modal || afterInput && scope.ReservesFocusShortcutAfterInput(gesture)) break;
         }
         return null;
     }

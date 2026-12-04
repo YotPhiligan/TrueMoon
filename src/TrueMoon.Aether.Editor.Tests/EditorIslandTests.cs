@@ -92,6 +92,60 @@ public sealed class EditorIslandTests
         clock.Advance(160); ui.Update();
         Assert.Equal(1f, island.Reveal); Assert.Equal(1f, island.Opacity);
         Assert.True(child.IsEffectivelyEnabled); Assert.False(island.NeedsFrame); Assert.False(ui.NeedsUpdate);
+        clock.Advance(1000);
+        Assert.False(ui.Update());
+    }
+
+    [Fact]
+    public void ReversingBeforeTheFirstFrame_ReturnsToTheClosedStateWithoutAnAnimation()
+    {
+        var child = new Probe();
+        var island = new EditorIsland(child) { IsOpen = false };
+        var clock = new HeaderClock();
+        using var ui = Create(island, clock);
+        ui.Update();
+
+        island.IsOpen = true;
+        Assert.True(island.NeedsFrame);
+        island.IsOpen = false;
+        Assert.False(island.IsVisible);
+        Assert.False(child.IsEffectivelyEnabled);
+        Assert.False(island.NeedsFrame);
+
+        ui.Update();
+        clock.Advance(1000);
+        Assert.False(ui.NeedsUpdate);
+        Assert.False(ui.Update());
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void EnablingReducedMotionMidTransition_CompletesTheTargetAndStopsRequestingFrames(bool open)
+    {
+        var child = new Probe();
+        var island = new EditorIsland(child) { IsOpen = !open };
+        var clock = new HeaderClock();
+        using var ui = Create(island, clock);
+        ui.Update();
+
+        island.IsOpen = open;
+        clock.Advance(80);
+        Assert.True(ui.Update());
+        Assert.Equal(.5f, island.Opacity, 5);
+        Assert.True(island.NeedsFrame);
+
+        ui.SetTheme(island.Theme with { ReduceMotion = true });
+        Assert.Equal(open ? 1f : 0f, island.Reveal);
+        Assert.Equal(island.Reveal, island.Opacity);
+        Assert.Equal(open, island.IsVisible);
+        Assert.Equal(open, child.IsEffectivelyEnabled);
+        Assert.False(island.NeedsFrame);
+        Assert.True(ui.Update());
+        Assert.False(ui.NeedsUpdate);
+        Assert.False(ui.Update());
+        clock.Advance(1000);
+        Assert.False(ui.Update());
     }
 
     [Theory]
@@ -107,6 +161,7 @@ public sealed class EditorIslandTests
         root.Items.Remove(island);
         Assert.False(island.IsAttached); Assert.False(child.IsAttached);
         Assert.False(island.NeedsFrame); Assert.Equal(open ? 1f : 0f, island.Reveal);
+        Assert.Equal(island.Reveal, island.Opacity);
         Assert.Equal(open, island.IsVisible); Assert.False(island.IsDisposed); Assert.False(child.IsDisposed);
         ui.Update(); clock.Advance(1000); Assert.False(ui.Update());
         root.Add(island); ui.Update();
@@ -147,10 +202,14 @@ public sealed class EditorIslandTests
         var contentBounds = content.Bounds;
         Click(ui, contentBounds); Assert.Equal(1, content.PointerDowns); Assert.True(content.IsFocused);
         var fixedViewport = viewport.Bounds;
-        island.IsOpen = false; ui.Update();
+        island.IsOpen = false;
+        ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.Space));
         Assert.False(content.IsFocused); Assert.False(content.IsEffectivelyEnabled);
+        Assert.Equal(0, content.Keys);
+        clock.Advance(80); ui.Update();
+        Assert.Equal(.5f, island.Opacity, 5);
         Click(ui, content.Bounds); Assert.Equal(1, content.PointerDowns);
-        clock.Advance(160); ui.Update();
+        clock.Advance(80); ui.Update();
         Assert.False(island.IsVisible); Assert.Equal(fixedViewport, viewport.Bounds);
         Click(ui, contentBounds);
         Assert.Equal(1, viewport.PointerDowns); Assert.True(viewport.IsFocused);

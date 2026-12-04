@@ -1,3 +1,45 @@
+<a id="editor-scene-history-after-input-2026-12-04"></a>
+## 04.12.2026 UTC — История сцены после локального ввода
+
+`EditorView` объявляет Undo/Redo через `WithFocusShortcutAfterInput`. Сессия
+разрешает ближайшую доступную команду из текущего контекста после необработанного
+локального нажатия. `TextBox` и `RichTextEditor` оставляют сочетания истории
+в своей области даже при пустой истории или `UndoLimit = 0`.
+
+На поле пути с отключённой историей сочетания оставляют снимок сцены и текст
+без изменений. При фокусе в viewport Ctrl+Z и каждый вариант повтора
+Ctrl+Y, Ctrl+Shift+Z и Ctrl+Shift+Y перемещают ровно одну запись истории.
+Проверка Alloy подтверждает приоритет локального обработчика и разрешение
+команды из новой модели после замены `DataContext`.
+
+На `1.2612.4.6-alpha` прошли 1791 Release-тест редактора и 71 тест ввода Alloy.
+[Редактор](../../TestResults/SceneHistoryShortcuts-20261204/Editor/editor-release.trx) ·
+[Alloy](../../TestResults/SceneHistoryShortcuts-20261204/Alloy/alloy-input-release.trx).
+
+На точном составе коммита с обоими изменениями повторно прошли 1784 Release-теста
+редактора и 77 тестов ввода и покадрового цикла Alloy на `1.2612.4.6-alpha`.
+[Редактор](../../TestResults/EditorIslandSceneHistoryDelivery-20261204/Editor/editor-release.trx) ·
+[Alloy](../../TestResults/EditorIslandSceneHistoryDelivery-20261204/Alloy/alloy-release.trx).
+
+<a id="editor-island-ui-transition-2026-12-04"></a>
+## 04.12.2026 UTC — Раскрытие EditorIsland через UiTransition
+
+`EditorIsland` передаёт раскрытие часам сессии Argentis. `UiTransition.ValueChanged`
+обновляет прозрачность и видимость при изменении значения, в том числе при
+завершении перехода после смены темы или отсоединения. Переход сохраняет
+смещение, длительность 160 мс и движение от текущего значения при развороте.
+С началом закрытия содержимое сразу перестаёт принимать ввод.
+
+На управляемых часах проверены развороты до первого кадра и в середине перехода,
+блокировка клавиатуры и указателя при закрытии, включение `ReduceMotion` при
+открытии и закрытии и отсутствие отрисовок после завершения. Hosted-тест
+инспектора продвигает часы сессии вместо прямого вызова покадрового метода.
+
+На `1.2612.4.4-alpha` прошли 1788 Release-тестов редактора и 6 тестов
+покадрового цикла Alloy.
+[Редактор](../../TestResults/EditorIslandTransition-20261204/Editor/editor-release.trx) ·
+[Alloy](../../TestResults/EditorIslandTransition-20261204/Alloy/alloy-transitions-release.trx).
+
 <a id="editor-window-root-package-shortcuts-2026-12-04"></a>
 ## 04.12.2026 UTC — WindowRoot на свежих NuGet-пакетах
 

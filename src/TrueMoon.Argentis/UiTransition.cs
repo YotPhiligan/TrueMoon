@@ -20,6 +20,8 @@ public sealed class UiTransition
     public float Value => _curve.Value;
     /// <summary>Whether the value is still moving towards its target.</summary>
     public bool IsRunning => _curve.IsRunning;
+    /// <summary>Reports a new value on the UI thread, including completion after a theme change or detachment.</summary>
+    public event Action<float>? ValueChanged;
 
     /// <summary>Starts or reverses the transition. Detached elements and reduced motion take the target immediately.</summary>
     public void MoveTo(float target, TimeSpan duration)
@@ -38,7 +40,7 @@ public sealed class UiTransition
             }
             else clock.Remove(this);
         }
-        if (IsRunning || Value != previous) Owner.Invalidate(_invalidation);
+        if (IsRunning || Value != previous) Publish(Value != previous);
     }
 
     internal void Advance(UiTransitionClock clock, long now)
@@ -47,7 +49,7 @@ public sealed class UiTransition
         _timestamp = now;
         var changed = _curve.Advance(elapsed);
         if (!IsRunning) clock.Remove(this);
-        if (changed) Owner.Invalidate(_invalidation);
+        if (changed) Publish(true);
     }
 
     // Older control APIs also accept an explicit elapsed interval. The session has
@@ -66,9 +68,21 @@ public sealed class UiTransition
             _timestamp = clock.Time.GetTimestamp();
             if (!IsRunning) clock.Remove(this);
         }
-        Owner.Invalidate(_invalidation);
+        Publish(true);
     }
 
-    // Theme changes and detach already invalidate the subtree after committing its state.
-    internal void Complete() => _curve.Complete();
+    private void Publish(bool changed)
+    {
+        try { if (changed) ValueChanged?.Invoke(Value); }
+        finally { Owner.Invalidate(_invalidation); }
+    }
+
+    internal void Complete(TreeChange change)
+    {
+        var changed = IsRunning;
+        _curve.Complete();
+        // The tree change supplies invalidation and delivers observers after committing the subtree.
+        if (changed && ValueChanged != null)
+            change.Schedule(() => { if (!Owner.IsDisposed) ValueChanged?.Invoke(Value); });
+    }
 }

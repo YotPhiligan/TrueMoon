@@ -33,13 +33,13 @@ internal sealed class UiTransitionClock(TimeProvider time)
                 transition.Advance(this, Time.GetTimestamp());
     }
 
-    internal void Complete(Element owner)
+    internal void Complete(Element owner, TreeChange change)
     {
         foreach (var transition in _active)
             if (transition.Owner == owner)
             {
-                transition.Complete();
                 Remove(transition);
+                transition.Complete(change);
             }
     }
 }

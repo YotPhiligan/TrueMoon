@@ -9,6 +9,8 @@ namespace TrueMoon.Argentis.Editors;
 /// <summary>A retained multiline rich editor. Documents/options are immutable snapshots; indices are UTF-16 grapheme boundaries.</summary>
 public sealed class RichTextEditor : Element
 {
+    internal override bool ReservesFocusShortcutAfterInput(UiKeyGesture gesture) => Gestures.IsTextHistory(gesture);
+
     /// <inheritdoc />
     protected override bool SupportsValidationIcon => true;
     /// <summary>Minimum preferred content height, excluding padding; the constructor's MinHeight remains independent.</summary>

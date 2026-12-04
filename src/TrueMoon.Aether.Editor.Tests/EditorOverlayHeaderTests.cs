@@ -1,4 +1,5 @@
 using TrueMoon.Argentis.Input;
+using TrueMoon.Argentis.Editors;
 using TrueMoon.Argentis.Layout;
 using TrueMoon.Argentis.Menus;
 using TrueMoon.Argentis.Painting;
@@ -148,6 +149,62 @@ public sealed class EditorOverlayHeaderTests
         test.Owner.Complete();
         Assert.Null(test.Owner.Document.Read().Content);
         Assert.Empty(test.Owner.Store.Writes);
+    }
+
+    [Theory]
+    [InlineData(UiKey.Y, false)]
+    [InlineData(UiKey.Z, true)]
+    [InlineData(UiKey.Y, true)]
+    public void SceneHistorySkipsAnEmptyTextHistoryAndRunsOnceOutsideTheField(UiKey redoKey, bool shift)
+    {
+        using var test = new HeaderFixture(openDocument: true);
+        var editor = new EditorView(test.Model, new EditorViewStyle(),
+            new Factory<EditorDocumentView>(() => new(test.Documents, new EditorDocumentViewStyle())));
+        using var ui = DocumentUiFixture.Ui(editor);
+        var input = new SemanticUiInput(ui);
+        ui.Update();
+        test.Transform.Fields[0].Value = "42";
+        test.Transform.Apply();
+        test.Transform.Fields[0].Value = "43";
+        test.Transform.Apply();
+        var edited = test.Owner.Document.Read().Content!;
+        Assert.Equal(2, edited.UndoCount);
+
+        const string pathId = "editor.document.path";
+        var path = Assert.IsType<TextBox>(input.Control(pathId));
+        Assert.Equal(0, path.UndoLimit);
+        var pathDraft = path.Value;
+        var undo = new UiInput(InputKind.KeyDown, Key: UiKey.Z, Control: true);
+        var redo = new UiInput(InputKind.KeyDown, Key: redoKey, Control: true, Shift: shift);
+        input.Click(pathId);
+        Assert.True(input.IsFocused(pathId));
+        input.Send(pathId, undo, handled: false);
+        Assert.Same(edited, test.Owner.Document.Read().Content);
+
+        ui.Focus(editor.Canvas);
+        SendSceneShortcut(undo);
+        var onceUndone = test.Owner.Document.Read().Content!;
+        Assert.Equal((1, 1), (onceUndone.UndoCount, onceUndone.RedoCount));
+
+        input.Click(pathId);
+        input.Send(pathId, redo, handled: false);
+        Assert.Same(onceUndone, test.Owner.Document.Read().Content);
+        Assert.Equal(pathDraft, path.Value);
+        Assert.True(input.IsFocused(pathId));
+
+        ui.Focus(editor.Canvas);
+        SendSceneShortcut(undo);
+        var twiceUndone = test.Owner.Document.Read().Content!;
+        Assert.Equal((0, 2), (twiceUndone.UndoCount, twiceUndone.RedoCount));
+        SendSceneShortcut(redo);
+        var onceRedone = test.Owner.Document.Read().Content!;
+        Assert.Equal((1, 1), (onceRedone.UndoCount, onceRedone.RedoCount));
+
+        void SendSceneShortcut(UiInput key)
+        {
+            input.Send(key);
+            input.Send(key with { Kind = InputKind.KeyUp }, handled: false);
+        }
     }
 
     [Fact]

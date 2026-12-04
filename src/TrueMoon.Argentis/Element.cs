@@ -581,7 +581,7 @@ public abstract class Element : PropertiesBase, IElement, IDisposable
                 node._detaching = null;
                 node._controlFactories = null;
                 node.Themes = null;
-                node.TransitionClock?.Complete(node);
+                node.TransitionClock?.Complete(node, change);
                 node.TransitionClock = null;
                 Interlocked.Increment(ref node._attachmentVersion);
                 var focused = node._focused;
@@ -629,7 +629,7 @@ public abstract class Element : PropertiesBase, IElement, IDisposable
             var (node, style) = pending[index];
             node.Theme = theme;
             node._viewStyle = style;
-            if (theme.ReduceMotion) node.TransitionClock?.Complete(node);
+            if (theme.ReduceMotion) node.TransitionClock?.Complete(node, change);
         }
 
         for (var index = pending.Count - 1; index >= 0; index--) change.ScheduleInvalidation(pending[index].Node, Invalidation.Layout);
@@ -732,6 +732,8 @@ public abstract class Element : PropertiesBase, IElement, IDisposable
         HasLocalValue(property) || _style?.TryGet(property, out _) == true || _viewStyle?.TryGet(property, out _) == true;
     /// <summary>Handles a routed input event, returning true when consumed.</summary>
     public virtual bool HandleInput(UiInput input, IInputContext context) => false;
+
+    internal virtual bool ReservesFocusShortcutAfterInput(UiKeyGesture gesture) => false;
     /// <summary>Resets transient interaction state after focus or capture is lost.</summary>
     public virtual void OnInputCancelled() { }
     private void VerifySize(float value, bool infinite = false)

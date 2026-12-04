@@ -293,6 +293,15 @@ public static class UiBuildExtensions
             return control;
         }
 
+        /// <summary>Executes an available command in this focus scope after unhandled local key-down routing.</summary>
+        /// <remarks>The nearest available binding wins. Text editors keep history gestures within their own scope.</remarks>
+        public UiControl<TControl, TData> WithFocusShortcutAfterInput(UiKeyGesture gesture, IUiCommand command)
+        {
+            ArgumentNullException.ThrowIfNull(command);
+            FocusShortcuts.Add(control.Element, gesture, () => command, afterInput: true);
+            return control;
+        }
+
         /// <summary>While this dialog is visible, focus its initial control, cycle Tab within it and invoke cancel on Escape.
         /// When it closes, restore the previous control or the optional fallback if it is still available.</summary>
         public UiControl<TControl, TData> WithDialogFocus(Func<Element?> initialFocus, Action cancel, Func<Element?>? returnFallback = null)
@@ -747,6 +756,16 @@ public static class UiBuildExtensions
             ArgumentNullException.ThrowIfNull(selector);
             var context = control.Context;
             FocusShortcuts.Add(control.Element, gesture, () => context.DataContext is { } data ? selector(data) : null);
+            return control;
+        }
+
+        /// <summary>Resolves a focus-scoped command from the current view model after unhandled local key-down routing.</summary>
+        public UiControl<TControl, TData> WithFocusShortcutAfterInput(UiKeyGesture gesture, Func<TData, IUiCommand?> selector)
+        {
+            ArgumentNullException.ThrowIfNull(selector);
+            var context = control.Context;
+            FocusShortcuts.Add(control.Element, gesture, () => context.DataContext is { } data ? selector(data) : null,
+                afterInput: true);
             return control;
         }
     }

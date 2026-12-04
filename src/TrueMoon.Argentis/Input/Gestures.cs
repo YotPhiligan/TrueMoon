@@ -21,4 +21,7 @@ public static class Gestures
     public static UiKeyGesture Save { get; } = new(UiKey.S, Control: true);
     /// <summary>Ctrl+Shift+S.</summary>
     public static UiKeyGesture SaveAs { get; } = new(UiKey.S, Control: true, Shift: true);
+
+    internal static bool IsTextHistory(UiKeyGesture gesture) =>
+        gesture == Undo || gesture == RedoAlternate || (gesture with { Shift = false }) == Redo;
 }

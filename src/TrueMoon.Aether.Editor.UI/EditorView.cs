@@ -1,6 +1,5 @@
 using System.Collections.Immutable;
 using TrueMoon.Argentis.Bindings;
-using TrueMoon.Argentis.Editors;
 using TrueMoon.Argentis.Input;
 using TrueMoon.Argentis.Layout;
 using TrueMoon.Argentis.Menus;
@@ -133,15 +132,10 @@ public sealed class EditorView : View<IEditorViewModel>, IEditorView
         Content(model, ui =>
         {
             var root = ui.Adopt(Overlays)
-                .OnInput(static (input, context, data) =>
-                {
-                    if (context.FocusedElement is TextBox or RichTextEditor) return false;
-                    var command = Gestures.Undo.Matches(input) ? data?.SceneUndoCommand :
-                        EditorGestures.IsRedo(input) ? data?.SceneRedoCommand : null;
-                    if (command?.CanExecute != true) return false;
-                    command.Execute();
-                    return true;
-                });
+                .WithFocusShortcutAfterInput(Gestures.Undo, static data => data.SceneUndoCommand)
+                .WithFocusShortcutAfterInput(Gestures.Redo, static data => data.SceneRedoCommand)
+                .WithFocusShortcutAfterInput(Gestures.RedoAlternate, static data => data.SceneRedoCommand)
+                .WithFocusShortcutAfterInput(EditorGestures.RedoWithShiftY, static data => data.SceneRedoCommand);
             var canvas = ui.Adopt(Canvas);
 
             var status = Panel(statusBar, false);

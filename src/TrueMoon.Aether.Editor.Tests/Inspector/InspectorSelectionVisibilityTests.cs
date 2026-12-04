@@ -149,12 +149,13 @@ public sealed class InspectorSelectionVisibilityTests
         var view = new EditorView(model, new EditorViewStyle(), null, null, false, null, true,
             new Factory<EditorInspectorView>(() => new(test.Model, new EditorInspectorViewStyle())));
         using var app = InspectorFixture.HierarchyApp(() => new EditorHierarchyView(hierarchy, new EditorHierarchyViewStyle()));
-        using var ui = InspectorFixture.HostedUi(app, view); ui.Update(); ui.Update();
+        var clock = new HeaderClock();
+        using var ui = InspectorFixture.HostedUi(app, view, clock: clock); ui.Update(); ui.Update();
         var tree = Assert.IsType<EditorHierarchyView>(view.Hierarchy).Tree; var before = test.Owner.Document.Read().Content;
         ui.Focus(tree); ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.Escape)); ui.Update(); ui.Update();
         Assert.Null(workspace.SelectedId); Assert.Null(tree.SelectedId); Assert.False(model.IsInspectorVisible);
         Assert.False(view.InspectorIsland.IsOpen); Assert.False(view.Inspector!.IsEffectivelyEnabled);
-        view.InspectorIsland.AdvanceFrame(TimeSpan.FromMilliseconds(160), ui); ui.Update(); ui.Update();
+        clock.Advance(160); ui.Update(); ui.Update();
         Assert.False(view.InspectorPanel.IsVisible); Assert.Empty(test.Model.Components);
         Assert.Same(before, test.Owner.Document.Read().Content); Assert.False(test.Owner.Document.Read().IsDirty);
     }

@@ -1,5 +1,9 @@
 # Aether / Editor: состояние и точка продолжения
 
+04.12.2026 UTC — `EditorView` объявляет Undo/Redo сцены через `WithFocusShortcutAfterInput`. Пустая история поля сохраняет состояние сцены, вне поля каждое сочетание меняет историю один раз. На `1.2612.4.6-alpha` прошли 1791 Release-тест редактора. [Результаты](HISTORY.md#editor-scene-history-after-input-2026-12-04).
+
+04.12.2026 UTC — раскрытие `EditorIsland` ведёт `UiTransition`. Проверены разворот, блокировка ввода при закрытии, завершение при смене `ReduceMotion` и отсутствие кадров в покое. На `1.2612.4.4-alpha` прошли 1788 Release-тестов редактора. [Результаты](HISTORY.md#editor-island-ui-transition-2026-12-04).
+
 04.12.2026 UTC — `WindowRoot` прошёл в `PackageRelease` на свежих NuGet-пакетах для Standard/Cobalt и Embedded/MS DI. Оба хоста подтвердили Ctrl+S и Ctrl+Shift+S, стандартное окно нашло заголовок через `WindowTitleBar.HeaderContent`. Перед публикацией на `1.2612.4.2-alpha` прошли 1778 Release-тестов и повторный PackageRelease обоих хостов. [Результаты](HISTORY.md#editor-window-root-package-shortcuts-2026-12-04).
 
 03.12.2026 UTC — `EditorView` выбирает режим запроса пути при создании. `WindowTitleBar` владеет заголовком. Ctrl+S и Ctrl+Shift+S проверены в обычной и компактной компоновках с заголовком и без него. На `1.2612.3.53-alpha` прошли 1785 Release-тестов редактора. [Результаты](HISTORY.md#editor-document-path-mode-2026-12-03).

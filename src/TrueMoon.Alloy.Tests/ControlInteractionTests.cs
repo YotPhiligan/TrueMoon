@@ -749,6 +749,38 @@ public sealed class ControlInteractionTests
     }
 
     [Fact]
+    public void FocusShortcutAfterInputRunsOnlyAfterTheUnhandledRouteWithTheCurrentContext()
+    {
+        var calls = new List<string>();
+        var first = new DelegateUiCommand(() => calls.Add("first"));
+        var next = new DelegateUiCommand(() => calls.Add("next"));
+        var gesture = new UiKeyGesture(UiKey.S, Control: true);
+        var view = new CommandContext();
+        var handleLocally = true;
+        view.Content(new CommandData(first), ui => ui.VStack(ui.Button("Inside").Named("Inside"))
+            .OnInput((input, _) =>
+            {
+                if (!gesture.Matches(input)) return false;
+                calls.Add("local");
+                return handleLocally;
+            })
+            .WithFocusShortcutAfterInput(gesture, data => data.Command));
+        using var session = Create(view);
+        session.Update();
+        session.Focus(view.GetRequiredPart<Button>("Inside"));
+        var down = new UiInput(InputKind.KeyDown, Key: UiKey.S, Control: true);
+
+        Assert.True(session.HandleInput(down).Handled);
+        Assert.Equal(["local"], calls);
+
+        handleLocally = false;
+        view.DataContext = new CommandData(next);
+        Assert.True(session.HandleInput(down).Handled);
+        Assert.False(session.HandleInput(down with { Kind = InputKind.KeyUp }).Handled);
+        Assert.Equal(["local", "local", "next"], calls);
+    }
+
+    [Fact]
     public void FocusShortcutOutsideModalDoesNotConsumeDialogInput()
     {
         var commands = 0;
