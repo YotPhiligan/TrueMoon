@@ -144,7 +144,7 @@ public sealed class EditorViewportControllerTests
         else if(kind=="foreign-capture")t.Ui.Capture(t.ExplorerRow);
         else
         {
-            t.View.Overlays.Open(t.View.Canvas, new Button("popup"), new(400, 200, 10, 10), t.Ui);
+            t.View.FindOverlays().Open(t.View.Canvas, new Button("popup"), new(400, 200, 10, 10), t.Ui);
             var center = t.Center;
             Assert.False(t.Input(InputKind.PointerMove, center.X, center.Y, 1).PointerCaptured);
         }
@@ -168,11 +168,11 @@ public sealed class EditorViewportControllerTests
         var owner = first.ExplorerRow;
         var initialSelection = first.Workspace.SelectionRevision;
         var popup = new Button("Popup") { Width = 70, Height = 24 };
-        first.View.Overlays.Open(owner, popup, new Rect(0, 0, 1, 1), first.Ui);
+        first.View.FindOverlays().Open(owner, popup, new Rect(0, 0, 1, 1), first.Ui);
 
         second.Click(otherTarget.X, otherTarget.Y);
         Assert.Equal(DocumentData.Child.Value.ToString("D"), second.Workspace.SelectedId);
-        Assert.Same(popup, first.View.Overlays.Popup);
+        Assert.Same(popup, first.View.FindOverlays().Popup);
 
         var outside = first.Input(InputKind.PointerDown, target.X, target.Y);
         Assert.True(outside.Handled);
@@ -182,7 +182,7 @@ public sealed class EditorViewportControllerTests
         Assert.Equal(initialSelection, first.Workspace.SelectionRevision);
 
         var hint = new Text("Hint");
-        first.View.Overlays.Open(owner, hint, new Rect(0, 0, 1, 1), first.Ui, tooltip: true);
+        first.View.FindOverlays().Open(owner, hint, new Rect(0, 0, 1, 1), first.Ui, tooltip: true);
         Assert.True(first.Input(InputKind.PointerDown, target.X, target.Y).PointerCaptured);
         first.Input(InputKind.PointerUp, target.X, target.Y);
         Assert.Equal(DocumentData.Child.Value.ToString("D"), first.Workspace.SelectedId);
@@ -198,7 +198,7 @@ public sealed class EditorViewportControllerTests
         t.Documents.Request(DocumentCommand.Open);
         t.Ui.Update();
 
-        Assert.True(t.View.Documents!.IsVisible);
+        Assert.True(t.View.FindDocuments()!.IsVisible);
         Assert.False(t.Controller.IsGesturing);
         Assert.Equal(moving.Revision + 1, t.State.Camera.Revision);
         Assert.Equal(PreviewCamera.Default.World, t.State.Camera.World);
@@ -208,7 +208,7 @@ public sealed class EditorViewportControllerTests
         Assert.True(t.Input(InputKind.PointerDown, point.X, point.Y).Handled);
         Assert.False(t.Input(InputKind.PointerUp, point.X, point.Y).PointerCaptured);
         t.Ui.Update();
-        Assert.False(t.View.Documents.IsVisible);
+        Assert.False(t.View.FindDocuments().IsVisible);
         Assert.Equal(selection, t.Workspace.SelectionRevision);
         Assert.Equal(moving.Revision + 1, t.State.Camera.Revision);
         t.Present();
@@ -286,7 +286,7 @@ public sealed class EditorViewportControllerTests
         using var t=new ViewportInputFixture();t.Start();var right=t.Point(DocumentData.Child);var selected=t.Workspace.SelectedId;
         if(reason=="pending"){t.Drag(1);var p=t.Center;t.Input(InputKind.PointerUp,p.X+24,p.Y+10,1);}
         if(reason=="runtime")t.Owner.RuntimeIdle=false;
-        if(reason=="popup")t.View.Overlays.Open(t.View.Canvas,new Button("popup"),new(400,200,10,10),t.Ui);
+        if(reason=="popup")t.View.FindOverlays().Open(t.View.Canvas,new Button("popup"),new(400,200,10,10),t.Ui);
         if (reason == "chrome")
         {
             var button = new SemanticUiInput(t.Ui).Control("editor.toolbar.build").Bounds;

@@ -91,11 +91,11 @@ public sealed class EditorDocumentView : View<IEditorDocumentViewModel>, IEditor
                         .Bind(UiProperties.Visible, x => x.CanDismissTools).OnClick(() => DataContext?.CancelPath()));
                 return content;
             });
+            this.SemanticId("editor.document.tools");
             if (compactHeader)
-                this.SemanticId("editor.document.tools")
-                    .WithDismissal(() => DataContext?.CancelPath(),
-                        isActive: () => DataContext?.IsToolsVisible == true,
-                        canDismiss: () => DataContext?.AwaitingDecision == false);
+                this.WithDismissal(() => DataContext?.CancelPath(),
+                    isActive: () => DataContext?.IsToolsVisible == true,
+                    canDismiss: () => DataContext?.AwaitingDecision == false);
             this.WithViewStyle(style);
         }
         catch (Exception error)
@@ -122,6 +122,7 @@ public sealed class EditorDocumentView : View<IEditorDocumentViewModel>, IEditor
         IsEnabled = DataContext != null;
         if (CompactHeader) IsVisible = DataContext?.IsToolsVisible == true;
     }
+
 
     /// <summary>Retained for previously compiled hosts. The session now applies dialog focus automatically.</summary>
     [Obsolete("Dialog focus is managed by Argentis.")]

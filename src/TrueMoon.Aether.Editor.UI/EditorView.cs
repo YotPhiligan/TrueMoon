@@ -1,18 +1,13 @@
+using System.Globalization;
+using TrueMoon.Aether.Editor.UI.Diagnostics;
+using TrueMoon.Aether.Editor.UI.Documents;
+using TrueMoon.Argentis;
 using TrueMoon.Argentis.Bindings;
 using TrueMoon.Argentis.Input;
 using TrueMoon.Argentis.Layout;
-using TrueMoon.Argentis.Menus;
 using TrueMoon.Argentis.Painting;
 using TrueMoon.Argentis.Styling;
 using TrueMoon.Argentis.Views;
-using System.Globalization;
-using System.Runtime.InteropServices;
-using System.Security.Cryptography;
-using TrueMoon.Aether.Editor.UI.Diagnostics;
-using TrueMoon.Aether.Editor.UI.Documents;
-using TrueMoon.Aether.Editor.UI.Editing;
-using TrueMoon.Aether.Editor.UI.Hierarchy;
-using TrueMoon.Argentis;
 
 namespace TrueMoon.Aether.Editor.UI;
 
@@ -20,61 +15,14 @@ namespace TrueMoon.Aether.Editor.UI;
 public interface IEditorView : IView<IEditorViewModel>
 {
     EditorViewport Canvas { get; }
-    IOverlayHost Overlays { get; }
-    IEditorViewportController? ViewportController { get; }
-    void EnsureViewportController(IFactory<IEditorViewportController, EditorViewportArguments> factory);
-    [Obsolete("Dialog focus is managed by Argentis.")]
-    void SynchronizeDocumentFocus(IInputContext context) { }
 }
 
 
 /// <summary>Fluent editor composition borrowing its presentation model and style declaration.</summary>
 public sealed class EditorView : View<IEditorViewModel>, IEditorView
 {
-    public static ViewStyleRole<Border> PaneRole { get; } = new("Pane");
-    /// <summary>Persistent floating panel surfaces; separate from ordinary content sections.</summary>
-    public static ViewStyleRole<Border> IslandSurfaceRole { get; } = new("IslandSurface");
-    /// <summary>Shadow gutters of the anchored island hosts.</summary>
-    public static ViewStyleRole<EditorIsland> IslandRole { get; } = new("Island");
-    internal static ViewStyleRole<ContentControl> ViewportFrameRole { get; } = new("ViewportFrame");
-    public static ViewStyleRole<VStack> PaneContentRole { get; } = new("PaneContent");
-    public static ViewStyleRole<VStack> PaneItemsRole { get; } = new("PaneItems");
-    public static ViewStyleRole<Text> PaneTitleRole { get; } = new("PaneTitle");
-    public static ViewStyleRole<Button> EntityButtonRole { get; } = new("EntityButton");
-    public static ViewStyleRole<VStack> EntityListRole { get; } = new("LegacyEntityList");
-    public static ViewStyleRole<Text> SceneCaptionRole { get; } = new("LegacySceneCaption");
-    public static ViewStyleRole<PropertyRow> PropertyRowRole { get; } = new("PropertyRow");
-    public static ViewStyleRole<Text> PropertyNameRole { get; } = new("PropertyName");
-    public static ViewStyleRole<VStack> PropertyRowsRole { get; } = new("PropertyRows");
-    private IEditorDocumentView? _documents;
-    private IEditorInspectorView? _inspector;
-    private IEditorTransformView? _transform;
-    private IEditorStatusBarView? _statusBar;
-
     /// <summary>The viewport borrowed by the host before attachment and retained by the editor tree.</summary>
     public EditorViewport Canvas { get; }
-    /// <summary>Parent-owned exclusive viewport controller, created lazily through the App factory on first presentation.</summary>
-    public IEditorViewportController? ViewportController { get; private set; }
-    void IEditorView.EnsureViewportController(IFactory<IEditorViewportController,EditorViewportArguments> factory)
-    {
-        if(ViewportController!=null)return;
-        var controller=factory.Create(new(this))??throw new InvalidOperationException("Viewport controller factory returned null.");
-        ViewportController=controller;Own(controller);
-    }
-    /// <summary>The project-document view, when configured and prepared.</summary>
-    public EditorDocumentView? Documents => _documents as EditorDocumentView;
-    /// <summary>The standalone Transform form, when configured and prepared.</summary>
-    public EditorTransformView? Transform => _transform as EditorTransformView;
-    /// <summary>The schema-driven inspector, when configured and prepared.</summary>
-    public EditorInspectorView? Inspector => _inspector as EditorInspectorView;
-    /// <summary>Gets the popup host owned by the prepared content tree.</summary>
-    public IOverlayHost Overlays => Child as IOverlayHost ?? throw new InvalidOperationException("Editor content is not prepared.");
-    /// <summary>The compact footer, when configured and prepared.</summary>
-    public EditorStatusBarView? StatusBar => _statusBar as EditorStatusBarView;
-    /// <summary>The hierarchical explorer, when configured and prepared.</summary>
-    public IEditorHierarchyView? Hierarchy { get; private set; }
-    /// <summary>The diagnostics console, when configured and prepared; its model and collector remain App-owned.</summary>
-    public EditorDiagnosticsView? Diagnostics { get; private set; }
 
     /// <summary>Creates the editor with the configured panel sources and chrome.</summary>
     public EditorView(IEditorViewModel model, IViewStyle<EditorView> style, EditorViewOptions? options = null)
@@ -95,12 +43,6 @@ public sealed class EditorView : View<IEditorViewModel>, IEditorView
             var form = inspection == null ? options.Transform?.Create(ui) : null;
             var hierarchy = options.Hierarchy?.Create(ui);
             var console = options.Diagnostics?.Create(ui);
-            _statusBar = status?.Contract;
-            _documents = document?.Contract;
-            _inspector = inspection?.Contract;
-            _transform = form?.Contract;
-            Hierarchy = hierarchy?.Contract;
-            Diagnostics = console?.Contract as EditorDiagnosticsView;
 
             // Keep the contextual surface clipped to its slot, even without a toolbar.
             Element? tools = compactHeader && document is { } compactTools ? ui.VStack(compactTools.Element).Element : null;
@@ -128,46 +70,46 @@ public sealed class EditorView : View<IEditorViewModel>, IEditorView
                 .BindText(static data => data.StatusText)
                 .Bind(UiProperties.AccessibleName, static data => data.StatusText, fallback: "");
             Element explorer = (Element?)hierarchy?.Element ?? Pane(ui, "СЦЕНА",
-                ui.Text().SemanticId("editor.scene.caption").WithRole(SceneCaptionRole)
+                ui.Text().SemanticId("editor.scene.caption").WithRole(EditorViewRoles.LegacySceneCaption)
                     .BindText(static data => data.Scene, static scene => scene.Id, fallback: "")
                     .Bind(UiProperties.AccessibleName, static data => data.Scene, static scene => scene.Id, fallback: ""),
-                ui.ScrollViewer(ui.VStack().NamedOptional("EntityList").WithRole(EntityListRole)
+                ui.ScrollViewer(ui.VStack().WithRole(EditorViewRoles.LegacyEntityList)
                     .BindItems(static data => data.EntityIds, CreateEntityRow, static id => id)))
-                .WithRole(IslandSurfaceRole).Element;
+                .WithRole(EditorViewRoles.IslandSurface).Element;
             var left = ui.Create<EditorIsland>(UiArgument.Named("content", explorer), UiArgument.Named("fromRight", false))
-                .Named("HierarchyIsland").WithRole(IslandRole);
+                .SemanticId("editor.hierarchy.island").WithRole(EditorViewRoles.Island);
 
-            var viewport = ui.Create<ContentControl>().SemanticId("editor.viewport.frame").WithRole(ViewportFrameRole).Content(canvas);
+            var viewport = ui.Create<ContentControl>().SemanticId("editor.viewport.frame").WithRole(EditorViewRoles.ViewportFrame).Content(canvas);
 
-            var selection = ui.Text().Named("Selection").BindText(static data => data.SelectedName);
-            var error = ui.Text().Named("Error").WithRole(EditorViewStyle.ErrorText).BindText(static data => data.ErrorText);
+            var selection = ui.Text().SemanticId("editor.inspector.selection").BindText(static data => data.SelectedName);
+            var error = ui.Text().SemanticId("editor.inspector.error").WithRole(EditorViewStyle.ErrorText).BindText(static data => data.ErrorText);
             UiControl<Border, IEditorViewModel> inspectorSurface;
             if (inspection is { } inspectorView)
             {
                 inspectorSurface = ui.Border(ui.VStack(
-                    ui.Text("ИНСПЕКТОР").WithRole(PaneTitleRole).WithRole(EditorViewStyle.InspectorHeading),
+                    ui.Text("ИНСПЕКТОР").WithRole(EditorViewRoles.PaneTitle).WithRole(EditorViewStyle.InspectorHeading),
                     selection.WithRole(EditorViewStyle.InspectorHeading),
                     inspectorView.Element.Configure(view => view.Set(StackBase.FillProperty, true)),
                     error.WithRole(EditorViewStyle.InspectorError)
-                        .Bind(UiProperties.Visible, static data => data.ErrorText, static value => value.Length != 0))).WithRole(PaneRole);
+                        .Bind(UiProperties.Visible, static data => data.ErrorText, static value => value.Length != 0))).WithRole(EditorViewRoles.Pane);
             }
             else
             {
                 var hint = ui.Text(form == null ? "Свойства сцены · только просмотр" : "Transform · Ctrl+Enter — применить")
                     .SemanticId("editor.inspector.hint").WithRole(EditorViewRoles.LegacyInspectorHint);
-                var properties = ui.Create<ContentControl>().NamedOptional("PropertiesPanel")
-                    .Content(ui.VStack().WithRole(PropertyRowsRole)
+                var properties = ui.Create<ContentControl>().SemanticId("editor.properties")
+                    .Content(ui.VStack().WithRole(EditorViewRoles.PropertyRows)
                         .BindItems(static data => data.Properties, ProjectProperties, CreatePropertyRow,
                             static property => (property.Name, property.Occurrence),
                             static (row, property) => ((PropertyRow)row).ValueEditor.Value = property.Value));
                 inspectorSurface = form is { } transformView
-                    ? Pane(ui, "ИНСПЕКТОР", ui.ScrollViewer(ui.VStack(selection, hint, transformView.Element, properties, error).WithRole(PaneItemsRole)))
+                    ? Pane(ui, "ИНСПЕКТОР", ui.ScrollViewer(ui.VStack(selection, hint, transformView.Element, properties, error).WithRole(EditorViewRoles.PaneItems)))
                     : Pane(ui, "ИНСПЕКТОР", selection, hint, properties, error);
             }
             var right = ui.Create<EditorIsland>(
-                    UiArgument.Named("content", inspectorSurface.WithRole(IslandSurfaceRole).Element),
+                    UiArgument.Named("content", inspectorSurface.WithRole(EditorViewRoles.IslandSurface).Element),
                     UiArgument.Named("fromRight", true))
-                .Named("InspectorIsland").SemanticId("editor.inspector.island").WithRole(IslandRole)
+                .SemanticId("editor.inspector.island").WithRole(EditorViewRoles.Island)
                 .BindIsOpen(static data => data.IsInspectorVisible);
 
             var layout = ui.Create<EditorLayout>(
@@ -178,7 +120,7 @@ public sealed class EditorView : View<IEditorViewModel>, IEditorView
                 UiArgument.Named("status", footer),
                 UiArgument.Named("diagnostics", console?.Element),
                 UiArgument.Named("overlayChrome", compactHeader));
-            var root = ui.OverlayHost(layout).WithInputBlock(Canvas)
+            var root = ui.OverlayHost(layout).SemanticId("editor.overlays").WithInputBlock(Canvas)
                 .WithFocusShortcutAfterInput(Gestures.Undo, static data => data.SceneUndoCommand)
                 .WithFocusShortcutAfterInput(Gestures.Redo, static data => data.SceneRedoCommand)
                 .WithFocusShortcutAfterInput(Gestures.RedoAlternate, static data => data.SceneRedoCommand)
@@ -201,20 +143,20 @@ public sealed class EditorView : View<IEditorViewModel>, IEditorView
     }
 
     private static UiControl<Border, IEditorViewModel> Pane(IUiBuildContext<IEditorViewModel> ui, string title, params Element[] children) =>
-        ui.Border(ui.VStack(ui.Text(title).WithRole(PaneTitleRole), ui.VStack(children).WithRole(PaneItemsRole))
-            .WithRole(PaneContentRole)).WithRole(PaneRole);
+        ui.Border(ui.VStack(ui.Text(title).WithRole(EditorViewRoles.PaneTitle), ui.VStack(children).WithRole(EditorViewRoles.PaneItems))
+            .WithRole(EditorViewRoles.PaneContent)).WithRole(EditorViewRoles.Pane);
 
     private Element CreateEntityRow(string id) => BuildSubtree(ui =>
-        ui.Button(EditorScene.Name(id)).WithRole(EntityButtonRole)
-            .AccessibleName(id).SemanticId(RowSemanticId("editor.scene.entity", id))
+        ui.Button(EditorScene.Name(id)).WithRole(EditorViewStyle.EntityButton)
+            .AccessibleName(id).SemanticId(UiSemanticId.Create("editor.scene.entity", id))
             .Bind(UiProperties.Tone, static data => data.SelectedId,
                 selected => selected == id ? ControlTone.Accent : ControlTone.Neutral, fallback: ControlTone.Neutral)
             .WithCommand(data => data.GetSelectEntityCommand(id)).Element);
 
     private Element CreatePropertyRow(PropertyItem property) => BuildSubtree(ui =>
         ui.Create<PropertyRow>(UiArgument.Named("name", property.Name), UiArgument.Named("value", property.Value))
-            .WithRole(PropertyRowRole)
-            .Configure(row => row.ValueEditor.SemanticId = RowSemanticId("editor.properties.value",
+            .WithRole(EditorViewStyle.PropertyRow)
+            .Configure(row => row.ValueEditor.SemanticId = UiSemanticId.Create("editor.properties.value",
                 string.Create(CultureInfo.InvariantCulture, $"{property.Occurrence}.{property.Name}")))
             .Element);
 
@@ -233,14 +175,5 @@ public sealed class EditorView : View<IEditorViewModel>, IEditorView
     }
 
     private sealed record PropertyItem(string Name, string Value, int Occurrence);
-
-    private static string RowSemanticId(string prefix, string id)
-    {
-        if (prefix.Length + 1 + id.Length <= 128 && id.All(static c => char.IsAsciiLetterOrDigit(c) || c is '.' or '_' or '-'))
-            return prefix + "." + id;
-
-        var hash = SHA256.HashData(MemoryMarshal.AsBytes(id.AsSpan()));
-        return prefix + "-encoded." + Convert.ToHexString(hash);
-    }
 
 }

@@ -35,8 +35,8 @@ public sealed class EditorViewFactoryTests
         Assert.Same(model, first.DataContext); Assert.Same(model, second.DataContext); Assert.Equal(1, models); Assert.Equal(2, style.Configurations);
         var firstInput = new SemanticUiInput(firstUi);
         var secondInput = new SemanticUiInput(secondUi);
-        const string redTarget = "editor.scene.entity.red-cube";
-        const string greenTarget = "editor.scene.entity.green-cube";
+        var redTarget = UiSemanticId.Create("editor.scene.entity", "red-cube");
+        var greenTarget = UiSemanticId.Create("editor.scene.entity", "green-cube");
         Assert.NotSame(first, second); Assert.NotSame(first.Canvas, second.Canvas);
         Assert.NotSame(firstInput.Control(redTarget), secondInput.Control(redTarget));
         model.Select("green-cube"); firstUi.Update(); secondUi.Update();
@@ -44,7 +44,7 @@ public sealed class EditorViewFactoryTests
         Assert.Equal(ControlTone.Accent, Assert.IsType<Button>(secondInput.Control(greenTarget)).Tone);
         firstUi.Dispose(); Assert.Equal(1, firstOwned.Disposals); Assert.Equal(0, secondOwned.Disposals);
         model.Select("switch");
-        Assert.Equal(ControlTone.Accent, Assert.IsType<Button>(secondInput.Control("editor.scene.entity.switch")).Tone);
+        Assert.Equal(ControlTone.Accent, Assert.IsType<Button>(secondInput.Control(UiSemanticId.Create("editor.scene.entity", "switch"))).Tone);
         app.Dispose();
         Assert.True(first.IsDisposed); Assert.False(second.IsDisposed); Assert.Equal(0, secondOwned.Disposals);
         Assert.Throws<ObjectDisposedException>(() => model.Select("red-cube"));
@@ -85,7 +85,7 @@ public sealed class EditorViewFactoryTests
         var canvas = new CleanupCounter();
         view.Canvas.Own(canvas);
         Assert.Null(view.Child);
-        Assert.Throws<InvalidOperationException>(() => _ = view.Overlays);
+        Assert.Null(EditorShellProbe.Find<Element>(view, "editor.overlays"));
 
         view.Dispose();
 
@@ -102,11 +102,11 @@ public sealed class EditorViewFactoryTests
         var canvas = view.Canvas;
         var parent = new Panel().WithChildren(view);
         using var ui = Create(parent); ui.Update();
-        var overlays = view.Overlays;
+        var overlays = view.FindOverlays();
         model.Select("red-cube"); ui.Update();
         var input = new SemanticUiInput(ui);
-        const string greenTarget = "editor.scene.entity.green-cube";
-        var red = Assert.IsType<Button>(input.Control("editor.scene.entity.red-cube"));
+        var greenTarget = UiSemanticId.Create("editor.scene.entity", "green-cube");
+        var red = Assert.IsType<Button>(input.Control(UiSemanticId.Create("editor.scene.entity", "red-cube")));
         var green = Assert.IsType<Button>(input.Control(greenTarget));
         Assert.Equal(ControlTone.Accent, red.Tone); Assert.Same(overlays, view.Child); Assert.True(canvas.IsAttached);
 
@@ -130,7 +130,7 @@ public sealed class EditorViewFactoryTests
     private sealed class FailingStyle(Action<EditorView> capture, Exception error) : IViewStyle<EditorView>
     {
         public void Configure(IViewStyleBuilder<EditorView> styles)
-        { styles.Part(view => { capture(view); return view.Error; }).FontSize(13); throw error; }
+        { styles.Part(view => { capture(view); return view.FindErrorLabel(); }).FontSize(13); throw error; }
     }
     private sealed class CleanupCounter(Exception? error = null) : IDisposable
     {

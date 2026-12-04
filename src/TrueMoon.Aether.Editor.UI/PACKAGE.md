@@ -18,6 +18,24 @@ inspector hint from a semantic snapshot by `editor.toolbar` and
 `editor.inspector.hint`. These IDs replace the generated `EditorView.Toolbar`
 and `EditorView.InspectorHint` properties for presence and layout checks.
 
+Read the diagnostic console from a semantic snapshot by `editor.diagnostics`.
+Use `IEditorDiagnosticsViewModel` for its state and commands. The console is
+composed through `EditorViewOptions.Diagnostics`.
+
+Use semantic IDs to locate the composed editor panels after attachment.
+The standard panel roots use `editor.document.tools`, `editor.transform`,
+`editor.inspector`, `editor.status`, and `editor.hierarchy`. The two island
+containers use `editor.hierarchy.island` and `editor.inspector.island`.
+The inspector caption and error use `editor.inspector.selection` and
+`editor.inspector.error`. The fallback property panel uses `editor.properties`.
+Find a fallback explorer row with `UiSemanticId.Create("editor.scene.entity", id)`.
+The overlay root uses `editor.overlays`. For manual popup operations, use
+`OverlayHost.FindFor(owner)` from an attached control. The editor host still
+receives the viewport through `IEditorView.Canvas`.
+
+The built-in editor layout and row styles use internal generated role tokens.
+The former public style-role getters on `EditorView` have been removed.
+
 Independent Editor views, data, styles and presentation ports over Runtime and Alloy.Hosting.
 This package has no Tooling/compiler/project dependency.
 

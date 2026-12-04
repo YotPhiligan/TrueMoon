@@ -1,3 +1,80 @@
+<a id="editor-view-generated-roles-2026-12-04"></a>
+## 2026-12-04 UTC — сгенерированные роли EditorView
+
+Роли панелей, viewport и запасной раскладки выводятся из Fluent-композиции
+в `EditorViewRoles`. Роли строк и подписи свойства объявлены через
+`ViewRole<T>` в `EditorViewStyle`. Публичные геттеры ролей удалены.
+
+`FallbackStyle_AppliesToBothLayoutsAndRowsAddedAfterLayout` проверяет отступы,
+рамку viewport, оформление панелей и типографику в обычной и компактной
+раскладках. Строки, добавленные после первой раскладки, получают прежние
+высоту, интервалы и оформление подписи свойства. На `1.2612.4.51-alpha`
+прошли 1807 Release-тестов и штатный оконный smoke.
+[TRX](../../TestResults/EditorViewGeneratedRoles/editor-release.trx) ·
+[Оконный smoke](../../TestResults/EditorViewGeneratedRoles/Smoke/report.json).
+
+Перед публикацией повторили проверку на отдельном снимке `1.2612.4.54-alpha`
+с удалением тестовых свойств и переходом на сгенерированные роли. В этот
+снимок вошли зависимости для семантических адресов и владения viewport.
+Прошли 1800 Release-тестов редактора и 3 теста `UiSemanticId`. Собрались
+GuiConsumer и EditorUiConsumer из исходников. Штатный оконный smoke и
+сценарий перемещения подтвердили закрытие с освобождением ресурсов.
+[TRX редактора](../../TestResults/EditorViewDelivery/Final/editor-release.trx) ·
+[TRX SemanticId](../../TestResults/EditorViewDelivery/Final/semantic-id.trx) ·
+[Оконный smoke](../../TestResults/EditorViewDelivery/Final/Smoke/report.json) ·
+[Перемещение](../../TestResults/EditorViewDelivery/Final/TranslationSmoke/translation.json).
+
+<a id="editor-shell-semantic-api-2026-12-04"></a>
+## 2026-12-04 UTC — семантический доступ к панелям EditorView
+
+Удалены публичные геттеры панелей, overlay и контроллера viewport, а также
+именованные части запасного обозревателя и инспектора. `IEditorView.Canvas`
+используется хостом для подключения viewport. Тесты и smoke находят элементы
+в подготовленном дереве по `SemanticId`, проверяют сохранение экземпляров и
+освобождение дерева после ошибки. Пакетные GUI-сценарии используют тот же
+поиск по ID для состояния, панелей и действий.
+
+Release на `1.2612.4.50-alpha`: 1805 тестов прошли, пропусков и ошибок нет.
+Сборки GuiConsumer и EditorUiConsumer из исходников прошли. Оконный сценарий
+перемещения запустил штатный Edit Preview и проверил контур до фиксации,
+отмену, единственную запись Undo и Undo/Redo. Штатный оконный smoke также
+прошёл. После закрытия освобождены сессии, ресурсы GPU и дочерние процессы.
+[TRX](../../TestResults/EditorViewSemanticApi/Final/editor-release.trx) ·
+[Оконный smoke](../../TestResults/EditorViewSemanticApi/Final/Smoke/report.json) ·
+[Перемещение](../../TestResults/EditorViewSemanticApi/TranslationSmoke/translation.json).
+
+<a id="editor-diagnostics-semantic-root-2026-12-04"></a>
+## 04.12.2026 UTC — Семантический корень диагностической консоли
+
+Удалён публичный геттер `EditorView.Diagnostics`. Тесты и smoke проверяют
+наличие, видимость и границы консоли по `editor.diagnostics` после раскладки,
+а состояние читают из ViewModel. Проверки идентичности консоли и редактора
+деталей используют живые элементы, найденные по семантическому ID корня.
+Пакетный Workflow сверяет выделенный текст и его длину после фильтрации и
+изменения размера окна.
+
+На `1.2612.4.45-alpha` прошли 1804 Release-теста редактора, включая
+открытие и закрытие через меню и панель инструментов в Cobalt и Microsoft DI
+и сохранение выделения. Собраны GUI Workflow и независимый Editor UI
+consumer. Штатный оконный `--smoke` прошёл с нулевыми счётчиками ресурсов.
+[TRX редактора](../../TestResults/EditorDiagnosticsSemanticRoot-1.2612.4.45/Editor/editor-release.trx) · [Отчёт smoke](../../TestResults/EditorDiagnosticsSemanticRoot-1.2612.4.45/Smoke/report.json).
+
+<a id="editor-viewport-controller-lifetime-2026-12-04"></a>
+## 04.12.2026 UTC — Создание контроллера viewport в EditorSession
+
+`EditorSession.Present` создаёт контроллер через DI-фабрику при первой
+презентации. Каждый viewport владеет своим экземпляром и освобождает его
+при закрытии окна. Повторная презентация использует тот же контроллер.
+`EnsureViewportController` удалён из контракта `IEditorView`.
+
+На `1.2612.4.43-alpha` прошли 1804 Release-теста редактора. В Cobalt и
+Microsoft DI проверены отдельные контроллеры двух окон и активация второго
+после закрытия первого. Закрытие окна во время перемещения отменяет жест,
+однократно снимает захват и сохраняет документ и историю. Проверки Escape,
+смены выбора, смены документа и отсоединения канвы прошли. Штатный оконный
+`--smoke` подтвердил освобождение ресурсов.
+[TRX редактора](../../TestResults/EditorViewportControllerLifetime-1.2612.4.43/Editor/editor-release.trx) · [Отчёт smoke](../../TestResults/EditorViewportControllerLifetime-1.2612.4.43/Smoke/report.json).
+
 <a id="editor-fallback-selection-command-2026-12-04"></a>
 ## 04.12.2026 UTC — Команда выбора в запасном обозревателе
 

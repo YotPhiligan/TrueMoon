@@ -159,7 +159,7 @@ public sealed class EditorWindowCompositionTests
                 DocumentUiFixture.ConfigureHeadless(context);
             });
             using var ui = InspectorFixture.HostedUi(rasterApp, frame); ui.Update();
-            Assert.Same(root.EditorView, root.Child); Assert.Same(root.EditorView.Overlays, root.EditorView.Child);
+            Assert.Same(root.EditorView, root.Child); Assert.Same(root.EditorView.FindOverlays(), root.EditorView.Child);
             var expected = "Custom Editor · " + files.Resolved.Description.Name + " · Новая сцена *";
             var header = Assert.IsType<EditorHeaderView>(frame.DefaultTitleBar!.HeaderContent);
             Assert.Equal(expected, root.Title); Assert.Equal(expected, header.Caption.Value);
@@ -168,7 +168,7 @@ public sealed class EditorWindowCompositionTests
             Assert.NotNull(app.Services.Resolve<IEditorSimulation>());
             Assert.Same(root, frame.Content); Assert.Single(DocumentUiFixture.Tree(frame).OfType<WindowFrame>());
             header.Menu.OpenGroup("file", ui); ui.Update();
-            Assert.NotNull(root.EditorView.Overlays.Popup); Assert.Same(header.Menu, root.EditorView.Overlays.PopupOwner);
+            Assert.NotNull(root.EditorView.FindOverlays().Popup); Assert.Same(header.Menu, root.EditorView.FindOverlays().PopupOwner);
             header.Menu.Groups.Single(group => group.Id == "file").Actions.Single(action => action.Id == "file.exit").Command.Execute();
             Assert.Equal(1, close); Assert.False(app.Services.Resolve<EditorDocumentCommands>()!.Read().Exiting);
             Assert.Equal(0, runtime.Launches); Assert.Equal(0, app.Services.Resolve<AetherHost>()!.Gpu.ResourceCount);

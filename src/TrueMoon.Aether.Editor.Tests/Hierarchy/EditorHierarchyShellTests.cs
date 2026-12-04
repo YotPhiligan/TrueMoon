@@ -34,7 +34,7 @@ public sealed class EditorHierarchyShellTests
         using var ui = DocumentUiFixture.HostedUi(app, view); Refresh();
         Assert.Equal(1, products);
         Assert.Empty(new SemanticUiInput(ui).TargetIds("editor.scene.entity"));
-        var hierarchy = Assert.IsType<EditorHierarchyView>(view.Hierarchy); var tree = hierarchy.Tree; var transform = view.Transform!; var input = transform.Fields["x"];
+        var hierarchy = Assert.IsType<EditorHierarchyView>(view.FindHierarchy()); var tree = hierarchy.Tree; var transform = view.FindTransform()!; var input = transform.Fields["x"];
         hierarchy.Tree.Select(HierarchyFixture.Parent); ui.Update();
         Assert.Equal(HierarchyFixture.Parent, model.SelectedId); Assert.Equal("2", input.Value);
         hierarchy.Tree.Select(HierarchyFixture.Child); ui.Update(); ui.Focus(input);
@@ -53,7 +53,7 @@ public sealed class EditorHierarchyShellTests
         ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.Y, Control: true)); Refresh();
         Assert.Null(test.Owner.Document.Read().Content!.Resolved.Entities[DocumentData.Child].ParentId); Assert.Equal("45", input.Value);
         ui.SetTheme(Theme.Light); ui.Update();
-        Assert.Same(hierarchy, view.Hierarchy); Assert.Same(tree, hierarchy.Tree); Assert.Same(transform, view.Transform); Assert.Same(input, transform.Fields["x"]);
+        Assert.Same(hierarchy, view.FindHierarchy()); Assert.Same(tree, hierarchy.Tree); Assert.Same(transform, view.FindTransform()); Assert.Same(input, transform.Fields["x"]);
         Assert.Equal(HierarchyFixture.Child, tree.SelectedId); Assert.True(tree.IsFocused);
         ui.Dispose(); Assert.True(hierarchy.IsDisposed); Assert.True(tree.IsDisposed); Assert.True(transform.IsDisposed);
         Assert.False(test.Owner.Commands.Read().Closed); test.Model.Select(HierarchyFixture.Parent); Assert.Equal(HierarchyFixture.Parent, test.Workspace.SelectedId);

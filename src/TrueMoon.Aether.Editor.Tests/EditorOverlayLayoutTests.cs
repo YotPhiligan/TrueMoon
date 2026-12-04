@@ -97,7 +97,7 @@ public sealed class EditorOverlayLayoutTests
         Assert.DoesNotContain(snapshot.Nodes, node => node.Id == "editor.toolbar");
         Assert.Equal(UiSemanticTargetStatus.NotFound, new SemanticUiInput(ui).Target("editor.toolbar.build"));
         Assert.Equal(new Rect(2, 2, 1276, 796), SemanticUiInput.Node(snapshot, "editor.viewport.canvas").Bounds);
-        Assert.Equal(53f, view.HierarchyIsland.Child!.Bounds.Y);
+        Assert.Equal(53f, view.FindHierarchyIsland().Child!.Bounds.Y);
         Assert.False(ui.NeedsUpdate); Assert.False(ui.Update());
     }
 
@@ -118,7 +118,7 @@ public sealed class EditorOverlayLayoutTests
         ui.Update();
 
         var popup = new Button("Popup") { Width = 100, Height = 60 };
-        view.Overlays.Open(view.Canvas, popup, new Rect(10, 1, 1, 1), ui);
+        view.FindOverlays().Open(view.Canvas, popup, new Rect(10, 1, 1, 1), ui);
         ui.Update();
         ui.Focus(popup);
         var initialViewport = CheckBounds();
@@ -138,7 +138,7 @@ public sealed class EditorOverlayLayoutTests
         {
             var titleBottom = title.Bounds.Y + title.Bounds.Height;
             Assert.Equal(titleBottom, popup.Bounds.Y);
-            Assert.Same(popup, view.Overlays.Popup);
+            Assert.Same(popup, view.FindOverlays().Popup);
             Assert.Same(popup, ui.FocusedElement);
             var snapshot = ui.CaptureSemantics();
             var toolbarBottom = titleBottom;
@@ -152,8 +152,8 @@ public sealed class EditorOverlayLayoutTests
                 toolbarBottom = toolbar.Bounds.Y + toolbar.Bounds.Height;
             }
             var panelTop = toolbarBottom + 8;
-            Assert.Equal(panelTop, view.HierarchyIsland.Bounds.Y);
-            Assert.Equal(panelTop, view.InspectorIsland.Bounds.Y);
+            Assert.Equal(panelTop, view.FindHierarchyIsland().Bounds.Y);
+            Assert.Equal(panelTop, view.FindInspectorIsland().Bounds.Y);
             var viewport = SemanticUiInput.Node(snapshot, "editor.viewport.frame").Bounds;
             if (compact) Assert.Equal(view.Bounds, viewport);
             return viewport;

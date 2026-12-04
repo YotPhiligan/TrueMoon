@@ -1,3 +1,4 @@
+using AetherGuiConsumer;
 using TrueMoon.Argentis.Input;
 using TrueMoon.Aether.Runtime;
 using System.Text.Json;
@@ -24,7 +25,7 @@ internal static class EditorNativeInputSmoke
     internal static async Task RunAsync(string directory,HostedUiWindow window,IUiSession ui,EditorView view,EditorWorkspace workspace,
         EditorDocumentCommands commands,AetherHost engine,NativeRuntimeFactory runtime,EditorSession editor,EditorPreview preview,EditorViewportState camera)
     {
-        var inspector=view.Inspector?.DataContext??throw new InvalidOperationException("Inspector missing.");
+        var inspector=view.FindInspector()?.DataContext??throw new InvalidOperationException("Inspector missing.");
         using var deadline=new CancellationTokenSource(TimeSpan.FromMinutes(15));var token=deadline.Token;
         await ui.InvokeAsync(()=>Require(commands.Execute(DocumentCommand.Open,"Transform.aetherscene"),"Open rejected."));
         await commands.Pending.WaitAsync(token);if(commands.Read().Error is {} open)throw open;
@@ -39,7 +40,7 @@ internal static class EditorNativeInputSmoke
         {
             var key=input.Kind+(input.Kind is InputKind.KeyDown or InputKind.KeyUp?":"+input.Key:
                 input.Kind is InputKind.PointerDown or InputKind.PointerUp?":"+input.Button:"");
-            counts[key]=counts.GetValueOrDefault(key)+1;events++;captureEver|=view.ViewportController!.IsGesturing;
+            counts[key]=counts.GetValueOrDefault(key)+1;events++;captureEver|=view.FindViewport().NeedsFrame;
         }
         void Frame(IUiSession current)
         {
@@ -49,7 +50,8 @@ internal static class EditorNativeInputSmoke
             if(field?.HasError==true&&camera.Camera.Revision!=revision)invalidCamera=true;
             var receipt=editor.ReadPresentedView(view);var ready=receipt!=null;
             if(ready){sameRuntime&=engine.Supervisor.Status.ProcessId==pid&&engine.Frames.Presentation?.Surface.Generation==surface&&engine.Supervisor.Status.Tick==0;clear|=events>0&&workspace.SelectedId==null;}
-            var signature=$"{camera.Camera.Revision}:{workspace.SelectedId}:{field?.Value}:{ready}:{current.Viewport}:{view.ViewportController!.IsGesturing}";
+            var gesturing = view.FindViewport().NeedsFrame;
+            var signature=$"{camera.Camera.Revision}:{workspace.SelectedId}:{field?.Value}:{ready}:{current.Viewport}:{gesturing}";
             if(recorded==events&&snapshotSignature==signature)return;
             if(ready&&(camera.Camera.Revision!=revision||workspace.SelectedId!=selected||captures.Count==0)&&captures.Count<32)
             {
@@ -65,7 +67,7 @@ internal static class EditorNativeInputSmoke
             var b=view.Canvas.ImageBounds;
             var report=new{Ready=ready,InputSource="SilkWindowHost.Input / Windows",InputEvents=events,Counts=counts,
                 CameraRevision=camera.Camera.Revision,Distance=camera.Camera.Distance,Selected=workspace.SelectedId,
-                InvalidDraft=field?.HasError==true,Draft=field?.Value,NativeCaptureEver=captureEver,Gesturing=view.ViewportController.IsGesturing,
+                InvalidDraft=field?.HasError==true,Draft=field?.Value,NativeCaptureEver=captureEver,Gesturing=gesturing,
                 InvalidDraftDuringCamera=invalidCamera,FramedByNativeF=fFrame,DocumentUnchanged=unchanged,
                 Pid=engine.Supervisor.Status.ProcessId,Surface=engine.Frames.Presentation?.Surface.Generation,Scale=current.Viewport.Scale,
                 Image=new{b.X,b.Y,b.Width,b.Height},Captures=captures,Samples=samples};

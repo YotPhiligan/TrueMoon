@@ -47,8 +47,9 @@ internal sealed class ViewportInputFixture : IDisposable
     internal readonly EditorViewModel Model;
     internal readonly EditorView View;
     internal readonly UiSession Ui;
-    internal Element ExplorerRow => new SemanticUiInput(Ui).Control("editor.scene.entity." + DocumentData.Parent.Value.ToString("D"));
-    internal EditorViewportController Controller=>Assert.IsType<EditorViewportController>(View.ViewportController);
+    internal Element ExplorerRow => new SemanticUiInput(Ui).Control(
+        UiSemanticId.Create("editor.scene.entity", DocumentData.Parent.Value.ToString("D")));
+    internal readonly EditorViewportController Controller;
     internal SceneAuthoringState Content=>Owner.Document.Read().Content!;
     internal readonly TypographyRecordingContext Drawing=new();
     internal readonly UiPresenters Presenters = UiPresenters.Create(EditorPresenters.Register);
@@ -100,7 +101,9 @@ internal sealed class ViewportInputFixture : IDisposable
             })
             : new EditorView(Model, new EditorViewStyle());
         Ui=InspectorFixture.Ui(wrap?new OverlayHost(View):View);Ui.Update();
-        ((IEditorView)View).EnsureViewportController(new Factory<EditorViewportController,EditorViewportArguments>(a=>new(a,State,Workspace,Owner.Commands,Editing,Coordinator,Preview)));
+        Controller = Assert.IsType<EditorViewportController>(EditorSession.GetOrCreateViewportController(View,
+            new Factory<EditorViewportController, EditorViewportArguments>(args =>
+                new(args, State, Workspace, Owner.Commands, Editing, Coordinator, Preview))));
         Controller.ObserveGeometry(Ui);Ui.Update();
     }
     internal void SyncSource()=>Workspace.SetDocument(Content,Owner.Document.Read().OpeningId);

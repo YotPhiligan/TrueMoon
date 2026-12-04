@@ -1,3 +1,4 @@
+using AetherGuiConsumer;
 using System.Diagnostics;
 using System.Numerics;
 using System.Security.Cryptography;
@@ -45,7 +46,7 @@ internal static class EditorAuthoringAssetsSmoke
     {
         var project = commands.Read().Project!;
         var document = project.Documents!;
-        var inspector = view.Inspector!.DataContext!;
+        var inspector = view.FindInspector()!.DataContext!;
         var textures = inspector.Textures!;
         var meshes = inspector.Meshes!;
         var materials = inspector.Materials!;
@@ -398,7 +399,7 @@ internal static class EditorAuthoringAssetsSmoke
                 var release = ui.HandleInput(new(InputKind.PointerUp, x, y));
                 Require(release.Handled && !release.PointerCaptured, $"{target}: click did not release.");
                 var selected = inspector.Selection.EntityId?.Value;
-                Require(view.Hierarchy!.DataContext.SelectedId == expected?.ToString("D") && selected == expected,
+                Require(view.FindHierarchy()!.DataContext.SelectedId == expected?.ToString("D") && selected == expected,
                     $"{target}: expected selection {expected?.ToString("D") ?? "none"}, inspector has {selected?.ToString("D") ?? "none"}.");
                 if (expected == FixtureId(1, 1))
                     Require(inspector.Components.Any(row => row.TypeId == MeshRenderingComponents.MeshRendererId && row.Id.Value == FixtureId(1, 4)),

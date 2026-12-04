@@ -182,10 +182,11 @@ internal static class Program
                     await ui.InvokeAsync(() =>
                     {
                         var old = capture.View!; var model = old.DataContext;
+                        var inspector = old.FindInspector() ?? throw new InvalidOperationException("Embedded inspector is missing.");
                         capture.Parent!.SetContent(null); old.Dispose();
                         capture.View = (EditorView)app.Services.Resolve<IFactory<IEditorView>>()!.Create()!;
                         capture.Parent.SetContent(capture.View);
-                        Check(old.IsDisposed && old.Inspector!.IsDisposed && ReferenceEquals(model, capture.View.DataContext),
+                        Check(old.IsDisposed && inspector.IsDisposed && ReferenceEquals(model, capture.View.DataContext),
                             "Embedded detach/recreate crossed parent/model ownership.");
                         recreated = true;
                     }).WaitAsync(token);

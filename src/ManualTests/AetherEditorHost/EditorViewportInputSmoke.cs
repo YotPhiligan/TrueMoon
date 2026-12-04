@@ -1,3 +1,4 @@
+using AetherGuiConsumer;
 using TrueMoon.Argentis.Input;
 using TrueMoon.Aether.Runtime;
 using System.Text.Json;
@@ -31,8 +32,8 @@ internal static class EditorViewportInputSmoke
         using var deadline=new CancellationTokenSource(TimeSpan.FromMinutes(2));var token=deadline.Token;
         await ui.InvokeAsync(()=>Require(commands.Execute(DocumentCommand.Open,"Transform.aetherscene"),"Open rejected."));
         await commands.Pending.WaitAsync(token);if(commands.Read().Error is {} error)throw error;
-        await EditorHeaderSmoke.UntilAsync(ui, () => view.Inspector!.DataContext.CanPreview, token);
-        await ui.InvokeAsync(() => view.Inspector!.DataContext.ShowPreview());
+        await EditorHeaderSmoke.UntilAsync(ui, () => view.FindInspector()!.DataContext.CanPreview, token);
+        await ui.InvokeAsync(() => view.FindInspector()!.DataContext.ShowPreview());
         await coordinator.Pending.WaitAsync(token);if(coordinator.Read().Error is {} showError)throw showError;
         var original=document.Read().Content!;var epoch=document.Read().OpeningId;
         var pid=engine.Supervisor.Status.ProcessId;var generation=engine.Supervisor.Status.Identity!.Generation;
@@ -44,21 +45,30 @@ internal static class EditorViewportInputSmoke
         await ui.InvokeAsync(()=>
         {
             var p=Point(ids[1]);Click(p.X,p.Y);Require(workspace.SelectedId==ids[1].Value.ToString("D"),"Second cube click did not select.");
-            Require(view.Hierarchy!.DataContext.SelectedId==workspace.SelectedId&&view.Inspector!.DataContext.HasSelection,"Tree/inspector selection differs.");
-            var field=view.Inspector.DataContext.Fields.Single(f=>f.Key=="x");field.Value="invalid";
+            Require(view.FindHierarchy()!.DataContext.SelectedId==workspace.SelectedId&&view.FindInspector()!.DataContext.HasSelection,"Tree/inspector selection differs.");
+            var field=view.FindInspector().DataContext.Fields.Single(f=>f.Key=="x");field.Value="invalid";
             p=Point(ids[1]);Click(p.X,p.Y);Require(field.Value=="invalid"&&field.HasError,"Same-ID click lost the draft.");
-            p=Point(ids[0]);Click(p.X,p.Y);Require(workspace.SelectedId==ids[0].Value.ToString("D")&&!view.Inspector.DataContext.HasDraft,"Different selection retained the draft.");
-            var b=view.Canvas.ImageBounds;Click(b.X+b.Width/2,b.Y+12);Require(workspace.SelectedId==null&&!view.Inspector.DataContext.HasSelection,"Background did not clear.");
-            p=Point(ids[1]);Click(p.X,p.Y);view.Inspector.DataContext.Fields.Single(f=>f.Key=="x").Value="invalid";
+            p=Point(ids[0]);Click(p.X,p.Y);Require(workspace.SelectedId==ids[0].Value.ToString("D")&&!view.FindInspector().DataContext.HasDraft,"Different selection retained the draft.");
+            var b=view.Canvas.ImageBounds;Click(b.X+b.Width/2,b.Y+12);Require(workspace.SelectedId==null&&!view.FindInspector().DataContext.HasSelection,"Background did not clear.");
+            p=Point(ids[1]);Click(p.X,p.Y);view.FindInspector().DataContext.Fields.Single(f=>f.Key=="x").Value="invalid";
         });
         await Gesture(1,24,10);await Capture("navigation-orbit.png");
         await Gesture(2,12,6);await Capture("navigation-pan.png");
         await ui.InvokeAsync(()=>{var b=view.Canvas.ImageBounds;ui.HandleInput(new(InputKind.Wheel,b.X+b.Width/2,b.Y+b.Height/2,WheelDelta:1));});
         await engine.Preview.CameraUpdates.WaitAsync(token);await Capture("navigation-dolly.png");
-        await ui.InvokeAsync(()=>{Require(view.Inspector!.DataContext.Fields.Single(f=>f.Key=="x").Value=="invalid","Navigation changed the draft.");ui.Focus(view.Canvas);Require(ui.HandleInput(new(InputKind.KeyDown,Key:UiKey.F)).Handled,"F was not handled.");});
+        await ui.InvokeAsync(()=>{Require(view.FindInspector()!.DataContext.Fields.Single(f=>f.Key=="x").Value=="invalid","Navigation changed the draft.");ui.Focus(view.Canvas);Require(ui.HandleInput(new(InputKind.KeyDown,Key:UiKey.F)).Handled,"F was not handled.");});
         await engine.Preview.CameraUpdates.WaitAsync(token);await Capture("navigation-frame.png");
         var before=state.Camera;
-        await ui.InvokeAsync(()=>{var b=view.Canvas.ImageBounds;var x=b.X+b.Width/2;var y=b.Y+b.Height/2;ui.HandleInput(new(InputKind.PointerDown,x,y,Button:1));ui.HandleInput(new(InputKind.PointerMove,x+20,y+8));ui.HandleInput(new(InputKind.KeyDown,Key:UiKey.Escape));Require(!view.ViewportController!.IsGesturing,"Esc retained capture.");});
+        await ui.InvokeAsync(() =>
+        {
+            var viewport = view.FindViewport();
+            var b = viewport.ImageBounds;
+            var x = b.X + b.Width / 2; var y = b.Y + b.Height / 2;
+            ui.HandleInput(new(InputKind.PointerDown, x, y, Button: 1));
+            ui.HandleInput(new(InputKind.PointerMove, x + 20, y + 8));
+            var cancel = ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.Escape));
+            Require(!cancel.PointerCaptured && !viewport.NeedsFrame, "Esc retained capture.");
+        });
         await engine.Preview.CameraUpdates.WaitAsync(token);Require(state.Camera.World==before.World&&state.Camera.Revision>before.Revision,"Esc did not restore with a new revision.");
         await Capture("navigation-cancel.png");
         Require(ReferenceEquals(original.Document,document.Read().Content!.Document)&&!document.Read().IsDirty&&document.Read().Content!.UndoCount==original.UndoCount,"Navigation/selection changed document/history.");

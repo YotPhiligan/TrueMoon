@@ -1,6 +1,7 @@
 using System.Reflection;
 using System.Reflection.Emit;
 using TrueMoon.Aether.Ecs.Loading;
+using TrueMoon.Aether.Editor.Tests.DocumentsUi;
 using TrueMoon.Aether.Editor.UI;
 using TrueMoon.Aether.Runtime;
 using TrueMoon.Aether.Runtime.Builds;
@@ -78,7 +79,10 @@ public sealed class RuntimeEditorTests
             using (var second = (EditorView)factory.Create()!)
             {
                 Assert.NotSame(first, second); Assert.NotSame(first.Canvas, second.Canvas); Assert.Same(model, first.DataContext);
-                Assert.Null(first.Documents); Assert.Null(first.Diagnostics); Assert.Null(first.Inspector);
+                Assert.Null(first.FindDocuments()); Assert.Null(first.FindInspector());
+                using var ui = DocumentUiFixture.Ui(first);
+                ui.Update();
+                Assert.DoesNotContain(ui.CaptureSemantics().Nodes, node => node.Id == "editor.diagnostics");
                 Assert.False(model.CanBuild); Assert.False(model.CanReplace); Assert.False(model.HasSourceContext);
                 Assert.False(session.Execute(EditorCommand.Build)); Assert.False(session.Execute(EditorCommand.Replace));
                 Assert.Single(model.EntityIds); model.Select("seed");

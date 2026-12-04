@@ -18,7 +18,7 @@ public sealed class PropertyRow : ElementList
         _layout.AddRow(GridLength.Star());
         _layout.AddColumn(GridLength.Star(45), maximum: 116);
         _layout.AddColumn(GridLength.Star(55));
-        _layout.Cell(0, 0, new Text(name).WithRole(EditorView.PropertyNameRole))
+        _layout.Cell(0, 0, new Text(name).WithRole(EditorViewStyle.PropertyName))
             .Cell(0, 1, ValueEditor);
         Add(_layout);
     }

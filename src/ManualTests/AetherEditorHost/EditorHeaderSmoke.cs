@@ -1,3 +1,4 @@
+using AetherGuiConsumer;
 using TrueMoon.Argentis.Input;
 using TrueMoon.Argentis.Layout;
 using TrueMoon.Argentis.Menus;
@@ -30,7 +31,7 @@ internal static partial class EditorHeaderSmoke
         bool verifyNarrow = false)
     {
         EditorHeaderView header = null!;
-        var documents = view.Documents ?? throw new InvalidOperationException("Document tools were not composed.");
+        var documents = view.FindDocuments() ?? throw new InvalidOperationException("Document tools were not composed.");
         var captures = new List<string>();
         float caption = 0, run = 0;
         Rect brand = default, disclosure = default;
@@ -58,7 +59,7 @@ internal static partial class EditorHeaderSmoke
                 "Editor system catalog disagrees with native semibold measurement.");
             Require(frame.TitleBarOverContent && frame.DefaultTitleBar!.OverlayContent && frame.Content is EditorMainWindow main && ReferenceEquals(main.EditorView, view) &&
                 view.Canvas.Bounds.Y < frame.TitleBar.Bounds.Y + frame.TitleBar.Bounds.Height &&
-                view.Canvas.Bounds.Y + view.Canvas.Bounds.Height > view.StatusBar!.Bounds.Y && !documents.IsVisible,
+                view.Canvas.Bounds.Y + view.Canvas.Bounds.Height > view.FindStatusBar()!.Bounds.Y && !documents.IsVisible,
                 "Viewport did not extend beneath chrome or idle document tools reserved space.");
             Require(header.Menu.RevealProgress == 0, "Menu must initially be collapsed.");
             brand = header.BrandIcon.Bounds; disclosure = header.Menu.MoreButton.Bounds;
@@ -81,8 +82,8 @@ internal static partial class EditorHeaderSmoke
         }).WaitAsync(token);
         await Capture("header-expanded.png");
         await ui.InvokeAsync(() => Click(ui, header.Menu.Headings["view"])).WaitAsync(token);
-        await UntilAsync(ui, () => header.Menu.IsMenuOpen && view.Overlays.Popup!.Children.OfType<MenuItem>().Any(item => item.ActionId == "view.theme") && !ui.NeedsRender, token,
-            () => HoldGroup(ui, header.Menu, view.Overlays, "view"));
+        await UntilAsync(ui, () => header.Menu.IsMenuOpen && view.FindOverlays().Popup!.Children.OfType<MenuItem>().Any(item => item.ActionId == "view.theme") && !ui.NeedsRender, token,
+            () => HoldGroup(ui, header.Menu, view.FindOverlays(), "view"));
         await Capture("header-menu.png");
         var oldSurface = header.Theme.Surface;
         var oldTypography = (header.Theme.FontFamily, header.Theme.FontSize, header.Theme.FontWeight, header.Theme.FontItalic);
@@ -115,14 +116,14 @@ internal static partial class EditorHeaderSmoke
         await UntilAsync(ui, () => header.Menu.IsMenuOpen && !ui.NeedsUpdate, token);
         await ui.InvokeAsync(() =>
         {
-            Require(view.Overlays.Popup!.Children.OfType<MenuItem>().Any(row => row.ActionId == "document.New"), "Disclosure did not open File.");
+            Require(view.FindOverlays().Popup!.Children.OfType<MenuItem>().Any(row => row.ActionId == "document.New"), "Disclosure did not open File.");
             Require(header.BrandIcon.Bounds == brand && header.Menu.MoreButton.Bounds == disclosure, "Click moved the brand or disclosure.");
         }).WaitAsync(token);
         await Capture("header-file-menu.png");
         await ui.InvokeAsync(() =>
         {
             Click(ui, header.Menu.MoreButton);
-            Require(header.Menu.MoreButton.IsFocused && view.Overlays.Popup == null,
+            Require(header.Menu.MoreButton.IsFocused && view.FindOverlays().Popup == null,
                 "Second disclosure click must close File and retain a focus target.");
         }).WaitAsync(token);
         await UntilAsync(ui, () => header.Menu.RevealProgress == 0 && !ui.NeedsUpdate, token);
@@ -136,14 +137,14 @@ internal static partial class EditorHeaderSmoke
         await ui.InvokeAsync(() =>
         {
             ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.Escape));
-            Require(header.Menu.MoreButton.IsFocused && !header.Menu.IsExpanded && view.Overlays.Popup == null, "Esc did not dismiss and restore focus.");
+            Require(header.Menu.MoreButton.IsFocused && !header.Menu.IsExpanded && view.FindOverlays().Popup == null, "Esc did not dismiss and restore focus.");
             Move(ui, header.RunButton);
         }).WaitAsync(token);
         await UntilAsync(ui, () => UiQaProbe.VisibleTooltip(ui) is Border { Child: Text hint } &&
             hint.Value.Contains(header.RunButton.AccessibleName) && !ui.NeedsUpdate, token, () => Move(ui, header.RunButton));
         await Capture("header-tooltip.png");
         await ui.InvokeAsync(() => { Move(ui, view.Canvas); ui.HandleInput(new(InputKind.FocusLost)); }).WaitAsync(token);
-        await UntilAsync(ui, () => header.Menu.RevealProgress == 0 && view.Overlays.Popup == null && !ui.NeedsUpdate, token);
+        await UntilAsync(ui, () => header.Menu.RevealProgress == 0 && view.FindOverlays().Popup == null && !ui.NeedsUpdate, token);
         await Capture("header-collapsed.png");
 
         var close = ((WindowFrame)ui.Root).DefaultTitleBar!.CloseButton;
@@ -220,20 +221,20 @@ internal static partial class EditorHeaderSmoke
             await Capture("header-narrow-expanded.png");
 
             await ui.InvokeAsync(() => Click(ui, header.Menu.Headings["file"])).WaitAsync(token);
-            await UntilAsync(ui, () => header.Menu.IsMenuOpen && view.Overlays.Popup!.Children.OfType<MenuItem>()
+            await UntilAsync(ui, () => header.Menu.IsMenuOpen && view.FindOverlays().Popup!.Children.OfType<MenuItem>()
                 .Any(item => item.ActionId == "document.Open") && !ui.NeedsUpdate, token);
             await Capture("header-narrow-file-menu.png");
             await ui.InvokeAsync(() =>
             {
                 ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.Escape));
-                Require(header.Menu.MoreButton.IsFocused && view.Overlays.Popup == null,
+                Require(header.Menu.MoreButton.IsFocused && view.FindOverlays().Popup == null,
                     "Closing the narrow File menu did not return focus to the disclosure.");
                 ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.F10));
                 ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.Left));
                 Require(header.Menu.Headings["simulation"].IsFocused, "Keyboard navigation lost the last menu group.");
                 ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.Down));
             }).WaitAsync(token);
-            await UntilAsync(ui, () => header.Menu.IsMenuOpen && view.Overlays.Popup!.Children.OfType<MenuItem>()
+            await UntilAsync(ui, () => header.Menu.IsMenuOpen && view.FindOverlays().Popup!.Children.OfType<MenuItem>()
                 .Any(item => item.ActionId == "runtime.Stop") && !ui.NeedsUpdate, token);
             await Capture("header-narrow-simulation-menu.png");
             await ui.InvokeAsync(() =>
@@ -329,22 +330,22 @@ internal static partial class EditorHeaderSmoke
         await UntilAsync(ui, () =>
         {
             if (!menu.IsMenuOpen || ui.NeedsRender ||
-                view.Overlays.Popup?.Children.OfType<MenuItem>().SingleOrDefault(row => row.ActionId == action) is not { } item)
+                view.FindOverlays().Popup?.Children.OfType<MenuItem>().SingleOrDefault(row => row.ActionId == action) is not { } item)
                 return false;
             Require(item.IsEnabled && item.Bounds.Width > 0 && item.Bounds.Height > 0, "Menu action is unavailable: " + action);
             Click(ui, item);
             return true;
-        }, token, () => HoldGroup(ui, menu, view.Overlays, group));
+        }, token, () => HoldGroup(ui, menu, view.FindOverlays(), group));
         if (confirmPath && (action is "document.Open" or "document.Save" or "document.SaveAs"))
             await ConfirmDocumentPathAsync(ui, view, token);
     }
     internal static async Task ConfirmDocumentPathAsync(IUiSession ui, EditorView view, CancellationToken token)
     {
         var requested = false;
-        await ui.InvokeAsync(() => requested = view.Documents?.DataContext is EditorDocumentViewModel { IsPathPromptOpen: true }).WaitAsync(token);
+        await ui.InvokeAsync(() => requested = view.FindDocuments()?.DataContext is EditorDocumentViewModel { IsPathPromptOpen: true }).WaitAsync(token);
         if (!requested) return;
-        await UntilAsync(ui, () => view.Documents is { IsVisible: true } tools && tools.Actions.IsVisible && tools.ConfirmPath.IsEnabled && !ui.NeedsUpdate, token);
-        await ui.InvokeAsync(() => Click(ui, view.Documents!.ConfirmPath)).WaitAsync(token);
+        await UntilAsync(ui, () => view.FindDocuments() is { IsVisible: true } tools && tools.Actions.IsVisible && tools.ConfirmPath.IsEnabled && !ui.NeedsUpdate, token);
+        await ui.InvokeAsync(() => Click(ui, view.FindDocuments()!.ConfirmPath)).WaitAsync(token);
     }
     // Native focus changes can legitimately dismiss an owned popup between directed gestures.
     // Retry only opening this group; never repeat an application command.

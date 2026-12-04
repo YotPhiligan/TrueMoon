@@ -134,7 +134,7 @@ internal static class EditorApplication
                     documents, selectedProject!.Documents!, engine, runtimeFactory, app.Services.Resolve<EditorSession>()!,
                     app.Services.Resolve<EditorPreview>()!, app.Services.Resolve<EditorViewportState>()!);
                 else if (options.CameraSmoke) await EditorPreviewCameraSmoke.RunAsync(directory, window, ui, view!, workspace,
-                    documents, selectedProject!.Documents!, engine, runtimeFactory, app.Services.Resolve<EditorSession>()!);
+                    documents, selectedProject!.Documents!, engine, runtimeFactory, app.Services.Resolve<EditorSession>()!, app.Services.Resolve<EditorViewportState>()!);
                 else if (options.InspectorSmoke) await EditorInspectorSmoke.RunAsync(directory, window, ui, view!, workspace,
                     documents, selectedProject!.Documents!, app.Services.Resolve<ISceneDocumentStore>()!, app.Services.Resolve<EditorPreview>()!, engine, runtimeFactory);
                 else if (options.HierarchySmoke) await EditorHierarchySmoke.RunAsync(directory, window, ui, view!, workspace,

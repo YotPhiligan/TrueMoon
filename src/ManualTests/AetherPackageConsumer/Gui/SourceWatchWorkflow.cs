@@ -41,7 +41,7 @@ internal static class SourceWatchWorkflow
         var playback = app.Services.Resolve<EditorScenePlayback>()!;
         var runtimes = (NativeRuntimeFactory)app.Services.Resolve<IRuntimeFactory>()!;
         var model = (EditorViewModel)view.DataContext!;
-        var footer = view.StatusBar!;
+        var footer = view.FindStatusBar()!;
         var status = (EditorStatusBarViewModel)footer.DataContext!;
         var project = projects.Active!; var watch = project.SourceWatch ?? throw new InvalidOperationException("No project observer.");
         var owner = 0; var threads = new ConcurrentDictionary<int, byte>(); var samples = new List<EditorSourceSnapshot>();
@@ -57,8 +57,8 @@ internal static class SourceWatchWorkflow
             Program.Check(watch.Read() is { State: EditorSourceState.NoBuild, WatcherCount: 0 }, "Project open activated filesystem tracking.");
             await Doc(DocumentCommand.Open, "Original.aetherscene");
             await ui.InvokeAsync(() => workspace.Select(Program.CubeId.ToString("D"))).WaitAsync(token);
-            await Until(() => view.Inspector!.Properties.Values.Any(property => property.Property.Key == "x"));
-            var inspector = view.Inspector!; var transform = (EditorInspectorViewModel)inspector.DataContext!;
+            await Until(() => view.FindInspector()!.Properties.Values.Any(property => property.Property.Key == "x"));
+            var inspector = view.FindInspector()!; var transform = (EditorInspectorViewModel)inspector.DataContext!;
             var originalFile = Path.Combine(Path.GetDirectoryName(project.Project.GameProjectPath)!, "Game.cs");
             var original = await File.ReadAllTextAsync(originalFile, token);
             await File.WriteAllTextAsync(originalFile, original + "\n// SourceWatch.A\n", token);
@@ -180,7 +180,7 @@ internal static class SourceWatchWorkflow
             await ui.InvokeAsync(() => Program.Check(documents.Execute(command, path), "Document command was rejected.")).WaitAsync(token);
             await documents.Pending.WaitAsync(token); Program.Check(documents.Read().Error == null, "Document command failed: " + documents.Read().Error);
             await Until(() => !documents.Read().Busy && ReferenceEquals(workspace.Project, projects.Active) &&
-                ReferenceEquals(((EditorDocumentViewModel)view.Documents!.DataContext!).Document?.Content?.Document,
+                ReferenceEquals(((EditorDocumentViewModel)view.FindDocuments()!.DataContext!).Document?.Content?.Document,
                     projects.Active?.Documents?.Read().Content?.Document));
         }
         void Progress(string stage) => File.AppendAllText(Path.Combine(directory, "source-progress.txt"), DateTimeOffset.UtcNow.ToString("O") + " " + stage + Environment.NewLine);

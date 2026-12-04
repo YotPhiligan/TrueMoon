@@ -30,7 +30,7 @@ public sealed class EditorScreenTests
         var view = new EditorView(model, new EditorViewStyle()); using var ui = Create(view);
         ui.SetTheme(Theme.Dark with { FontFamily = "Consolas", FontSize = 19, FontWeight = 500, FontItalic = true });
         var input = new SemanticUiInput(ui);
-        input.Click("editor.scene.entity.green-cube");
+        input.Click(UiSemanticId.Create("editor.scene.entity", "green-cube"));
         var field = Descendants(view).OfType<TextBox>().Single(value => value.AccessibleName == "X");
         ui.Focus(field); ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.A, Control: true));
         var theme = Assert.IsType<Button>(input.Control(ThemeButtonId));
@@ -118,10 +118,11 @@ public sealed class EditorScreenTests
         var workspace = new EditorWorkspace(EditorScene.Demo()); using var model = Model(workspace); var view = new EditorView(model, new EditorViewStyle());
         using var ui = Create(view);
         var input = new SemanticUiInput(ui);
-        input.Click("editor.scene.entity.green-cube");
+        var greenTarget = UiSemanticId.Create("editor.scene.entity", "green-cube");
+        input.Click(greenTarget);
         Assert.Equal("green-cube", workspace.SelectedId);
-        Assert.Equal(ControlTone.Accent, Assert.IsType<Button>(input.Control("editor.scene.entity.green-cube")).Tone);
-        Assert.Equal(ControlTone.Neutral, Assert.IsType<Button>(input.Control("editor.scene.entity.red-cube")).Tone);
+        Assert.Equal(ControlTone.Accent, Assert.IsType<Button>(input.Control(greenTarget)).Tone);
+        Assert.Equal(ControlTone.Neutral, Assert.IsType<Button>(input.Control(UiSemanticId.Create("editor.scene.entity", "red-cube"))).Tone);
         var field = Descendants(view).OfType<TextBox>().Single(x => x.AccessibleName == "X"); Assert.True(field.IsReadOnly); Assert.Equal("1.5", field.Value);
         ui.Focus(field); ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.A, Control: true)); var selected = field.SelectionLength;
         ui.HandleInput(new(InputKind.Text, Text: "99")); Assert.Equal("1.5", field.Value);
@@ -148,8 +149,8 @@ public sealed class EditorScreenTests
         var input = new SemanticUiInput(ui);
         var parentId = DocumentData.Parent.Value.ToString("D");
         var childId = DocumentData.Child.Value.ToString("D");
-        var parentTarget = "editor.scene.entity." + parentId;
-        var childTarget = "editor.scene.entity." + childId;
+        var parentTarget = UiSemanticId.Create("editor.scene.entity", parentId);
+        var childTarget = UiSemanticId.Create("editor.scene.entity", childId);
         var row = Assert.IsType<Button>(input.Control(childTarget));
         var originalCommand = ((IEditorViewModel)model).GetSelectEntityCommand(childId);
         var initialRevision = workspace.SelectionRevision;
@@ -219,12 +220,92 @@ public sealed class EditorScreenTests
         Assert.True(row.IsDisposed);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void FallbackStyle_AppliesToBothLayoutsAndRowsAddedAfterLayout(bool compact)
+    {
+        var workspace = new EditorWorkspace(EditorScene.Demo());
+        workspace.ClearSelection();
+        using var model = Model(workspace);
+        var view = new EditorView(model, new EditorViewStyle(), new() { CompactHeader = compact });
+        var frame = WindowFrame.CreateDefault("Editor", view);
+        frame.TitleBarOverContent = compact;
+        using var ui = Create(frame);
+        var theme = Theme.Dark with { ReduceMotion = true, PanelBackdrop = null };
+        ui.SetTheme(theme);
+        var input = new SemanticUiInput(ui);
+        var caption = Assert.IsType<Text>(input.Control("editor.scene.caption"));
+        var paneItems = Assert.IsType<VStack>(caption.Parent);
+        var paneContent = Assert.IsType<VStack>(paneItems.Parent);
+        var explorer = Assert.IsType<Border>(paneContent.Parent);
+        Assert.Equal(14f, caption.FontSize);
+        Assert.Equal(600, caption.FontWeight);
+        Assert.Equal(6f, paneItems.Spacing);
+        Assert.Equal(10f, paneContent.Spacing);
+        Assert.Equal(13f, Assert.IsType<Text>(paneContent.Children[0]).FontSize);
+        Assert.Equal(new Thickness(10), explorer.Padding);
+        Assert.Equal(8f, explorer.CornerRadius);
+        Assert.Equal(1f, explorer.BorderWidth);
+        Assert.Equal(theme.Surface, explorer.Background);
+        Assert.Equal(new Thickness(8), input.Control("editor.hierarchy.island").Padding);
+        Assert.Equal(new Thickness(8), input.Control("editor.inspector.island").Padding);
+        var viewport = input.Control("editor.viewport.frame");
+        Assert.Equal(new Thickness(1), viewport.Padding);
+        Assert.Equal(1f, viewport.BorderWidth);
+        Assert.Equal(!compact, ui.CaptureSemantics().Nodes.Any(node => node.Id == "editor.toolbar"));
+
+        var childId = DocumentData.Child.Value.ToString("D");
+        var entityTarget = UiSemanticId.Create("editor.scene.entity", childId);
+        var propertyTarget = UiSemanticId.Create("editor.properties.value", "0.x");
+        Assert.Equal(UiSemanticTargetStatus.NotFound, input.Target(entityTarget));
+        Assert.Equal(UiSemanticTargetStatus.NotFound, input.Target(propertyTarget));
+        using var authoring = DocumentData.Factory().Create(DocumentData.Scene());
+        workspace.SetDocument(authoring.Read());
+        input.Click(entityTarget);
+        var entity = Assert.IsType<Button>(input.Control(entityTarget));
+        Assert.Equal(34f, entity.Height);
+        Assert.Equal(6f, Assert.IsType<VStack>(entity.Parent).Spacing);
+        var value = Assert.IsType<TextBox>(input.Control(propertyTarget));
+        Assert.Equal("4", value.Value);
+        var row = Assert.IsType<PropertyRow>(value.Parent!.Parent);
+        Assert.Equal(36f, row.Height);
+        Assert.Equal(2f, Assert.IsType<VStack>(row.Parent).Spacing);
+        var label = Assert.Single(value.Parent.Children.OfType<Text>());
+        Assert.Equal(14f, label.FontSize);
+        Assert.Equal(new Thickness(8), label.Padding);
+    }
+
+    [Fact]
+    public void FallbackExplorer_SelectsUnicodeAndLongKeysBySemanticId()
+    {
+        var unicode = new SceneEntity { Id = "Куб в сцене" };
+        var longKey = new SceneEntity { Id = new string('x', 128) };
+        var workspace = new EditorWorkspace(new("Encoded keys", 1, [unicode, longKey]));
+        using var model = Model(workspace);
+        var view = new EditorView(model, new EditorViewStyle());
+        using var ui = Create(view);
+        var input = new SemanticUiInput(ui);
+
+        foreach (var id in new[] { unicode.Id, longKey.Id })
+        {
+            var target = UiSemanticId.Create("editor.scene.entity", id);
+            Assert.Equal(id, input.Node(target).AccessibleName);
+            input.Click(target);
+            Assert.Equal(id, model.SelectedId);
+            Assert.True(input.IsFocused(target));
+        }
+
+        var propertyTarget = UiSemanticId.Create("editor.properties.value", "0.Интерактивен");
+        Assert.Equal("Нет", Assert.IsType<TextBox>(input.Control(propertyTarget)).Value);
+    }
+
     [Fact]
     public void FallbackProperties_RetainRowAndFocusAcrossValueUpdateAndModelReplacement()
     {
-        const string xTarget = "editor.properties.value.0.x";
-        const string firstFlagTarget = "editor.properties.value.0.flag";
-        const string secondFlagTarget = "editor.properties.value.1.flag";
+        var xTarget = UiSemanticId.Create("editor.properties.value", "0.x");
+        var firstFlagTarget = UiSemanticId.Create("editor.properties.value", "0.flag");
+        var secondFlagTarget = UiSemanticId.Create("editor.properties.value", "1.flag");
         var source = DocumentData.Scene();
         using var authoring = DocumentData.Factory().Create(source);
         var workspace = new EditorWorkspace(EditorScene.Demo());

@@ -32,6 +32,7 @@ $viewportCache=Join-Path $run 'cache'
 $hostRoot=Join-Path $run 'Host';New-Item -ItemType Directory -Path $hostRoot,(Join-Path $hostRoot 'Assets/Fonts')|Out-Null
 Write-TrueMoonConsumerBuildProfile -Profile $trueMoonBuildProfile -Directory $hostRoot
 Get-ChildItem -LiteralPath (Join-Path $workspace 'ManualTests/AetherEditorHost') -Filter '*.cs' -File|Copy-Item -Destination $hostRoot
+Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'Gui/EditorShellProbe.cs') -Destination $hostRoot
 Copy-Item -LiteralPath (Join-Path $workspace 'Examples/AetherEditor/Assets/Fonts/NotoSans-Regular.ttf'),(Join-Path $workspace 'Examples/AetherEditor/Assets/Fonts/OFL.txt') -Destination (Join-Path $hostRoot 'Assets/Fonts')
 $feed=[Security.SecurityElement]::Escape($package.Feed)
 $dependencies=[Security.SecurityElement]::Escape($DependencyFeed)

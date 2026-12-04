@@ -38,6 +38,7 @@ public sealed class EditorDiagnosticsView : View<IEditorDiagnosticsViewModel>, I
     {
         ArgumentNullException.ThrowIfNull(model);
         ArgumentNullException.ThrowIfNull(style);
+        SemanticId = "editor.diagnostics";
         Content(model, ui => ui.VStack(
                 Row(ui,
                     ui.Text("ДИАГНОСТИКА"),

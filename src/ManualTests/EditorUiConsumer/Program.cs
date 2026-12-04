@@ -73,12 +73,20 @@ internal static class Program
             await OnUi(view =>
             {
                 var model = (RuntimeEditorViewModel)view.DataContext!;
-                Check(!model.CanBuild && !model.CanReplace && view.Documents == null && view.Diagnostics == null, "Authoring capabilities leaked.");
+                var snapshot = windowSession!.CaptureSemantics();
+                Check(!model.CanBuild && !model.CanReplace && !snapshot.IsTruncated &&
+                    !snapshot.Nodes.Any(node => node.Id is "editor.diagnostics" or "editor.document.tools"), "Authoring capabilities leaked.");
                 model.Execute(EditorCommand.Build); model.Execute(EditorCommand.Replace);
                 Check(session.Status.State == SessionState.Stopped, "Unsupported action started runtime.");
                 model.Select("seed"); Check(model.Properties.Single(item => item.Key == "X").Value == "7" && model.IsInspectorVisible, "Read-only inspection failed.");
             });
-            await OnUi(view => { Check(view.InspectorIsland.IsOpen, "Inspector did not observe selection."); view.DataContext!.ClearSelection(); Check(!view.DataContext.IsInspectorVisible, "Selection was not cleared."); });
+            await OnUi(view =>
+            {
+                var island = windowSession!.CaptureSemantics().Nodes.Single(node => node.Id == "editor.inspector.island");
+                Check(island.IsVisible, "Inspector did not observe selection.");
+                view.DataContext!.ClearSelection();
+                Check(!view.DataContext.IsInspectorVisible, "Selection was not cleared.");
+            });
             await Command(EditorCommand.Start); pid = session.Status.ProcessId;
             Check(pid.HasValue && session.Status.State == SessionState.Paused, "Start did not await first presentation.");
             await Capture("paused");

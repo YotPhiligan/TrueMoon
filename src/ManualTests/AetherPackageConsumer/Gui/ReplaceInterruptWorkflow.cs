@@ -50,8 +50,8 @@ internal static class ReplaceInterruptWorkflow
         var document = projects.Active!.Documents!;
         await Until(() => workspace.EntityCount == 2);
         await ui.InvokeAsync(() => workspace.Select(Program.CubeId.ToString("D"))).WaitAsync(token);
-        await Until(() => view.Inspector!.Properties.Values.Any(p => p.Property.Key == "x" && p.Input.IsEffectivelyEnabled));
-        var field = (TextBox)view.Inspector!.Properties.Values.Single(p => p.Property.Key == "x").Input;
+        await Until(() => view.FindInspector()!.Properties.Values.Any(p => p.Property.Key == "x" && p.Input.IsEffectivelyEnabled));
+        var field = (TextBox)view.FindInspector()!.Properties.Values.Single(p => p.Property.Key == "x").Input;
         await ui.InvokeAsync(() =>
         {
             ui.Focus(field); ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.A, Control: true));

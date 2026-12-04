@@ -43,7 +43,7 @@ public sealed class EditorInspectorShellTests
         using var ui = InspectorFixture.Ui(new Panel().WithChildren(outside, shell));
         ui.Update();
         var field = inspector.Fields.Single(field => field.Key == "x");
-        var editor = shell.Inspector!.Properties[(DocumentData.Transform, "x")].Input;
+        var editor = shell.FindInspector()!.Properties[(DocumentData.Transform, "x")].Input;
         var apply = new UiInput(InputKind.KeyDown, Key: UiKey.Enter, Control: true, Shift: shift);
         var cancel = new UiInput(InputKind.KeyDown, Key: UiKey.Escape, Control: controlOnEscape, Shift: shift);
 
@@ -102,12 +102,12 @@ public sealed class EditorInspectorShellTests
         });
         using var app = InspectorFixture.HierarchyApp(() => new EditorHierarchyView(hierarchy, new EditorHierarchyViewStyle()));
         using var ui = InspectorFixture.HostedUi(app, view); Refresh();
-        Assert.Equal(1, inspectorCalls); Assert.Equal(0, legacyCalls); Assert.Null(view.Transform);
-        Assert.NotNull(view.Inspector);
-        Assert.Null(view.PropertiesPanel);
+        Assert.Equal(1, inspectorCalls); Assert.Equal(0, legacyCalls); Assert.Null(view.FindTransform());
+        Assert.NotNull(view.FindInspector());
+        Assert.Null(view.FindPropertiesPanel());
         Assert.DoesNotContain(ui.CaptureSemantics().Nodes, node => node.Id == "editor.inspector.hint");
         Assert.Empty(DocumentUiFixture.Tree(view).OfType<PropertyRow>());
-        var inspector = view.Inspector!; var explorer = Assert.IsType<EditorHierarchyView>(view.Hierarchy); var tree = explorer.Tree;
+        var inspector = view.FindInspector()!; var explorer = Assert.IsType<EditorHierarchyView>(view.FindHierarchy()); var tree = explorer.Tree;
         tree.Select(InspectorFixture.Parent); ui.Update(); Assert.Equal(2, inspector.Components.Count);
         Assert.Equal(InspectorFixture.Parent, model.SelectedId);
         tree.Select(InspectorFixture.Child); ui.Update(); Assert.Equal(5, inspector.Components.Count);
@@ -127,8 +127,8 @@ public sealed class EditorInspectorShellTests
         Assert.Equal("pending ECS", Assert.IsType<RichTextEditor>(inspector.Properties[(DocumentData.Custom, "text")].Input).Text);
         ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.Z, Control: true)); Refresh();
         Assert.False(test.Owner.Document.Read().IsDirty); Assert.Equal(DocumentData.Text, test.Property(DocumentData.Custom, "text").Value);
-        ui.SetTheme(Theme.Light); ui.Update(); Assert.Same(inspector, view.Inspector);
-        Assert.Same(explorer, view.Hierarchy); Assert.Same(tree, explorer.Tree);
+        ui.SetTheme(Theme.Light); ui.Update(); Assert.Same(inspector, view.FindInspector());
+        Assert.Same(explorer, view.FindHierarchy()); Assert.Same(tree, explorer.Tree);
         ui.Dispose(); Assert.True(inspector.IsDisposed); Assert.False(test.Owner.Commands.Read().Closed);
         Assert.True(test.Model.CanChangeComponents);
 
@@ -156,8 +156,8 @@ public sealed class EditorInspectorShellTests
         });
         using var ui = InspectorFixture.Ui(view);
         ui.Update();
-        var selection = view.Selection;
-        var error = view.Error;
+        var selection = view.FindSelectionLabel();
+        var error = view.FindErrorLabel();
         Assert.Equal(model.SelectedName, selection.Value);
         Assert.Equal(new Thickness(0, 0, 0, 6), selection.Margin);
         Assert.Equal(selection.Margin, selection.Parent!.Children[0].Margin);
@@ -168,8 +168,8 @@ public sealed class EditorInspectorShellTests
 
         view.DataContext = replacement;
         ui.Update();
-        Assert.Same(selection, view.Selection);
-        Assert.Same(error, view.Error);
+        Assert.Same(selection, view.FindSelectionLabel());
+        Assert.Same(error, view.FindErrorLabel());
         Assert.Equal(replacement.SelectedName, selection.Value);
         Assert.False(error.IsVisible);
         Assert.Empty(error.Value);

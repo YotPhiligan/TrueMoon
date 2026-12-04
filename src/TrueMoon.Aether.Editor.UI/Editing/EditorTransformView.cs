@@ -38,6 +38,7 @@ public sealed class EditorTransformView : View<IEditorInspectorViewModel>, IEdit
     public EditorTransformView(IEditorInspectorViewModel model, IViewStyle<EditorTransformView> style, bool showPreviewControls)
     {
         ArgumentNullException.ThrowIfNull(model); ArgumentNullException.ThrowIfNull(style);
+        this.SemanticId("editor.transform");
         var applyDraft = new DelegateUiCommand(() => DataContext?.Apply(), () => DataContext != null);
         Content(model, ui =>
         {

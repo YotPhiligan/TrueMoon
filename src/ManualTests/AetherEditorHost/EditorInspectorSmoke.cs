@@ -1,3 +1,4 @@
+using AetherGuiConsumer;
 using TrueMoon.Argentis.Editors;
 using TrueMoon.Argentis.Input;
 using TrueMoon.Argentis.Layout;
@@ -38,9 +39,9 @@ internal static class EditorInspectorSmoke
     {
         const string inspectorIslandId = "editor.inspector.island";
         using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(3)); var token = deadline.Token;
-        var panel = view.Inspector ?? throw new InvalidOperationException("Inspector is missing.");
+        var panel = view.FindInspector() ?? throw new InvalidOperationException("Inspector is missing.");
         var model = (EditorInspectorViewModel)panel.DataContext!;
-        var documentModel = (EditorDocumentViewModel)view.Documents!.DataContext!;
+        var documentModel = (EditorDocumentViewModel)view.FindDocuments()!.DataContext!;
         var custom = new ComponentId(Guid.Parse("40000000-0000-0000-0000-000000000010"));
         var customType = new ComponentTypeId(Guid.Parse("30000000-0000-0000-0000-000000000010"));
         var cube = new EntityId(Guid.Parse("60000000-0000-0000-0000-000000000001"));
@@ -57,7 +58,7 @@ internal static class EditorInspectorSmoke
             await Doc(DocumentCommand.Open, "Inspector.aetherscene");
             await UiQaProbe.AfterLayoutAsync(window, current => model.HasSelection && panel.Components.Count == 3 &&
                 UiQaProbe.Target(current, inspectorIslandId).Node is { IsVisible: true }, token);
-            await ui.InvokeAsync(() => Require(view.Transform == null && view.PropertiesPanel == null,
+            await ui.InvokeAsync(() => Require(view.FindTransform() == null && view.FindPropertiesPanel() == null,
                 "Fixed duplicate inspector was composed.")).WaitAsync(token);
             var first = document.Read().Content!;
             var visibleWidth = 0f;
@@ -72,14 +73,14 @@ internal static class EditorInspectorSmoke
                 () => EditorHeaderSmoke.Move(ui, panel.ApplyPart));
             await ui.InvokeAsync(() =>
             {
-                Require(view.Overlays.Popup == null && UiQaProbe.VisibleTooltip(ui) is Border { Child: Text hint } &&
+                Require(view.FindOverlays().Popup == null && UiQaProbe.VisibleTooltip(ui) is Border { Child: Text hint } &&
                     hint.Value == panel.ApplyPart.AccessibleName + " · сейчас недоступно", "Disabled icon did not expose its action tooltip.");
             }).WaitAsync(token);
             await Capture("inspector-tooltip.png");
             await ui.InvokeAsync(() =>
             {
                 EditorHeaderSmoke.Move(ui, view.Canvas);
-                ui.Focus(((EditorHierarchyView)view.Hierarchy!).Tree); ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.Escape));
+                ui.Focus(((EditorHierarchyView)view.FindHierarchy()!).Tree); ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.Escape));
             }).WaitAsync(token);
             await UiQaProbe.AfterLayoutAsync(window, current => workspace.SelectedId == null &&
                 UiQaProbe.Target(current, inspectorIslandId).Status == UiSemanticTargetStatus.Hidden, token);
@@ -87,7 +88,7 @@ internal static class EditorInspectorSmoke
             {
                 var canvas = ViewportBounds(current).Canvas;
                 Require(canvas.Width == visibleWidth && Math.Abs(canvas.X + canvas.Width - (view.Bounds.X + view.Bounds.Width - 1)) <= 2 &&
-                    ReferenceEquals(first, document.Read().Content) && !panel.IsDisposed && view.Overlays.Popup == null,
+                    ReferenceEquals(first, document.Read().Content) && !panel.IsDisposed && view.FindOverlays().Popup == null,
                     "Clearing selection resized the full-area viewport or mutated the document.");
             });
             await Capture("inspector-hidden-selection.png");
@@ -176,11 +177,11 @@ internal static class EditorInspectorSmoke
                 document.Read().Content!.Resolved.Entities[new(Guid.Parse(empty))].Components.ContainsKey(added),
                 "Save/reopen lost component identity or retained ephemeral history.");
             Button previewButton = null!;
-            await ui.InvokeAsync(() => previewButton = view.StatusBar!.PreviewButton).WaitAsync(token);
+            await ui.InvokeAsync(() => previewButton = view.FindStatusBar()!.PreviewButton).WaitAsync(token);
             await Click(previewButton);
             await Until(() =>
             {
-                if (view.Overlays.Popup is not EditorStatusPopupView popup || ui.NeedsUpdate) return false;
+                if (view.FindOverlays().Popup is not EditorStatusPopupView popup || ui.NeedsUpdate) return false;
                 EditorHeaderSmoke.Click(ui, popup.StartPreview);
                 ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.Escape));
                 return true;
@@ -206,10 +207,10 @@ internal static class EditorInspectorSmoke
                 }).WaitAsync(token);
                 await CheckViewportAfterLayout(current =>
                 {
-                    var tree = view.HierarchyIsland.Child!; var inspector = view.InspectorIsland.Child!;
+                    var tree = view.FindHierarchyIsland().Child!; var inspector = view.FindInspectorIsland().Child!;
                     var geometry = ViewportBounds(current);
                     var frame = geometry.Frame;
-                    Require(geometry == viewport && view.InspectorIsland.Reveal == 1 &&
+                    Require(geometry == viewport && view.FindInspectorIsland().Reveal == 1 &&
                         tree.Bounds.X - frame.X == 16 &&
                         tree.Bounds.Y - frame.Y == 52 &&
                         frame.X + frame.Width - inspector.Bounds.X - inspector.Bounds.Width == 16 &&
@@ -228,7 +229,7 @@ internal static class EditorInspectorSmoke
             await ui.InvokeAsync(() =>
             {
                 ui.SetTheme(Theme.Dark with { FontFamily = panel.Theme.FontFamily });
-                ui.Focus(((EditorHierarchyView)view.Hierarchy!).Tree); EditorHeaderSmoke.Move(ui, view.Canvas);
+                ui.Focus(((EditorHierarchyView)view.FindHierarchy()!).Tree); EditorHeaderSmoke.Move(ui, view.Canvas);
             }).WaitAsync(token);
             await Until(() => titleBar.OverlayReveal == 0 && !ui.NeedsUpdate);
             await CheckViewportAfterLayout(current =>
@@ -245,7 +246,7 @@ internal static class EditorInspectorSmoke
                 () => EditorHeaderSmoke.Move(ui, EditorHeaderSmoke.GetHeader(ui).Caption));
             await Capture("viewport-caption-tooltip.png", true);
             await ui.InvokeAsync(() => EditorHeaderSmoke.Move(ui, view.Canvas)).WaitAsync(token);
-            var footer = view.StatusBar!;
+            var footer = view.FindStatusBar()!;
             await Until(() => footer.Bar.OverlayReveal == 0 && titleBar.OverlayReveal == 0 && !ui.NeedsUpdate);
             await CheckViewportAfterLayout(current => Require(ViewportBounds(current) == viewport, "Idle status bar changed the full-area preview."));
             await Capture("viewport-status-idle.png", true);

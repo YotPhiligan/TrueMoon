@@ -1,5 +1,20 @@
 # Alloy / Argentis: история работ и проверок
 
+<a id="uia6-semantic-id-from-key-2026-12-04"></a>
+## 04.12.2026 UTC — Общий API адресов SemanticId
+
+`UiSemanticId.Create(prefix, key)` используется в Editor, его тестах и
+smoke. Допустимые адреса до 128 символов сохраняют формат `prefix.key`.
+Для других ключей используется прежний формат `prefix-encoded.<SHA-256>`
+с хешем байтов UTF-16. При повторяющихся именах полей Editor включает в
+ключ номер вхождения.
+
+На `1.2612.4.47-alpha` прошли 1438 Release-тестов Alloy и 1805 Release-тестов
+редактора. Сверены адрес на пределе длины, прежние хеши кириллических и длинных
+ключей, разные адреса для повторяющихся имён и выбор сущностей по таким
+адресам. Штатный оконный `--smoke` прошёл с нулевыми счётчиками ресурсов.
+[TRX Alloy](../../TestResults/UiSemanticId-1.2612.4.47/Test/TrueMoon.Alloy.Tests.trx) · [TRX редактора](../../TestResults/UiSemanticId-1.2612.4.47/Test/editor-release-final.trx) · [Отчёт smoke](../../TestResults/UiSemanticId-1.2612.4.47/Smoke/report.json).
+
 <a id="uia6-reveal-panel"></a>
 ## 04.12.2026 UTC — Раскрытие контейнера в Argentis
 

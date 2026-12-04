@@ -36,11 +36,11 @@ public sealed class EditorEditingShellTests
         Refresh();
         var semantic = new SemanticUiInput(ui);
         var childId = DocumentData.Child.Value.ToString("D");
-        var childTarget = "editor.scene.entity." + childId;
+        var childTarget = UiSemanticId.Create("editor.scene.entity", childId);
         Assert.Equal(1, documentProducts); Assert.Equal(1, transformProducts);
         Assert.Equal(2, semantic.TargetIds("editor.scene.entity").Length);
         Assert.Equal(UiSemanticTargetStatus.Disabled, semantic.Target("editor.toolbar.build"));
-        var transform = view.Transform!; var input = transform.Fields["x"]; var canvas = view.Canvas; var documentView = view.Documents;
+        var transform = view.FindTransform()!; var input = transform.Fields["x"]; var canvas = view.Canvas; var documentView = view.FindDocuments();
         Assert.Equal("2", input.Value);
         semantic.MoveTo(childTarget);
         semantic.Click(childTarget);
@@ -54,7 +54,7 @@ public sealed class EditorEditingShellTests
         ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.Enter, Control: true)); Refresh();
         Assert.Equal(42, DocumentData.X(test.Owner.Document.Read().Content!)); Assert.Equal(1, test.Owner.Document.Read().Content!.UndoCount);
         Assert.Contains(model.Properties, property => property.Key == "x" && property.Value == "42"); Assert.Equal("42", input.Value);
-        Assert.Same(transform, view.Transform); Assert.Same(input, view.Transform!.Fields["x"]); Assert.Same(canvas, view.Canvas); Assert.Same(documentView, view.Documents);
+        Assert.Same(transform, view.FindTransform()); Assert.Same(input, view.FindTransform()!.Fields["x"]); Assert.Same(canvas, view.Canvas); Assert.Same(documentView, view.FindDocuments());
         ui.Focus(childButton); ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.Z, Control: true)); Refresh();
         Assert.Equal(4, DocumentData.X(test.Owner.Document.Read().Content!)); Assert.Equal("4", input.Value); Assert.False(test.Owner.Document.Read().IsDirty);
         ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.Y, Control: true)); Refresh(); Assert.Equal("42", input.Value); Assert.True(test.Owner.Document.Read().IsDirty);
@@ -68,7 +68,7 @@ public sealed class EditorEditingShellTests
         Assert.Same(input, ui.FocusedElement);
         model.Execute(EditorCommand.Build); DocumentUiFixture.Wait(commands.Pending); Assert.Empty(calls);
         Assert.True(test.Owner.Commands.Execute(DocumentCommand.Close)); test.Owner.Decision(); Assert.True(test.Owner.Commands.Choose(DocumentCloseChoice.Discard)); test.Owner.Complete(); Refresh();
-        Assert.Empty(semantic.TargetIds("editor.scene.entity")); Assert.False(test.Model.CanEdit); Assert.False(input.IsEnabled); Assert.Same(transform, view.Transform); Assert.Same(input, view.Transform.Fields["x"]);
+        Assert.Empty(semantic.TargetIds("editor.scene.entity")); Assert.False(test.Model.CanEdit); Assert.False(input.IsEnabled); Assert.Same(transform, view.FindTransform()); Assert.Same(input, view.FindTransform().Fields["x"]);
 
         void Refresh() { model.Refresh(new(SessionState.Stopped), EditorWorkspaceTests.Status(GameEditorOperation.Idle, false)); ui.Update(); }
     }

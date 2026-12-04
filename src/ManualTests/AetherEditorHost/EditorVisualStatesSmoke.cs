@@ -1,3 +1,4 @@
+using AetherGuiConsumer;
 using SkiaSharp;
 using TrueMoon.Aether.Editor.UI;
 using TrueMoon.Aether.Editor.UI.Editing;
@@ -24,7 +25,7 @@ internal static class EditorVisualStatesSmoke
     internal static async Task RunNativeAsync(string directory, HostedUiWindow window, IUiSession ui, EditorView view,
         Func<int> undoCount, CancellationToken token)
     {
-        var inspector = view.Inspector ?? throw new InvalidOperationException("Inspector is missing.");
+        var inspector = view.FindInspector() ?? throw new InvalidOperationException("Inspector is missing.");
         await NextFrame(current =>
         {
             if (Target(current, Create).Status != UiSemanticTargetStatus.Ready) return false;

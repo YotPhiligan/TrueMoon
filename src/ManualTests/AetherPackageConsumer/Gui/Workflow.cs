@@ -59,7 +59,7 @@ internal static class Workflow
         var writes = app.Services.Resolve<SceneWriteProbe>()!;
         var shortcutSaves = new List<ShortcutSave>();
         var runtimes = (NativeRuntimeFactory)app.Services.Resolve<IRuntimeFactory>()!;
-        var panel = view.Inspector!;
+        var panel = view.FindInspector()!;
         var model = (EditorInspectorViewModel)panel.DataContext!;
         var captures = new List<object>(); var revisions = new List<long>(); var notificationThreads = new HashSet<int>();
         var owner = 0; var crashedPid = 0; var maxLive = 0;
@@ -110,7 +110,7 @@ internal static class Workflow
             await Until(() => SelectedTransformX()?.Value == "1.5");
             Program.Check(document.Read().Content!.UndoCount == 0 && !document.Read().IsDirty && document.Read().Content!.Document.Id == original.Document.Id,
                 "Save/reopen lost identity/value or retained ephemeral history.");
-            var hierarchy = view.Hierarchy as EditorHierarchyView ?? throw new InvalidOperationException("Missing hierarchy.");
+            var hierarchy = view.FindHierarchy() as EditorHierarchyView ?? throw new InvalidOperationException("Missing hierarchy.");
             var hierarchyModel = (TrueMoon.Aether.Editor.Tooling.Hierarchy.EditorHierarchyViewModel)hierarchy.DataContext!;
             await Until(() => hierarchyModel.CanRename);
             await ui.InvokeAsync(() =>
@@ -195,7 +195,8 @@ internal static class Workflow
                 {
                     await ui.InvokeAsync(() =>
                     {
-                        var console = view.Diagnostics; var data = console?.DataContext;
+                        var console = EditorShellProbe.Find<EditorDiagnosticsView>(view, "editor.diagnostics");
+                        var data = console?.DataContext;
                         File.WriteAllText(Path.Combine(directory, "condition-timeout.json"), JsonSerializer.Serialize(new
                         {
                             Line = line, ui.NeedsUpdate, Open = data?.IsOpen, Visible = console?.IsVisible, data?.RetainedCount,
@@ -223,20 +224,20 @@ internal static class Workflow
             await Edit(field, "1.75"); var before = document.Read().Content!; var selected = workspace.SelectedId;
             await RequestProject(alternate, capture: true);
             await Until(() => documents.Read().AwaitingDecision);
-            await Click(await ReadControl(() => view.Documents!.CancelChoice)); await documents.Pending.WaitAsync(token);
+            await Click(await ReadControl(() => view.FindDocuments()!.CancelChoice)); await documents.Pending.WaitAsync(token);
             Program.Check(ReferenceEquals(initial, projects.Active) && ReferenceEquals(before.Document, document.Read().Content?.Document) &&
                 document.Read().Content!.UndoCount == before.UndoCount && workspace.SelectedId == selected, "Cancelled project switch changed the document/history/selection.");
             await ClickPart(() => panel.UndoPart); await Until(() => !document.Read().IsDirty);
-            await Doc(DocumentCommand.New); await Until(() => ((EditorHierarchyView)view.Hierarchy!).CubeButton.IsEffectivelyEnabled);
-            await ClickPart(() => ((EditorHierarchyView)view.Hierarchy!).CubeButton);
+            await Doc(DocumentCommand.New); await Until(() => ((EditorHierarchyView)view.FindHierarchy()!).CubeButton.IsEffectivelyEnabled);
+            await ClickPart(() => ((EditorHierarchyView)view.FindHierarchy()!).CubeButton);
             field = await ReadTransformX(() => document.Read().Content!.Document.Entities.Length == 1);
             var savedId = document.Read().Content!.Document.Id; var savedEntity = workspace.SelectedId!;
             await Edit(field, "2.75");
             await StartPreview(); await Preview(); var previewLease = CurrentLease();
             await RequestProject(alternate);
-            await Until(() => documents.Read().AwaitingDecision && view.Documents!.SavePathInput.IsEffectivelyEnabled);
-            await Set(await ReadControl(() => view.Documents!.SavePathInput), "ProjectSwitchSaved.aetherscene");
-            await Click(await ReadControl(() => view.Documents!.SaveChoice)); await documents.Pending.WaitAsync(token);
+            await Until(() => documents.Read().AwaitingDecision && view.FindDocuments()!.SavePathInput.IsEffectivelyEnabled);
+            await Set(await ReadControl(() => view.FindDocuments()!.SavePathInput), "ProjectSwitchSaved.aetherscene");
+            await Click(await ReadControl(() => view.FindDocuments()!.SaveChoice)); await documents.Pending.WaitAsync(token);
             Program.Check(documents.Read().Error == null && projects.Active != null && !ReferenceEquals(initial, projects.Active), "Save project switch failed: " + documents.Read().Error);
             document = projects.Active!.Documents!;
             await Until(() => ReferenceEquals(workspace.Project, projects.Active) && workspace.EntityCount == 0 && workspace.SelectedId == null);
@@ -248,7 +249,7 @@ internal static class Workflow
             await ui.InvokeAsync(() =>
             {
                 if (FindHeader(ui) is { } header) header.DataContext!.DocumentCommands[DocumentCommand.CloseProject].Execute();
-                else ((EditorDocumentViewModel)view.Documents!.DataContext!).Request(DocumentCommand.CloseProject);
+                else ((EditorDocumentViewModel)view.FindDocuments()!.DataContext!).Request(DocumentCommand.CloseProject);
             }).WaitAsync(token);
             await documents.Pending.WaitAsync(token);
             await Until(() => projects.Active == null && !workspace.HasProject && workspace.EntityCount == 0);
@@ -272,19 +273,19 @@ internal static class Workflow
 
             async Task RequestProject(string path, bool capture = false)
             {
-                await Until(() => ((EditorDocumentViewModel)view.Documents!.DataContext!).CanOpenProject);
+                await Until(() => ((EditorDocumentViewModel)view.FindDocuments()!.DataContext!).CanOpenProject);
                 if (FindHeader(ui) is { } header)
                 {
                     await ui.InvokeAsync(() => header.Menu.OpenGroup("project", ui)).WaitAsync(token);
-                    await Until(() => view.Overlays.Popup != null);
+                    await Until(() => view.FindOverlays().Popup != null);
                     if (capture) await CapturePanel("project-menu.png");
-                    await ClickPart(() => view.Overlays.Popup!.Children.OfType<MenuItem>().Single(row => row.ActionId == "document.OpenProject"));
+                    await ClickPart(() => view.FindOverlays().Popup!.Children.OfType<MenuItem>().Single(row => row.ActionId == "document.OpenProject"));
                 }
-                else await ui.InvokeAsync(() => ((EditorDocumentViewModel)view.Documents!.DataContext!).Request(DocumentCommand.OpenProject)).WaitAsync(token);
-                await Until(() => view.Documents!.PathInput.IsEffectivelyEnabled && view.Documents.DataContext!.PathRequest == DocumentCommand.OpenProject);
-                await Set(await ReadControl(() => view.Documents!.PathInput), path);
+                else await ui.InvokeAsync(() => ((EditorDocumentViewModel)view.FindDocuments()!.DataContext!).Request(DocumentCommand.OpenProject)).WaitAsync(token);
+                await Until(() => view.FindDocuments()!.PathInput.IsEffectivelyEnabled && view.FindDocuments().DataContext!.PathRequest == DocumentCommand.OpenProject);
+                await Set(await ReadControl(() => view.FindDocuments()!.PathInput), path);
                 if (capture) await CapturePanel("project-path.png");
-                await Click(await ReadControl(() => view.Documents!.ConfirmPath));
+                await Click(await ReadControl(() => view.FindDocuments()!.ConfirmPath));
             }
         }
 
@@ -474,15 +475,15 @@ internal static class Workflow
         async Task<object> EntityOperations()
         {
             Progress("Entity creation/deletion workflow");
-            var hierarchy = (EditorHierarchyView)view.Hierarchy!;
+            var hierarchy = (EditorHierarchyView)view.FindHierarchy()!;
             await Doc(DocumentCommand.New); await Until(() => hierarchy.CreateButton.IsEffectivelyEnabled && document.Read().Content!.Document.Entities.Length == 0);
             await ClickPart(() => hierarchy.CubeButton);
             await ReadTransformX(() => document.Read().Content!.Document.Entities.Length == 1);
             var rootId = workspace.SelectedId!; var sceneId = document.Read().Content!.Document.Id;
             await ui.InvokeAsync(() => { ui.Focus(hierarchy.Tree); ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.F10, Shift: true)); }).WaitAsync(token);
-            await Until(() => view.Overlays.Popup is MenuPopup);
+            await Until(() => view.FindOverlays().Popup is MenuPopup);
             await CapturePanel("entity-actions.png");
-            await ClickPart(() => view.Overlays.Popup!.Children.OfType<MenuItem>().Single(item => item.ActionId == "create.child"));
+            await ClickPart(() => view.FindOverlays().Popup!.Children.OfType<MenuItem>().Single(item => item.ActionId == "create.child"));
             var field = await ReadTransformX(() => document.Read().Content is { } content && content.Document.Entities.Length == 2 &&
                 Guid.TryParse(workspace.SelectedId, out var selected) &&
                 content.Resolved.Entities.TryGetValue(new EntityId(selected), out var child) && child.ParentId == new EntityId(Guid.Parse(rootId)));
@@ -525,7 +526,8 @@ internal static class Workflow
         {
             Progress("Diagnostics console");
             var data = app.Services.Resolve<EditorDiagnosticsViewModel>()!;
-            var console = view.Diagnostics ?? throw new InvalidOperationException("Missing console view.");
+            var console = EditorShellProbe.Find<EditorDiagnosticsView>(view, "editor.diagnostics")
+                ?? throw new InvalidOperationException("Missing console view.");
             var retained = document.Read().Content; var selected = workspace.SelectedId;
             var emitter = app.Services.Resolve<IEventsSourceFactory>()!.Create("TrueMoon.Acceptance.Console");
             var diagnosticThreads = new HashSet<int>();
@@ -670,7 +672,7 @@ internal static class Workflow
             var path = Path.Combine(Path.GetDirectoryName(source)!, file);
             var gesture = saveAs ? "Ctrl+Shift+S" : "Ctrl+S";
             var command = saveAs ? DocumentCommand.SaveAs : DocumentCommand.Save;
-            var tools = view.Documents!;
+            var tools = view.FindDocuments()!;
             var data = (EditorDocumentViewModel)tools.DataContext!;
             var before = writes.WriteAttempts;
             var prompted = false;
@@ -709,21 +711,21 @@ internal static class Workflow
             await ui.InvokeAsync(() => Program.Check(documents.Execute(command, path), "Document action was rejected.")).WaitAsync(token);
             await documents.Pending.WaitAsync(token);
             Program.Check(documents.Read().Error == null, "Document action failed: " + documents.Read().Error);
-            await Until(() => !documents.Read().Busy && ReferenceEquals(((EditorDocumentViewModel)view.Documents!.DataContext!).Document?.Content?.Document, document.Read().Content?.Document));
+            await Until(() => !documents.Read().Busy && ReferenceEquals(((EditorDocumentViewModel)view.FindDocuments()!.DataContext!).Document?.Content?.Document, document.Read().Content?.Document));
         }
         async Task StartPreview()
         {
             Progress("Start preview");
             await Until(() =>
             {
-                var button = view.StatusBar!.PreviewButton;
+                var button = view.FindStatusBar()!.PreviewButton;
                 if (!Ready(button)) return false;
                 ClickInput(button);
                 return true;
             });
             await Until(() =>
             {
-                if (view.Overlays.Popup is not EditorStatusPopupView popup) return false;
+                if (view.FindOverlays().Popup is not EditorStatusPopupView popup) return false;
                 var button = popup.StartPreview;
                 if (!Ready(button)) return false;
                 ClickInput(button);

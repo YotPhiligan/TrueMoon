@@ -29,7 +29,7 @@ public sealed class EditorSession : IStartable, IStoppable
     private readonly RuntimeViewportBinding _viewport;
     private readonly EditorDiagnosticsViewModel? _diagnostics;
     private readonly EditorPresentationSource? _presentation;
-    private readonly IFactory<TrueMoon.Aether.Editor.UI.IEditorViewportController,EditorViewportArguments>? _controllers;
+    private readonly IFactory<IEditorViewportController, EditorViewportArguments>? _controllers;
     private long _nextDiagnosticsRefresh;
     private Task _meshPresentation = Task.CompletedTask;
     private bool _stopping;
@@ -37,7 +37,7 @@ public sealed class EditorSession : IStartable, IStoppable
     internal EditorSession(AetherEditorOptions options, AetherHost engine, EditorProjects projects,
         EditorWorkspace workspace, EditorCommands commands, EditorDocumentCommands documents,
         EditorViewModel model, StatePublisher state, RuntimeViewportBinding viewport, EditorDiagnosticsViewModel? diagnostics = null,
-        IFactory<TrueMoon.Aether.Editor.UI.IEditorViewportController,EditorViewportArguments>? controllers = null,
+        IFactory<IEditorViewportController, EditorViewportArguments>? controllers = null,
         EditorPresentationSource? presentation = null)
     {
         _options = options; _engine = engine; _projects = projects; _workspace = workspace;
@@ -89,21 +89,22 @@ public sealed class EditorSession : IStartable, IStoppable
         if (view is not TrueMoon.Argentis.Views.View visual) throw new ArgumentException("Expected an Argentis View.", nameof(view));
         visual.VerifyAccess();
         if (!ReferenceEquals(view.DataContext, _model)) throw new ArgumentException("View belongs to another editor App.", nameof(view));
-        if(_controllers!=null)view.EnsureViewportController(_controllers);
-        view.ViewportController?.ObserveGeometry(ui);
-        var active=view.ViewportController?.IsActive!=false;
+        var viewport = view.Canvas;
+        var controller = _controllers is { } factory ? GetOrCreateViewportController(view, factory) : viewport.Controller;
+        controller?.ObserveGeometry(ui);
+        var active = controller?.IsActive != false;
         if (active)
         {
             _presentation?.Present(ui);
             _viewport.Observe(ui, view);
         }
         _state.Publish(() => _engine.Supervisor.Status, () => _engine.Editor.Status, _commands.Error ?? _engine.Frames.TransportError);
-        if (active && view.Canvas.CurrentDraw is {} draw)
+        if (active && viewport.CurrentDraw is {} draw)
         {
             var (frame, image, clip, revision) = draw;
             if (frame.Metadata.PreviewView is { } stamp)
             {
-                if (view.ViewportController is not EditorViewportController controller || controller.MatchesPreview(stamp))
+                if (controller is not EditorViewportController previewController || previewController.MatchesPreview(stamp))
                     _engine.Preview.Presented(frame, new(image.X, image.Y, image.Width, image.Height),
                         new(clip.X, clip.Y, clip.Width, clip.Height), revision);
             }
@@ -123,9 +124,36 @@ public sealed class EditorSession : IStartable, IStoppable
             _diagnostics.Refresh();
             _nextDiagnosticsRefresh = now + (long)(_diagnostics.RefreshInterval.TotalSeconds * System.Diagnostics.Stopwatch.Frequency);
         }
-        view.Canvas.EmptyText = _projects.Active?.Documents?.Read().Content == null
+        viewport.EmptyText = _projects.Active?.Documents?.Read().Content == null
             ? "Соберите проект и запустите сцену" : "Откройте Edit Preview в строке состояния";
-        view.ViewportController?.TranslationPresentationChanged();
+        controller?.TranslationPresentationChanged();
+    }
+
+    internal static IEditorViewportController GetOrCreateViewportController(IEditorView view,
+        IFactory<IEditorViewportController, EditorViewportArguments> factory)
+    {
+        var viewport = view.Canvas;
+        viewport.VerifyAccess();
+        if (viewport.Controller is { } existing) return existing;
+        var controller = factory.Create(new(view))
+            ?? throw new InvalidOperationException("Viewport controller factory returned null.");
+        var lifetime = new DisposableAction(() =>
+        {
+            try { controller.Dispose(); }
+            finally { viewport.DetachController(controller); }
+        });
+        try
+        {
+            viewport.AttachController(controller);
+            viewport.Own(lifetime);
+        }
+        catch (Exception failure)
+        {
+            try { lifetime.Dispose(); }
+            catch (Exception cleanup) { throw new AggregateException("Viewport controller attachment and cleanup failed.", failure, cleanup); }
+            throw;
+        }
+        return controller;
     }
 
     /// <summary>Reads an actual receipt admitted by the current runtime/camera and this view's drawn layout. Does not acknowledge another frame.</summary>
@@ -135,11 +163,12 @@ public sealed class EditorSession : IStartable, IStoppable
         ArgumentNullException.ThrowIfNull(view);
         if (view is not TrueMoon.Argentis.Views.View visual) throw new ArgumentException("Expected an Argentis View.", nameof(view));
         visual.VerifyAccess();
-        if (!ReferenceEquals(view.DataContext,_model) || visual.IsDisposed || view.ViewportController?.IsActive==false) return null;
+        var controller = view.Canvas.Controller;
+        if (!ReferenceEquals(view.DataContext,_model) || visual.IsDisposed || controller?.IsActive==false) return null;
         var receipt = _engine.Preview.PresentedView;
         return receipt != null && _engine.Preview.IsCurrent(receipt) &&
-            (view.ViewportController is EditorViewportController controller ? controller.MatchesPreview(receipt.State.Context) :
-                view.ViewportController == null || receipt.State.Context.ViewId == view.ViewportController.ViewId &&
+            (controller is EditorViewportController previewController ? previewController.MatchesPreview(receipt.State.Context) :
+                controller == null || receipt.State.Context.ViewId == controller.ViewId &&
                 receipt.State.Context.DocumentEpoch == _workspace.DocumentEpoch && receipt.State.Context.ContentId == _workspace.ContentToken) &&
             view.Canvas.DrawnFrame?.Metadata.PreviewView == receipt.State.Stamp &&
             ReferenceEquals(view.Canvas.DrawnFrame?.Presentation,receipt.Frame.Presentation) &&

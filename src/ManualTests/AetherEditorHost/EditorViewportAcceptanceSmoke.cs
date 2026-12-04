@@ -1,3 +1,4 @@
+using AetherGuiConsumer;
 using TrueMoon.Argentis.Input;
 using TrueMoon.Aether.Runtime;
 using System.Text.Json;
@@ -30,7 +31,7 @@ internal static class EditorViewportAcceptanceSmoke
         EditorDocumentCommands commands,AetherHost engine,NativeRuntimeFactory runtime,EditorSession editor,EditorPreview preview,EditorViewportState state,EditorScenePlayback playback)
     {
         using var deadline=new CancellationTokenSource(TimeSpan.FromMinutes(6));var token=deadline.Token;
-        var inspector=view.Inspector?.DataContext??throw new InvalidOperationException("Inspector missing.");
+        var inspector=view.FindInspector()?.DataContext??throw new InvalidOperationException("Inspector missing.");
         var model=view.DataContext??throw new InvalidOperationException("Model missing.");
         var cases=new List<string>();var captures=new List<object>();var root=commands.Read().Project!.Project.RootDirectory;
         var manifest=commands.Read().Project!.Project.ManifestPath;
@@ -58,7 +59,7 @@ internal static class EditorViewportAcceptanceSmoke
         await engine.Preview.CameraUpdates.WaitAsync(token);await Capture("acceptance-dolly.png");
         await ui.InvokeAsync(()=>{ui.Focus(view.Canvas);Require(ui.HandleInput(new(InputKind.KeyDown,Key:UiKey.F)).Handled,"Frame selected rejected.");});
         await engine.Preview.CameraUpdates.WaitAsync(token);await Capture("acceptance-frame.png");
-        await ui.InvokeAsync(()=>{var r=engine.Preview.PresentedView!;var d=PreviewCamera.Default;Require(state.Queue(view.ViewportController!.ViewId,r.State.Context,
+        await ui.InvokeAsync(()=>{var r=engine.Preview.PresentedView!;var d=PreviewCamera.Default;Require(state.Queue(state.ActiveView,r.State.Context,
             state.Camera.WithView(d.World,d.Projection,d.Pivot,d.Distance)),"Restore navigation pose rejected.");});
         await engine.Preview.CameraUpdates.WaitAsync(token);await Capture("acceptance-restored.png");
         foreach(var cancellation in new[]{InputKind.KeyDown,InputKind.FocusLost})
@@ -66,7 +67,7 @@ internal static class EditorViewportAcceptanceSmoke
             await ui.InvokeAsync(()=>{var p=Center();var pose=state.Camera.World;ui.HandleInput(new(InputKind.PointerDown,p.X,p.Y,Button:1));
                 ui.HandleInput(new(InputKind.PointerMove,p.X+15,p.Y+8));var revision=state.Camera.Revision;
                 ui.HandleInput(new(cancellation,Key:cancellation==InputKind.KeyDown?UiKey.Escape:UiKey.None));
-                Require(!view.ViewportController!.IsGesturing&&state.Camera.World==pose&&state.Camera.Revision>revision,"Gesture cancellation retained capture or reused revision.");});
+                Require(!view.FindViewport().NeedsFrame&&state.Camera.World==pose&&state.Camera.Revision>revision,"Gesture cancellation retained capture or reused revision.");});
             await engine.Preview.CameraUpdates.WaitAsync(token);
         }
         await Capture("acceptance-cancel.png");
@@ -81,13 +82,13 @@ internal static class EditorViewportAcceptanceSmoke
         window.Minimize();await Until(async()=>{var hidden=false;await ui.InvokeAsync(()=>hidden=ui.Viewport.IsEmpty&&!state.IsVisible&&editor.ReadPresentedView(view)==null);return hidden;});
         var hiddenSurface=engine.Frames.Presentation;var hiddenPid=engine.Supervisor.Status.ProcessId;
         var before=state.Camera;Require(EditorCameraNavigation.TryDolly(before,1,out var latest),"Hidden camera math failed.");
-        await ui.InvokeAsync(()=>Require(state.Queue(view.ViewportController!.ViewId,engine.Preview.DesiredView!.Context,latest),"Suspended latest candidate rejected."));
+        await ui.InvokeAsync(()=>Require(state.Queue(state.ActiveView,engine.Preview.DesiredView!.Context,latest),"Suspended latest candidate rejected."));
         Require(!engine.Preview.CameraUpdates.IsCompleted,"Suspended camera completed without presentation.");
         window.Restore();await engine.Preview.CameraUpdates.WaitAsync(token);await Capture("acceptance-ui-resumed.png");
         Require(engine.Supervisor.Status.ProcessId==hiddenPid&&ReferenceEquals(hiddenSurface,engine.Frames.Presentation),"UI suspension replaced child/surface.");cases.Add("nativeMinimize/latestCamera/resumeSameChildSurface");
         await engine.Preview.ResizeAsync(0,0,token);Require(engine.Preview.PresentedView==null,"Suspended surface retained receipt.");
         before=state.Camera;Require(EditorCameraNavigation.TryDolly(before,-1,out latest),"Dolly math failed.");
-        await ui.InvokeAsync(()=>Require(state.Queue(view.ViewportController!.ViewId,engine.Preview.DesiredView!.Context,latest),"Physical suspend latest rejected."));
+        await ui.InvokeAsync(()=>Require(state.Queue(state.ActiveView,engine.Preview.DesiredView!.Context,latest),"Physical suspend latest rejected."));
         await engine.Preview.ResizeAsync(640,360,token);await engine.Preview.CameraUpdates.WaitAsync(token);await Capture("acceptance-surface-resumed.png");cases.Add("renderSuspend/latestCamera/resume");
         await ui.InvokeAsync(()=>
         {

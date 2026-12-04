@@ -165,7 +165,7 @@ public sealed class EditorMainWindowTests
         Assert.False(editor.IsDisposed); Assert.Null(editor.Child);
 
         using var ui = DocumentUiFixture.Ui(owner); ui.Update();
-        Assert.Same(editor, owner.Child); Assert.True(editor.Overlays.IsAttached);
+        Assert.Same(editor, owner.Child); Assert.True(editor.FindOverlays().IsAttached);
     }
 
     [Theory]
@@ -324,12 +324,12 @@ public sealed class EditorMainWindowTests
         });
         var root = new EditorMainWindow(h.Model, h.Documents, views, new EditorMainWindowStyle(), new("Source Editor", new(1280, 800)));
         using var ui = InspectorFixture.Ui(root); ui.Update();
-        var editor = root.EditorView; var path = editor.Documents!.PathInput; var canvas = editor.Canvas;
+        var editor = root.EditorView; var path = editor.FindDocuments()!.PathInput; var canvas = editor.Canvas;
         path.Value = "uncommitted path draft"; ui.Focus(path); ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.A, Control: true));
         Assert.True(path.IsFocused); var caret = path.CaretIndex; var selection = path.SelectionLength;
         h.Transform.Fields[0].Value = "unfinished transform";
         var content = h.Active.Documents!.Read().Content; var selected = h.Model.SelectedId;
-        var statusBar = Assert.IsType<EditorStatusBarView>(editor.StatusBar);
+        var statusBar = Assert.IsType<EditorStatusBarView>(editor.FindStatusBar());
         var sourceButton = statusBar.SourceButton; var old = h.Active;
         h.Bind(); var scan = SourcePresentationFixture.Wait(h.Control.Scanner.Next());
         var oldHints = h.Control.Hints.Latest;
@@ -338,7 +338,7 @@ public sealed class EditorMainWindowTests
         Assert.Equal(old.OwnerKey, h.Model.Source!.OwnerKey); Assert.Equal(EditorSourceState.Changed, h.Model.Source.State);
         Assert.Same(content, h.Active.Documents.Read().Content); Assert.Equal(selected, h.Model.SelectedId);
         Assert.Same(editor, root.EditorView); Assert.Same(canvas, editor.Canvas);
-        Assert.Same(statusBar, editor.StatusBar); Assert.Same(sourceButton, statusBar.SourceButton);
+        Assert.Same(statusBar, editor.FindStatusBar()); Assert.Same(sourceButton, statusBar.SourceButton);
         Assert.True(path.IsFocused); Assert.Equal("uncommitted path draft", path.Value); Assert.Equal(caret, path.CaretIndex); Assert.Equal(selection, path.SelectionLength);
         Assert.Equal("unfinished transform", h.Transform.Fields[0].Value); Assert.Equal(1, creations);
         SourcePresentationFixture.Wait(h.Projects.CloseAsync(DocumentCloseChoice.Discard)); h.Refresh(); ui.Update();
@@ -346,7 +346,7 @@ public sealed class EditorMainWindowTests
         Assert.NotEqual(old.OwnerKey, h.Active.OwnerKey); Assert.Equal(h.Active.OwnerKey, h.Model.Source!.OwnerKey);
         Assert.Equal(EditorSourceState.NoBuild, h.Model.Source.State); var current = h.Model.Source;
         oldHints.Signal(true); h.Refresh(); ui.Update(); Assert.Same(current, h.Model.Source);
-        Assert.Same(editor, root.EditorView); Assert.Same(statusBar, editor.StatusBar);
+        Assert.Same(editor, root.EditorView); Assert.Same(statusBar, editor.FindStatusBar());
         Assert.Same(sourceButton, statusBar.SourceButton); Assert.Equal(1, creations);
         ui.Dispose(); Assert.True(root.IsDisposed); Assert.True(editor.IsDisposed); Assert.False(h.Active.IsClosed);
     }

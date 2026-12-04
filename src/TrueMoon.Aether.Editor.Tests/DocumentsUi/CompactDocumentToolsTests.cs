@@ -180,7 +180,7 @@ public sealed class CompactDocumentToolsTests
             Documents = new(new Factory<EditorDocumentView>(() => new(documents, new EditorDocumentViewStyle(), compactHeader: true)))
         });
         using var ui = DocumentUiFixture.Ui(view); ui.Update();
-        var tools = view.Documents!; var viewport = view.Canvas.Bounds;
+        var tools = view.FindDocuments()!; var viewport = view.Canvas.Bounds;
         Assert.False(tools.IsVisible);
         Assert.DoesNotContain(ui.CaptureSemantics().Nodes, node => node.Id == "editor.toolbar");
         ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.S, Control: true)); ui.Update();

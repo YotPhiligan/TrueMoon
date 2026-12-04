@@ -24,7 +24,8 @@ namespace TrueMoon.ManualTests.AetherEditorHost;
 internal static class EditorPreviewCameraSmoke
 {
     internal static async Task RunAsync(string directory, HostedUiWindow window, IUiSession ui, EditorView view,
-        EditorWorkspace workspace, EditorDocumentCommands commands, SceneDocumentSession document, AetherHost engine, NativeRuntimeFactory runtime, EditorSession editor)
+        EditorWorkspace workspace, EditorDocumentCommands commands, SceneDocumentSession document, AetherHost engine, NativeRuntimeFactory runtime,
+        EditorSession editor, EditorViewportState viewport)
     {
         using var deadline=new CancellationTokenSource(TimeSpan.FromMinutes(2)); var token=deadline.Token;
         var opened=false;
@@ -34,7 +35,7 @@ internal static class EditorPreviewCameraSmoke
         var original=document.Read().Content ?? throw new InvalidOperationException("Missing camera scene.");
         var source=PrimitiveSceneAdapter.Project(original.Resolved); var cube=source.CopyEntities().First(e=>e.Primitive!=null).Primitive!.ToPrimitive();
         await ui.InvokeAsync(()=>editor.Present(ui,view)).WaitAsync(token);
-        var state=new PreviewViewState(new(document.Read().OpeningId,view.ViewportController!.ViewId,workspace.ContentToken,original.Document.Id.Value,original.Document.Revision),PreviewCamera.Default);
+        var state=new PreviewViewState(new(document.Read().OpeningId,viewport.ActiveView,workspace.ContentToken,original.Document.Id.Value,original.Document.Revision),PreviewCamera.Default);
         await engine.Preview.ShowViewAsync(original.Resolved,state,640,360,token);
         var baseline=engine.Preview.PresentedView ?? throw new InvalidOperationException("No actual baseline receipt.");
         var pid=engine.Supervisor.Status.ProcessId; var generation=engine.Supervisor.Status.Identity!.Generation;

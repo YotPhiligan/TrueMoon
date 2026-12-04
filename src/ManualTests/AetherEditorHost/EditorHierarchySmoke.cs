@@ -1,3 +1,4 @@
+using AetherGuiConsumer;
 using TrueMoon.Argentis.Input;
 using TrueMoon.Argentis.Styling;
 using TrueMoon.Argentis.Windows;
@@ -31,10 +32,10 @@ internal static class EditorHierarchySmoke
 {
     internal const string FallbackEntityPrefix = "editor.scene.entity";
 
-    internal static string FallbackEntityTarget(string id) => FallbackEntityPrefix + "." + id;
+    internal static string FallbackEntityTarget(string id) => UiSemanticId.Create(FallbackEntityPrefix, id);
 
     internal static Task ClickItemAsync(HostedUiWindow window, IUiSession ui, EditorView view, string id, CancellationToken token) =>
-        view.Hierarchy is EditorHierarchyView
+        view.FindHierarchy() is EditorHierarchyView
             ? ClickItemAsync(ui, view, id, token)
             : ClickFallbackItemAsync(window, FallbackEntityTarget(id), token);
 
@@ -59,7 +60,7 @@ internal static class EditorHierarchySmoke
     {
         await ui.InvokeAsync(() =>
         {
-            if (view.Hierarchy is not EditorHierarchyView hierarchy) return;
+            if (view.FindHierarchy() is not EditorHierarchyView hierarchy) return;
             var items = hierarchy.Tree.Items.ToDictionary(item => item.Id);
             for (var parent = items[id].ParentId; parent != null; parent = items[parent].ParentId)
                 hierarchy.Tree.SetExpanded(parent, true);
@@ -67,7 +68,7 @@ internal static class EditorHierarchySmoke
         await EditorHeaderSmoke.UntilAsync(ui, () => !ui.NeedsUpdate, token);
         await ui.InvokeAsync(() =>
         {
-            if (view.Hierarchy is EditorHierarchyView hierarchy)
+            if (view.FindHierarchy() is EditorHierarchyView hierarchy)
                 hierarchy.Scroll.BringIntoView(hierarchy.Tree.GetItemBounds(id) ?? throw new InvalidOperationException("Hierarchy item is not visible."));
         }).WaitAsync(token);
         await EditorHeaderSmoke.UntilAsync(ui, () => !ui.NeedsUpdate, token);
@@ -75,7 +76,7 @@ internal static class EditorHierarchySmoke
     }
     internal static void ClickItem(IUiSession ui, EditorView view, string id)
     {
-        var hierarchy = view.Hierarchy as EditorHierarchyView ?? throw new InvalidOperationException("Hierarchy view was not composed.");
+        var hierarchy = view.FindHierarchy() as EditorHierarchyView ?? throw new InvalidOperationException("Hierarchy view was not composed.");
         var items = hierarchy.Tree.Items.ToDictionary(item => item.Id);
         for (var parent = items[id].ParentId; parent != null; parent = items[parent].ParentId) hierarchy.Tree.SetExpanded(parent, true);
         var bounds = hierarchy.Tree.GetItemBounds(id) ?? throw new InvalidOperationException("Hierarchy item is not visible.");
@@ -88,9 +89,9 @@ internal static class EditorHierarchySmoke
         EditorPreview preview, AetherHost engine, NativeRuntimeFactory runtime)
     {
         using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(3)); var token = deadline.Token;
-        var panel = view.Hierarchy as EditorHierarchyView ?? throw new InvalidOperationException("Hierarchy view was not composed.");
+        var panel = view.FindHierarchy() as EditorHierarchyView ?? throw new InvalidOperationException("Hierarchy view was not composed.");
         var model = (EditorHierarchyViewModel)panel.DataContext!;
-        var documentModel = (EditorDocumentViewModel)view.Documents!.DataContext!;
+        var documentModel = (EditorDocumentViewModel)view.FindDocuments()!.DataContext!;
         var captures = new List<string>(); var owners = new HashSet<int>();
         var source = Path.Combine(commands.Read().ScenesDirectory!, "Hierarchy.aetherscene");
         var sourceBytes = await File.ReadAllBytesAsync(source, token);
@@ -106,7 +107,7 @@ internal static class EditorHierarchySmoke
             var before = initial.Document.Entities.Single(entity => entity.Id == child);
             (TreeView Tree, Element Inspector) retained = default;
             await ui.InvokeAsync(() => retained = (panel.Tree,
-                view.Inspector!.Properties.Values.Single(p => p.Property.Key == "x").Input)).WaitAsync(token);
+                view.FindInspector()!.Properties.Values.Single(p => p.Property.Key == "x").Input)).WaitAsync(token);
             var tree = retained.Tree!;
             await ui.InvokeAsync(() =>
             {
@@ -148,7 +149,7 @@ internal static class EditorHierarchySmoke
             await ui.InvokeAsync(() => ui.SetTheme(Theme.Light with { FontFamily = panel.Theme.FontFamily })).WaitAsync(token);
             await Until(() => !ui.NeedsUpdate);
             await ui.InvokeAsync(() => Require(ReferenceEquals(tree, panel.Tree) &&
-                ReferenceEquals(retained.Inspector, view.Inspector!.Properties.Values.Single(p => p.Property.Key == "x").Input) &&
+                ReferenceEquals(retained.Inspector, view.FindInspector()!.Properties.Values.Single(p => p.Property.Key == "x").Input) &&
                 tree.SelectedId == childKey && tree.Items.Single(item => item.Id == parentKey).Detail == new TreeRowDetail(1),
                 "Theme/history rebuilt hierarchy or inspector, or Redo lost the child count.")).WaitAsync(token);
             await Capture("hierarchy-redo-light.png");
@@ -165,10 +166,10 @@ internal static class EditorHierarchySmoke
             await Until(() => Parent() == null && document.Read().IsDirty);
             await ui.InvokeAsync(() => { ui.Focus(tree); ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.Z, Control: true)); }).WaitAsync(token);
             await Until(() => Parent() == parent && !document.Read().IsDirty);
-            await ui.InvokeAsync(() => EditorHeaderSmoke.Click(ui, view.StatusBar!.PreviewButton)).WaitAsync(token);
+            await ui.InvokeAsync(() => EditorHeaderSmoke.Click(ui, view.FindStatusBar()!.PreviewButton)).WaitAsync(token);
             await Until(() =>
             {
-                if (view.Overlays.Popup is not EditorStatusPopupView popup || ui.NeedsUpdate) return false;
+                if (view.FindOverlays().Popup is not EditorStatusPopupView popup || ui.NeedsUpdate) return false;
                 EditorHeaderSmoke.Click(ui, popup.StartPreview);
                 ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.Escape));
                 return true;

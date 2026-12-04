@@ -93,13 +93,13 @@ public sealed class EditorHierarchyCompositionTests
         using var alternateUi = DocumentUiFixture.HostedUi(app, alternateFrame);
         stockUi.Update(); alternateUi.Update();
 
-        var stock = Assert.IsType<EditorHierarchyView>(stockHost.Hierarchy);
-        var alternate = Assert.IsType<AlternateHierarchy>(alternateHost.Hierarchy);
+        var stock = Assert.IsType<EditorHierarchyView>(stockHost.FindHierarchy());
+        var alternate = Assert.IsType<AlternateHierarchy>(EditorShellProbe.Find<AlternateHierarchy>(alternateHost, "editor.hierarchy"));
         Assert.Same(test.Model, stock.DataContext); Assert.Same(test.Model, alternate.DataContext);
         var stockInput = new SemanticUiInput(stockUi);
         var alternateInput = new SemanticUiInput(alternateUi);
         const string captionTarget = "editor.hierarchy.caption";
-        Assert.Same(alternate, alternateHost.HierarchyIsland.Child);
+        Assert.Same(alternate, alternateHost.FindHierarchyIsland().Child);
         Assert.Equal(test.Model.Caption, stockInput.Node(captionTarget).AccessibleName);
         Assert.Empty(alternateInput.TargetIds("editor.scene.entity"));
         stock.Tree.Select(HierarchyFixture.Parent);
@@ -120,6 +120,7 @@ public sealed class EditorHierarchyCompositionTests
 
         public AlternateHierarchy(IEditorHierarchyViewModel model)
         {
+            SemanticId = "editor.hierarchy";
             Caption = OwnDraft(new Text());
             Content(model, ui => ui.Adopt(Caption).SemanticId("editor.hierarchy.caption")
                 .Bind(Text.ValueProperty, data => data.SelectedId, static id => id ?? "")

@@ -1,3 +1,4 @@
+using AetherGuiConsumer;
 using TrueMoon.Argentis.Editors;
 using TrueMoon.Argentis.Input;
 using TrueMoon.Argentis.Styling;
@@ -37,9 +38,9 @@ internal static class EditorTransformSmoke
         EditorPreview preview, AetherHost engine, NativeRuntimeFactory runtime)
     {
         using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(3)); var token = deadline.Token;
-        var panel = view.Inspector ?? throw new InvalidOperationException("Missing schema-driven inspector.");
+        var panel = view.FindInspector() ?? throw new InvalidOperationException("Missing schema-driven inspector.");
         var model = (EditorInspectorViewModel)panel.DataContext!;
-        var documents = view.Documents!; var documentModel = (EditorDocumentViewModel)documents.DataContext!;
+        var documents = view.FindDocuments()!; var documentModel = (EditorDocumentViewModel)documents.DataContext!;
         var captures = new List<string>(); var revisions = new List<long>(); var owners = new HashSet<int>();
         var source = Path.Combine(commands.Read().ScenesDirectory!, "Transform.aetherscene");
         var sourceBytes = await File.ReadAllBytesAsync(source, token);
@@ -162,12 +163,12 @@ internal static class EditorTransformSmoke
             // Hold only its disclosure; the application Start/Stop action below executes once.
             await Until(() =>
             {
-                if (ui.NeedsUpdate || view.Overlays.Popup is not EditorStatusPopupView popup) return false;
+                if (ui.NeedsUpdate || view.FindOverlays().Popup is not EditorStatusPopupView popup) return false;
                 var action = start ? popup.StartPreview : popup.StopPreview;
                 if (!action.IsEffectivelyEnabled || action.Bounds.Width <= 0) return false;
                 ClickInput(action);
                 return true;
-            }, () => { if (view.Overlays.Popup == null) ClickInput(view.StatusBar!.PreviewButton); });
+            }, () => { if (view.FindOverlays().Popup == null) ClickInput(view.FindStatusBar()!.PreviewButton); });
             await ui.InvokeAsync(() => ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.Escape))).WaitAsync(token);
         }
         async Task Doc(DocumentCommand command, string path = "")
@@ -211,7 +212,7 @@ internal static class EditorTransformSmoke
                     var ready = false; await ui.InvokeAsync(() =>
                     {
                         holdInput?.Invoke(); ready = condition();
-                        lastState = $"Popup={view.Overlays.Popup?.GetType().Name ?? "none"}; NeedsUpdate={ui.NeedsUpdate}; Selection={workspace.SelectedId}; Degrees={model.AnglesInDegrees}; Draft={model.HasDraft}";
+                        lastState = $"Popup={view.FindOverlays().Popup?.GetType().Name ?? "none"}; NeedsUpdate={ui.NeedsUpdate}; Selection={workspace.SelectedId}; Degrees={model.AnglesInDegrees}; Draft={model.HasDraft}";
                     }).WaitAsync(token);
                     if (ready) return; await Task.Delay(10, token);
                     if (preview.Read().Error is { } error) throw new InvalidOperationException("Preview failed.", error);
@@ -233,7 +234,7 @@ internal static class EditorTransformSmoke
                 window.FramePresented -= Presented;
                 try
                 {
-                    Require(view.StatusBar?.DataContext is EditorStatusBarViewModel
+                    Require(view.FindStatusBar()?.DataContext is EditorStatusBarViewModel
                         { Kind: EditorStatusKind.Ready, Summary: "Редактирование сцены" },
                         "Independent Edit Preview was presented as game simulation.");
                     using var image = current.ReadbackOpenGLImage(); using var bitmap = SKBitmap.FromImage(image);

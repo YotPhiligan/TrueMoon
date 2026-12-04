@@ -16,8 +16,15 @@ public sealed class EditorViewport : Element, IUiFrameParticipant
     private IEditorViewportController? _controller;
     private UiViewport _observedViewport;
     private ulong _viewportEpoch;
+    internal IEditorViewportController? Controller => _controller;
+
     internal void AttachController(IEditorViewportController controller)
-    { if(_controller!=null)throw new InvalidOperationException("Viewport already has a controller.");_controller=controller; }
+    {
+        VerifyAccess();
+        if (_controller != null && !ReferenceEquals(_controller, controller))
+            throw new InvalidOperationException("Viewport already has a controller.");
+        _controller = controller;
+    }
     internal void DetachController(IEditorViewportController controller) {if(ReferenceEquals(_controller,controller))_controller=null;}
     internal void ObserveViewport(UiViewport viewport)
     { if(viewport==_observedViewport)return;_observedViewport=viewport;InvalidatePresentedGeometry(); }

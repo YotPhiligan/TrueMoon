@@ -1,3 +1,4 @@
+using AetherGuiConsumer;
 using TrueMoon.Argentis.Editors;
 using TrueMoon.Argentis.Input;
 using TrueMoon.Argentis.Styling;
@@ -32,7 +33,7 @@ internal static class EditorDocumentSmoke
         ISceneDocumentStore store, AetherHost engine, NativeRuntimeFactory factory)
     {
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(90)); var token = deadline.Token;
-        var panel = view.Documents ?? throw new InvalidOperationException("Document view is missing.");
+        var panel = view.FindDocuments() ?? throw new InvalidOperationException("Document view is missing.");
         var model = (EditorDocumentViewModel)panel.DataContext!;
         var root = commands.Read().ScenesDirectory!;
         var source = Path.Combine(root, "Rich.aetherscene");
@@ -154,14 +155,15 @@ internal static class EditorDocumentSmoke
         }
         finally { model.PropertyChanged -= Observe; }
 
-        Task WaitForExplorerRows(int count) => view.Hierarchy is EditorHierarchyView hierarchy
+        Task WaitForExplorerRows(int count) => view.FindHierarchy() is EditorHierarchyView hierarchy
             ? Until(() => hierarchy.Tree.Items.Count == count)
             : UiQaProbe.AfterLayoutAsync(window, current => current.CaptureSemantics().Nodes.Count(node =>
                 node.Id?.StartsWith(EditorHierarchySmoke.FallbackEntityPrefix, StringComparison.Ordinal) == true) == count, token);
 
-        Element ExplorerIdentity(string id) => view.Hierarchy is EditorHierarchyView hierarchy
+        Element ExplorerIdentity(string id) => view.FindHierarchy() is EditorHierarchyView hierarchy
             ? hierarchy.Tree
-            : view.EntityList!.Items.Single(row => row.SemanticId == EditorHierarchySmoke.FallbackEntityTarget(id));
+            : EditorShellProbe.Find<Element>(view, EditorHierarchySmoke.FallbackEntityTarget(id))
+                ?? throw new InvalidOperationException($"Scene row '{id}' was not composed.");
 
         void Observe(object? sender, System.ComponentModel.PropertyChangedEventArgs change) => threads.Add(Environment.CurrentManagedThreadId);
         async Task PathDraft(string value)
@@ -229,12 +231,12 @@ internal static class EditorDocumentSmoke
             {
                 if (current.NeedsUpdate) return;
                 var shell = view.DataContext!;
-                var status = view.StatusBar?.DataContext;
+                var status = view.FindStatusBar()?.DataContext;
                 var count = $"{expectedEntities} объектов";
                 if (workspace.EntityCount != expectedEntities) return;
                 var snapshot = current.CaptureSemantics(includeAccessibleNames: true);
-                var captionId = view.Hierarchy == null ? "editor.scene.caption" : "editor.hierarchy.caption";
-                var expectedCaption = view.Hierarchy?.DataContext?.Caption ?? shell.Scene.Id;
+                var captionId = view.FindHierarchy() == null ? "editor.scene.caption" : "editor.hierarchy.caption";
+                var expectedCaption = view.FindHierarchy()?.DataContext?.Caption ?? shell.Scene.Id;
                 var boundCaption = snapshot.Nodes.Single(node => node.Id == captionId).AccessibleName ?? "";
                 if (boundCaption != expectedCaption) return;
                 var boundStatus = snapshot.Nodes.Single(node => node.Id == "editor.status.summary").AccessibleName ?? "";
@@ -253,7 +255,7 @@ internal static class EditorDocumentSmoke
                 window.FramePresented -= Presented;
                 try
                 {
-                    Require(ReferenceEquals(view.Documents, panel) && !view.IsDisposed, "Document UI recreated the shell.");
+                    Require(ReferenceEquals(view.FindDocuments(), panel) && !view.IsDisposed, "Document UI recreated the shell.");
                     using var image = current.ReadbackOpenGLImage(); using var data = image.Encode(SKEncodedImageFormat.Png, 100);
                     using var output = File.Create(Path.Combine(directory, name)); data.SaveTo(output); captures.Add(name); completion.TrySetResult();
                     presentations.Add(new { Name = name, workspace.EntityCount, shell.StatusText,

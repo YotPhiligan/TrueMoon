@@ -70,6 +70,32 @@ public sealed class EditorViewportTranslationTests
     }
 
     [Fact]
+    public void ClosingWindow_DropsTranslationAndReleasesItsViewportController()
+    {
+        using var t = new ViewportInputFixture();
+        t.Start();
+        var original = t.Content;
+        var controller = t.Controller;
+        var viewport = t.View.FindViewport();
+        var point = Handle(t);
+        var context = new CallbackContext(t.Ui, () => { });
+        Assert.True(t.View.Canvas.HandleInput(new(InputKind.PointerDown, point.X, point.Y), context));
+        t.View.Canvas.HandleInput(new(InputKind.PointerMove, point.X + 30, point.Y), context);
+        Assert.True(controller.IsTranslating);
+        Assert.NotNull(controller.TranslationCandidate);
+
+        t.Ui.Dispose();
+
+        Assert.Equal(1, context.Releases);
+        Assert.False(controller.IsTranslating);
+        Assert.Null(controller.TranslationCandidate);
+        Assert.Null(viewport.Controller);
+        Assert.Equal(Guid.Empty, t.State.ActiveView);
+        Assert.Same(original.Document, t.Content.Document);
+        Assert.Equal(original.UndoCount, t.Content.UndoCount);
+    }
+
+    [Fact]
     public void MissingActualReceipt_ObservingPresentationSettlesWithoutContinuousIdleInvalidation()
     {
         using var t = new ViewportInputFixture();
@@ -137,7 +163,7 @@ public sealed class EditorViewportTranslationTests
             case "window-focus": t.Ui.HandleInput(new(InputKind.FocusLost)); break;
             case "element-focus": t.Ui.Focus(t.ExplorerRow); break;
             case "foreign-capture": var other = t.ExplorerRow; t.Ui.Capture(other); t.Ui.ReleaseCapture(other); break;
-            case "popup": t.View.Overlays.Open(t.View.Canvas, new Button("popup"), new(400, 200, 10, 10), t.Ui); break;
+            case "popup": t.View.FindOverlays().Open(t.View.Canvas, new Button("popup"), new(400, 200, 10, 10), t.Ui); break;
             case "hide": t.View.IsVisible = false; break;
             case "disable": t.View.IsEnabled = false; break;
             case "resize": t.Ui.Resize(new(900, 700)); break;

@@ -31,7 +31,7 @@ internal static class NumericWorkflow
         var documents = app.Services.Resolve<EditorDocumentCommands>()!;
         var workspace = app.Services.Resolve<EditorWorkspace>()!;
         var document = projects.Active!.Documents!;
-        var panel = view.Inspector!;
+        var panel = view.FindInspector()!;
         var model = panel.DataContext!;
         var proofs = new List<object>();
         var captures = new List<string>();

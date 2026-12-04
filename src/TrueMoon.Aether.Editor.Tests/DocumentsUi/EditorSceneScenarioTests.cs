@@ -275,16 +275,16 @@ public sealed class EditorSceneScenarioTests(ITestOutputHelper output)
                     Assert.Equal(expectedX, x);
                     if (checkpoint.Selected)
                     {
-                        var tree = Assert.IsType<EditorHierarchyView>(view.Hierarchy).Tree;
+                        var tree = Assert.IsType<EditorHierarchyView>(view.FindHierarchy()).Tree;
                         Assert.Equal(entity.Value.Value.ToString("D"), tree.SelectedId);
                         Assert.Equal(tree.SelectedId, model.SelectedId);
                     }
                     if (checkpoint.EditorX is { } editorX)
-                        Assert.Equal(editorX, Assert.IsType<TextBox>(view.Inspector!.Properties[(transform.Value, "x")].Input).Value);
+                        Assert.Equal(editorX, Assert.IsType<TextBox>(view.FindInspector()!.Properties[(transform.Value, "x")].Input).Value);
                 }
             }
 
-            if (view.InspectorIsland.NeedsFrame)
+            if (view.FindInspectorIsland().NeedsFrame)
             {
                 clock.Advance(200);
                 ui.Update();
@@ -333,15 +333,15 @@ public sealed class EditorSceneScenarioTests(ITestOutputHelper output)
                 $"x={x}, undo={content?.UndoCount ?? 0}, redo={content?.RedoCount ?? 0}, focus={focusedId}");
             if (capture)
             {
-                Assert.Equal(view.InspectorIsland.IsOpen ? 1f : 0f, view.InspectorIsland.Reveal);
-                var inspectorX = transform is { } componentId && view.Inspector!.Properties.TryGetValue((componentId, "x"), out var row)
+                Assert.Equal(view.FindInspectorIsland().IsOpen ? 1f : 0f, view.FindInspectorIsland().Reveal);
+                var inspectorX = transform is { } componentId && view.FindInspector()!.Properties.TryGetValue((componentId, "x"), out var row)
                     ? Assert.IsType<TextBox>(row.Input).Value : null;
                 var selected = entity.HasValue && model.SelectedId == entity.Value.Value.ToString("D");
                 var document = new EditorScenarioComparison.Document(actualScene.ToString(), content?.Document.Revision,
                     content?.Document.Entities.Length ?? 0, x, inspectorX, content?.UndoCount ?? 0, content?.RedoCount ?? 0,
                     selected ? "$entity" : model.SelectedId);
-                Rect? selectionIdLabel = selected && view.InspectorIsland.IsOpen && view.Selection.IsVisible &&
-                    view.Selection.Value == EditorScene.Name(entity!.Value.Value.ToString("D")) ? view.Selection.Bounds : null;
+                Rect? selectionIdLabel = selected && view.FindInspectorIsland().IsOpen && view.FindSelectionLabel().IsVisible &&
+                    view.FindSelectionLabel().Value == EditorScene.Name(entity!.Value.Value.ToString("D")) ? view.FindSelectionLabel().Bounds : null;
                 using var image = ui.SnapshotRasterImage();
                 checkpoints.Add(EditorScenarioComparison.Capture(checkpoint.Id, document, snapshot, transform?.Value, selectionIdLabel, image));
             }

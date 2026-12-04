@@ -27,7 +27,7 @@ internal sealed class RuntimeViewportBinding : IFactory<IGameViewportTransport, 
     public IGameViewportTransport Create(GpuResourceHost gpu) => new GpuViewportTransport(gpu, () => (_adapter, _context), Consume, runtime => (NativeRuntimeLease)runtime);
     internal void Observe(IUiSession ui, IEditorView view)
     {
-        if(view.ViewportController?.IsActive==false)return;
+        if(view.Canvas.Controller?.IsActive==false)return;
         if (_ui == null) _ui = new(ui); else _ui.SetTarget(ui);
         if (_view == null) _view = new(view); else _view.SetTarget(view);
     }
@@ -36,8 +36,9 @@ internal sealed class RuntimeViewportBinding : IFactory<IGameViewportTransport, 
     {
         if (!ReferenceEquals(_engine.Presentation, source.Frame.Presentation)) return;
         if (_ui == null || !_ui.TryGetTarget(out var ui) || _view == null || !_view.TryGetTarget(out var view) || view is not TrueMoon.Argentis.Views.View { IsDisposed: false }) return;
-        if(ui.Viewport.IsEmpty||view.ViewportController is {CanPresent:false}||
-            view.ViewportController is {} controller&&source.Frame.Metadata.PreviewView is {} stamp&&stamp.ViewId!=controller.ViewId)return;
+        var controller = view.Canvas.Controller;
+        if(ui.Viewport.IsEmpty||controller is {CanPresent:false}||
+            controller != null&&source.Frame.Metadata.PreviewView is {} stamp&&stamp.ViewId!=controller.ViewId)return;
         var image = ((SkiaOpenGLSurface)ui.Rendering).CopyTexture(source.Texture.Name, source.Texture.Width, source.Texture.Height);
         try { view.Canvas.Upload(image, source.Frame, () => ReferenceEquals(_engine.Presentation, source.Frame.Presentation)); }
         catch { image.Dispose(); throw; }

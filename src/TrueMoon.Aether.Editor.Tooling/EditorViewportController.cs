@@ -13,7 +13,7 @@ using TrueMoon.Argentis;
 
 namespace TrueMoon.Aether.Editor.Tooling;
 
-/// <summary>UI-parent-owned retained camera/input controller. Borrows App data/preview; owns subscriptions and its capture only.</summary>
+/// <summary>Viewport-owned camera and input controller. Borrows App data and preview services.</summary>
 public sealed partial class EditorViewportController : TrueMoon.Aether.Editor.UI.IEditorViewportController
 {
     private readonly IEditorView _view;
@@ -54,7 +54,13 @@ public sealed partial class EditorViewportController : TrueMoon.Aether.Editor.UI
         editing?.FollowSelection(workspace);
         _view.Canvas.AttachController(this);
         _view.Canvas.AttachmentChanged+=Attachment;
-        Attachment();
+        try { Attachment(); }
+        catch (Exception failure)
+        {
+            try { Dispose(); }
+            catch (Exception cleanup) { throw new AggregateException("Viewport controller initialization and cleanup failed.", failure, cleanup); }
+            throw;
+        }
     }
     /// <summary>Fresh identity of this UI factory product.</summary>
     public Guid ViewId { get; } = Guid.NewGuid();
@@ -119,8 +125,8 @@ public sealed partial class EditorViewportController : TrueMoon.Aether.Editor.UI
         _outerRoot = null;
         _workspace.SceneChanged -= SceneChanged;
         _view.Canvas.FocusChanged -= FocusChanged;
-        End(false);
-        if (_state.Release(ViewId)) _ = _coordinator.StopAsync();
+        try { End(false); }
+        finally { if (_state.Release(ViewId)) _ = _coordinator.StopAsync(); }
     }
     private void FocusChanged(Element _) { if(!_view.Canvas.IsFocused)End(true); }
     private void VisibilityChanged(Invalidation _) => ObserveVisibility();
@@ -181,7 +187,7 @@ public sealed partial class EditorViewportController : TrueMoon.Aether.Editor.UI
         {
             if(!GestureCurrent()){End(false);return false;}
             if (_gesture == Gesture.Translate) return HandleTranslation(input);
-            if(input.Kind==InputKind.KeyDown&&input.Key==UiKey.Escape){End(true);return true;}
+            if(input is { Kind: InputKind.KeyDown, Key: UiKey.Escape }){End(true);return true;}
             if(input.Kind==InputKind.PointerMove)
             {
                 if(_gesture==Gesture.Click)
@@ -189,7 +195,12 @@ public sealed partial class EditorViewportController : TrueMoon.Aether.Editor.UI
                 else Move(input.X,input.Y);
                 return true;
             }
-            var button=_gesture==Gesture.Click?0:_gesture==Gesture.Orbit?1:2;
+            var button=_gesture switch
+            {
+                Gesture.Click => 0,
+                Gesture.Orbit => 1,
+                _ => 2
+            };
             if(input.Kind==InputKind.PointerUp&&input.Button==button)
             {
                 if(_gesture==Gesture.Click)Pick(input.X,input.Y);
@@ -201,7 +212,7 @@ public sealed partial class EditorViewportController : TrueMoon.Aether.Editor.UI
         var receipt=Ready();if(receipt==null)return false;
         try
         {
-            if(input.Kind==InputKind.KeyDown&&input.Key==UiKey.F&&!input.Control&&!input.Shift&&_view.Canvas.IsFocused)
+            if(input is { Kind: InputKind.KeyDown, Key: UiKey.F, Control: false, Shift: false } && _view.Canvas.IsFocused)
             {
                 var selected=receipt.Picks.Primitives.FirstOrDefault(p=>p.Entity.Value.ToString("D")==_workspace.SelectedId);
                 if(selected.Entity.Value==Guid.Empty)return false;
@@ -288,7 +299,7 @@ public sealed partial class EditorViewportController : TrueMoon.Aether.Editor.UI
         if (_disposed) return;
         _disposed = true;
         _view.Canvas.AttachmentChanged -= Attachment;
-        Disconnect();
-        _view.Canvas.DetachController(this);
+        try { Disconnect(); }
+        finally { _view.Canvas.DetachController(this); }
     }
 }

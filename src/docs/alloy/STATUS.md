@@ -3,6 +3,8 @@
 <a id="current-ui-baseline"></a>
 ## Текущее состояние
 
+04.12.2026 UTC — общий `UiSemanticId.Create` сохраняет формат адресов для обычных, длинных и кириллических ключей. На `1.2612.4.47-alpha` прошли 1438 Release-тестов Alloy и 1805 Release-тестов редактора. [Результаты](HISTORY.md#uia6-semantic-id-from-key-2026-12-04).
+
 04.12.2026 UTC — в запасном обозревателе Aether Editor привязка `WithCommand` выбирает команду новой модели при сохранении строки и фокуса. На изолированном снимке `1.2612.4.41-alpha` прошли 159 целевых Release-тестов Alloy и 1796 Release-тестов редактора. [Результаты](../engine/HISTORY.md#editor-fallback-selection-command-2026-12-04).
 
 04.12.2026 UTC — правила стиля поддерживают `Margin` и `MaxHeight`, а замена стиля обновляет раскладку в его области. На `1.2612.4.39-alpha` прошли 159 целевых Release-тестов Alloy и проверка ролей инспектора в полном прогоне Aether Editor. [Результаты](../engine/HISTORY.md#editor-inspector-text-roles-2026-12-04).

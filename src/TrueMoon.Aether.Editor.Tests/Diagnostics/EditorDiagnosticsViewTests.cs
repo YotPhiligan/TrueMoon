@@ -83,6 +83,7 @@ public sealed class EditorDiagnosticsViewTests
         var tree = view.Events; var detail = view.Details; view.Events.Select("2"); ui.Update(); detail.Select(2, 8); view.Scroll.Offset = 100; ui.Update();
         Assert.Equal(new Thickness(4, 2, 4, 2), view.Search.Padding); Assert.Equal(12f, tree.FontSize);
         ui.Focus(view.Search); var oldText = detail.SelectedText;
+        Assert.NotEmpty(oldText);
         source.Add(DiagnosticConsoleFixture.Record(101, "new row")); model.Refresh(); ui.Update();
         Assert.Same(tree, view.Events); Assert.Same(detail, view.Details); Assert.Equal("2", model.SelectedId);
         Assert.Equal(oldText, detail.SelectedText); Assert.Equal(100, view.Scroll.Offset); Assert.True(view.Search.IsFocused);
@@ -90,6 +91,7 @@ public sealed class EditorDiagnosticsViewTests
         model.Search = ""; ui.Update(); Assert.Equal("2", tree.SelectedId);
         var offset = view.Scroll.Offset; view.ApplyTheme(Theme.Light); ui.Update();
         Assert.Equal(oldText, detail.SelectedText); Assert.Equal(offset, view.Scroll.Offset); Assert.True(view.Search.IsFocused);
+        Assert.Same(view, new SemanticUiInput(ui).Control("editor.diagnostics"));
     }
 
     [Fact]
@@ -326,6 +328,7 @@ public sealed class EditorDiagnosticsViewTests
     [InlineData(false)]
     public void ShellConsole_PreservesSceneSurfaceAndReservesSpaceAboveFooter(bool overlay)
     {
+        const string consoleId = "editor.diagnostics";
         using var source = new DiagnosticConsoleFixture(); using var diagnostics = source.Model();
         using var model = new EditorViewModel(new(EditorScene.Demo()), new((_, _) => Task.CompletedTask, CancellationToken.None));
         using var view = new EditorView(model, new EditorViewStyle(), new()
@@ -334,13 +337,23 @@ public sealed class EditorDiagnosticsViewTests
             Diagnostics = new(new Factory<EditorDiagnosticsView>(() => new(diagnostics, new EditorDiagnosticsViewStyle())))
         });
         using var ui = new UiSession(view, new Surface(), new(1280, 720)); ui.Update();
+        var semantic = new SemanticUiInput(ui);
+        var console = Assert.IsType<EditorDiagnosticsView>(semantic.Control(consoleId));
+        Assert.False(semantic.Node(consoleId).IsVisible);
         var layout = Assert.IsType<EditorLayout>(Assert.Single(view.Child!.Children)); var original = layout.Viewport.Bounds;
-        diagnostics.IsOpen = true; ui.Update(); var console = view.Diagnostics!;
-        Assert.True(console.Bounds.Height > 100); Assert.Equal(layout.Status.Bounds.Y, console.Bounds.Y + console.Bounds.Height);
-        Assert.True(layout.Hierarchy.Bounds.Y + layout.Hierarchy.Bounds.Height <= console.Bounds.Y);
+        diagnostics.IsOpen = true;
+        var consoleNode = semantic.Node(consoleId);
+        Assert.True(consoleNode.IsVisible);
+        var bounds = consoleNode.Bounds;
+        Assert.True(bounds.Height > 100); Assert.Equal(layout.Status.Bounds.Y, bounds.Y + bounds.Height);
+        Assert.True(layout.Hierarchy.Bounds.Y + layout.Hierarchy.Bounds.Height <= bounds.Y);
         if (overlay) Assert.Equal(original, layout.Viewport.Bounds);
-        else Assert.True(layout.Viewport.Bounds.Y + layout.Viewport.Bounds.Height <= console.Bounds.Y);
-        diagnostics.IsOpen = false; ui.Update(); Assert.Equal(original, layout.Viewport.Bounds); Assert.False(console.IsDisposed);
+        else Assert.True(layout.Viewport.Bounds.Y + layout.Viewport.Bounds.Height <= bounds.Y);
+        diagnostics.IsOpen = false;
+        Assert.False(semantic.Node(consoleId).IsVisible);
+        Assert.Equal(original, layout.Viewport.Bounds);
+        Assert.Same(console, semantic.Control(consoleId));
+        Assert.False(console.IsDisposed);
     }
 
     private sealed class FailingStyle(Action<EditorDiagnosticsView> capture, Exception error) : IViewStyle<EditorDiagnosticsView>

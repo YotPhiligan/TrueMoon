@@ -1,3 +1,4 @@
+using AetherGuiConsumer;
 using TrueMoon.Argentis.Input;
 using TrueMoon.Argentis.Styling;
 using TrueMoon.Argentis.Windows;
@@ -18,9 +19,9 @@ internal static class EditorStatusBarSmoke
 {
     internal static async Task VerifyAsync(string directory, HostedUiWindow window, IUiSession ui, EditorView view, CancellationToken token)
     {
-        var footer = view.StatusBar ?? throw new InvalidOperationException("Status bar was not composed.");
+        var footer = view.FindStatusBar() ?? throw new InvalidOperationException("Status bar was not composed.");
         var captures = new List<string>();
-        await ui.InvokeAsync(() => { ui.Focus(((EditorHierarchyView)view.Hierarchy!).Tree); EditorHeaderSmoke.Move(ui, view.Canvas); }).WaitAsync(token);
+        await ui.InvokeAsync(() => { ui.Focus(((EditorHierarchyView)view.FindHierarchy()!).Tree); EditorHeaderSmoke.Move(ui, view.Canvas); }).WaitAsync(token);
         await Until(() => !ui.NeedsUpdate);
         var viewport = view.Canvas.Bounds;
         await ui.InvokeAsync(() =>
@@ -36,7 +37,7 @@ internal static class EditorStatusBarSmoke
                 footer.DetailsButton.Bounds.X + footer.DetailsButton.Bounds.Width <= grip.Bounds.X,
                 "Resize grip overlaps the status actions.");
             Require(footer.DetailsButton.Bounds.Width == 24 && footer.DetailsButton.Bounds.Height == 24, "Details target changed.");
-            Require(view.Transform is not { } transform || !transform.TryGetPart<Button>("ShowPreview", out _) &&
+            Require(view.FindTransform() is not { } transform || !transform.TryGetPart<Button>("ShowPreview", out _) &&
                 !transform.TryGetPart<Text>("PreviewStatus", out _), "Inline Transform Preview was composed beside the status bar.");
             Require(!footer.SummaryButton.Value.Contains("Tick") && !footer.SummaryButton.Value.Contains("PID"), "Diagnostics leaked into the primary status.");
         }).WaitAsync(token);
@@ -53,52 +54,52 @@ internal static class EditorStatusBarSmoke
         }).WaitAsync(token);
         await Capture("status-hover.png");
         await ui.InvokeAsync(() => EditorHeaderSmoke.Click(ui, footer.DetailsButton)).WaitAsync(token);
-        await Until(() => view.Overlays.Popup is EditorStatusPopupView && !ui.NeedsUpdate);
+        await Until(() => view.FindOverlays().Popup is EditorStatusPopupView && !ui.NeedsUpdate);
         EditorStatusPopupView popup = null!;
         await ui.InvokeAsync(() =>
         {
-            popup = (EditorStatusPopupView)view.Overlays.Popup!;
-            Require(ReferenceEquals(view.Overlays.PopupOwner, footer.DetailsButton), "Details owner changed.");
+            popup = (EditorStatusPopupView)view.FindOverlays().Popup!;
+            Require(ReferenceEquals(view.FindOverlays().PopupOwner, footer.DetailsButton), "Details owner changed.");
             Require(popup.Bounds.Y + popup.Bounds.Height <= footer.Bounds.Y, "Bottom popup did not open above the footer.");
             Require(ReferenceEquals(popup.DataContext, footer.DataContext) && popup.Backdrop != null, "Popup lost borrowed data or material.");
             EditorHeaderSmoke.Move(ui, view.Canvas);
         }).WaitAsync(token);
         await Until(() => footer.Bar.KeepBackdropVisible && footer.Bar.OverlayReveal == 1 && !ui.NeedsUpdate);
-        Require(ReferenceEquals(view.Overlays.Popup, popup), "Backdrop frames dismissed the details or stole popup focus.");
+        Require(ReferenceEquals(view.FindOverlays().Popup, popup), "Backdrop frames dismissed the details or stole popup focus.");
         await Capture("status-details.png");
         var theme = footer.Theme;
         await ui.InvokeAsync(() => ui.SetTheme(Theme.Light with { FontFamily = theme.FontFamily })).WaitAsync(token);
         await Until(() => popup.Theme.Surface == Theme.Light.Surface && !ui.NeedsUpdate);
-        Require(ReferenceEquals(view.Overlays.Popup, popup) && ReferenceEquals(view.StatusBar, footer), "Theme rebuilt footer or popup.");
+        Require(ReferenceEquals(view.FindOverlays().Popup, popup) && ReferenceEquals(view.FindStatusBar(), footer), "Theme rebuilt footer or popup.");
         await Capture("status-light.png");
         await ui.InvokeAsync(() =>
         {
             ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.Escape));
-            Require(view.Overlays.Popup == null && footer.DetailsButton.IsFocused, "Esc did not return details focus.");
+            Require(view.FindOverlays().Popup == null && footer.DetailsButton.IsFocused, "Esc did not return details focus.");
             ui.SetTheme(theme);
         }).WaitAsync(token);
         await EditorHeaderSmoke.UntilAsync(ui, () => footer.PreviewButton.IsHovered && !ui.NeedsUpdate, token,
             () => EditorHeaderSmoke.Move(ui, footer.PreviewButton));
         await ui.InvokeAsync(() => EditorHeaderSmoke.Click(ui, footer.PreviewButton)).WaitAsync(token);
-        await Until(() => view.Overlays.Popup is EditorStatusPopupView && !ui.NeedsUpdate);
+        await Until(() => view.FindOverlays().Popup is EditorStatusPopupView && !ui.NeedsUpdate);
         await Capture("status-preview.png");
         await ui.InvokeAsync(() =>
         {
-            Require(((EditorStatusPopupView)view.Overlays.Popup!).Title.Value == "Edit Preview", "Preview trigger opened the wrong panel.");
+            Require(((EditorStatusPopupView)view.FindOverlays().Popup!).Title.Value == "Edit Preview", "Preview trigger opened the wrong panel.");
             ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.Tab));
-            Require(view.Overlays.Popup == null, "Tab retained a stale popup.");
+            Require(view.FindOverlays().Popup == null, "Tab retained a stale popup.");
             EditorHeaderSmoke.Click(ui, footer.DetailsButton);
         }).WaitAsync(token);
-        await Until(() => view.Overlays.Popup != null && !ui.NeedsUpdate);
+        await Until(() => view.FindOverlays().Popup != null && !ui.NeedsUpdate);
         await ui.InvokeAsync(() =>
         {
             var area = view.Canvas.Bounds;
             ui.HandleInput(new(InputKind.PointerDown, area.X + area.Width / 2, area.Y + area.Height / 2));
             ui.HandleInput(new(InputKind.PointerUp, area.X + area.Width / 2, area.Y + area.Height / 2));
-            Require(view.Overlays.Popup == null, "Outside click did not dismiss status details.");
+            Require(view.FindOverlays().Popup == null, "Outside click did not dismiss status details.");
             EditorHeaderSmoke.Click(ui, footer.DetailsButton);
             ui.HandleInput(new(InputKind.FocusLost));
-            Require(view.Overlays.Popup == null, "FocusLost retained status details.");
+            Require(view.FindOverlays().Popup == null, "FocusLost retained status details.");
         }).WaitAsync(token);
         await Until(() => !ui.NeedsUpdate);
         File.WriteAllText(Path.Combine(directory, "status.json"), JsonSerializer.Serialize(new

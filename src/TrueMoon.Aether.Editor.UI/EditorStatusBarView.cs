@@ -22,6 +22,7 @@ public sealed class EditorStatusBarView : View<IEditorStatusBarViewModel>, IEdit
         IFactory<IEditorStatusPopupView, EditorStatusPopupArguments> popups)
     {
         ArgumentNullException.ThrowIfNull(model); ArgumentNullException.ThrowIfNull(style); ArgumentNullException.ThrowIfNull(popups);
+        this.SemanticId("editor.status");
         Content(model, ui =>
         {
             const string summaryAction = "Состояние редактора · открыть сведения";

@@ -1,3 +1,4 @@
+using AetherGuiConsumer;
 using TrueMoon.Argentis.Input;
 using TrueMoon.Argentis.Styling;
 using TrueMoon.Aether.Runtime;
@@ -14,6 +15,7 @@ using TrueMoon.Aether.Runtime.Scenes;
 using TrueMoon.Aether.Editor.Tooling.Documents;
 using TrueMoon.Aether.Editor.Tooling.Translation;
 using TrueMoon.Aether.Editor.UI.Documents;
+using TrueMoon.Aether.Editor.UI.Editing;
 using TrueMoon.Aether.Editor.UI.Translation;
 using TrueMoon.Aether.Tooling.Documents;
 using TrueMoon.Aether.Tooling.Hosting;
@@ -34,32 +36,41 @@ internal static class EditorTranslationSmoke
         using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(2)); var token = deadline.Token;
         await ui.InvokeAsync(() => Require(commands.Execute(DocumentCommand.Open, "Transform.aetherscene"), "Open rejected."));
         await commands.Pending.WaitAsync(token); if (commands.Read().Error is { } openingError) throw openingError;
-        await ui.InvokeAsync(() => { editor.Present(ui, view); Require(coordinator.Show(document.Read().Content!.Resolved), "Preview rejected."); });
+        IEditorInspectorViewModel inspector = null!;
+        await ui.InvokeAsync(() =>
+        {
+            editor.Present(ui, view);
+            inspector = view.FindInspector()!.DataContext!;
+        }, token);
+        await EditorHeaderSmoke.UntilAsync(ui, () => inspector.CanPreview, token);
+        await ui.InvokeAsync(inspector.ShowPreview, token);
         await coordinator.Pending.WaitAsync(token); if (coordinator.Read().Error is { } showingError) throw showingError;
+        Require(coordinator.Read().Active, "Preview rejected.");
         var source = document.Read().Content!; var entity = source.Document.Entities[0].Id;
-        var inspector = view.Inspector!.DataContext!; TranslationPosition candidate = default; TranslationTarget? target = null;
+        TranslationPosition candidate = default; TranslationTarget? target = null;
         (float X, float Y) pointer = default; var captures = new List<object>();
         await Capture("translation-initial.png", source.Document.Revision);
         await ui.InvokeAsync(() =>
         {
             view.DataContext!.Select(entity.Value.ToString("D")); editor.Present(ui, view);
             pointer = Handle(); var before = inspector.Fields.Single(f => f.Key == "x"); before.Value = "invalid";
-            ui.HandleInput(new(InputKind.PointerDown, pointer.X, pointer.Y)); Require(!view.ViewportController!.IsTranslating, "Draft admitted translation.");
+            ui.HandleInput(new(InputKind.PointerDown, pointer.X, pointer.Y));
             ui.HandleInput(new(InputKind.PointerMove, pointer.X + 30, pointer.Y)); ui.HandleInput(new(InputKind.PointerUp, pointer.X + 30, pointer.Y));
+            Require(ReferenceEquals(document.Read().Content!.Document, source.Document), "Draft admitted translation.");
             Require(before.Value == "invalid" && inspector.HasDraft, "Blocked gesture lost the draft."); inspector.Cancel();
-            pointer = Handle(); Require(ui.HandleInput(new(InputKind.PointerDown, pointer.X, pointer.Y)).PointerCaptured && view.ViewportController.IsTranslating, "Translation capture rejected.");
-            ui.HandleInput(new(InputKind.PointerMove, pointer.X + 35, pointer.Y)); candidate = view.ViewportController.TranslationCandidate!.Value;
-            var receipt = editor.ReadPresentedView(view)!;
-            Require(TranslationTarget.TryCapture(source, receipt.Picks, entity, out target), "Target capture failed.");
+            pointer = Handle(); candidate = ExpectedPosition(pointer, out target);
+            Require(ui.HandleInput(new(InputKind.PointerDown, pointer.X, pointer.Y)).PointerCaptured && view.FindViewport().NeedsFrame, "Translation capture rejected.");
+            ui.HandleInput(new(InputKind.PointerMove, pointer.X + 35, pointer.Y));
             Require(ReferenceEquals(source.Document, document.Read().Content!.Document) && source.UndoCount == document.Read().Content!.UndoCount, "Move mutated canonical source.");
         });
         await Capture("translation-outline.png", source.Document.Revision, true);
         await ui.InvokeAsync(() =>
         {
             Require(!ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.Escape)).PointerCaptured, "Esc retained capture.");
-            Require(!view.ViewportController!.IsTranslating && ReferenceEquals(source.Document, document.Read().Content!.Document), "Cancel committed.");
-            pointer = Handle(); Require(ui.HandleInput(new(InputKind.PointerDown, pointer.X, pointer.Y)).PointerCaptured, "Second capture rejected.");
-            ui.HandleInput(new(InputKind.PointerMove, pointer.X + 35, pointer.Y)); candidate = view.ViewportController.TranslationCandidate!.Value;
+            Require(!view.FindViewport().NeedsFrame && ReferenceEquals(source.Document, document.Read().Content!.Document), "Cancel committed.");
+            pointer = Handle(); candidate = ExpectedPosition(pointer, out target);
+            Require(ui.HandleInput(new(InputKind.PointerDown, pointer.X, pointer.Y)).PointerCaptured, "Second capture rejected.");
+            ui.HandleInput(new(InputKind.PointerMove, pointer.X + 35, pointer.Y));
             Require(!ui.HandleInput(new(InputKind.PointerUp, pointer.X + 35, pointer.Y)).PointerCaptured, "Release retained capture.");
             Require(document.Read().Content!.UndoCount == source.UndoCount + 1, "Release did not create exactly one Undo.");
             Require(document.Read().Content!.Resolved.Entities[entity].Components[target!.Component].Properties["x"].Value.GetNumber() == candidate.X, "Commit position differs.");
@@ -89,6 +100,18 @@ internal static class EditorTranslationSmoke
             var axis = geometry!.Handles.Single(h => h.Kind == TranslationHandle.X);
             return ((float)((axis.Points[0].X + axis.Points[1].X) / 2), (float)((axis.Points[0].Y + axis.Points[1].Y) / 2));
         }
+        TranslationPosition ExpectedPosition((float X, float Y) start, out TranslationTarget? captured)
+        {
+            var receipt = editor.ReadPresentedView(view) ?? throw new InvalidOperationException("No actual view.");
+            if (TranslationTarget.TryCapture(source, receipt.Picks, entity, out captured)
+                && TranslationGeometry.TryCreate(receipt.Projection, receipt.ImageBounds, captured!.World.Translation, out var geometry)
+                && TranslationDrag.TryCreate(geometry!, TranslationHandle.X, start.X, start.Y, out var drag)
+                && drag!.TryMove(start.X + 35, start.Y, out var delta)
+                && captured.TryPosition(delta, out var position))
+                return position;
+            throw new InvalidOperationException("Could not project the expected translation.");
+        }
+
         async Task Capture(string name, long revision, bool outline = false, bool committed = false)
         {
             var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -118,7 +141,7 @@ internal static class EditorTranslationSmoke
                                 var pixel = bitmap.GetPixel(x, y);
                                 if (Math.Abs(pixel.Red - expected.R) <= 2 && Math.Abs(pixel.Green - expected.G) <= 2 && Math.Abs(pixel.Blue - expected.B) <= 2) witnesses++;
                             }
-                        Require(witnesses > 10 && view.ViewportController!.IsTranslating, "Actual outline pixels missing.");
+                        Require(witnesses > 10 && view.FindViewport().NeedsFrame, "Actual outline pixels missing.");
                     }
                     if (committed)
                     {

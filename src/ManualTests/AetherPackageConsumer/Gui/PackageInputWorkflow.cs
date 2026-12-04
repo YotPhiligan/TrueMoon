@@ -59,8 +59,8 @@ internal static class PackageInputWorkflow
         var document = projects.Active.Documents!;
         await Until(() => workspace.EntityCount == 2);
         await ui.InvokeAsync(() => workspace.Select(Program.CubeId.ToString("D"))).WaitAsync(token);
-        await Until(() => view.Inspector!.Properties.Values.Any(property => property.Property.Key == "x" && property.Input.IsEffectivelyEnabled));
-        var field = (TextBox)view.Inspector!.Properties.Values.Single(property => property.Property.Key == "x").Input;
+        await Until(() => view.FindInspector()!.Properties.Values.Any(property => property.Property.Key == "x" && property.Input.IsEffectivelyEnabled));
+        var field = (TextBox)view.FindInspector()!.Properties.Values.Single(property => property.Property.Key == "x").Input;
         await ui.InvokeAsync(() =>
         {
             ui.Focus(field); ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.A, Control: true));

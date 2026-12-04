@@ -87,24 +87,36 @@ public sealed class AetherEditorCompositionTests
         var diagnostics = app.Services.Resolve<EditorDiagnosticsViewModel>()!;
         Assert.False(diagnostics.IsOpen);
         Assert.Null(diagnostics.Snapshot().Presentation);
+        var firstCanvas = first.FindViewport();
+        var secondCanvas = second.FindViewport();
+        Assert.Null(firstCanvas.Controller);
+        Assert.Null(secondCanvas.Controller);
         firstUi.Update(); secondUi.Update(); editor.Present(firstUi, first); editor.Present(secondUi, second);
+        var firstController = Assert.IsType<EditorViewportController>(firstCanvas.Controller);
+        var secondController = Assert.IsType<EditorViewportController>(secondCanvas.Controller);
+        Assert.NotEqual(firstController.ViewId, secondController.ViewId);
+        editor.Present(firstUi, first);
+        Assert.Same(firstController, firstCanvas.Controller);
         firstUi.Resize(new(1100, 760, 1.25f));
         Assert.Equal(1100, diagnostics.Snapshot().Presentation!.Width);
         Assert.Equal(1.25f, diagnostics.Snapshot().Presentation!.Scale);
         var viewportState=app.Services.Resolve<EditorViewportState>()!;
-        Assert.True(first.ViewportController!.IsActive);Assert.False(second.ViewportController!.IsActive);
-        Assert.Equal(first.ViewportController.ViewId,viewportState.ActiveView);
+        Assert.True(firstController.IsActive); Assert.False(secondController.IsActive);
+        Assert.Equal(firstController.ViewId, viewportState.ActiveView);
         Assert.Null(editor.ReadPresentedView(first)); Assert.Null(editor.ReadPresentedView(second));
         Assert.Same(model, first.DataContext); Assert.Same(model, second.DataContext);
         Assert.Same(style, app.Services.Resolve<IViewStyle<EditorView>>()); Assert.Equal(2, style.Configurations);
-        Assert.NotSame(first, second); Assert.NotSame(first.Documents, second.Documents);
-        Assert.NotSame(first.Inspector, second.Inspector); Assert.NotSame(first.Hierarchy, second.Hierarchy);
-        Assert.NotSame(first.Canvas, second.Canvas); Assert.NotNull(first.StatusBar);
+        Assert.NotSame(first, second); Assert.NotSame(first.FindDocuments(), second.FindDocuments());
+        Assert.NotSame(first.FindInspector(), second.FindInspector()); Assert.NotSame(first.FindHierarchy(), second.FindHierarchy());
+        Assert.NotSame(firstCanvas, secondCanvas); Assert.NotNull(first.FindStatusBar());
         firstUi.Dispose(); Assert.True(first.IsDisposed); Assert.False(second.IsDisposed);
+        Assert.Null(firstCanvas.Controller);
+        Assert.False(firstController.Activate());
+        Assert.Same(secondController, secondCanvas.Controller);
         Assert.Null(diagnostics.Snapshot().Presentation);
         editor.Present(secondUi, second);
         Assert.Equal(secondUi.Viewport.Width, diagnostics.Snapshot().Presentation!.Width);
-        Assert.True(second.ViewportController.IsActive);Assert.Equal(second.ViewportController.ViewId,viewportState.ActiveView);
+        Assert.True(secondController.IsActive); Assert.Equal(secondController.ViewId, viewportState.ActiveView);
         Assert.IsType<InvalidOperationException>(Complete(Task.Run(() => Record.Exception(() => editor.Present(secondUi, second)))));
         using (var third = (EditorView)factory.Create()!)
         {
@@ -209,7 +221,7 @@ public sealed class AetherEditorCompositionTests
         Assert.Same(model, view.DataContext); Assert.Equal(1, style.Configurations);
         using var ui = DocumentUiFixture.HostedUi(app, view); ui.Update(); app.Services.Resolve<EditorSession>()!.Present(ui, view);
         Assert.Equal(2, style.Configurations);
-        Assert.NotNull(view.Documents); Assert.False(view.Documents.IsDisposed);
+        Assert.NotNull(view.FindDocuments()); Assert.False(view.FindDocuments().IsDisposed);
         Assert.False(app.Services.Resolve<EditorDocumentCommands>()!.Read().Closed); Assert.Equal(0, runtime.Launches);
     }
 
@@ -371,7 +383,7 @@ public sealed class AetherEditorCompositionTests
         using var ui = InspectorFixture.HostedUi(app, view);
         PresentWithSceneCatalogs(session, commands, ui, view);
 
-        var hierarchy = view.Hierarchy!.DataContext!;
+        var hierarchy = view.FindHierarchy()!.DataContext!;
         var model = view.DataContext!;
         var child = DocumentData.Child.Value.ToString("D");
         hierarchy.Select(child);
@@ -480,7 +492,7 @@ public sealed class AetherEditorCompositionTests
             ui.Update();
             var document = Assert.Single(created);
             Assert.True(document.IsAttached);
-            Assert.Null(shell.Documents); // concrete getter is only for the default implementation
+            Assert.Same(document.Child, new SemanticUiInput(ui).Control("test.document.replacement"));
             ui.Focus(shell.Canvas);
             Assert.False(ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.F2)).Handled);
             Assert.Equal(0, document.Shortcuts);
@@ -505,7 +517,7 @@ public sealed class AetherEditorCompositionTests
         {
             ui.Update();
             Assert.True(explicitDocument!.IsAttached);
-            Assert.True(explicitShell.Inspector!.IsAttached);
+            Assert.True(explicitShell.FindInspector()!.IsAttached);
             Assert.Single(created);
         }
         Assert.True(explicitDocument!.IsDisposed);
@@ -535,10 +547,10 @@ public sealed class AetherEditorCompositionTests
             {
                 styles.Part(view =>
                 {
-                    UnpublishedDocuments = view.Documents;
-                    UnpublishedInspector = view.Inspector;
-                    UnpublishedHierarchy = (Element?)view.Hierarchy;
-                    return view.Error;
+                    UnpublishedDocuments = view.FindDocuments();
+                    UnpublishedInspector = view.FindInspector();
+                    UnpublishedHierarchy = (Element?)view.FindHierarchy();
+                    return view.FindErrorLabel();
                 }).FontSize(13);
                 throw Error;
             }

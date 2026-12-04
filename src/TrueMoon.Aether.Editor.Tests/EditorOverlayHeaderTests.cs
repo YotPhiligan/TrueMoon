@@ -45,7 +45,7 @@ public sealed class EditorOverlayHeaderTests
         using var ui = DocumentUiFixture.Ui(frame);
         ui.Update();
         var input = new SemanticUiInput(ui);
-        IOverlayHost host = editor.Overlays;
+        IOverlayHost host = editor.FindOverlays();
         Assert.Same(editor.Child, host);
         Assert.IsType<EditorLayout>(Assert.Single(editor.Child!.Children));
 
@@ -64,7 +64,7 @@ public sealed class EditorOverlayHeaderTests
 
         body.SetContent(editor);
         ui.Update();
-        Assert.Same(host, editor.Overlays);
+        Assert.Same(host, editor.FindOverlays());
         Assert.True(host.IsAttached);
         var reopened = OpenPopup();
         Assert.NotSame(detached, reopened);
@@ -82,7 +82,7 @@ public sealed class EditorOverlayHeaderTests
                 return menu;
             }
             input.Click("editor.status.details");
-            Assert.Same(editor.StatusBar!.DetailsButton, host.PopupOwner);
+            Assert.Same(editor.FindStatusBar()!.DetailsButton, host.PopupOwner);
             return Assert.IsType<EditorStatusPopupView>(host.Popup);
         }
 
@@ -130,7 +130,7 @@ public sealed class EditorOverlayHeaderTests
             Assert.True(ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.F10)).Handled);
             ui.Update();
             Assert.True(header.Menu.IsExpanded);
-            Assert.Null(editor.Overlays.Popup);
+            Assert.Null(editor.FindOverlays().Popup);
             Assert.Same(header.Menu, ui.FocusedElement!.Parent);
             Assert.NotSame(header.Menu.MoreButton, ui.FocusedElement);
         }
@@ -142,7 +142,7 @@ public sealed class EditorOverlayHeaderTests
         test.Owner.Complete();
         Assert.False(header.Menu.IsMenuOpen);
         Assert.False(header.Menu.IsExpanded);
-        Assert.Null(editor.Overlays.Popup);
+        Assert.Null(editor.FindOverlays().Popup);
         if (openMenu || expandMenu) Assert.Same(header.Menu.MoreButton, ui.FocusedElement);
         var save = Assert.Single(test.Owner.Store.Writes);
         Assert.Equal(test.Owner.Files.ScenePath, save.Path);
@@ -319,7 +319,7 @@ public sealed class EditorOverlayHeaderTests
         current.Owner.Decision();
         current.Documents.Refresh();
         ui.Update();
-        Assert.Same(editor.Documents!.CancelChoice, ui.FocusedElement);
+        Assert.Same(editor.FindDocuments()!.CancelChoice, ui.FocusedElement);
         Assert.Empty(current.Owner.Store.Writes);
 
         Assert.True(ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.S, Control: true)).Handled);

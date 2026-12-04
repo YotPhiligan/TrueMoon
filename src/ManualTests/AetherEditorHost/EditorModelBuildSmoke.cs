@@ -1,3 +1,4 @@
+using AetherGuiConsumer;
 using TrueMoon.Argentis.Editors;
 using TrueMoon.Argentis.Input;
 using TrueMoon.Argentis.Layout;
@@ -75,7 +76,7 @@ internal static class EditorModelBuildSmoke
             await OpenStatus(null);
             await ClickCatalog(popup => popup.ReadModelCatalog);
             await commands.Pending.WaitAsync(token);
-            await EditorHeaderSmoke.UntilAsync(ui, () => view.Overlays.Popup is EditorStatusPopupView popup &&
+            await EditorHeaderSmoke.UntilAsync(ui, () => view.FindOverlays().Popup is EditorStatusPopupView popup &&
                 CatalogChecks(popup).Select(check => (check.Value, check.IsChecked))
                     .SequenceEqual(new[] { ("Green · source-green/scene.gltf", false), ("Red · source/scene.gltf", false) }), token, HoldStatus);
             await ToggleCatalogModel("Red", redId, selected: true);
@@ -111,7 +112,7 @@ internal static class EditorModelBuildSmoke
             previous.ContextVersion == afterBlock.ContextVersion && ReferenceEquals(previous.Candidate, afterBlock.Candidate),
             $"Editor Build did not reject changed sources before creating a new context: {blocked}");
         await Status(stale);
-        await EditorHeaderSmoke.UntilAsync(ui, () => view.StatusBar!.DataContext!.ErrorDetails.Contains(blocked!, StringComparison.Ordinal), token);
+        await EditorHeaderSmoke.UntilAsync(ui, () => view.FindStatusBar()!.DataContext!.ErrorDetails.Contains(blocked!, StringComparison.Ordinal), token);
 
         var missingRejected = false;
         var cancelledAfterLedger = false;
@@ -145,9 +146,9 @@ internal static class EditorModelBuildSmoke
             var staged = await publication.Entered.Task.WaitAsync(token);
             Check(staged.Generation == redBefore.Generation + 1 && staged.Candidate.Revision == redAfter.Candidate.Revision,
                 "The worker did not publish the expected ledger generation.");
-            await EditorHeaderSmoke.UntilAsync(ui, () => view.StatusBar!.CancelButton is { IsVisible: true, IsEnabled: true }
+            await EditorHeaderSmoke.UntilAsync(ui, () => view.FindStatusBar()!.CancelButton is { IsVisible: true, IsEnabled: true }
                 && !ui.NeedsUpdate, token);
-            await ui.InvokeAsync(() => EditorHeaderSmoke.Click(ui, view.StatusBar!.CancelButton)).WaitAsync(token);
+            await ui.InvokeAsync(() => EditorHeaderSmoke.Click(ui, view.FindStatusBar()!.CancelButton)).WaitAsync(token);
             await commands.Pending.WaitAsync(token);
             cancelledAfterLedger = document.ReadModelImports(openingId).Single(item => item.SourceId == redId).Generation == redBefore.Generation &&
                 (await ReadImport(redId, "red-baseline.tmledger")).Generation == staged.Generation &&
@@ -237,7 +238,7 @@ internal static class EditorModelBuildSmoke
             await OpenStatus(null);
             var pending = commands.Pending;
             await ClickCatalog(popup => CatalogButtons(popup).SingleOrDefault(button => button.AccessibleName == action));
-            await ui.InvokeAsync(() => view.Overlays.Close(false)).WaitAsync(token);
+            await ui.InvokeAsync(() => view.FindOverlays().Close(false)).WaitAsync(token);
             Check(!ReferenceEquals(pending, commands.Pending), "Catalog did not admit placing Red.");
             await commands.Pending.WaitAsync(token);
             var state = document.Read();
@@ -245,7 +246,7 @@ internal static class EditorModelBuildSmoke
                 placed.UndoCount == baseline.UndoCount + 1 && HasPlacedModel(placed.Document),
                 $"Placement did not commit the expected instances in one history entry: {commands.Read().Error}");
 
-            await EditorHeaderSmoke.UntilAsync(ui, () => view.Inspector!.DataContext!.CanUndo, token);
+            await EditorHeaderSmoke.UntilAsync(ui, () => view.FindInspector()!.DataContext!.CanUndo, token);
             await EditorHeaderSmoke.ClickActionAsync(ui, view, "edit", "edit.undo", token);
             state = document.Read();
             Check(state.Content is { } undone && !state.IsDirty && undone.ContentRevision == baseline.ContentRevision &&
@@ -256,7 +257,7 @@ internal static class EditorModelBuildSmoke
             Check(document.ReadModelImports(openingId).Any(item => item.SourceId == redId && item.Generation == redBefore.Generation),
                 "Undo changed the selected import.");
 
-            await EditorHeaderSmoke.UntilAsync(ui, () => view.Inspector!.DataContext!.CanRedo, token);
+            await EditorHeaderSmoke.UntilAsync(ui, () => view.FindInspector()!.DataContext!.CanRedo, token);
             await EditorHeaderSmoke.ClickActionAsync(ui, view, "edit", "edit.redo", token);
             state = document.Read();
             var redone = state.Content ?? throw new InvalidOperationException("Redo lost the active scene.");
@@ -289,7 +290,7 @@ internal static class EditorModelBuildSmoke
         {
             // The window can lose focus while the test is awaiting the next UI dispatch.
             // Resolve the live target and send input in the same owner-thread callback.
-            if (ui.NeedsUpdate || view.Overlays.Popup is not EditorStatusPopupView popup ||
+            if (ui.NeedsUpdate || view.FindOverlays().Popup is not EditorStatusPopupView popup ||
                 find(popup) is not { IsEnabled: true, Bounds.Width: > 0 } button) return false;
             EditorHeaderSmoke.Move(ui, button);
             EditorHeaderSmoke.Click(ui, button);
@@ -306,9 +307,9 @@ internal static class EditorModelBuildSmoke
             await commands.Pending.WaitAsync(token);
             Check(commands.Read().Error == null && document.ReadModelImports(openingId).Any(item => item.SourceId == id) == selected,
                 $"Catalog did not change selection for {name}: {commands.Read().Error}");
-            await EditorHeaderSmoke.UntilAsync(ui, () => view.Overlays.Popup is EditorStatusPopupView popup &&
+            await EditorHeaderSmoke.UntilAsync(ui, () => view.FindOverlays().Popup is EditorStatusPopupView popup &&
                 CatalogChecks(popup).Any(check => check.Value.StartsWith(name + " · ", StringComparison.Ordinal) && check.IsChecked == selected), token, HoldStatus);
-            await ui.InvokeAsync(() => view.Overlays.Close(false)).WaitAsync(token);
+            await ui.InvokeAsync(() => view.FindOverlays().Close(false)).WaitAsync(token);
         }
 
         async Task Reopen(byte[] expected)
@@ -343,23 +344,23 @@ internal static class EditorModelBuildSmoke
         {
             await OpenStatus(expected);
             await ui.InvokeAsync(() => ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.Escape))).WaitAsync(token);
-            await EditorHeaderSmoke.UntilAsync(ui, () => view.Overlays.Popup == null, token);
+            await EditorHeaderSmoke.UntilAsync(ui, () => view.FindOverlays().Popup == null, token);
         }
 
         async Task OpenStatus(string? expected)
         {
-            var footer = view.StatusBar!;
+            var footer = view.FindStatusBar()!;
             await ui.InvokeAsync(() => EditorHeaderSmoke.GetHeader(ui).Menu.CloseMenu()).WaitAsync(token);
             await EditorHeaderSmoke.UntilAsync(ui, () => (expected == null || footer.DataContext!.ModelImportDetails == expected) &&
                 footer.SummaryButton.Bounds.Width > 0 && !ui.NeedsUpdate, token);
-            await EditorHeaderSmoke.UntilAsync(ui, () => view.Overlays.Popup is EditorStatusPopupView popup &&
+            await EditorHeaderSmoke.UntilAsync(ui, () => view.FindOverlays().Popup is EditorStatusPopupView popup &&
                 (expected == null || popup.ModelImportDetails.IsVisible && popup.ModelImportDetails.Value == expected), token, HoldStatus);
         }
 
         // A native focus change can dismiss the transient popup. Reopen only the presentation.
         void HoldStatus()
         {
-            if (view.Overlays.Popup is EditorStatusPopupView || view.StatusBar?.SummaryButton is not { IsVisible: true } button ||
+            if (view.FindOverlays().Popup is EditorStatusPopupView || view.FindStatusBar()?.SummaryButton is not { IsVisible: true } button ||
                 button.Bounds.Width <= 0) return;
             EditorHeaderSmoke.Move(ui, button);
             EditorHeaderSmoke.Click(ui, button);
@@ -372,12 +373,12 @@ internal static class EditorModelBuildSmoke
             var before = commands.Pending;
             await EditorHeaderSmoke.UntilAsync(ui, () =>
             {
-                if (ui.NeedsUpdate || view.Overlays.Popup is not EditorStatusPopupView popup ||
+                if (ui.NeedsUpdate || view.FindOverlays().Popup is not EditorStatusPopupView popup ||
                     popup.ReimportActions.Children.OfType<Button>().SingleOrDefault(item => item.Value == label) is not
                         { IsEnabled: true, Bounds.Width: > 0 } button) return false;
                 EditorHeaderSmoke.Move(ui, button);
                 EditorHeaderSmoke.Click(ui, button);
-                view.Overlays.Close(false);
+                view.FindOverlays().Close(false);
                 return true;
             }, token, HoldStatus);
             Check(!ReferenceEquals(commands.Pending, before), "Editor declined the reimport action.");
@@ -638,7 +639,7 @@ internal static class EditorModelBuildSmoke
                     sceneHash == Hash(File.ReadAllBytes(scenePath)), "Import selection or Build modified the authoring scene.");
                 Check(documents.Execute(DocumentCommand.Close), "Editor declined closing the document.");
                 await documents.Pending.WaitAsync(token);
-                await EditorHeaderSmoke.UntilAsync(ui, () => view.StatusBar!.DataContext!.ModelImportDetails.Length == 0, token);
+                await EditorHeaderSmoke.UntilAsync(ui, () => view.FindStatusBar()!.DataContext!.ModelImportDetails.Length == 0, token);
                 Check(document.ReadModelImports(before.OpeningId).Count == 0, "Closing the scene retained selected imports.");
                 window.Close();
                 await window.Completion.WaitAsync(token);
@@ -681,7 +682,7 @@ internal static class EditorModelBuildSmoke
                 { Phase: "Candidate", RollbackAttempted: true, RollbackSucceeded: true, RecoveryError: null, InnerException: OperationCanceledException } &&
                 native.Leases.Count == 4, "Cancellation after scene load did not recover the previous build exactly once.");
             var recovered = await CapturePlaying("after-cancel", newBuild, afterCorruption.Tick);
-            await EditorHeaderSmoke.UntilAsync(ui, () => ((EditorDocumentViewModel)view.Documents!.DataContext!).ErrorText ==
+            await EditorHeaderSmoke.UntilAsync(ui, () => ((EditorDocumentViewModel)view.FindDocuments()!.DataContext!).ErrorText ==
                 "Замена отменена. Предыдущая сборка восстановлена.", token);
             Check(recovered.Generation > cancelledCandidate!.Generation && cancelledCandidate.Generation > updated.Generation,
                 "Cancellation did not advance the runtime generation on recovery.");
@@ -717,7 +718,7 @@ internal static class EditorModelBuildSmoke
 
             async Task ChooseBuild(string selection, string title, bool usePrepared = false)
             {
-                var tools = view.Documents!;
+                var tools = view.FindDocuments()!;
                 var model = (EditorDocumentViewModel)tools.DataContext!;
                 await EditorHeaderSmoke.UntilAsync(ui, () => model.CanOpenBuild, token);
                 await EditorHeaderSmoke.ClickActionAsync(ui, view, "project", "document.OpenBuild", token, confirmPath: false);
@@ -751,7 +752,7 @@ internal static class EditorModelBuildSmoke
                 var catalogFile = Path.Combine(session.Project.ContentDirectory, ".aether-model-catalog.json");
                 var ledgerFolder = Path.Combine(session.Project.ContentDirectory, ".aether-model-ledgers");
                 var priorProof = Path.Combine(report, "import-saved", "editor-initial-model-import.json");
-                var tools = view.Documents!;
+                var tools = view.FindDocuments()!;
                 var model = (EditorDocumentViewModel)tools.DataContext!;
                 var ledgers = app.Services.Resolve<IFactory<ModelImportLedgerSession, ModelImportLedgerArguments>>()!;
                 var failedAdmission = false;
@@ -760,7 +761,7 @@ internal static class EditorModelBuildSmoke
                     Check(!File.Exists(catalogFile) && !Directory.Exists(ledgerFolder) && content.Document.Entities.Length == 1,
                         "The fixture already contained an import or placed model.");
                     await ReadCatalog();
-                    await EditorHeaderSmoke.UntilAsync(ui, () => view.Overlays.Popup is EditorStatusPopupView popup &&
+                    await EditorHeaderSmoke.UntilAsync(ui, () => view.FindOverlays().Popup is EditorStatusPopupView popup &&
                         popup.ModelCatalogMessage.Value == "В каталог ещё не добавлены модели." &&
                         popup.ModelCatalogRows.Children.Count == 0, token, HoldCatalog);
                     await CloseCatalog();
@@ -824,7 +825,7 @@ internal static class EditorModelBuildSmoke
                 else
                 {
                     await ReadCatalog();
-                    await EditorHeaderSmoke.UntilAsync(ui, () => view.Overlays.Popup is EditorStatusPopupView popup &&
+                    await EditorHeaderSmoke.UntilAsync(ui, () => view.FindOverlays().Popup is EditorStatusPopupView popup &&
                         popup.ModelCatalogRows.Children.OfType<HStack>().SelectMany(row => row.Children.OfType<CheckBox>())
                             .Any(check => check.Value.EndsWith(source, StringComparison.Ordinal) && check.IsChecked), token, HoldCatalog);
                     await CloseCatalog();
@@ -1126,7 +1127,7 @@ internal static class EditorModelBuildSmoke
                         var pending = documents.Pending;
                         await EditorHeaderSmoke.UntilAsync(ui, () =>
                         {
-                            if (ui.NeedsUpdate || view.Overlays.Popup is not EditorStatusPopupView popup ||
+                            if (ui.NeedsUpdate || view.FindOverlays().Popup is not EditorStatusPopupView popup ||
                                 popup.ReimportActions.Children.OfType<Button>().SingleOrDefault(
                                     button => button.Value == $"Переимпортировать «{row.Name}»") is not { IsEffectivelyEnabled: true } action ||
                                 !documents.CanExecute(DocumentCommand.ReimportModel)) return false;
@@ -1146,7 +1147,7 @@ internal static class EditorModelBuildSmoke
                         .ToDictionary(path => Path.GetRelativePath(sourceDirectory, path).Replace('\\', '/'), path => Hash(File.ReadAllBytes(path)), StringComparer.Ordinal);
 
                     Task ShowImportStatus(ModelImportFreshnessStatus status, string display, long generation) =>
-                        EditorHeaderSmoke.UntilAsync(ui, () => view.Overlays.Popup is EditorStatusPopupView popup &&
+                        EditorHeaderSmoke.UntilAsync(ui, () => view.FindOverlays().Popup is EditorStatusPopupView popup &&
                             popup.ModelImportDetails is { IsVisible: true, Value: var text } && text == display &&
                             document.ReadModelImports(before.OpeningId).SingleOrDefault() is { } selected &&
                             selected.SourceId == row.SourceId && selected.Status == status && selected.Generation == generation, token, HoldCatalog);
@@ -1164,7 +1165,7 @@ internal static class EditorModelBuildSmoke
                 async Task VerifyMaterialAuthoring()
                 {
                     const string panel = "editor.materials";
-                    var inspector = view.Inspector!;
+                    var inspector = view.FindInspector()!;
                     IEditorMaterialsModel state = null!;
                     await EditorHeaderSmoke.UntilAsync(ui, () =>
                     {
@@ -1428,7 +1429,7 @@ internal static class EditorModelBuildSmoke
                     var camera = document.Read().Content!.Resolved.Entities.Values.Single(entity =>
                         entity.Components.Values.Any(item => item.TypeId == MeshRenderingComponents.CameraId));
                     var cameraComponent = camera.Components.Values.Single(item => item.TypeId == MeshRenderingComponents.CameraId).Id;
-                    var inspector = view.Inspector!;
+                    var inspector = view.FindInspector()!;
                     var path = Path.Combine(proofDirectory, "editor-mesh-visibility.json");
                     await EditorHierarchySmoke.ClickItemAsync(ui, view, entityId.ToString("D"), token);
 
@@ -1573,7 +1574,7 @@ internal static class EditorModelBuildSmoke
                     var camera = document.Read().Content!.Resolved.Entities.Values.Single(entity =>
                         entity.Components.Values.Any(IsCamera));
                     var component = CameraOccurrence().Id;
-                    var inspector = view.Inspector!;
+                    var inspector = view.FindInspector()!;
                     var path = Path.Combine(proofDirectory, "editor-camera-projection.json");
                     var original = new CameraProjectionValues("Perspective", Math.PI / 3, .1, 100, 1L, .08, .12, .16);
                     var wider = original with { Lens = 80 * (Math.PI / 180d), Near = .25, Far = 30 };
@@ -1784,7 +1785,7 @@ internal static class EditorModelBuildSmoke
                 {
                     var destination = await ImportChoice("source/target.gltf");
                     var partial = await ImportChoice("source/partial.gltf");
-                    var inspector = view.Inspector!;
+                    var inspector = view.FindInspector()!;
                     var component = document.Read().Content!.Resolved.Entities[new(entityId)].Components.Values
                         .Single(value => value.TypeId == MeshRenderingComponents.MeshRendererId).Id;
                     var white = published.Bindings.Single(item => item.Key.Locator == "builtin/material/default").Id;
@@ -1931,7 +1932,7 @@ internal static class EditorModelBuildSmoke
 
                 async Task VerifyOverrideInInspector()
                 {
-                    var inspector = view.Inspector!;
+                    var inspector = view.FindInspector()!;
                     var unedited = document.Read().Content!;
                     var component = unedited.Resolved.Entities[new(entityId)].Components.Values.Single(
                         value => value.TypeId == MeshRenderingComponents.MeshRendererId).Id;
@@ -2037,7 +2038,7 @@ internal static class EditorModelBuildSmoke
 
                 Task ClickCatalog(Func<EditorStatusPopupView, Button?> find) => EditorHeaderSmoke.UntilAsync(ui, () =>
                 {
-                    if (ui.NeedsUpdate || view.Overlays.Popup is not EditorStatusPopupView popup ||
+                    if (ui.NeedsUpdate || view.FindOverlays().Popup is not EditorStatusPopupView popup ||
                         find(popup) is not { IsEnabled: true, Bounds.Width: > 0 } button) return false;
                     EditorHeaderSmoke.Move(ui, button);
                     EditorHeaderSmoke.Click(ui, button);
@@ -2046,17 +2047,17 @@ internal static class EditorModelBuildSmoke
 
                 void HoldCatalog()
                 {
-                    if (view.Overlays.Popup is EditorStatusPopupView || view.StatusBar?.SummaryButton is not { IsVisible: true, Bounds.Width: > 0 } button) return;
+                    if (view.FindOverlays().Popup is EditorStatusPopupView || view.FindStatusBar()?.SummaryButton is not { IsVisible: true, Bounds.Width: > 0 } button) return;
                     EditorHeaderSmoke.Move(ui, button);
                     EditorHeaderSmoke.Click(ui, button);
                 }
 
-                Task CloseCatalog() => ui.InvokeAsync(() => view.Overlays.Close(false)).WaitAsync(token);
+                Task CloseCatalog() => ui.InvokeAsync(() => view.FindOverlays().Close(false)).WaitAsync(token);
             }
 
             async Task VerifyRenderInspector(SceneDocumentSession document, IFactory<ModelImportLedgerSession, ModelImportLedgerArguments> ledgers)
             {
-                var inspector = view.Inspector!;
+                var inspector = view.FindInspector()!;
                 var initialHash = sceneHash;
                 var checkpoint = Path.Combine(report, "Content", ".aether-model-imports", content.Document.Id.Value.ToString("N") + ".tmimports");
                 if (reopenInspector)
@@ -2383,7 +2384,7 @@ internal static class EditorModelBuildSmoke
                 async Task VerifyInspectorChoice(EntityId entity, ComponentId component, Guid mesh, Guid material)
                 {
                     var entityId = entity.Value.ToString("D");
-                    await EditorHeaderSmoke.UntilAsync(ui, () => ((EditorHierarchyView)view.Hierarchy!).Tree.Items.Any(item => item.Id == entityId) &&
+                    await EditorHeaderSmoke.UntilAsync(ui, () => ((EditorHierarchyView)view.FindHierarchy()!).Tree.Items.Any(item => item.Id == entityId) &&
                         !ui.NeedsUpdate, token);
                     await EditorHierarchySmoke.ClickItemAsync(ui, view, entityId, token);
                     await EditorHeaderSmoke.UntilAsync(ui, () => inspector.DataContext is { HasDraft: false, RenderAssets: { Enabled: true } selection } &&
@@ -2445,7 +2446,7 @@ internal static class EditorModelBuildSmoke
             Task ClickInspector(Func<Element?> find) => EditorHeaderSmoke.UntilAsync(ui, () =>
             {
                 if (find() is not { IsEffectivelyEnabled: true, Bounds.Width: > 0, Bounds.Height: > 0 } element) return false;
-                var scroll = view.Inspector!.ScrollPart;
+                var scroll = view.FindInspector()!.ScrollPart;
                 scroll.BringIntoView(element.Bounds);
                 if (ui.NeedsUpdate || !scroll.ChildClipBounds.Contains(element.Bounds.X + element.Bounds.Width / 2,
                     element.Bounds.Y + element.Bounds.Height / 2)) return false;
@@ -2606,9 +2607,9 @@ internal static class EditorModelBuildSmoke
         const uint blue = 0x0000FFFF, white = 0xFFFFFFFF, green = 0x00FF00FF;
         ReadOnlySpan<uint> reds = [0xD51006FF, 0xE40911FF, 0xF2160BFF, 0xFC0316FF];
         const float clearance = 12;
-        var hierarchy = view.HierarchyIsland.Bounds;
-        var inspector = view.InspectorIsland.Bounds;
-        var status = view.StatusBar!.Bounds;
+        var hierarchy = view.FindHierarchyIsland().Bounds;
+        var inspector = view.FindInspectorIsland().Bounds;
+        var status = view.FindStatusBar()!.Bounds;
         var crop = new SKRectI(
             Math.Max(image.Left, (int)MathF.Ceiling((hierarchy.X + hierarchy.Width + clearance) * scale)),
             Math.Max(image.Top, (int)MathF.Ceiling((header.Y + header.Height + clearance) * scale)),
@@ -2762,9 +2763,9 @@ internal static class EditorModelBuildSmoke
     {
         // The Editor chrome overlays the viewport. Compare a rectangle clear of the panels and their shadows.
         const float clearance = 12;
-        var hierarchy = view.HierarchyIsland.Bounds;
-        var inspector = view.InspectorIsland.Bounds;
-        var status = view.StatusBar!.Bounds;
+        var hierarchy = view.FindHierarchyIsland().Bounds;
+        var inspector = view.FindInspectorIsland().Bounds;
+        var status = view.FindStatusBar()!.Bounds;
         var crop = new SKRectI(
             Math.Max(image.Left, (int)MathF.Ceiling((hierarchy.X + hierarchy.Width + clearance) * scale)),
             Math.Max(image.Top, (int)MathF.Ceiling((header.Y + header.Height + clearance) * scale)),
