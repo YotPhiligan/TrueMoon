@@ -91,7 +91,7 @@ public sealed class EditorHierarchyCompositionTests
         var alternate = Assert.IsType<AlternateHierarchy>(alternateHost.Hierarchy);
         Assert.Same(test.Model, stock.DataContext); Assert.Same(test.Model, alternate.DataContext);
         Assert.Same(alternate, alternateHost.HierarchyIsland.Child); Assert.Same(alternate.Caption, alternateHost.SceneTitle);
-        Assert.Empty(alternateHost.Entities);
+        Assert.Empty(new SemanticUiInput(alternateUi).TargetIds("editor.scene.entity"));
         stock.Tree.Select(HierarchyFixture.Parent);
         stockUi.Update(); alternateUi.Update();
         Assert.Equal(HierarchyFixture.Parent, alternate.Caption.Value);

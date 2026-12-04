@@ -29,12 +29,21 @@ public sealed class EditorEditingShellTests
         var view = new EditorView(model, new EditorViewStyle(),
             new Factory<EditorDocumentView>(() => { documentProducts++; return new(documents, new EditorDocumentViewStyle()); }),
             new Factory<EditorTransformView>(() => { transformProducts++; return new(test.Model, new EditorTransformViewStyle()); }));
-        using var ui = DocumentUiFixture.Ui(view); Refresh();
-        Assert.Equal(1, documentProducts); Assert.Equal(1, transformProducts); Assert.Equal(2, view.Entities.Count);
-        Assert.Equal(UiSemanticTargetStatus.Disabled, new SemanticUiInput(ui).Target("editor.toolbar.build"));
+        using var ui = DocumentUiFixture.Ui(view);
+        ui.SetTheme(ui.Themes.Current with { ReduceMotion = true });
+        Refresh();
+        var semantic = new SemanticUiInput(ui);
+        var childId = DocumentData.Child.Value.ToString("D");
+        var childTarget = "editor.scene.entity." + childId;
+        Assert.Equal(1, documentProducts); Assert.Equal(1, transformProducts);
+        Assert.Equal(2, semantic.TargetIds("editor.scene.entity").Length);
+        Assert.Equal(UiSemanticTargetStatus.Disabled, semantic.Target("editor.toolbar.build"));
         var transform = view.Transform!; var input = transform.Fields["x"]; var canvas = view.Canvas; var documentView = view.Documents;
-        Assert.Equal("2", input.Value); DocumentUiFixture.Click(ui, view.Entities[DocumentData.Child.Value.ToString()]); ui.Update();
-        Assert.Equal(DocumentData.Child.Value.ToString(), model.SelectedId); Assert.Equal("4", input.Value); Assert.Equal(ControlTone.Accent, view.Entities[model.SelectedId!].Tone);
+        Assert.Equal("2", input.Value);
+        semantic.MoveTo(childTarget);
+        semantic.Click(childTarget);
+        var childButton = Assert.IsType<Button>(semantic.Control(childTarget));
+        Assert.Equal(childId, model.SelectedId); Assert.Equal("4", input.Value); Assert.Equal(ControlTone.Accent, childButton.Tone);
         ui.Focus(input); ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.A, Control: true)); ui.HandleInput(new(InputKind.Text, Text: "41")); ui.Update();
         Assert.Equal("41", test.Field("x").Value); ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.Z, Control: true));
         Assert.Equal(7, test.Owner.Document.Read().Content!.Document.Revision); Assert.Equal("41", input.Value); Assert.Equal("41", test.Field("x").Value);
@@ -43,12 +52,11 @@ public sealed class EditorEditingShellTests
         Assert.Equal(42, DocumentData.X(test.Owner.Document.Read().Content!)); Assert.Equal(1, test.Owner.Document.Read().Content!.UndoCount);
         Assert.Contains(model.Properties, property => property.Key == "x" && property.Value == "42"); Assert.Equal("42", input.Value);
         Assert.Same(transform, view.Transform); Assert.Same(input, view.Transform!.Fields["x"]); Assert.Same(canvas, view.Canvas); Assert.Same(documentView, view.Documents);
-        ui.Focus(view.Entities[model.SelectedId!]); ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.Z, Control: true)); Refresh();
+        ui.Focus(childButton); ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.Z, Control: true)); Refresh();
         Assert.Equal(4, DocumentData.X(test.Owner.Document.Read().Content!)); Assert.Equal("4", input.Value); Assert.False(test.Owner.Document.Read().IsDirty);
         ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.Y, Control: true)); Refresh(); Assert.Equal("42", input.Value); Assert.True(test.Owner.Document.Read().IsDirty);
         ui.Focus(input); ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.A, Control: true)); ui.HandleInput(new(InputKind.Text, Text: "43"));
-        var semantic = new SemanticUiInput(ui);
-        ui.Focus(view.Entities[model.SelectedId!]);
+        ui.Focus(childButton);
         semantic.Send(new(InputKind.KeyDown, Key: UiKey.Escape), handled: false);
         Assert.Equal("43", test.Field("x").Value);
         ui.Focus(input);
@@ -57,7 +65,7 @@ public sealed class EditorEditingShellTests
         Assert.Same(input, ui.FocusedElement);
         model.Execute(EditorCommand.Build); DocumentUiFixture.Wait(commands.Pending); Assert.Empty(calls);
         Assert.True(test.Owner.Commands.Execute(DocumentCommand.Close)); test.Owner.Decision(); Assert.True(test.Owner.Commands.Choose(DocumentCloseChoice.Discard)); test.Owner.Complete(); Refresh();
-        Assert.Empty(view.Entities); Assert.False(test.Model.CanEdit); Assert.False(input.IsEnabled); Assert.Same(transform, view.Transform); Assert.Same(input, view.Transform.Fields["x"]);
+        Assert.Empty(semantic.TargetIds("editor.scene.entity")); Assert.False(test.Model.CanEdit); Assert.False(input.IsEnabled); Assert.Same(transform, view.Transform); Assert.Same(input, view.Transform.Fields["x"]);
 
         void Refresh() { model.Refresh(new(SessionState.Stopped), EditorWorkspaceTests.Status(GameEditorOperation.Idle, false)); ui.Update(); }
     }

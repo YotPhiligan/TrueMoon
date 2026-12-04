@@ -21,6 +21,7 @@ using TrueMoon.Aether.Tooling.Scenes;
 using TrueMoon.Alloy.Hosting;
 using TrueMoon.Alloy.Rendering.Skia;
 using TrueMoon.Alloy.Runtime;
+using TrueMoon.Alloy.Runtime.Semantics;
 using TrueMoon.Argentis;
 
 namespace TrueMoon.ManualTests.AetherEditorHost;
@@ -28,6 +29,32 @@ namespace TrueMoon.ManualTests.AetherEditorHost;
 // Directed input in this owned UI tree and disposable fixture; no global input or application settings.
 internal static class EditorHierarchySmoke
 {
+    internal const string FallbackEntityPrefix = "editor.scene.entity";
+
+    internal static string FallbackEntityTarget(string id) => FallbackEntityPrefix + "." + id;
+
+    internal static Task ClickItemAsync(HostedUiWindow window, IUiSession ui, EditorView view, string id, CancellationToken token) =>
+        view.Hierarchy is EditorHierarchyView
+            ? ClickItemAsync(ui, view, id, token)
+            : ClickFallbackItemAsync(window, FallbackEntityTarget(id), token);
+
+    private static async Task ClickFallbackItemAsync(HostedUiWindow window, string id, CancellationToken token)
+    {
+        await UiQaProbe.AfterLayoutAsync(window, current =>
+        {
+            var target = UiQaProbe.Target(current, id);
+            if (target.Status != UiSemanticTargetStatus.Ready || target.Node is not { VisibleBounds: { Width: > 0, Height: > 0 } bounds })
+                return false;
+            current.HandleInput(UiQaProbe.Pointer(InputKind.PointerMove, bounds));
+            return true;
+        }, token);
+        await UiQaProbe.AfterLayoutAsync(window, current =>
+        {
+            UiQaProbe.Click(current, id);
+            return true;
+        }, token);
+    }
+
     internal static async Task ClickItemAsync(IUiSession ui, EditorView view, string id, CancellationToken token)
     {
         await ui.InvokeAsync(() =>
@@ -48,7 +75,7 @@ internal static class EditorHierarchySmoke
     }
     internal static void ClickItem(IUiSession ui, EditorView view, string id)
     {
-        if (view.Hierarchy is not EditorHierarchyView hierarchy) { EditorHeaderSmoke.Click(ui, view.Entities[id]); return; }
+        var hierarchy = view.Hierarchy as EditorHierarchyView ?? throw new InvalidOperationException("Hierarchy view was not composed.");
         var items = hierarchy.Tree.Items.ToDictionary(item => item.Id);
         for (var parent = items[id].ParentId; parent != null; parent = items[parent].ParentId) hierarchy.Tree.SetExpanded(parent, true);
         var bounds = hierarchy.Tree.GetItemBounds(id) ?? throw new InvalidOperationException("Hierarchy item is not visible.");

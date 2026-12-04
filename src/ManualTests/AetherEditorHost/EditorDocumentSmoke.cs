@@ -48,15 +48,14 @@ internal static class EditorDocumentSmoke
             await PathDraft("Rich.aetherscene"); await Click(DocumentCommand.Open);
             var scene = document.Read().Content!.Document; var ids = workspace.EntityIds.ToArray();
             Require(ids.Length == 2 && document.Read().IsDirty == false, "Scene was not loaded into the actual workspace.");
-            await Until(() => ((view.Hierarchy as EditorHierarchyView)?.Tree.Items.Count ?? view.Entities.Count) == 2);
-            await EditorHierarchySmoke.ClickItemAsync(ui, view, ids[1], token);
+            await WaitForExplorerRows(2);
+            await EditorHierarchySmoke.ClickItemAsync(window, ui, view, ids[1], token);
             Require(workspace.SelectedId == ids[1] && workspace.Properties().Any(x => x.Key == "count" && x.Value == "0"), "Raw authoring selection/properties were not presented.");
             Require(engine.Supervisor.Status.State == SessionState.Stopped && engine.Builds.ProcessId == null && factory.Leases.Count == 0,
                 "Opening an authoring document started the compiler or runtime.");
             await Capture("documents-open-dark.png", 2);
             (TextBox Path, Element Canvas, Element FirstEntity) retained = default;
-            await ui.InvokeAsync(() => retained = (panel.PathInput, view.Canvas,
-                (Element?)(view.Hierarchy as EditorHierarchyView)?.Tree ?? view.Entities[ids[0]])).WaitAsync(token);
+            await ui.InvokeAsync(() => retained = (panel.PathInput, view.Canvas, ExplorerIdentity(ids[0]))).WaitAsync(token);
             await PathDraft("Copied.aetherscene"); await Click(DocumentCommand.SaveAs);
             Require(File.Exists(Path.Combine(root, "Copied.aetherscene")) && Hash(source) == originalHash, "SaveAs damaged the source or did not publish.");
             File.AppendAllText(Path.Combine(root, "Copied.aetherscene"), " ");
@@ -68,10 +67,10 @@ internal static class EditorDocumentSmoke
             await ui.InvokeAsync(() => ui.SetTheme(Theme.Light with { FontFamily = panel.Theme.FontFamily, FontSize = panel.Theme.FontSize, FontWeight = panel.Theme.FontWeight, FontItalic = panel.Theme.FontItalic })).WaitAsync(token);
             await Until(() => panel.Theme.Surface == Theme.Light.Surface);
             await ui.InvokeAsync(() => Require(ReferenceEquals(panel.PathInput, retained.Path) && ReferenceEquals(retained.Canvas, view.Canvas) &&
-                ReferenceEquals(retained.FirstEntity, (Element?)(view.Hierarchy as EditorHierarchyView)?.Tree ?? view.Entities[ids[0]]) &&
+                ReferenceEquals(retained.FirstEntity, ExplorerIdentity(ids[0])) &&
                 model.PathDraft == "Recovered.aetherscene", "Save/theme rebuilt the tree or lost path draft.")).WaitAsync(token);
             await Click(DocumentCommand.Close);
-            await Until(() => ((view.Hierarchy as EditorHierarchyView)?.Tree.Items.Count ?? view.Entities.Count) == 0);
+            await WaitForExplorerRows(0);
             await PathDraft("Recovered.aetherscene"); await Click(DocumentCommand.Open);
             Require(document.Read().Content!.Document.Id == scene.Id && workspace.EntityIds.SequenceEqual(ids), "Reopen changed stable scene/entity identity.");
 
@@ -154,6 +153,15 @@ internal static class EditorDocumentSmoke
             }, new JsonSerializerOptions { WriteIndented = true }));
         }
         finally { model.PropertyChanged -= Observe; }
+
+        Task WaitForExplorerRows(int count) => view.Hierarchy is EditorHierarchyView hierarchy
+            ? Until(() => hierarchy.Tree.Items.Count == count)
+            : UiQaProbe.AfterLayoutAsync(window, current => current.CaptureSemantics().Nodes.Count(node =>
+                node.Id?.StartsWith(EditorHierarchySmoke.FallbackEntityPrefix, StringComparison.Ordinal) == true) == count, token);
+
+        Element ExplorerIdentity(string id) => view.Hierarchy is EditorHierarchyView hierarchy
+            ? hierarchy.Tree
+            : view.EntityList!.Items.Single(row => row.SemanticId == EditorHierarchySmoke.FallbackEntityTarget(id));
 
         void Observe(object? sender, System.ComponentModel.PropertyChangedEventArgs change) => threads.Add(Environment.CurrentManagedThreadId);
         async Task PathDraft(string value)

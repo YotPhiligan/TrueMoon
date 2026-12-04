@@ -32,9 +32,10 @@ public sealed class EditorMainWindowTests
         var newSubscribers = DocumentUiFixture.Subscribers(replacement.Model);
         var window = original.Create();
         using var ui = DocumentUiFixture.Ui(window);
-        ui.Update();
+        var input = new SemanticUiInput(ui);
+        const string redTarget = "editor.scene.entity.red-cube";
         var editor = window.EditorView;
-        var red = editor.Entities["red-cube"];
+        var red = Assert.IsType<Button>(input.Control(redTarget));
         Assert.True(DocumentUiFixture.Subscribers(original.Model) > oldSubscribers);
 
         window.DataContext = replacement.Model;
@@ -43,10 +44,9 @@ public sealed class EditorMainWindowTests
         Assert.Same(replacement.Model, editor.DataContext);
         Assert.Equal(oldSubscribers, DocumentUiFixture.Subscribers(original.Model));
         Assert.Equal(replacement.Model.StatusText, editor.Status.Value);
-        Assert.Equal(ControlTone.Accent, editor.Entities["green-cube"].Tone);
-        Assert.Same(red, editor.Entities["red-cube"]);
-        DocumentUiFixture.Click(ui, red);
-        ui.Update();
+        Assert.Equal(ControlTone.Accent, Assert.IsType<Button>(input.Control("editor.scene.entity.green-cube")).Tone);
+        Assert.Same(red, input.Control(redTarget));
+        input.Click(redTarget);
         Assert.Equal("red-cube", replacement.Model.SelectedId);
         Assert.Equal("switch", original.Model.SelectedId);
         Assert.Equal(ControlTone.Accent, red.Tone);

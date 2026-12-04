@@ -30,7 +30,8 @@ public sealed class EditorHierarchyShellTests
             true);
         using var app = DocumentUiFixture.HierarchyApp(() => { products++; return new EditorHierarchyView(test.Model, new EditorHierarchyViewStyle()); });
         using var ui = DocumentUiFixture.HostedUi(app, view); Refresh();
-        Assert.Equal(1, products); Assert.Empty(view.Entities); Assert.Null(view.EntityList);
+        Assert.Equal(1, products);
+        Assert.Empty(new SemanticUiInput(ui).TargetIds("editor.scene.entity"));
         var hierarchy = Assert.IsType<EditorHierarchyView>(view.Hierarchy); var tree = hierarchy.Tree; var transform = view.Transform!; var input = transform.Fields["x"];
         hierarchy.Tree.Select(HierarchyFixture.Parent); ui.Update();
         Assert.Equal(HierarchyFixture.Parent, model.SelectedId); Assert.Equal("2", input.Value);

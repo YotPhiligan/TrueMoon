@@ -13,6 +13,13 @@ internal sealed class SemanticUiInput(IUiSession ui)
 {
     internal UiSemanticTargetStatus Target(string id) => Find(id).Status;
 
+    internal string[] TargetIds(string prefix)
+    {
+        Drain();
+        return ui.CaptureSemantics().Nodes.Select(node => node.Id).OfType<string>()
+            .Where(id => id.StartsWith(prefix, StringComparison.Ordinal)).ToArray();
+    }
+
     internal bool IsFocused(string id) => Find(id).Node?.IsFocused == true;
 
     internal Element Control(string id)

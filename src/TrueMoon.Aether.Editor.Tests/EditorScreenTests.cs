@@ -29,10 +29,10 @@ public sealed class EditorScreenTests
         var workspace = new EditorWorkspace(EditorScene.Demo()); using var model = Model(workspace);
         var view = new EditorView(model, new EditorViewStyle()); using var ui = Create(view);
         ui.SetTheme(Theme.Dark with { FontFamily = "Consolas", FontSize = 19, FontWeight = 500, FontItalic = true });
-        ui.Update(); Click(ui, view.Entities["green-cube"]); ui.Update();
+        var input = new SemanticUiInput(ui);
+        input.Click("editor.scene.entity.green-cube");
         var field = Descendants(view).OfType<TextBox>().Single(value => value.AccessibleName == "X");
         ui.Focus(field); ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.A, Control: true));
-        var input = new SemanticUiInput(ui);
         var theme = Assert.IsType<Button>(input.Control(ThemeButtonId));
         input.Click(ThemeButtonId);
         Assert.Equal(Theme.Light.Surface, view.Theme.Surface);
@@ -116,8 +116,12 @@ public sealed class EditorScreenTests
     public void HierarchyInput_UpdatesReadOnlyGridAndThemePreservesSelectionAndFocus()
     {
         var workspace = new EditorWorkspace(EditorScene.Demo()); using var model = Model(workspace); var view = new EditorView(model, new EditorViewStyle());
-        using var ui = Create(view); ui.Update(); Click(ui, view.Entities["green-cube"]); ui.Update();
-        Assert.Equal("green-cube", workspace.SelectedId); Assert.Equal(ControlTone.Accent, view.Entities["green-cube"].Tone); Assert.Equal(ControlTone.Neutral, view.Entities["red-cube"].Tone);
+        using var ui = Create(view);
+        var input = new SemanticUiInput(ui);
+        input.Click("editor.scene.entity.green-cube");
+        Assert.Equal("green-cube", workspace.SelectedId);
+        Assert.Equal(ControlTone.Accent, Assert.IsType<Button>(input.Control("editor.scene.entity.green-cube")).Tone);
+        Assert.Equal(ControlTone.Neutral, Assert.IsType<Button>(input.Control("editor.scene.entity.red-cube")).Tone);
         var field = Descendants(view).OfType<TextBox>().Single(x => x.AccessibleName == "X"); Assert.True(field.IsReadOnly); Assert.Equal("1.5", field.Value);
         ui.Focus(field); ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.A, Control: true)); var selected = field.SelectionLength;
         ui.HandleInput(new(InputKind.Text, Text: "99")); Assert.Equal("1.5", field.Value);
@@ -143,7 +147,8 @@ public sealed class EditorScreenTests
         var parentTarget = "editor.scene.entity." + parentId;
         var childTarget = "editor.scene.entity." + childId;
         var row = Assert.IsType<Button>(input.Control(childTarget));
-        ui.Focus(row);
+        input.Click(childTarget);
+        Assert.Equal(childId, model.SelectedId);
         Assert.True(input.IsFocused(childTarget));
         Assert.Equal(source.Id.Value.ToString("D"), view.SceneTitle.Value);
         Assert.True(input.Control(parentTarget).Bounds.Y < row.Bounds.Y);
@@ -174,15 +179,17 @@ public sealed class EditorScreenTests
         Assert.Equal(replacement.Id.Value.ToString("D"), view.SceneTitle.Value);
         Assert.Equal(ControlTone.Neutral, row.Tone);
 
-        input.Click(childTarget);
+        input.Send(childTarget, new(InputKind.KeyDown, Key: UiKey.Enter));
+        input.Send(childTarget, new(InputKind.KeyUp, Key: UiKey.Enter));
         Assert.Equal(childId, replacementModel.SelectedId);
         Assert.Equal(ControlTone.Accent, row.Tone);
         Assert.Equal("red-cube", model.SelectedId);
+        Assert.True(input.IsFocused(childTarget));
 
         view.DataContext = null;
         input.Drain();
         Assert.Empty(view.SceneTitle.Value);
-        Assert.Empty(view.Entities);
+        Assert.Empty(input.TargetIds("editor.scene.entity"));
         Assert.True(row.IsDisposed);
     }
 
@@ -320,7 +327,6 @@ public sealed class EditorScreenTests
         new EditorCommands((_, _) => Task.CompletedTask, CancellationToken.None));
     private static UiSession Create(Element root) => new(root, new Surface(), new UiViewport(1280, 800));
     private static IEnumerable<Element> Descendants(Element root) { foreach (var child in root.Children) { yield return child; foreach (var next in Descendants(child)) yield return next; } }
-    private static void Click(UiSession ui, Button button) { var b = button.Bounds; ui.HandleInput(new(InputKind.PointerDown, b.X + 8, b.Y + 8)); ui.HandleInput(new(InputKind.PointerUp, b.X + 8, b.Y + 8)); }
     private sealed class Box : Element { protected override Size MeasureCore(Size available, ITextLayoutService text) => new(10, 10); }
     private sealed class TextLayout : ITextLayoutService { public Size Measure(string text, float fontSize, string fontFamily) => new(text.Length * fontSize / 2, fontSize); }
     private sealed class Surface : IUiRenderSurface

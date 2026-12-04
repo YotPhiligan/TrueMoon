@@ -33,11 +33,18 @@ public sealed class EditorViewFactoryTests
         var firstOwned = new CleanupCounter(); var secondOwned = new CleanupCounter(); first.Own(firstOwned); second.Own(secondOwned);
         using var firstUi = Create(first); using var secondUi = Create(second); firstUi.Update(); secondUi.Update();
         Assert.Same(model, first.DataContext); Assert.Same(model, second.DataContext); Assert.Equal(1, models); Assert.Equal(2, style.Configurations);
-        Assert.NotSame(first, second); Assert.NotSame(first.Canvas, second.Canvas); Assert.NotSame(first.Entities["red-cube"], second.Entities["red-cube"]);
+        var firstInput = new SemanticUiInput(firstUi);
+        var secondInput = new SemanticUiInput(secondUi);
+        const string redTarget = "editor.scene.entity.red-cube";
+        const string greenTarget = "editor.scene.entity.green-cube";
+        Assert.NotSame(first, second); Assert.NotSame(first.Canvas, second.Canvas);
+        Assert.NotSame(firstInput.Control(redTarget), secondInput.Control(redTarget));
         model.Select("green-cube"); firstUi.Update(); secondUi.Update();
-        Assert.Equal(ControlTone.Accent, first.Entities["green-cube"].Tone); Assert.Equal(ControlTone.Accent, second.Entities["green-cube"].Tone);
+        Assert.Equal(ControlTone.Accent, Assert.IsType<Button>(firstInput.Control(greenTarget)).Tone);
+        Assert.Equal(ControlTone.Accent, Assert.IsType<Button>(secondInput.Control(greenTarget)).Tone);
         firstUi.Dispose(); Assert.Equal(1, firstOwned.Disposals); Assert.Equal(0, secondOwned.Disposals);
-        model.Select("switch"); secondUi.Update(); Assert.Equal(ControlTone.Accent, second.Entities["switch"].Tone);
+        model.Select("switch");
+        Assert.Equal(ControlTone.Accent, Assert.IsType<Button>(secondInput.Control("editor.scene.entity.switch")).Tone);
         app.Dispose();
         Assert.True(first.IsDisposed); Assert.False(second.IsDisposed); Assert.Equal(0, secondOwned.Disposals);
         Assert.Throws<ObjectDisposedException>(() => model.Select("red-cube"));
@@ -95,7 +102,10 @@ public sealed class EditorViewFactoryTests
         using var ui = Create(parent); ui.Update();
         var overlays = view.Overlays;
         model.Select("red-cube"); ui.Update();
-        var red = view.Entities["red-cube"]; var green = view.Entities["green-cube"];
+        var input = new SemanticUiInput(ui);
+        const string greenTarget = "editor.scene.entity.green-cube";
+        var red = Assert.IsType<Button>(input.Control("editor.scene.entity.red-cube"));
+        var green = Assert.IsType<Button>(input.Control(greenTarget));
         Assert.Equal(ControlTone.Accent, red.Tone); Assert.Same(overlays, view.Child); Assert.True(canvas.IsAttached);
 
         parent.Items.Remove(view);
@@ -105,7 +115,7 @@ public sealed class EditorViewFactoryTests
         parent.Add(view); ui.Update();
 
         Assert.Same(overlays, view.Child); Assert.True(canvas.IsAttached);
-        Assert.Same(green, view.Entities["green-cube"]);
+        Assert.Same(green, input.Control(greenTarget));
         Assert.Equal(ControlTone.Neutral, red.Tone); Assert.Equal(ControlTone.Accent, green.Tone);
     }
 

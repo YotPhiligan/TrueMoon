@@ -134,8 +134,8 @@ public sealed class EditorViewportTranslationTests
         {
             case "escape": t.Ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.Escape)); break;
             case "window-focus": t.Ui.HandleInput(new(InputKind.FocusLost)); break;
-            case "element-focus": t.Ui.Focus(t.View.Entities.Values.First()); break;
-            case "foreign-capture": var other = t.View.Entities.Values.First(); t.Ui.Capture(other); t.Ui.ReleaseCapture(other); break;
+            case "element-focus": t.Ui.Focus(t.ExplorerRow); break;
+            case "foreign-capture": var other = t.ExplorerRow; t.Ui.Capture(other); t.Ui.ReleaseCapture(other); break;
             case "popup": t.View.Overlays.Open(t.View.Canvas, new Button("popup"), new(400, 200, 10, 10), t.Ui); break;
             case "hide": t.View.IsVisible = false; break;
             case "disable": t.View.IsEnabled = false; break;

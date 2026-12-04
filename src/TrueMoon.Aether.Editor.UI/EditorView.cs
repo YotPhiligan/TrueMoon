@@ -1,4 +1,3 @@
-using System.Collections.Immutable;
 using TrueMoon.Argentis.Bindings;
 using TrueMoon.Argentis.Input;
 using TrueMoon.Argentis.Layout;
@@ -50,7 +49,6 @@ public sealed class EditorView : View<IEditorViewModel>, IEditorView
     private IEditorInspectorView? _inspector;
     private IEditorTransformView? _transform;
     private IEditorStatusBarView? _statusBar;
-    private static readonly UiProperty<string> EntityIdProperty = new("EditorEntityId", "");
 
     /// <summary>The live summary in the prepared status bar or runtime footer.</summary>
     public Text Status => _statusBar?.Summary ?? this.FallbackStatus ?? throw new InvalidOperationException("Editor content is not prepared.");
@@ -74,9 +72,6 @@ public sealed class EditorView : View<IEditorViewModel>, IEditorView
     public EditorInspectorView? Inspector => _inspector as EditorInspectorView;
     /// <summary>Retained inspector island above the full-area viewport, available after preparation.</summary>
     public Element InspectorPanel => this.InspectorIsland;
-    public IReadOnlyDictionary<string, Button> Entities => this.EntityList is { } list
-        ? list.Items.OfType<Button>().ToDictionary(row => row.Get(EntityIdProperty), StringComparer.Ordinal)
-        : ImmutableDictionary<string, Button>.Empty;
     /// <summary>Gets the popup host owned by the prepared content tree.</summary>
     public IOverlayHost Overlays => Child as IOverlayHost ?? throw new InvalidOperationException("Editor content is not prepared.");
     /// <summary>The compact footer, when configured and prepared.</summary>
@@ -246,7 +241,7 @@ public sealed class EditorView : View<IEditorViewModel>, IEditorView
 
     private Element CreateEntityRow(string id) => BuildSubtree(ui =>
         ui.Button(EditorScene.Name(id)).WithRole(EntityButtonRole)
-            .SetValue(EntityIdProperty, id).AccessibleName(id).SemanticId(RowSemanticId("editor.scene.entity", id))
+            .AccessibleName(id).SemanticId(RowSemanticId("editor.scene.entity", id))
             .Bind(UiProperties.Tone, static data => data.SelectedId,
                 selected => selected == id ? ControlTone.Accent : ControlTone.Neutral, fallback: ControlTone.Neutral)
             .OnClick(() =>

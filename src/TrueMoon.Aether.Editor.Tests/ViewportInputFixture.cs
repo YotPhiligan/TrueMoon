@@ -47,6 +47,7 @@ internal sealed class ViewportInputFixture : IDisposable
     internal readonly EditorViewModel Model;
     internal readonly EditorView View;
     internal readonly UiSession Ui;
+    internal Element ExplorerRow => new SemanticUiInput(Ui).Control("editor.scene.entity." + DocumentData.Parent.Value.ToString("D"));
     internal EditorViewportController Controller=>Assert.IsType<EditorViewportController>(View.ViewportController);
     internal SceneAuthoringState Content=>Owner.Document.Read().Content!;
     internal readonly TypographyRecordingContext Drawing=new();

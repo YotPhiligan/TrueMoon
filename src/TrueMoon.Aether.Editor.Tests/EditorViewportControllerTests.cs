@@ -76,9 +76,11 @@ public sealed class EditorViewportControllerTests
         var b=t.View.Canvas.Bounds;var camera=t.State.Camera;var selected=t.Workspace.SelectedId;
         t.Click(b.X+5,b.Y+b.Height/2);t.Input(InputKind.Wheel,b.X+5,b.Y+b.Height/2,wheel:1);
         Assert.Same(camera,t.State.Camera);Assert.Equal(selected,t.Workspace.SelectedId);Assert.False(t.Controller.IsGesturing);
-        var right=t.Point(DocumentData.Child);t.Ui.Capture(t.View.Entities.Values.First());
+        var right = t.Point(DocumentData.Child);
+        var explorerRow = t.ExplorerRow;
+        t.Ui.Capture(explorerRow);
         t.Input(InputKind.PointerDown,right.X,right.Y,1);Assert.False(t.Controller.IsGesturing);Assert.Same(camera,t.State.Camera);
-        t.Ui.ReleaseCapture(t.View.Entities.Values.First());t.Click(right.X,right.Y);
+        t.Ui.ReleaseCapture(explorerRow);t.Click(right.X,right.Y);
         Assert.Equal(DocumentData.Child.Value.ToString("D"),t.Workspace.SelectedId);
     }
 
@@ -139,7 +141,7 @@ public sealed class EditorViewportControllerTests
             Assert.False(focusLost.PointerCaptured);
             Assert.Null(t.Ui.FocusedElement);
         }
-        else if(kind=="foreign-capture")t.Ui.Capture(t.View.Entities.Values.First());
+        else if(kind=="foreign-capture")t.Ui.Capture(t.ExplorerRow);
         else
         {
             t.View.Overlays.Open(t.View.Canvas, new Button("popup"), new(400, 200, 10, 10), t.Ui);
@@ -163,7 +165,7 @@ public sealed class EditorViewportControllerTests
         second.Start();
         var target = first.Point(DocumentData.Child);
         var otherTarget = second.Point(DocumentData.Child);
-        var owner = first.View.Entities.Values.First();
+        var owner = first.ExplorerRow;
         var initialSelection = first.Workspace.SelectionRevision;
         var popup = new Button("Popup") { Width = 70, Height = 24 };
         first.View.Overlays.Open(owner, popup, new Rect(0, 0, 1, 1), first.Ui);
@@ -299,7 +301,7 @@ public sealed class EditorViewportControllerTests
     public void WheelAndFrame_AreCameraOnlyAndFrameRequiresFocusedCanvasAndRenderableSelection()
     {
         using var t=new ViewportInputFixture();t.Start();var p=t.Center;
-        t.Ui.Focus(t.View.Entities.Values.First());t.Input(InputKind.Wheel,p.X,p.Y,wheel:1);
+        t.Ui.Focus(t.ExplorerRow);t.Input(InputKind.Wheel,p.X,p.Y,wheel:1);
         Assert.False(t.View.Canvas.IsFocused);Assert.InRange(t.State.Camera.Distance,5.1642f,5.1643f);t.Present();
         t.Model.Select(DocumentData.Child.Value.ToString("D"));var before=t.State.Camera;
         t.Ui.HandleInput(new(InputKind.KeyDown,Key:UiKey.F));Assert.Same(before,t.State.Camera);
