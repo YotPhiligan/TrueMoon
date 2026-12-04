@@ -61,12 +61,11 @@ public static class EditorWindowConfigurationExtensions
             window.TitleBarOverContent = true; window.UseSystemAccentBorder = true;
             window.Chrome = new WindowChromeOptions { NativeDrag = true, NativeSnapLayouts = true, MinimumSize = new Size(1100, 700) };
             window.FrameMode = UiFrameMode.Continuous;
-            window.ConfigureDefaultTitleBar = (title, content, requestClose) =>
+            window.ConfigureDefaultTitleBar = (title, _, requestClose) =>
             {
-                var view = (IEditorView)content;
                 var contract = headers!.Create(new(title, arguments.Title, requestClose));
                 if (contract is not Element header) throw new InvalidOperationException("Editor header factory must return an Element.");
-                try { title.SetHeader(header); view.SetHeader(contract); }
+                try { title.SetHeader(header); }
                 catch { if (header.Parent == null && !header.IsDisposed) header.Dispose(); throw; }
             };
             configure?.Invoke(window);

@@ -2,6 +2,7 @@ using TrueMoon.Argentis.Editors;
 using TrueMoon.Argentis.Input;
 using TrueMoon.Argentis.Menus;
 using TrueMoon.Argentis.Styling;
+using TrueMoon.Argentis.Windows;
 using TrueMoon.Aether.Runtime;
 using TrueMoon.Aether.Runtime.Preview;
 using TrueMoon.Aether.Tooling.Preview;
@@ -41,8 +42,13 @@ namespace AetherGuiConsumer;
 
 internal static class Workflow
 {
+    private sealed record ShortcutSave(string Gesture, string Path, bool Prompted, int Writes);
+
+    internal static EditorHeaderView? FindHeader(IUiSession ui) =>
+        (ui.Root as WindowFrame)?.DefaultTitleBar?.HeaderContent as EditorHeaderView;
+
     internal static async Task<object> Run(string directory, HostedUiWindow window, IUiSession ui, EditorView view, IApp app, CancellationToken token,
-        Func<Task<bool>>? requestClose = null)
+        Func<Task<bool>>? requestClose = null, bool verifySaveShortcuts = false)
     {
         var projects = app.Services.Resolve<EditorProjects>()!;
         var document = projects.Active!.Documents!;
@@ -51,6 +57,7 @@ internal static class Workflow
         var preview = app.Services.Resolve<EditorPreview>()!;
         var engine = app.Services.Resolve<AetherHost>()!;
         var writes = app.Services.Resolve<SceneWriteProbe>()!;
+        var shortcutSaves = new List<ShortcutSave>();
         var runtimes = (NativeRuntimeFactory)app.Services.Resolve<IRuntimeFactory>()!;
         var panel = view.Inspector!;
         var model = (EditorInspectorViewModel)panel.DataContext!;
@@ -94,7 +101,8 @@ internal static class Workflow
             Program.Check(!await closing.WaitAsync(token) && !window.Completion.IsCompleted && document.Read().IsDirty &&
                 ReferenceEquals(retained, document.Read().Content) && documents.Read().Error?.ToString().Contains("Acceptance: failed save during close", StringComparison.Ordinal) == true,
                 "Failed save/close did not preserve the document/history.");
-            await Doc(DocumentCommand.SaveAs, "Edited.aetherscene");
+            if (verifySaveShortcuts) await SaveShortcut(saveAs: true);
+            else await Doc(DocumentCommand.SaveAs, "Edited.aetherscene");
             var currentSource = await File.ReadAllBytesAsync(source, token);
             Program.Check(!document.Read().IsDirty && sourceBytes.SequenceEqual(currentSource), "SaveAs mutated the source fixture.");
             await Doc(DocumentCommand.Close); await Doc(DocumentCommand.Open, "Edited.aetherscene");
@@ -107,9 +115,14 @@ internal static class Workflow
             await Until(() => hierarchyModel.CanRename);
             await ui.InvokeAsync(() =>
             {
-                ui.Focus(hierarchy.Tree); ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.F2));
-                ui.HandleInput(new(InputKind.Text, Text: "Scene Guardian"));
-                ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.Enter));
+                ui.Focus(hierarchy.Tree);
+                Program.Check(ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.F2)).Handled, "F2 did not reach the hierarchy.");
+            }).WaitAsync(token);
+            await Until(() => ReferenceEquals(ui.FocusedElement, hierarchy.NameEditor));
+            await ui.InvokeAsync(() =>
+            {
+                Program.Check(ui.HandleInput(new(InputKind.Text, Text: "Scene Guardian")).Handled &&
+                    ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.Enter)).Handled, "Rename input did not reach the focused field.");
             }).WaitAsync(token);
             await Until(() => document.Read().Content!.Resolved.Entities[new(Program.CubeId)].Name == "Scene Guardian");
             await ui.InvokeAsync(() => ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.Down, Control: true))).WaitAsync(token);
@@ -117,7 +130,9 @@ internal static class Workflow
             Program.Check(document.Read().Content!.UndoCount == 2 && workspace.SelectedId == Program.CubeId.ToString("D"), "Name/order did not share history and selection.");
             await ClickPart(() => panel.UndoPart); await Until(() => document.Read().Content!.Resolved.Roots[0] == new EntityId(Program.CubeId));
             await ClickPart(() => panel.RedoPart); await Until(() => document.Read().Content!.Resolved.Roots[^1] == new EntityId(Program.CubeId));
-            await Doc(DocumentCommand.Save); await Doc(DocumentCommand.Close); await Doc(DocumentCommand.Open, "Edited.aetherscene");
+            if (verifySaveShortcuts) await SaveShortcut(saveAs: false);
+            else await Doc(DocumentCommand.Save);
+            await Doc(DocumentCommand.Close); await Doc(DocumentCommand.Open, "Edited.aetherscene");
             await ui.InvokeAsync(() => workspace.Select(Program.CubeId.ToString("D"))).WaitAsync(token);
             await Until(() => SelectedTransformX()?.Value == "1.5");
             Program.Check(document.Read().Content!.Resolved.Entities[new(Program.CubeId)].Name == "Scene Guardian" &&
@@ -155,7 +170,8 @@ internal static class Workflow
             return new { Captures = captures, PresentedRevisions = revisions, OwnerThread = owner, NotificationThreads = notificationThreads,
                 MaxLive = maxLive, CrashedPid = crashedPid, CancelClosePreserved = true, FailedSavePreserved = true, CrashPreserved = true,
                 Recovered = true, SourceUnchanged = true, StableInspector = true, HierarchyMetadataPersisted = true, EntityOperations = entityProof,
-                ProjectOperations = projectProof, ScenePlayback = scenePlaybackProof, SavedScene = savedPath, Diagnostics = consoleProof };
+                ProjectOperations = projectProof, ScenePlayback = scenePlaybackProof, SavedScene = savedPath, Diagnostics = consoleProof,
+                ShortcutSaves = shortcutSaves };
         }
         finally { model.PropertyChanged -= Changed; }
 
@@ -231,7 +247,7 @@ internal static class Workflow
             await CapturePanel("project-switched.png");
             await ui.InvokeAsync(() =>
             {
-                if (view.Header is { } header) header.DataContext!.DocumentCommands[DocumentCommand.CloseProject].Execute();
+                if (FindHeader(ui) is { } header) header.DataContext!.DocumentCommands[DocumentCommand.CloseProject].Execute();
                 else ((EditorDocumentViewModel)view.Documents!.DataContext!).Request(DocumentCommand.CloseProject);
             }).WaitAsync(token);
             await documents.Pending.WaitAsync(token);
@@ -257,7 +273,7 @@ internal static class Workflow
             async Task RequestProject(string path, bool capture = false)
             {
                 await Until(() => ((EditorDocumentViewModel)view.Documents!.DataContext!).CanOpenProject);
-                if (view.Header is { } header)
+                if (FindHeader(ui) is { } header)
                 {
                     await ui.InvokeAsync(() => header.Menu.OpenGroup("project", ui)).WaitAsync(token);
                     await Until(() => view.Overlays.Popup != null);
@@ -289,7 +305,7 @@ internal static class Workflow
             {
                 await Until(() => view.DataContext!.CanRun);
                 var startClock = Stopwatch.StartNew();
-                if (view.Header is { } header) await Click(await ReadControl(() => header.RunButton));
+                if (FindHeader(ui) is { } header) await Click(await ReadControl(() => header.RunButton));
                 else await ui.InvokeAsync(() => view.DataContext!.RunSimulation()).WaitAsync(token);
                 // Build and prestart verification have compiler-owned budgets; wait for the admitted operation.
                 await playback.Pending.WaitAsync(token);
@@ -343,7 +359,7 @@ internal static class Workflow
                     engine.Editor.Status.Context.Scene.Revision == content.Document.Revision && !documents.CanExecute(DocumentCommand.Save),
                     "Game did not use the captured scene or left authoring admission open.");
                 await Until(() => view.DataContext!.CanPause);
-                if (view.Header is { } pauseHeader) await Click(await ReadControl(() => pauseHeader.PauseButton));
+                if (FindHeader(ui) is { } pauseHeader) await Click(await ReadControl(() => pauseHeader.PauseButton));
                 else await ui.InvokeAsync(() => view.DataContext!.Execute(EditorCommand.Pause)).WaitAsync(token);
                 await Until(() => engine.Supervisor.Status.State == SessionState.Paused && playback.Pending.IsCompleted);
                 var tick = engine.Supervisor.Status.Tick;
@@ -353,7 +369,7 @@ internal static class Workflow
                 var activeLease = CurrentLease();
                 if (run == 1) { replacement = await ReplaceGame(); activeLease = CurrentLease(); }
                 await Until(() => view.DataContext!.CanStop);
-                if (view.Header is { } stopHeader) await Click(await ReadControl(() => stopHeader.StopButton));
+                if (FindHeader(ui) is { } stopHeader) await Click(await ReadControl(() => stopHeader.StopButton));
                 else await ui.InvokeAsync(() => view.DataContext!.Execute(EditorCommand.Stop)).WaitAsync(token);
                 await Until(() => playback.Pending.IsCompleted && engine.Supervisor.Status.State == SessionState.Stopped);
                 Program.Check(playback.Error == null && !playback.OwnsRuntime && activeLease is { Reaped: true, ResourcesReleased: true },
@@ -518,7 +534,7 @@ internal static class Workflow
             {
                 data.PropertyChanged += Notification;
                 // Use the registered header command in the standard host; embedded consumers choose their own controls.
-                if (view.Header is { } header) header.Menu.Groups.Single(group => group.Id == "view").Actions.Single(action => action.Id == "view.diagnostics").Command.Execute();
+                if (FindHeader(ui) is { } header) header.Menu.Groups.Single(group => group.Id == "view").Actions.Single(action => action.Id == "view.diagnostics").Command.Execute();
                 else data.IsOpen = true;
                 data.FollowTail = false;
             }).WaitAsync(token);
@@ -648,6 +664,44 @@ internal static class Workflow
             }
             finally { data.PropertyChanged -= Notification; }
         }
+        async Task SaveShortcut(bool saveAs)
+        {
+            const string file = "Edited.aetherscene";
+            var path = Path.Combine(Path.GetDirectoryName(source)!, file);
+            var gesture = saveAs ? "Ctrl+Shift+S" : "Ctrl+S";
+            var command = saveAs ? DocumentCommand.SaveAs : DocumentCommand.Save;
+            var tools = view.Documents!;
+            var data = (EditorDocumentViewModel)tools.DataContext!;
+            var before = writes.WriteAttempts;
+            var prompted = false;
+            Progress($"Document {gesture}");
+            await Until(() => documents.CanExecute(command) && !data.AwaitingDecision && data.PathRequest == null);
+            await ui.InvokeAsync(() =>
+            {
+                Program.Check(ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.S, Control: true, Shift: saveAs)).Handled,
+                    $"{gesture} did not reach the window shortcut.");
+                ui.HandleInput(new(InputKind.KeyUp, Key: UiKey.S, Control: true, Shift: saveAs));
+                prompted = data.PathRequest == DocumentCommand.SaveAs;
+                Program.Check(saveAs ? prompted && writes.WriteAttempts == before && !File.Exists(path) : data.PathRequest == null,
+                    $"{gesture} used the wrong path or wrote without confirmation.");
+            }).WaitAsync(token);
+            if (saveAs)
+            {
+                var input = await ReadControl(() => tools.PathInput);
+                await Until(() => ReferenceEquals(ui.FocusedElement, input));
+                await Set(input, file);
+                await ClickPart(() => tools.ConfirmPath);
+            }
+            await documents.Pending.WaitAsync(token);
+            await Until(() => !documents.Read().Busy && data.PathRequest == null);
+            var current = document.Read();
+            var count = writes.WriteAttempts - before;
+            Program.Check(documents.Read().Error == null && !current.IsDirty && current.Path == path && count == 1 && File.Exists(path),
+                $"{gesture} did not save exactly once to {file}: {documents.Read().Error}");
+            shortcutSaves.Add(new(gesture, path, prompted, count));
+            Progress($"Document {gesture} verified");
+        }
+
         async Task Doc(DocumentCommand command, string path = "")
         {
             Progress("Document " + command + " " + path);

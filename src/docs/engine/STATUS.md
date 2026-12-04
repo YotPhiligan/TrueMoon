@@ -1,5 +1,9 @@
 # Aether / Editor: состояние и точка продолжения
 
+04.12.2026 UTC — `WindowRoot` прошёл в `PackageRelease` на свежих NuGet-пакетах для Standard/Cobalt и Embedded/MS DI. Оба хоста подтвердили Ctrl+S и Ctrl+Shift+S, стандартное окно нашло заголовок через `WindowTitleBar.HeaderContent`. Перед публикацией на `1.2612.4.2-alpha` прошли 1778 Release-тестов и повторный PackageRelease обоих хостов. [Результаты](HISTORY.md#editor-window-root-package-shortcuts-2026-12-04).
+
+03.12.2026 UTC — `EditorView` выбирает режим запроса пути при создании. `WindowTitleBar` владеет заголовком. Ctrl+S и Ctrl+Shift+S проверены в обычной и компактной компоновках с заголовком и без него. На `1.2612.3.53-alpha` прошли 1785 Release-тестов редактора. [Результаты](HISTORY.md#editor-document-path-mode-2026-12-03).
+
 03.12.2026 UTC — поле переименования иерархии объявляет `PreferFocusedInput()`. Ctrl+S и Ctrl+W остаются в поле во время ввода и снова сохраняют и закрывают документ после подтверждения имени. На `1.2612.3.50-alpha` прошли 1781 Release-тест редактора. [Результаты](HISTORY.md#editor-rename-input-priority-2026-12-03).
 
 03.12.2026 UTC — `EditorView` объявляет оконные сочетания документов через `WithWindowShortcut`. Сохранение работает без фокуса и из диалога, закрывает меню и уступает полю переименования. На `1.2612.3.49-alpha` прошли 1781 Release-тест редактора. [Результаты](HISTORY.md#editor-document-window-shortcuts-2026-12-03).

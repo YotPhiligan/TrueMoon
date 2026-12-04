@@ -221,14 +221,14 @@ internal static class EditorInspectorSmoke
             Require(view.Canvas.Bounds == viewport && view.Canvas.Bounds.Y < titleBar.Bounds.Y + titleBar.Bounds.Height,
                 "Idle chrome changed the full-area preview.");
             await Capture("viewport-chrome-idle.png", true);
-            await ui.InvokeAsync(() => EditorHeaderSmoke.Move(ui, view.Header!.BrandIcon)).WaitAsync(token);
+            await ui.InvokeAsync(() => EditorHeaderSmoke.Move(ui, EditorHeaderSmoke.GetHeader(ui).BrandIcon)).WaitAsync(token);
             await Until(() => titleBar.OverlayReveal == 1 && !ui.NeedsUpdate);
             Require(view.Canvas.Bounds == viewport, "Hover reframed the scene.");
             await Capture("viewport-chrome-hover.png", true);
-            await ui.InvokeAsync(() => EditorHeaderSmoke.Move(ui, view.Header!.Caption)).WaitAsync(token);
+            await ui.InvokeAsync(() => EditorHeaderSmoke.Move(ui, EditorHeaderSmoke.GetHeader(ui).Caption)).WaitAsync(token);
             await EditorHeaderSmoke.UntilAsync(ui, () => UiQaProbe.VisibleTooltip(ui) is Border { Child: Text captionHint } &&
                 captionHint.Value.Contains(document.Read().Path!) && !ui.NeedsUpdate, token,
-                () => EditorHeaderSmoke.Move(ui, view.Header!.Caption));
+                () => EditorHeaderSmoke.Move(ui, EditorHeaderSmoke.GetHeader(ui).Caption));
             await Capture("viewport-caption-tooltip.png", true);
             await ui.InvokeAsync(() => EditorHeaderSmoke.Move(ui, view.Canvas)).WaitAsync(token);
             var footer = view.StatusBar!;

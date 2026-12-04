@@ -80,7 +80,7 @@ internal static class EditorDocumentSmoke
             Button opener = null!;
             await ui.InvokeAsync(() =>
             {
-                opener = view.Header!.Menu.MoreButton;
+                opener = EditorHeaderSmoke.GetHeader(ui).Menu.MoreButton;
                 ui.Focus(opener);
                 Require(ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.W, Control: true)).Handled, "Close shortcut was not routed.");
             }).WaitAsync(token);

@@ -24,7 +24,6 @@ public interface IEditorView : IView<IEditorViewModel>
 {
     EditorViewport Canvas { get; }
     OverlayHost Overlays { get; }
-    void SetHeader(IEditorHeaderView header);
     IEditorViewportController? ViewportController { get; }
     void EnsureViewportController(IFactory<IEditorViewportController, EditorViewportArguments> factory);
     bool AreDocumentToolsVisible { get; }
@@ -54,7 +53,6 @@ public sealed class EditorView : View<IEditorViewModel>, IEditorView
     private IEditorInspectorView? _inspector;
     private IEditorTransformView? _transform;
     private IEditorStatusBarView? _statusBar;
-    private IEditorHeaderView? _header;
     private static readonly UiProperty<string> EntityIdProperty = new("EditorEntityId", "");
 
     /// <summary>The live summary in the prepared status bar or runtime footer.</summary>
@@ -86,9 +84,6 @@ public sealed class EditorView : View<IEditorViewModel>, IEditorView
         : ImmutableDictionary<string, Button>.Empty;
     /// <summary>Owns editor popups; the window title borrows it before the editor attaches.</summary>
     public OverlayHost Overlays { get; }
-    /// <summary>Borrowed window-owned compact header, when configured by the application.</summary>
-    public EditorHeaderView? Header { get => _header as EditorHeaderView; internal set => _header = value; }
-    void IEditorView.SetHeader(IEditorHeaderView header) => _header = header;
     bool IEditorView.AreDocumentToolsVisible => _documents is Element { IsVisible: true };
     /// <summary>The compact footer, when configured and prepared.</summary>
     public EditorStatusBarView? StatusBar => _statusBar as EditorStatusBarView;
@@ -97,6 +92,7 @@ public sealed class EditorView : View<IEditorViewModel>, IEditorView
     /// <summary>The diagnostics console, when configured and prepared; its model and collector remain App-owned.</summary>
     public EditorDiagnosticsView? Diagnostics { get; private set; }
 
+    /// <summary>Creates an editor with inline document controls or compact controls that prompt when a path is needed.</summary>
     public EditorView(IEditorViewModel model, IViewStyle<EditorView> style, IFactory<IEditorDocumentView>? documents = null,
         IFactory<IEditorTransformView>? transform = null, bool compactHeader = false)
         : this(model, style, documents, transform, compactHeader, null) { }
@@ -170,11 +166,8 @@ public sealed class EditorView : View<IEditorViewModel>, IEditorView
             }
 
             void DocumentShortcut(UiKeyGesture gesture, DocumentCommand command) =>
-                root.WithWindowShortcut(gesture, data =>
-                {
-                    var promptForPath = compactHeader || _header is Element { IsAttached: true };
-                    return () => data.DispatchDocumentShortcut(command, promptForPath);
-                }, closeMenus: true);
+                root.WithWindowShortcut(gesture, data => () => data.DispatchDocumentShortcut(command, promptForPath: compactHeader),
+                    closeMenus: true);
 
             UiView<TPanel>? Panel<TPanel>(IFactory<TPanel>? factory, bool registered) where TPanel : class, IView =>
                 registered ? ui.View<TPanel>() : factory == null ? null : ui.AdoptView(factory.Create()!);

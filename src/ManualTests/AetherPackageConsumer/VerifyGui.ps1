@@ -185,10 +185,15 @@ try {
                 if ($caseMode -eq 'WindowRoot') {
                     $proof = $result.Workflow
                     if ($proof.Profile -ne 'EditorWindowRoot' -or $proof.Integrated -ne ($hostMode -eq 'Standard') -or
+                        $proof.HeaderFoundInTitleBar -ne ($hostMode -eq 'Standard') -or
                         ($hostMode -eq 'Standard' -and (!$proof.CopiedSettings -or !$proof.HeaderCallbackReceivesEditorView -or
                             $proof.CloseRequests -ne 3 -or $proof.ComponentCloseCalls -ne 3 -or $proof.StyleCreates -ne 1 -or $proof.HeaderCreates -ne 1 -or
                             $proof.CleanCaptions -lt 1 -or $proof.DirtyCaptions -lt 1 -or $proof.SourceOwners.Count -lt 2)) -or
                         ($hostMode -eq 'Embedded' -and ($proof.StyleCreates -ne 0 -or $proof.HeaderCreates -ne 0))) { throw 'Editor Window integration proof is incomplete.' }
+                    $saves = $proof.UnderlyingWorkflow.ShortcutSaves
+                    if ($saves.Count -ne 2 -or $saves[0].Gesture -ne 'Ctrl+Shift+S' -or !$saves[0].Prompted -or
+                        $saves[1].Gesture -ne 'Ctrl+S' -or $saves[1].Prompted -or $saves[0].Writes -ne 1 -or $saves[1].Writes -ne 1 -or
+                        $saves[0].Path -ne $saves[1].Path) { throw 'Window document shortcut proof is incomplete.' }
                 }
                 if ($caseMode -eq 'SourceWatch') {
                     $proof = $result.Workflow

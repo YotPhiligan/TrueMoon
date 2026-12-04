@@ -29,8 +29,8 @@ internal static class EditorSmoke
         using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(3)); var token = timeout.Token;
         var captures = new List<string>(); var executed = new List<string>(); var windowId = window.Id;
         await Click(EditorCommand.Build); Require(engine.Editor.Status.Candidate != null, "Build did not prepare a candidate.");
-        await UntilAsync(async () => { var available = false; await ui.InvokeAsync(() => available = view.Header!.RunButton.IsEnabled); return available; });
-        await ui.InvokeAsync(() => EditorHeaderSmoke.Click(ui, view.Header!.RunButton)).WaitAsync(token);
+        await UntilAsync(async () => { var available = false; await ui.InvokeAsync(() => available = EditorHeaderSmoke.GetHeader(ui).RunButton.IsEnabled); return available; });
+        await ui.InvokeAsync(() => EditorHeaderSmoke.Click(ui, EditorHeaderSmoke.GetHeader(ui).RunButton)).WaitAsync(token);
         await commands.Pending.WaitAsync(token); Require(engine.Supervisor.Status.State == SessionState.Playing, "Title-bar Run did not start simulation.");
         executed.Add("Run"); await Click(EditorCommand.Pause);
         Require(engine.Supervisor.Status.State == SessionState.Paused && engine.Supervisor.Status.ProcessId != Environment.ProcessId, "Runtime is not a separate paused process.");
@@ -63,12 +63,12 @@ internal static class EditorSmoke
             await UntilAsync(async () =>
             {
                 var available = false;
-                await ui.InvokeAsync(() => available = view.Header!.DataContext!.RuntimeCommands[command].CanExecute);
+                await ui.InvokeAsync(() => available = EditorHeaderSmoke.GetHeader(ui).DataContext!.RuntimeCommands[command].CanExecute);
                 return available;
             });
             if (command is EditorCommand.Play or EditorCommand.Pause or EditorCommand.Stop)
                 await ui.InvokeAsync(() => EditorHeaderSmoke.Click(ui, command switch
-                { EditorCommand.Play => view.Header!.RunButton, EditorCommand.Pause => view.Header!.PauseButton, _ => view.Header!.StopButton })).WaitAsync(token);
+                { EditorCommand.Play => EditorHeaderSmoke.GetHeader(ui).RunButton, EditorCommand.Pause => EditorHeaderSmoke.GetHeader(ui).PauseButton, _ => EditorHeaderSmoke.GetHeader(ui).StopButton })).WaitAsync(token);
             else await EditorHeaderSmoke.ClickActionAsync(ui, view, command is EditorCommand.Build or EditorCommand.Replace or EditorCommand.Cancel ? "project" : "simulation", "runtime." + command, token);
             await commands.Pending.WaitAsync(token); if (commands.Error != null) throw new InvalidOperationException("UI command failed: " + command, commands.Error);
             executed.Add(command.ToString());

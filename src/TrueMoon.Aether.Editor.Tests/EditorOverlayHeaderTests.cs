@@ -31,7 +31,6 @@ public sealed class EditorOverlayHeaderTests
         var title = frame.DefaultTitleBar!;
         var header = HeaderFixture.CreateHeader(test.Simulation, test.Documents.Service, test.Transform.Editing,
             new(title, "Editor", static () => { }));
-        editor.Header = header;
         title.SetHeader(header);
         using var ui = DocumentUiFixture.Ui(frame);
         ui.Update();
@@ -69,6 +68,60 @@ public sealed class EditorOverlayHeaderTests
         Assert.Equal(test.Owner.Files.ScenePath, save.Path);
         Assert.Equal(8, save.Document.Revision);
         Assert.False(test.Owner.Document.Read().IsDirty);
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void WindowSaveShortcutsUseTheComposedPathModeRegardlessOfHeader(bool compact, bool hasHeader)
+    {
+        using var test = new HeaderFixture();
+        test.Owner.Run(DocumentCommand.New);
+        test.Documents.Refresh();
+        var editor = new EditorView(test.Model, new EditorViewStyle(),
+            new Factory<EditorDocumentView>(() => new(test.Documents, new EditorDocumentViewStyle(), compactHeader: compact)),
+            compactHeader: compact);
+        var frame = WindowFrame.CreateDefault("Editor", editor);
+        if (hasHeader)
+        {
+            var title = frame.DefaultTitleBar!;
+            title.SetHeader(HeaderFixture.CreateHeader(test.Simulation, test.Documents.Service, test.Transform.Editing,
+                new(title, "Editor", static () => { })));
+        }
+        using var ui = DocumentUiFixture.Ui(frame);
+        var input = new SemanticUiInput(ui);
+        ui.Update();
+
+        CheckSave(DocumentCommand.Save, "first.aetherscene", 0, shift: false);
+        CheckSave(DocumentCommand.SaveAs, "copy.aetherscene", 1, shift: true);
+
+        void CheckSave(DocumentCommand command, string file, int previousWrites, bool shift)
+        {
+            test.Documents.PathDraft = file;
+            ui.Update();
+            input.Send(new(InputKind.KeyDown, Key: UiKey.S, Control: true, Shift: shift));
+            ui.HandleInput(new(InputKind.KeyUp, Key: UiKey.S, Control: true, Shift: shift));
+
+            Assert.Equal(compact ? command : (DocumentCommand?)null, test.Documents.PathRequest);
+            if (compact)
+            {
+                Assert.Equal(previousWrites, test.Owner.Store.Writes.Count);
+                Assert.True(input.IsFocused("editor.document.path"));
+                input.Click("editor.document.confirm-path");
+            }
+
+            test.Owner.Complete();
+            test.Documents.Refresh();
+            ui.Update();
+            Assert.Null(test.Documents.PathRequest);
+            Assert.Equal(previousWrites + 1, test.Owner.Store.Writes.Count);
+            var path = Path.Combine(test.Owner.Files.Project.ScenesDirectory, file);
+            Assert.Equal(path, test.Owner.Store.Writes.Last().Path);
+            Assert.Equal(path, test.Owner.Document.Read().Path);
+            Assert.False(test.Owner.Document.Read().IsDirty);
+        }
     }
 
     [Fact]
@@ -114,7 +167,6 @@ public sealed class EditorOverlayHeaderTests
         var title = frame.DefaultTitleBar!;
         var header = HeaderFixture.CreateHeader(previous.Simulation, previous.Documents.Service, previous.Transform.Editing,
             new(title, "Editor", static () => { }));
-        editor.Header = header;
         title.SetHeader(header);
         using var ui = DocumentUiFixture.Ui(frame);
         ui.Update();

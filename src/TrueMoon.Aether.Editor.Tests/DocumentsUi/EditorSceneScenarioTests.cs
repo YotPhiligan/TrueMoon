@@ -201,7 +201,6 @@ public sealed class EditorSceneScenarioTests(ITestOutputHelper output)
         var header = HeaderFixture.CreateHeader(simulation, documents.Service, inspector.Editing,
             new(title, window.Title, () => throw new InvalidOperationException("The scenario must keep the editor open.")));
         title.SetHeader(header);
-        view.Header = header;
         using var app = InspectorFixture.HierarchyApp(() => new EditorHierarchyView(hierarchy, new EditorHierarchyViewStyle()));
         // Keep semantic input on the same layout between capturing the target and dispatching the event.
         var clock = new HeaderClock();

@@ -142,7 +142,7 @@ public static class AetherEditorConfigurationExtensions
                 draft: r.Resolve<EditorSceneEditing>()));
             if (!services.Exist<IFactory<IEditorView>>()) services.ViewFactory<IEditorView>(r =>
                 new Factory<IEditorView>(() => new EditorView(r.Resolve<EditorViewModel>(), r.Resolve<IViewStyle<EditorView>>(),
-                    null, null, true, r.Resolve<IFactory<IEditorStatusBarView>>(),
+                    null, null, compactHeader: true, r.Resolve<IFactory<IEditorStatusBarView>>(),
                     useHierarchy: true, null, null, r.Resolve<EditorDiagnosticsViewModel>(), useRegisteredPanels: true)));
         });
         context.UseAetherEditorEditing(previewInStatusBar: true);

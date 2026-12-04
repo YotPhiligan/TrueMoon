@@ -1,3 +1,49 @@
+<a id="editor-window-root-package-shortcuts-2026-12-04"></a>
+## 04.12.2026 UTC — WindowRoot на свежих NuGet-пакетах
+
+`WindowRoot` прошёл в `PackageRelease` для Standard/Cobalt и Embedded/MS DI.
+Независимый GUI-потребитель восстановил зависимости из свежего feed без
+`ProjectReference`. В обоих хостах Ctrl+Shift+S открыл запрос пути с фокусом в
+поле и записал `Edited.aetherscene` один раз после подтверждения. Ctrl+S сохранил
+тот же файл одной записью без запроса. Повторное открытие сцены подтвердило
+сохранение имени и порядка сущностей. Стандартное окно нашло `EditorHeaderView`
+через `WindowTitleBar.HeaderContent`, а нативный заголовок, окно и View отобразили
+чистое и изменённое состояния сцены. Оба хоста освободили все UI-сессии,
+GPU-ресурсы и GPU-дескрипторы.
+
+В этом прогоне потребитель проверял `EditorMainWindowViewModel.EditorModel` и ждал фокуса
+поля имени после F2. Первоначальная проверка пакетов из рабочей копии остановилась
+на изменившемся наборе Vulkan-шейдеров. Успешный прогон использовал отдельный
+снимок `065edc2` с текущими изменениями редактора и GUI-потребителя. Собраны 18
+пакетов версии `1.2612.4.1-alpha.aether.20261204135313`.
+[Снимок](../../TestResults/WindowRoot-20261204/Layout-snapshot.json) ·
+[Пакеты](../../TestResults/WindowRoot-20261204/Layout-Packages/verification.json) ·
+[PackageRelease](../../TestResults/WindowRoot-20261204/Layout-PackageRelease/verification.json).
+
+Перед публикацией точный состав коммита повторно проверен на `1.2612.4.2-alpha`.
+Прошли 1778 Release-тестов редактора и оба хоста `WindowRoot` в PackageRelease
+на свежих пакетах версии `1.2612.4.2-alpha.aether.20261204140748`.
+[TRX](../../TestResults/EditorHeaderDelivery-20261204/Editor/editor-release.trx) ·
+[Пакеты](../../TestResults/EditorHeaderDelivery-20261204/Packages/verification.json) ·
+[PackageRelease](../../TestResults/EditorHeaderDelivery-20261204/PackageRelease/verification.json).
+
+<a id="editor-document-path-mode-2026-12-03"></a>
+## 03.12.2026 UTC — Режим запроса пути при сборке Editor
+
+Удалены `IEditorView.SetHeader` и `EditorView.Header`. Заголовком владеет
+`WindowTitleBar`. При создании `EditorView` параметр `compactHeader` выбирает
+режим запроса пути. Обычная панель сохраняет по текущему пути, компактная запрашивает
+подтверждение для нового документа и для «Сохранить как».
+
+`WindowSaveShortcutsUseTheComposedPathModeRegardlessOfHeader` провёл Ctrl+S и
+Ctrl+Shift+S через `SemanticUiInput` в обеих компоновках с заголовком и без него.
+Проверены фокус в запросе пути, отсутствие записи до подтверждения, путь и одна
+запись на каждую команду. Прежние тесты также проверили закрытие меню, сохранение
+из диалога несохранённых изменений и приоритет поля переименования.
+
+На `1.2612.3.53-alpha` прошли 1785 Release-тестов редактора. [TRX](../../TestResults/EditorDocumentPathMode-20261203/editor-release.trx).
+Сборка `GuiConsumer` в Release из исходников прошла после восстановления NuGet-активов.
+
 <a id="editor-rename-input-priority-2026-12-03"></a>
 ## 03.12.2026 UTC — Приоритет ввода при переименовании в иерархии
 

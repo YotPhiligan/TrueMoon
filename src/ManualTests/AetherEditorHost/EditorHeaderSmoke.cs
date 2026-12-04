@@ -21,10 +21,14 @@ namespace TrueMoon.ManualTests.AetherEditorHost;
 // Directed input and framebuffer readback affect only this application's UI session.
 internal static partial class EditorHeaderSmoke
 {
+    internal static EditorHeaderView GetHeader(IUiSession ui) =>
+        (ui.Root as WindowFrame)?.DefaultTitleBar?.HeaderContent as EditorHeaderView
+        ?? throw new InvalidOperationException("Compact header was not composed.");
+
     internal static async Task VerifyAsync(string directory, HostedUiWindow window, IUiSession ui, EditorView view, CancellationToken token,
         bool verifyNarrow = false)
     {
-        var header = view.Header ?? throw new InvalidOperationException("Compact header was not composed.");
+        EditorHeaderView header = null!;
         var documents = view.Documents ?? throw new InvalidOperationException("Document tools were not composed.");
         var captures = new List<string>();
         float caption = 0, run = 0;
@@ -33,6 +37,7 @@ internal static partial class EditorHeaderSmoke
         await UntilAsync(ui, () => !ui.NeedsUpdate, token);
         await ui.InvokeAsync(() =>
         {
+            header = GetHeader(ui);
             Require(view.Toolbar == null && view.Commands.Count == 0, "Compact editor still creates standalone runtime controls.");
             var frame = (WindowFrame)ui.Root;
             Require(frame.Theme.FontFamily == FontDefaults.Family && header.Caption.FontWeight == 600,
@@ -78,7 +83,7 @@ internal static partial class EditorHeaderSmoke
         var oldTypography = (header.Theme.FontFamily, header.Theme.FontSize, header.Theme.FontWeight, header.Theme.FontItalic);
         await ClickActionAsync(ui, view, "view", "view.theme", token);
         await UntilAsync(ui, () => header.Theme.Surface != oldSurface, token);
-        Require(ReferenceEquals(view.Header, header), "Theme rebuilt header.");
+        await ui.InvokeAsync(() => Require(ReferenceEquals(GetHeader(ui), header), "Theme rebuilt header.")).WaitAsync(token);
         Require((header.Theme.FontFamily, header.Theme.FontSize, header.Theme.FontWeight, header.Theme.FontItalic) == oldTypography,
             "Theme switch changed editor typography.");
         await ClickActionAsync(ui, view, "view", "view.theme", token);
@@ -309,7 +314,7 @@ internal static partial class EditorHeaderSmoke
         MenuBar menu = null!;
         await ui.InvokeAsync(() =>
         {
-            menu = view.Header!.Menu;
+            menu = GetHeader(ui).Menu;
             menu.CloseMenu();
             ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.F10));
         }).WaitAsync(token);

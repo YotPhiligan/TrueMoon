@@ -349,7 +349,7 @@ internal static class EditorModelBuildSmoke
         async Task OpenStatus(string? expected)
         {
             var footer = view.StatusBar!;
-            await ui.InvokeAsync(() => view.Header!.Menu.CloseMenu()).WaitAsync(token);
+            await ui.InvokeAsync(() => EditorHeaderSmoke.GetHeader(ui).Menu.CloseMenu()).WaitAsync(token);
             await EditorHeaderSmoke.UntilAsync(ui, () => (expected == null || footer.DataContext!.ModelImportDetails == expected) &&
                 footer.SummaryButton.Bounds.Width > 0 && !ui.NeedsUpdate, token);
             await EditorHeaderSmoke.UntilAsync(ui, () => view.Overlays.Popup is EditorStatusPopupView popup &&
@@ -2467,8 +2467,11 @@ internal static class EditorModelBuildSmoke
                     $"Expected {artifact.BuildId} Playing at tick >= {minimumTick}, observed {identity.GameBuildId} {status.State} at tick {status.Tick}.");
                 var manifest = artifact.RenderContent!;
                 await EditorHeaderSmoke.UntilAsync(ui, () =>
-                    view.Header!.Caption.AccessibleName.Contains(artifact.BuildId, StringComparison.Ordinal) &&
-                    view.Header.Caption.Value.Contains(artifact.BuildId[..12], StringComparison.Ordinal), token);
+                {
+                    var caption = EditorHeaderSmoke.GetHeader(ui).Caption;
+                    return caption.AccessibleName.Contains(artifact.BuildId, StringComparison.Ordinal) &&
+                        caption.Value.Contains(artifact.BuildId[..12], StringComparison.Ordinal);
+                }, token);
                 var frame = await Capture(name, identity, content.Document.Id.Value, content.Document.Revision, manifest.Digest, textureTopLeft);
                 Check(frame.Tick >= minimumTick, "Presented frame predates the checkpoint.");
                 var after = documents.Read().Document!;
@@ -2561,12 +2564,13 @@ internal static class EditorModelBuildSmoke
                         meshVisibility || materialAuthoring, cameraBounds);
                     if (materialAuthoring)
                     {
-                        result.TrySetResult((mask, stamp.Tick, null, MeasureMaterialAuthoringRegions(view, pixels, clip, scale, name), null));
+                        var header = EditorHeaderSmoke.GetHeader(ui).Bounds;
+                        result.TrySetResult((mask, stamp.Tick, null, MeasureMaterialAuthoringRegions(view, header, pixels, clip, scale, name), null));
                         return;
                     }
                     var comparePixels = name is "inspector-saved" or "inspector-reopened" || resetMaterial && name != "inspector-before" ||
                         referenceDiagnostics || materialSlots || initialImport;
-                    var exact = comparePixels ? MeasureViewportPixels(view, pixels, clip, scale, mask, resetMaterial, allowSingleRedOccurrence,
+                    var exact = comparePixels ? MeasureViewportPixels(view, EditorHeaderSmoke.GetHeader(ui).Bounds, pixels, clip, scale, mask, resetMaterial, allowSingleRedOccurrence,
                         compareSlots, verifyImportedTexture ? textureTopLeft ?? 0xD51006FF : null, redSlot, meshVisibility) : null;
                     CameraSurfaceProof? cameraSurface = null;
                     if (cameraProjection)
@@ -2596,7 +2600,7 @@ internal static class EditorModelBuildSmoke
         }
     }
 
-    private static MaterialAuthoringRegion[] MeasureMaterialAuthoringRegions(EditorView view, SKBitmap pixels, SKRectI image,
+    private static MaterialAuthoringRegion[] MeasureMaterialAuthoringRegions(EditorView view, Rect header, SKBitmap pixels, SKRectI image,
         float scale, string frame)
     {
         const uint blue = 0x0000FFFF, white = 0xFFFFFFFF, green = 0x00FF00FF;
@@ -2604,7 +2608,6 @@ internal static class EditorModelBuildSmoke
         const float clearance = 12;
         var hierarchy = view.HierarchyIsland.Bounds;
         var inspector = view.InspectorIsland.Bounds;
-        var header = view.Header!.Bounds;
         var status = view.StatusBar!.Bounds;
         var crop = new SKRectI(
             Math.Max(image.Left, (int)MathF.Ceiling((hierarchy.X + hierarchy.Width + clearance) * scale)),
@@ -2752,7 +2755,7 @@ internal static class EditorModelBuildSmoke
             new(Math.Min(bounds.Left, x), Math.Min(bounds.Top, y), Math.Max(bounds.Right, x + 1), Math.Max(bounds.Bottom, y + 1));
     }
 
-    private static ViewportPixelProof MeasureViewportPixels(EditorView view, SKBitmap pixels, SKRectI image,
+    private static ViewportPixelProof MeasureViewportPixels(EditorView view, Rect header, SKBitmap pixels, SKRectI image,
         float scale, PixelMask mask,
         bool materialReset, bool allowSingleRedOccurrence, bool materialSlots, uint? textureTopLeft, bool redSlot,
         bool allowHidden)
@@ -2761,7 +2764,6 @@ internal static class EditorModelBuildSmoke
         const float clearance = 12;
         var hierarchy = view.HierarchyIsland.Bounds;
         var inspector = view.InspectorIsland.Bounds;
-        var header = view.Header!.Bounds;
         var status = view.StatusBar!.Bounds;
         var crop = new SKRectI(
             Math.Max(image.Left, (int)MathF.Ceiling((hierarchy.X + hierarchy.Width + clearance) * scale)),

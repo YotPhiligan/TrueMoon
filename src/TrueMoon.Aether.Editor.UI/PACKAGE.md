@@ -1,5 +1,11 @@
 # TrueMoon.Aether.Editor.UI
 
+`EditorView` no longer exposes `Header` or `IEditorView.SetHeader`. Window hosts
+compose the header in `WindowTitleBar` and select document controls when creating
+the editor. With `compactHeader: true`, Ctrl+S asks for a path for a new document
+and Ctrl+Shift+S asks for a path for the copy. The inline document panel uses its
+current path input for both shortcuts. The active save dialog takes precedence.
+
 Independent Editor views, data, styles and presentation ports over Runtime and Alloy.Hosting.
 This package has no Tooling/compiler/project dependency.
 

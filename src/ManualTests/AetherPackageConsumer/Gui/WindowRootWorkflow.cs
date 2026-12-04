@@ -31,6 +31,7 @@ internal static class WindowRootWorkflow
         var documents = app.Services.Resolve<EditorDocumentViewModel>()!;
         EditorMainWindow? root = null; var owner = 0; var closeRequests = 0; var componentCloses = 0;
         var cleanCaptions = 0; var dirtyCaptions = 0; var pending = false; var checkedFrames = 0;
+        var headerFoundInTitleBar = false;
         var sourceOwners = new HashSet<string>(); var sourceStates = new HashSet<string>();
         await ui.InvokeAsync(() =>
         {
@@ -45,8 +46,10 @@ internal static class WindowRootWorkflow
                 root = EditorMainWindow.FromRoot(ui.Root);
                 Program.Check(root.IsHosted && ReferenceEquals(root.EditorView, view) && ReferenceEquals(root.Child, view) &&
                     ReferenceEquals(root.DataContext, view.DataContext), "Standalone Window/content/model identity changed.");
+                var titleBar = (ui.Root as WindowFrame)?.DefaultTitleBar;
+                headerFoundInTitleBar = Workflow.FindHeader(ui) is { } header && ReferenceEquals(header.Parent, titleBar);
                 Program.Check(root.ClientSize == WindowRootProbe.Client && probe.Styles == 1 && probe.HeaderCalls == 1 &&
-                    ReferenceEquals(probe.HeaderContent, view) && view.Header != null,
+                    ReferenceEquals(probe.HeaderContent, view) && headerFoundInTitleBar,
                     "Configured size/header callback or factory ownership was lost.");
                 Program.Check(root.Bounds == view.Bounds, "Neutral Window wrapper changed viewport layout.");
                 root.Closing += reason =>
@@ -90,7 +93,7 @@ internal static class WindowRootWorkflow
                 try
                 {
                     var caption = documents.GetWindowCaption(WindowRootProbe.BaseTitle);
-                    if (native.NativeWindow.Title == caption && root!.Title == caption && view.Header!.Caption.Value == caption)
+                    if (native.NativeWindow.Title == caption && root!.Title == caption && Workflow.FindHeader(current)?.Caption.Value == caption)
                     {
                         if (documents.Document?.IsDirty == true) dirtyCaptions++; else cleanCaptions++;
                     }
@@ -107,7 +110,7 @@ internal static class WindowRootWorkflow
         }
         window.FramePresented += Observe;
         object workflow;
-        try { workflow = await Workflow.Run(directory, window, ui, view, app, token, embedded ? null : RequestClose); }
+        try { workflow = await Workflow.Run(directory, window, ui, view, app, token, embedded ? null : RequestClose, verifySaveShortcuts: true); }
         finally { window.FramePresented -= Observe; }
         if (!embedded)
             Program.Check(root is { IsDisposed: true, IsHosted: false } && view.IsDisposed && closeRequests == 3 && componentCloses == 3 &&
@@ -115,7 +118,8 @@ internal static class WindowRootWorkflow
                 "Window caption/close-once/source-owner/lifetime proof is incomplete.");
         else Program.Check(probe.Styles == 0 && probe.HeaderCalls == 0, "Embedded path created standalone Window UI.");
         return new { Profile = "EditorWindowRoot", Integrated = !embedded, CopiedSettings = !embedded,
-            HeaderCallbackReceivesEditorView = !embedded, CloseRequests = closeRequests, ComponentCloseCalls = componentCloses,
+            HeaderCallbackReceivesEditorView = !embedded, HeaderFoundInTitleBar = headerFoundInTitleBar,
+            CloseRequests = closeRequests, ComponentCloseCalls = componentCloses,
             StyleCreates = probe.Styles, HeaderCreates = probe.HeaderCalls, CleanCaptions = cleanCaptions, DirtyCaptions = dirtyCaptions,
             CheckedFrames = checkedFrames, SourceOwners = sourceOwners, SourceStates = sourceStates, Owner = owner, UnderlyingWorkflow = workflow };
     }
