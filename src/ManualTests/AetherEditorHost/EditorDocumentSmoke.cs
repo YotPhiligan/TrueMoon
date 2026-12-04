@@ -228,15 +228,25 @@ internal static class EditorDocumentSmoke
             void Presented(IUiSession current)
             {
                 if (current.NeedsUpdate) return;
-                var shell = (EditorViewModel)view.DataContext!;
-                var status = view.StatusBar?.DataContext as EditorStatusBarViewModel;
+                var shell = view.DataContext!;
+                var status = view.StatusBar?.DataContext;
                 var count = $"{expectedEntities} объектов";
                 if (workspace.EntityCount != expectedEntities) return;
-                var boundStatus = view.Status.Value;
+                var snapshot = current.CaptureSemantics(includeAccessibleNames: true);
+                var captionId = view.Hierarchy == null ? "editor.scene.caption" : "editor.hierarchy.caption";
+                var expectedCaption = view.Hierarchy?.DataContext?.Caption ?? shell.Scene.Id;
+                var boundCaption = snapshot.Nodes.Single(node => node.Id == captionId).AccessibleName ?? "";
+                if (boundCaption != expectedCaption) return;
+                var boundStatus = snapshot.Nodes.Single(node => node.Id == "editor.status.summary").AccessibleName ?? "";
+                string? boundEntityCount = null;
                 if (status != null)
                 {
+                    const string summaryPrefix = "Состояние редактора · открыть сведения · ";
+                    if (!boundStatus.StartsWith(summaryPrefix, StringComparison.Ordinal)) return;
+                    boundStatus = boundStatus[summaryPrefix.Length..];
+                    boundEntityCount = snapshot.Nodes.Single(node => node.Id == "editor.status.entities").AccessibleName;
                     if (status.Summary != boundStatus || status.EntityText != count ||
-                        view.StatusBar!.Entities.Value != count) return;
+                        boundEntityCount != count) return;
                 }
                 else if (shell.StatusText != boundStatus ||
                     !boundStatus.EndsWith(" " + count, StringComparison.Ordinal)) return;
@@ -247,7 +257,7 @@ internal static class EditorDocumentSmoke
                     using var image = current.ReadbackOpenGLImage(); using var data = image.Encode(SKEncodedImageFormat.Png, 100);
                     using var output = File.Create(Path.Combine(directory, name)); data.SaveTo(output); captures.Add(name); completion.TrySetResult();
                     presentations.Add(new { Name = name, workspace.EntityCount, shell.StatusText,
-                        BoundStatus = boundStatus, BoundEntityCount = status?.EntityText });
+                        BoundSceneCaption = boundCaption, BoundStatus = boundStatus, BoundEntityCount = boundEntityCount });
                 }
                 catch (Exception error) { completion.TrySetException(error); }
             }

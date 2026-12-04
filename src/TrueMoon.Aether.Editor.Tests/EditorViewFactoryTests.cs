@@ -78,8 +78,10 @@ public sealed class EditorViewFactoryTests
     {
         using var model = new EditorViewModel(new(EditorScene.Demo()), new EditorCommands((_, _) => Task.CompletedTask, CancellationToken.None));
         var panels = 0;
-        using var view = new EditorView(model, new EditorViewStyle(),
-            new Factory<EditorDocumentView>(() => { panels++; throw new InvalidOperationException("An unshown editor must not create panels."); }));
+        using var view = new EditorView(model, new EditorViewStyle(), new()
+        {
+            Documents = new(new Factory<EditorDocumentView>(() => { panels++; throw new InvalidOperationException("An unshown editor must not create panels."); }))
+        });
         var canvas = new CleanupCounter();
         view.Canvas.Own(canvas);
         Assert.Null(view.Child);

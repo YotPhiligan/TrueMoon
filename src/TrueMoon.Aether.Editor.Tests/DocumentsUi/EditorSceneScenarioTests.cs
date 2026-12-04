@@ -188,10 +188,13 @@ public sealed class EditorSceneScenarioTests(ITestOutputHelper output)
         var commands = new EditorCommands((_, _) => Task.CompletedTask, CancellationToken.None);
         var simulation = new EditorSimulation(workspace, commands, documents.Service, inspector.Editing, null);
         using var model = new EditorViewModel(workspace, commands, documents.Service, inspector.Editing, hierarchy, null, simulation);
-        var views = new Factory<EditorView>(() => new(model, new EditorViewStyle(),
-            new Factory<EditorDocumentView>(() => new(documents, new EditorDocumentViewStyle(), compactHeader: true)),
-            null, true, null, true,
-            new Factory<EditorInspectorView>(() => new(inspector, new EditorInspectorViewStyle()))));
+        var views = new Factory<EditorView>(() => new(model, new EditorViewStyle(), new()
+        {
+            CompactHeader = true,
+            Documents = new(new Factory<EditorDocumentView>(() => new(documents, new EditorDocumentViewStyle(), compactHeader: true))),
+            Hierarchy = EditorPanelSource<IEditorHierarchyView>.Registered,
+            Inspector = new(new Factory<EditorInspectorView>(() => new(inspector, new EditorInspectorViewStyle())))
+        }));
         var window = new EditorMainWindow(model, documents, views, new EditorMainWindowStyle(),
             new("Scene round trip", new(scenario.Width, scenario.Height)));
         var view = window.EditorView;

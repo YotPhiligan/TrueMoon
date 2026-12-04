@@ -24,9 +24,11 @@ public sealed class InspectorIslandStyleTests
         using var hierarchy = new EditorHierarchyViewModel(workspace, test.Owner.Commands, test.Model);
         using var model = new EditorViewModel(workspace, new((_, _) => Task.CompletedTask, CancellationToken.None),
             transform: test.Model, hierarchy: hierarchy);
-        var view = new EditorView(model, new EditorViewStyle(), null, null, false, null,
-            true,
-            new Factory<EditorInspectorView>(() => new(test.Model, new EditorInspectorViewStyle())));
+        var view = new EditorView(model, new EditorViewStyle(), new()
+        {
+            Hierarchy = EditorPanelSource<IEditorHierarchyView>.Registered,
+            Inspector = new(new Factory<EditorInspectorView>(() => new(test.Model, new EditorInspectorViewStyle())))
+        });
         using var app = InspectorFixture.HierarchyApp(() => new EditorHierarchyView(hierarchy, new EditorHierarchyViewStyle()));
         using var ui = InspectorFixture.HostedUi(app, view);
         var theme = light ? Theme.Light : Theme.Dark; ui.SetTheme(theme); Drain();

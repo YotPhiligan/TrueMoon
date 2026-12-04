@@ -26,9 +26,11 @@ public sealed class EditorEditingShellTests
         var commands = new EditorCommands((command, _) => { calls.Add(command); return Task.CompletedTask; }, CancellationToken.None);
         using var model = new EditorViewModel(workspace, commands, documents, test.Model);
         var documentProducts = 0; var transformProducts = 0;
-        var view = new EditorView(model, new EditorViewStyle(),
-            new Factory<EditorDocumentView>(() => { documentProducts++; return new(documents, new EditorDocumentViewStyle()); }),
-            new Factory<EditorTransformView>(() => { transformProducts++; return new(test.Model, new EditorTransformViewStyle()); }));
+        var view = new EditorView(model, new EditorViewStyle(), new()
+        {
+            Documents = new(new Factory<EditorDocumentView>(() => { documentProducts++; return new(documents, new EditorDocumentViewStyle()); })),
+            Transform = new(new Factory<EditorTransformView>(() => { transformProducts++; return new(test.Model, new EditorTransformViewStyle()); }))
+        });
         using var ui = DocumentUiFixture.Ui(view);
         ui.SetTheme(ui.Themes.Current with { ReduceMotion = true });
         Refresh();
@@ -77,9 +79,11 @@ public sealed class EditorEditingShellTests
         using var model = new EditorViewModel(new(new("empty", 0, [])), new((_, _) => Task.CompletedTask, CancellationToken.None), documents, test.Model);
         EditorDocumentView created = null!;
         var transformRequested = false;
-        using var view = new EditorView(model, new EditorViewStyle(),
-            new Factory<EditorDocumentView>(() => created = new(documents, new EditorDocumentViewStyle())),
-            new Factory<EditorTransformView>(() => { transformRequested = true; return null!; }));
+        using var view = new EditorView(model, new EditorViewStyle(), new()
+        {
+            Documents = new(new Factory<EditorDocumentView>(() => created = new(documents, new EditorDocumentViewStyle()))),
+            Transform = new(new Factory<EditorTransformView>(() => { transformRequested = true; return null!; }))
+        });
         var error = Assert.Throws<InvalidOperationException>(() => { using var ui = DocumentUiFixture.Ui(view); });
         Assert.True(transformRequested);
         Assert.Equal("A view factory must return a View element implementing the requested contract.", error.Message);

@@ -24,8 +24,12 @@ public sealed class EditorStatusBarView : View<IEditorStatusBarViewModel>, IEdit
         ArgumentNullException.ThrowIfNull(model); ArgumentNullException.ThrowIfNull(style); ArgumentNullException.ThrowIfNull(popups);
         Content(model, ui =>
         {
-            var summary = ui.Create<SegmentButton, (UiSymbol Symbol, string Name)>((UiSymbol.Check, "Состояние редактора · открыть сведения"))
-                .Bind(Text.ValueProperty, x => x.Summary)
+            const string summaryAction = "Состояние редактора · открыть сведения";
+            var summary = ui.Create<SegmentButton, (UiSymbol Symbol, string Name)>((UiSymbol.Check, summaryAction))
+                .SemanticId("editor.status.summary")
+                .BindText(static data => data.Summary)
+                .Bind(UiProperties.AccessibleName, static data => data.Summary,
+                    static value => value.Length == 0 ? summaryAction : summaryAction + " · " + value, fallback: summaryAction)
                 .Bind(SegmentButton.KindProperty, x => x.Kind)
                 .WithPopup(_ => CreatePopup(preview: false))
                 .Element.Named<Button>("SummaryButton");
@@ -34,7 +38,9 @@ public sealed class EditorStatusBarView : View<IEditorStatusBarViewModel>, IEdit
                 .Value("Отмена").Tooltip(cancelHint)
                 .Bind(UiProperties.Visible, x => x.CanCancel).WithCommand(static data => data.CancelCommand)
                 .Element.Named<Button>("CancelButton");
-            var entities = ui.Create<SegmentLabel, UiSymbol>(UiSymbol.Objects).Bind(Text.ValueProperty, x => x.EntityText)
+            var entities = ui.Create<SegmentLabel, UiSymbol>(UiSymbol.Objects).SemanticId("editor.status.entities")
+                .BindText(static data => data.EntityText)
+                .Bind(UiProperties.AccessibleName, static data => data.EntityText, fallback: "")
                 .Element.Named<Text>("Entities");
             var preview = ui.Create<SegmentButton, (UiSymbol Symbol, string Name)>((UiSymbol.Preview, "Управление Edit Preview"))
                 .Bind(Text.ValueProperty, x => x.PreviewSummary)

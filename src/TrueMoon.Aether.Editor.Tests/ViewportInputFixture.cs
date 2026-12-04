@@ -92,8 +92,12 @@ internal sealed class ViewportInputFixture : IDisposable
         Inspector=new(Owner.Commands,Coordinator,Workspace);Documents=new(Owner.Commands);
         Model=new(Workspace,Commands,Documents,Inspector);
         View = compactDocumentTools
-            ? new EditorView(Model, new EditorViewStyle(), new Factory<IEditorDocumentView>(() =>
-                new EditorDocumentView(Documents, new EditorDocumentViewStyle(), compactHeader: true)), compactHeader: true)
+            ? new EditorView(Model, new EditorViewStyle(), new()
+            {
+                CompactHeader = true,
+                Documents = new(new Factory<IEditorDocumentView>(() =>
+                new EditorDocumentView(Documents, new EditorDocumentViewStyle(), compactHeader: true)))
+            })
             : new EditorView(Model, new EditorViewStyle());
         Ui=InspectorFixture.Ui(wrap?new OverlayHost(View):View);Ui.Update();
         ((IEditorView)View).EnsureViewportController(new Factory<EditorViewportController,EditorViewportArguments>(a=>new(a,State,Workspace,Owner.Commands,Editing,Coordinator,Preview)));

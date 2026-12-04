@@ -2,9 +2,16 @@
 
 `EditorView` no longer exposes `Header` or `IEditorView.SetHeader`. Window hosts
 compose the header in `WindowTitleBar` and select document controls when creating
-the editor. With `compactHeader: true`, Ctrl+S asks for a path for a new document
+the editor. With `EditorViewOptions.CompactHeader` enabled, Ctrl+S asks for a path for a new document
 and Ctrl+Shift+S asks for a path for the copy. The inline document panel uses its
 current path input for both shortcuts. The active save dialog takes precedence.
+
+Starting with `1.2612.4.31-alpha`, rebuild direct callers against
+`EditorView(model, style, options)`. Set each panel source in `EditorViewOptions`.
+Use `EditorPanelSource<TView>.Registered` to select the session's catalog
+registration, or construct the source with an explicit `IFactory<TView>`.
+The editor tree owns the panel products and creates them when preparing content.
+Omit options to use the standalone toolbar, built-in explorer and status text.
 
 Independent Editor views, data, styles and presentation ports over Runtime and Alloy.Hosting.
 This package has no Tooling/compiler/project dependency.

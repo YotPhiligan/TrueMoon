@@ -10,6 +10,7 @@ using TrueMoon.Aether.Runtime.Diagnostics;
 using TrueMoon.Aether.Editor.Tooling.Documents;
 using TrueMoon.Aether.Editor.Tooling.Editing;
 using TrueMoon.Aether.Editor.UI.Documents;
+using TrueMoon.Aether.Editor.UI.Hierarchy;
 using TrueMoon.Aether.Tooling.Builds;
 using TrueMoon.Aether.Tooling.Hosting;
 using TrueMoon.Aether.Tooling.Preview;
@@ -63,9 +64,14 @@ internal static class EditorApplication
             context.UseCoreConfiguration().UseConfiguredDiagnostics();
             if (options.LegacyProject) context.Services(services => services
                 .Singleton<EditorWorkspace>(_ => new(EditorScene.Demo()))
-                .ViewFactory<IEditorView>(r => new Factory<IEditorView>(() => new EditorView(r.Resolve<EditorViewModel>(),
-                    r.Resolve<IViewStyle<EditorView>>(), r.Resolve<IFactory<IEditorDocumentView>>(), null, true,
-                    r.Resolve<IFactory<IEditorStatusBarView>>(), useHierarchy: true))));
+                .ViewFactory<IEditorView>(r => new Factory<IEditorView>(() =>
+                    new EditorView(r.Resolve<EditorViewModel>(), r.Resolve<IViewStyle<EditorView>>(), new()
+                    {
+                        CompactHeader = true,
+                        Documents = new(r.Resolve<IFactory<IEditorDocumentView>>()),
+                        Hierarchy = EditorPanelSource<IEditorHierarchyView>.Registered,
+                        StatusBar = new(r.Resolve<IFactory<IEditorStatusBarView>>())
+                    }))));
             context.UseConfiguredAetherEditor(new AetherComposition
             {
                 HostContractId = BuildIdentity.HostId, GameBuildId = new('0', 64),

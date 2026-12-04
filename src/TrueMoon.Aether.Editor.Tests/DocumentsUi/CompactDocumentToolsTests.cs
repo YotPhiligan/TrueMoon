@@ -174,8 +174,11 @@ public sealed class CompactDocumentToolsTests
         using var owner = new DocumentUiFixture(); owner.Run(DocumentCommand.New);
         using var documents = new EditorDocumentViewModel(owner.Commands);
         using var model = new EditorViewModel(new(new("empty", 0, [])), new((_, _) => Task.CompletedTask, CancellationToken.None), documents);
-        var view = new EditorView(model, new EditorViewStyle(),
-            new Factory<EditorDocumentView>(() => new(documents, new EditorDocumentViewStyle(), compactHeader: true)), compactHeader: true);
+        var view = new EditorView(model, new EditorViewStyle(), new()
+        {
+            CompactHeader = true,
+            Documents = new(new Factory<EditorDocumentView>(() => new(documents, new EditorDocumentViewStyle(), compactHeader: true)))
+        });
         using var ui = DocumentUiFixture.Ui(view); ui.Update();
         var tools = view.Documents!; var viewport = view.Canvas.Bounds;
         Assert.False(tools.IsVisible); Assert.Null(view.Toolbar);

@@ -78,8 +78,14 @@ public sealed class EditorHierarchyCompositionTests
             DocumentUiFixture.ConfigureHeadless(context);
         }).Build();
 
-        var stockHost = new EditorView(editor, new EditorViewStyle(), null, null, false, null, useHierarchy: true);
-        var alternateHost = new EditorView(editor, new EditorViewStyle(), null, null, false, null, useHierarchy: true);
+        var stockHost = new EditorView(editor, new EditorViewStyle(), new()
+        {
+            Hierarchy = EditorPanelSource<IEditorHierarchyView>.Registered
+        });
+        var alternateHost = new EditorView(editor, new EditorViewStyle(), new()
+        {
+            Hierarchy = EditorPanelSource<IEditorHierarchyView>.Registered
+        });
         using var stockFrame = WindowFrame.CreateDefault("Stock", stockHost);
         using var alternateFrame = WindowFrame.CreateDefault("Alternate", alternateHost);
         Assert.Equal(0, products);
@@ -90,16 +96,20 @@ public sealed class EditorHierarchyCompositionTests
         var stock = Assert.IsType<EditorHierarchyView>(stockHost.Hierarchy);
         var alternate = Assert.IsType<AlternateHierarchy>(alternateHost.Hierarchy);
         Assert.Same(test.Model, stock.DataContext); Assert.Same(test.Model, alternate.DataContext);
-        Assert.Same(alternate, alternateHost.HierarchyIsland.Child); Assert.Same(alternate.Caption, alternateHost.SceneTitle);
-        Assert.Empty(new SemanticUiInput(alternateUi).TargetIds("editor.scene.entity"));
+        var stockInput = new SemanticUiInput(stockUi);
+        var alternateInput = new SemanticUiInput(alternateUi);
+        const string captionTarget = "editor.hierarchy.caption";
+        Assert.Same(alternate, alternateHost.HierarchyIsland.Child);
+        Assert.Equal(test.Model.Caption, stockInput.Node(captionTarget).AccessibleName);
+        Assert.Empty(alternateInput.TargetIds("editor.scene.entity"));
         stock.Tree.Select(HierarchyFixture.Parent);
         stockUi.Update(); alternateUi.Update();
-        Assert.Equal(HierarchyFixture.Parent, alternate.Caption.Value);
+        Assert.Equal(HierarchyFixture.Parent, alternateInput.Node(captionTarget).AccessibleName);
 
         stockUi.Dispose();
         Assert.True(stock.IsDisposed); Assert.False(alternate.IsDisposed); Assert.True(alternate.IsAttached);
         test.Model.Select(HierarchyFixture.Child); alternateUi.Update();
-        Assert.Equal(HierarchyFixture.Child, alternate.Caption.Value);
+        Assert.Equal(HierarchyFixture.Child, alternateInput.Node(captionTarget).AccessibleName);
         alternateUi.Dispose();
         Assert.True(alternate.IsDisposed); Assert.False(test.Owner.Commands.Read().Closed);
     }
@@ -111,7 +121,9 @@ public sealed class EditorHierarchyCompositionTests
         public AlternateHierarchy(IEditorHierarchyViewModel model)
         {
             Caption = OwnDraft(new Text());
-            Content(model, ui => ui.Adopt(Caption).Bind(Text.ValueProperty, data => data.SelectedId, static id => id ?? ""));
+            Content(model, ui => ui.Adopt(Caption).SemanticId("editor.hierarchy.caption")
+                .Bind(Text.ValueProperty, data => data.SelectedId, static id => id ?? "")
+                .Bind(UiProperties.AccessibleName, data => data.SelectedId, static id => id ?? "", fallback: ""));
         }
     }
 

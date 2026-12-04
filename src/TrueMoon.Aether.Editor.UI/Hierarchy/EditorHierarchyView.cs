@@ -47,7 +47,9 @@ public sealed partial class EditorHierarchyView : View<IEditorHierarchyViewModel
                     ui.Text("ОБОЗРЕВАТЕЛЬ").Named("Title").Fill(),
                     ui.Button("В корень").Named("RootButton").SemanticId("editor.hierarchy.move-to-root").WithCommand(data => data.EntityCommands["root"]))
                     .Configure(header => header.Spacing = 4),
-                ui.Text().Named("CaptionPart").BindText(data => data.Caption),
+                ui.Text().Named("CaptionPart").SemanticId("editor.hierarchy.caption")
+                    .BindText(static data => data.Caption)
+                    .Bind(UiProperties.AccessibleName, static data => data.Caption, fallback: ""),
                 ui.HStack(
                     CreateActionIcon(ui, UiSymbol.Add, "Создать объект · Insert", "create")
                         .Named("CreateButton").WithCommand(data => data.EntityCommands["create.empty"]),

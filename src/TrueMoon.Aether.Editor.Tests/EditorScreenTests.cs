@@ -134,11 +134,15 @@ public sealed class EditorScreenTests
     [Fact]
     public void FallbackExplorer_RetainsRowAndFocusAcrossReorderAndModelReplacement()
     {
+        const string captionTarget = "editor.scene.caption";
+        const string statusTarget = "editor.status.summary";
         var source = DocumentData.Scene();
         using var authoring = DocumentData.Factory().Create(source);
         var workspace = new EditorWorkspace(EditorScene.Demo());
         workspace.SetDocument(authoring.Read());
         using var model = Model(workspace);
+        var idle = EditorWorkspaceTests.Status(GameEditorOperation.Idle, false);
+        model.Refresh(new(SessionState.Stopped, Tick: 7), idle);
         var view = new EditorView(model, new EditorViewStyle());
         using var ui = Create(view);
         var input = new SemanticUiInput(ui);
@@ -150,7 +154,8 @@ public sealed class EditorScreenTests
         input.Click(childTarget);
         Assert.Equal(childId, model.SelectedId);
         Assert.True(input.IsFocused(childTarget));
-        Assert.Equal(source.Id.Value.ToString("D"), view.SceneTitle.Value);
+        Assert.Equal(source.Id.Value.ToString("D"), input.Node(captionTarget).AccessibleName);
+        Assert.Contains("Tick 7", Assert.IsType<string>(input.Node(statusTarget).AccessibleName));
         Assert.True(input.Control(parentTarget).Bounds.Y < row.Bounds.Y);
 
         Assert.True(authoring.EditHierarchy(new(DocumentData.Operation(source.Revision),
@@ -166,17 +171,23 @@ public sealed class EditorScreenTests
         var replacementWorkspace = new EditorWorkspace(EditorScene.Demo());
         replacementWorkspace.SetDocument(replacementAuthoring.Read());
         using var replacementModel = Model(replacementWorkspace);
+        replacementModel.Refresh(new(SessionState.Paused, Tick: 42), idle);
         view.DataContext = replacementModel;
         Assert.Same(row, input.Control(childTarget));
         Assert.True(input.Control(parentTarget).Bounds.Y < row.Bounds.Y);
         Assert.True(input.IsFocused(childTarget));
-        Assert.Equal(replacement.Id.Value.ToString("D"), view.SceneTitle.Value);
+        Assert.Equal(replacement.Id.Value.ToString("D"), input.Node(captionTarget).AccessibleName);
+        var replacementStatus = Assert.IsType<string>(input.Node(statusTarget).AccessibleName);
+        Assert.Equal(replacementModel.StatusText, replacementStatus);
+        Assert.Contains("Tick 42", replacementStatus);
         Assert.Equal(parentId, replacementModel.SelectedId);
 
         workspace.SetDocument(null);
         workspace.Select("red-cube");
+        model.Refresh(new(SessionState.Stopped, Tick: 77), idle);
         Assert.Same(row, input.Control(childTarget));
-        Assert.Equal(replacement.Id.Value.ToString("D"), view.SceneTitle.Value);
+        Assert.Equal(replacement.Id.Value.ToString("D"), input.Node(captionTarget).AccessibleName);
+        Assert.Equal(replacementStatus, input.Node(statusTarget).AccessibleName);
         Assert.Equal(ControlTone.Neutral, row.Tone);
 
         input.Send(childTarget, new(InputKind.KeyDown, Key: UiKey.Enter));
@@ -188,7 +199,8 @@ public sealed class EditorScreenTests
 
         view.DataContext = null;
         input.Drain();
-        Assert.Empty(view.SceneTitle.Value);
+        Assert.Null(input.Node(captionTarget).AccessibleName);
+        Assert.Null(input.Node(statusTarget).AccessibleName);
         Assert.Empty(input.TargetIds("editor.scene.entity"));
         Assert.True(row.IsDisposed);
     }

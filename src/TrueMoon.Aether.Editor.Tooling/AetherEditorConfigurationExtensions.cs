@@ -8,6 +8,7 @@ using TrueMoon.Aether.Editor.UI;
 using TrueMoon.Aether.Editor.UI.Diagnostics;
 using TrueMoon.Aether.Editor.UI.Documents;
 using TrueMoon.Aether.Editor.UI.Editing;
+using TrueMoon.Aether.Editor.UI.Hierarchy;
 using TrueMoon.Aether.Importing;
 using TrueMoon.Aether.Rendering;
 using TrueMoon.Aether.Runtime.Sessions;
@@ -141,9 +142,15 @@ public static class AetherEditorConfigurationExtensions
                 r.Resolve<EditorDocumentService>(), r.Resolve<IEditorSimulation>(), r.Resolve<EditorSession.StatePublisher>(),
                 draft: r.Resolve<EditorSceneEditing>()));
             if (!services.Exist<IFactory<IEditorView>>()) services.ViewFactory<IEditorView>(r =>
-                new Factory<IEditorView>(() => new EditorView(r.Resolve<EditorViewModel>(), r.Resolve<IViewStyle<EditorView>>(),
-                    null, null, compactHeader: true, r.Resolve<IFactory<IEditorStatusBarView>>(),
-                    useHierarchy: true, null, null, r.Resolve<EditorDiagnosticsViewModel>(), useRegisteredPanels: true)));
+                new Factory<IEditorView>(() => new EditorView(r.Resolve<EditorViewModel>(), r.Resolve<IViewStyle<EditorView>>(), new()
+                {
+                    CompactHeader = true,
+                    Documents = EditorPanelSource<IEditorDocumentView>.Registered,
+                    Hierarchy = EditorPanelSource<IEditorHierarchyView>.Registered,
+                    Inspector = EditorPanelSource<IEditorInspectorView>.Registered,
+                    StatusBar = new(r.Resolve<IFactory<IEditorStatusBarView>>()),
+                    Diagnostics = EditorPanelSource<IEditorDiagnosticsView>.Registered
+                })));
         });
         context.UseAetherEditorEditing(previewInStatusBar: true);
         context.UseAetherEditorHierarchy(); context.UseAetherEditorHeader(); context.UseAetherEditorStatusBar();

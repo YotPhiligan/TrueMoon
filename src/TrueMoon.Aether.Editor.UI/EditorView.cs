@@ -50,10 +50,6 @@ public sealed class EditorView : View<IEditorViewModel>, IEditorView
     private IEditorTransformView? _transform;
     private IEditorStatusBarView? _statusBar;
 
-    /// <summary>The live summary in the prepared status bar or runtime footer.</summary>
-    public Text Status => _statusBar?.Summary ?? this.FallbackStatus ?? throw new InvalidOperationException("Editor content is not prepared.");
-    /// <summary>The live scene caption in the prepared hierarchy or runtime explorer.</summary>
-    public Text SceneTitle => Hierarchy?.Caption ?? this.FallbackSceneTitle ?? throw new InvalidOperationException("Editor content is not prepared.");
     /// <summary>The viewport borrowed by the host before attachment and retained by the editor tree.</summary>
     public EditorViewport Canvas { get; }
     /// <summary>Parent-owned exclusive viewport controller, created lazily through the App factory on first presentation.</summary>
@@ -81,60 +77,31 @@ public sealed class EditorView : View<IEditorViewModel>, IEditorView
     /// <summary>The diagnostics console, when configured and prepared; its model and collector remain App-owned.</summary>
     public EditorDiagnosticsView? Diagnostics { get; private set; }
 
-    /// <summary>Creates an editor with inline document controls or compact controls that prompt when a path is needed.</summary>
-    public EditorView(IEditorViewModel model, IViewStyle<EditorView> style, IFactory<IEditorDocumentView>? documents = null,
-        IFactory<IEditorTransformView>? transform = null, bool compactHeader = false)
-        : this(model, style, documents, transform, compactHeader, null) { }
-
-    /// <summary>Creates a retained editor and its optional factory-owned status footer.</summary>
-    public EditorView(IEditorViewModel model, IViewStyle<EditorView> style, IFactory<IEditorDocumentView>? documents,
-        IFactory<IEditorTransformView>? transform, bool compactHeader,
-        IFactory<IEditorStatusBarView>? statusBar)
-        : this(model, style, documents, transform, compactHeader, statusBar, useHierarchy: false) { }
-
-    /// <summary>Creates an editor with an optional parent-owned hierarchical explorer.</summary>
-    public EditorView(IEditorViewModel model, IViewStyle<EditorView> style, IFactory<IEditorDocumentView>? documents,
-        IFactory<IEditorTransformView>? transform, bool compactHeader,
-        IFactory<IEditorStatusBarView>? statusBar, bool useHierarchy)
-        : this(model, style, documents, transform, compactHeader, statusBar, useHierarchy, null) { }
-
-    /// <summary>Creates the editor with a schema-driven inspector instead of the original fixed form.</summary>
-    public EditorView(IEditorViewModel model, IViewStyle<EditorView> style, IFactory<IEditorDocumentView>? documents,
-        IFactory<IEditorTransformView>? transform, bool compactHeader,
-        IFactory<IEditorStatusBarView>? statusBar, bool useHierarchy,
-        IFactory<IEditorInspectorView>? inspector)
-        : this(model, style, documents, transform, compactHeader, statusBar, useHierarchy, inspector, null) { }
-
-    /// <summary>Creates the editor with a parent-owned diagnostics console in addition to its authoring panels.</summary>
-    public EditorView(IEditorViewModel model, IViewStyle<EditorView> style, IFactory<IEditorDocumentView>? documents,
-        IFactory<IEditorTransformView>? transform, bool compactHeader,
-        IFactory<IEditorStatusBarView>? statusBar, bool useHierarchy,
-        IFactory<IEditorInspectorView>? inspector, IFactory<IEditorDiagnosticsView>? diagnostics,
-        IEditorDiagnosticsViewModel? diagnosticsModel = null, bool useRegisteredPanels = false)
+    /// <summary>Creates the editor with the configured panel sources and chrome.</summary>
+    public EditorView(IEditorViewModel model, IViewStyle<EditorView> style, EditorViewOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(model);
         ArgumentNullException.ThrowIfNull(style);
+        options ??= new EditorViewOptions();
+        var compactHeader = options.CompactHeader;
         Canvas = OwnDraft(new EditorViewport());
 
         Content(model, ui =>
         {
             var canvas = ui.Adopt(Canvas);
 
-            var status = Panel(statusBar, false);
-            var document = Panel(documents, useRegisteredPanels);
-            var inspection = Panel(inspector, useRegisteredPanels);
-            var form = inspection == null ? Panel(transform, false) : null;
-            UiView<IEditorHierarchyView>? hierarchy = useHierarchy ? ui.View<IEditorHierarchyView>() : null;
-            var console = Panel(diagnostics, useRegisteredPanels && diagnosticsModel != null);
+            var status = options.StatusBar?.Create(ui);
+            var document = options.Documents?.Create(ui);
+            var inspection = options.Inspector?.Create(ui);
+            var form = inspection == null ? options.Transform?.Create(ui) : null;
+            var hierarchy = options.Hierarchy?.Create(ui);
+            var console = options.Diagnostics?.Create(ui);
             _statusBar = status?.Contract;
             _documents = document?.Contract;
             _inspector = inspection?.Contract;
             _transform = form?.Contract;
             Hierarchy = hierarchy?.Contract;
             Diagnostics = console?.Contract as EditorDiagnosticsView;
-
-            UiView<TPanel>? Panel<TPanel>(IFactory<TPanel>? factory, bool registered) where TPanel : class, IView =>
-                registered ? ui.View<TPanel>() : factory == null ? null : ui.AdoptView(factory.Create()!);
 
             // Keep the contextual surface clipped to its slot, even without a toolbar.
             Element? tools = compactHeader && document is { } compactTools ? ui.VStack(compactTools.Element).Element : null;
@@ -151,17 +118,20 @@ public sealed class EditorView : View<IEditorViewModel>, IEditorView
                     Command(EditorCommand.Cancel, "Отмена", "cancel"),
                     ui.Button("Тема").SemanticId("editor.toolbar.theme").WithThemeToggle())
                     .NamedOptional("Toolbar").WithRole(EditorViewRoles.RuntimeToolbar);
-                if (console is { } diagnosticPanel && diagnosticsModel != null)
+                if (console is { } diagnosticPanel && options.Diagnostics == EditorPanelSource<IEditorDiagnosticsView>.Registered)
                     toolbar.WithChildren(ui.Button("Диагностика").OnClick(() => diagnosticPanel.Contract.DataContext?.Toggle()));
                 tools = document is { } documentsView ? ui.VStack(toolbar, documentsView.Element).Element : toolbar.Element;
                 UiControl<Button, IEditorViewModel> Command(EditorCommand command, string label, string id) =>
                     ui.Button(label).SemanticId("editor.toolbar." + id).WithCommand(data => data.GetToolbarCommand(command));
             }
 
-            Element footer = (Element?)status?.Element ?? ui.Text().NamedOptional("FallbackStatus").Bind(Text.ValueProperty, x => x.StatusText);
+            Element footer = (Element?)status?.Element ?? ui.Text().SemanticId("editor.status.summary")
+                .BindText(static data => data.StatusText)
+                .Bind(UiProperties.AccessibleName, static data => data.StatusText, fallback: "");
             Element explorer = (Element?)hierarchy?.Element ?? Pane(ui, "СЦЕНА",
-                ui.Text(DataContext?.Scene.Id ?? "").NamedOptional("FallbackSceneTitle").WithRole(SceneCaptionRole)
-                    .BindText(static data => data.Scene, static scene => scene.Id, fallback: ""),
+                ui.Text(DataContext?.Scene.Id ?? "").SemanticId("editor.scene.caption").WithRole(SceneCaptionRole)
+                    .BindText(static data => data.Scene, static scene => scene.Id, fallback: "")
+                    .Bind(UiProperties.AccessibleName, static data => data.Scene, static scene => scene.Id, fallback: ""),
                 ui.ScrollViewer(ui.VStack().NamedOptional("EntityList").WithRole(EntityListRole)
                     .BindItems(static data => data.EntityIds, CreateEntityRow, static id => id)))
                 .WithRole(IslandSurfaceRole).Element;

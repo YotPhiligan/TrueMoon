@@ -85,8 +85,10 @@ public sealed class InspectorSelectionVisibilityTests
         using var test = new InspectorFixture();
         var workspace = new EditorWorkspace(EditorScene.Demo()); workspace.SetDocument(test.Owner.Document.Read().Content); workspace.Select(InspectorFixture.Child);
         using var model = new EditorViewModel(workspace, new((_, _) => Task.CompletedTask, CancellationToken.None), transform: test.Model);
-        var view = new EditorView(model, new EditorViewStyle(), null, null, false, null, false,
-            new Factory<EditorInspectorView>(() => new(test.Model, new EditorInspectorViewStyle())));
+        var view = new EditorView(model, new EditorViewStyle(), new()
+        {
+            Inspector = new(new Factory<EditorInspectorView>(() => new(test.Model, new EditorInspectorViewStyle())))
+        });
         var clock = new HeaderClock();
         using var ui = InspectorFixture.Ui(view, clock);
         Assert.True(view.InspectorIsland.IsOpen); Assert.Equal(1f, view.InspectorIsland.Reveal);
@@ -126,8 +128,10 @@ public sealed class InspectorSelectionVisibilityTests
         using var test = new InspectorFixture(); test.Owner.Run(DocumentCommand.Close); test.Model.Refresh(null);
         var workspace = new EditorWorkspace(new("empty", 0, []), false);
         using var model = new EditorViewModel(workspace, new((_, _) => Task.CompletedTask, CancellationToken.None), transform: test.Model);
-        var view = new EditorView(model, new EditorViewStyle(), null, null, false, null, false,
-            new Factory<EditorInspectorView>(() => new(test.Model, new EditorInspectorViewStyle())));
+        var view = new EditorView(model, new EditorViewStyle(), new()
+        {
+            Inspector = new(new Factory<EditorInspectorView>(() => new(test.Model, new EditorInspectorViewStyle())))
+        });
         using var ui = InspectorFixture.Ui(view);
         Assert.False(view.InspectorIsland.IsOpen); Assert.Equal(0f, view.InspectorIsland.Reveal);
         Assert.False(view.InspectorIsland.NeedsFrame);
@@ -146,8 +150,11 @@ public sealed class InspectorSelectionVisibilityTests
         var workspace = new EditorWorkspace(EditorScene.Demo()); workspace.SetDocument(test.Owner.Document.Read().Content); workspace.Select(InspectorFixture.Child);
         using var hierarchy = new EditorHierarchyViewModel(workspace, test.Owner.Commands, test.Model);
         using var model = new EditorViewModel(workspace, new((_, _) => Task.CompletedTask, CancellationToken.None), transform: test.Model, hierarchy: hierarchy);
-        var view = new EditorView(model, new EditorViewStyle(), null, null, false, null, true,
-            new Factory<EditorInspectorView>(() => new(test.Model, new EditorInspectorViewStyle())));
+        var view = new EditorView(model, new EditorViewStyle(), new()
+        {
+            Hierarchy = EditorPanelSource<IEditorHierarchyView>.Registered,
+            Inspector = new(new Factory<EditorInspectorView>(() => new(test.Model, new EditorInspectorViewStyle())))
+        });
         using var app = InspectorFixture.HierarchyApp(() => new EditorHierarchyView(hierarchy, new EditorHierarchyViewStyle()));
         var clock = new HeaderClock();
         using var ui = InspectorFixture.HostedUi(app, view, clock: clock); ui.Update(); ui.Update();

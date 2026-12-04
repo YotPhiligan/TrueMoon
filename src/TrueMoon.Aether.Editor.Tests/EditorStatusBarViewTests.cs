@@ -255,6 +255,10 @@ public sealed class EditorStatusBarViewTests
         using var ui = test.Ui();
         ui.Update();
         var summary = test.View.SummaryButton;
+        var semantic = new SemanticUiInput(ui);
+        const string summaryTarget = "editor.status.summary";
+        const string summaryPrefix = "Состояние редактора · открыть сведения · ";
+        Assert.Equal(summaryPrefix + test.Model.Summary, semantic.Node(summaryTarget).AccessibleName);
         DocumentUiFixture.Click(ui, summary);
         ui.Update();
         var popup = Assert.IsType<EditorStatusPopupView>(test.Overlays.Popup);
@@ -267,8 +271,9 @@ public sealed class EditorStatusBarViewTests
         Assert.Same(summary, test.View.SummaryButton);
         Assert.Equal(originalSubscribers, DocumentUiFixture.Subscribers(test.Model));
         Assert.Equal(alternate.Summary, summary.Value);
+        Assert.Equal(summaryPrefix + alternate.Summary, semantic.Node(summaryTarget).AccessibleName);
         Assert.Equal(alternate.PreviewSummary, test.View.PreviewButton.Value);
-        Assert.Equal(alternate.EntityText, test.View.Entities.Value);
+        Assert.Equal(alternate.EntityText, semantic.Node("editor.status.entities").AccessibleName);
         Assert.Same(popup, test.Overlays.Popup);
         Assert.Same(alternate, popup.DataContext);
         Assert.Contains(DocumentUiFixture.Tree(popup).OfType<Text>(), text => text.Value == alternate.Summary);

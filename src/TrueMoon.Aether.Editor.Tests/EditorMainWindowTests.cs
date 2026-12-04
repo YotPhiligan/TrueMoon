@@ -43,7 +43,7 @@ public sealed class EditorMainWindowTests
         Assert.Same(editor, window.EditorView);
         Assert.Same(replacement.Model, editor.DataContext);
         Assert.Equal(oldSubscribers, DocumentUiFixture.Subscribers(original.Model));
-        Assert.Equal(replacement.Model.StatusText, editor.Status.Value);
+        Assert.Equal(replacement.Model.StatusText, input.Node("editor.status.summary").AccessibleName);
         Assert.Equal(ControlTone.Accent, Assert.IsType<Button>(input.Control("editor.scene.entity.green-cube")).Tone);
         Assert.Same(red, input.Control(redTarget));
         input.Click(redTarget);
@@ -264,7 +264,8 @@ public sealed class EditorMainWindowTests
         var body = editor.Child; Assert.NotNull(body);
         Assert.Same(editor, root.Child); Assert.Same(root, editor.Parent);
         Assert.Equal(new Thickness(17), root.Padding); Assert.Equal(41, root.FontSize);
-        Assert.NotEqual(41, editor.FontSize); Assert.NotEqual(41, editor.SceneTitle.FontSize);
+        var caption = Assert.IsType<Text>(new SemanticUiInput(ui).Control("editor.scene.caption"));
+        Assert.NotEqual(41, editor.FontSize); Assert.NotEqual(41, caption.FontSize);
         var editorColor = editor.Background; var changes = 0; root.PropertyChanged += (_, property) => { if (ReferenceEquals(property, Window.TitleProperty)) changes++; };
         h.Owner.Run(DocumentCommand.New); h.Documents.Refresh(); ui.Update();
         Assert.Equal("Custom · Новая сцена *", root.Title); Assert.Equal(root.Title + "\n" + h.Owner.Files.Project.ScenesDirectory, root.AccessibleName);
@@ -311,10 +312,15 @@ public sealed class EditorMainWindowTests
         var views = new Factory<EditorView>(() =>
         {
             creations++;
-            return new(h.Model, new EditorViewStyle(), new Factory<EditorDocumentView>(() => new(h.Documents, new EditorDocumentViewStyle())),
-                new Factory<EditorTransformView>(() => new(h.Transform, new EditorTransformViewStyle())), true,
-                new Factory<EditorStatusBarView>(() => new(h.Status, new EditorStatusBarViewStyle(),
-                    new Factory<EditorStatusPopupView, EditorStatusPopupArguments>(popup => new(h.Status, new EditorStatusPopupViewStyle(), popup)))));
+            return new(h.Model, new EditorViewStyle(), new()
+            {
+                CompactHeader = true,
+                Documents = new(new Factory<EditorDocumentView>(() => new(h.Documents, new EditorDocumentViewStyle()))),
+                Transform = new(new Factory<EditorTransformView>(() => new(h.Transform, new EditorTransformViewStyle()))),
+                StatusBar = new(new Factory<EditorStatusBarView>(() => new(h.Status, new EditorStatusBarViewStyle(),
+                    new Factory<EditorStatusPopupView, EditorStatusPopupArguments>(popup =>
+                        new EditorStatusPopupView(h.Status, new EditorStatusPopupViewStyle(), popup)))))
+            });
         });
         var root = new EditorMainWindow(h.Model, h.Documents, views, new EditorMainWindowStyle(), new("Source Editor", new(1280, 800)));
         using var ui = InspectorFixture.Ui(root); ui.Update();

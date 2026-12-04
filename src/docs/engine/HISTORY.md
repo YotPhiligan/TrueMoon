@@ -1,3 +1,48 @@
+<a id="editor-view-options-2026-12-04"></a>
+## 04.12.2026 UTC — Один конструктор EditorView и явные источники панелей
+
+`EditorView(model, style, options)` принимает `EditorViewOptions`. Источник
+каждой панели задаётся через `EditorPanelSource<TView>.Registered` или явную
+фабрику. Без настроек доступны запасные панель инструментов, обозреватель и
+строка состояния. Дерево создаёт панели при подготовке содержимого и владеет ими.
+
+`WindowSaveShortcutsUseTheComposedPathModeRegardlessOfHeader` подтвердил
+Ctrl+S и Ctrl+Shift+S в обычном и компактном режимах с заголовком и без него.
+`DocumentSource_CatalogReplacementAndExplicitFactoryStayIndependent` проверил
+подмену документов через Cobalt и Microsoft DI и совместную работу явной
+фабрики документов с зарегистрированным инспектором.
+`InspectorFactoryFailure_DisposesDocumentViewAndKeepsBorrowedOwners` и
+`FirstAttachStyleFailure_RollsBackChildrenAndKeepsRootCallerOwned` подтвердили
+освобождение созданных панелей при ошибке фабрики или оформления.
+
+На `1.2612.4.31-alpha` в рабочей копии прошли все 1802 Release-теста редактора.
+Оконный `--smoke-documents` прошёл на одноразовом проекте и подтвердил
+освобождение ресурсов при закрытии. [TRX редактора](../../TestResults/EditorViewOptions-1.2612.4.31/EditorVerified/editor-release.trx) · [Отчёт документов](../../TestResults/EditorViewOptions-1.2612.4.31/DocumentSmoke/documents.json) · [Очистка](../../TestResults/EditorViewOptions-1.2612.4.31/DocumentSmoke/report.json).
+
+На изолированном снимке обоих изменений для публикации прошли все 1795 Release-тестов.
+Оконный `--smoke-documents` повторно подтвердил значения заголовка, состояния и
+счётчика в семантических снимках и освобождение ресурсов при закрытии. [TRX снимка](../../TestResults/EditorViewOptions-1.2612.4.31/PublishEditor/editor-release.trx) · [Отчёт документов](../../TestResults/EditorViewOptions-1.2612.4.31/PublishDocumentSmoke/documents.json) · [Очистка](../../TestResults/EditorViewOptions-1.2612.4.31/PublishDocumentSmoke/report.json).
+
+<a id="editor-semantic-scene-and-status-2026-12-04"></a>
+## 04.12.2026 UTC — Заголовок сцены и состояние Editor в семантическом снимке
+
+Удалены `EditorView.SceneTitle` и `EditorView.Status`. Запасной обозреватель
+публикует заголовок как `editor.scene.caption`, основная иерархия использует
+`editor.hierarchy.caption`. Запасная и компактная строки состояния используют
+`editor.status.summary`. Компактная кнопка сохраняет описание действия в
+доступном имени, а текст счётчика доступен как `editor.status.entities`.
+
+Тест запасного обозревателя проверил переход от исходного документа и тика 7
+к другому документу и тику 42, отсутствие изменений от старой модели и очистку
+подписей при пустом `DataContext`. Тест компактной строки состояния подтвердил
+обновление её доступных имён при замене модели.
+
+На `1.2612.4.30-alpha` в рабочей копии прошли все 1802 Release-теста редактора.
+Оконный `--smoke-documents` на одноразовом проекте проверил заголовок,
+состояние и счётчик в пяти семантических снимках, включая открытие документа,
+запрос сохранения, ошибку и повторное открытие. После закрытия ресурсы
+освобождены. [TRX редактора](../../TestResults/EditorSemanticText-1.2612.4.30/Editor/editor-release.trx) · [Отчёт документов](../../TestResults/EditorSemanticText-1.2612.4.30/DocumentSmoke/documents.json) · [Очистка](../../TestResults/EditorSemanticText-1.2612.4.30/DocumentSmoke/report.json).
+
 <a id="editor-fallback-entity-input-2026-12-04"></a>
 ## 04.12.2026 UTC — Семантический ввод в запасном обозревателе Editor
 

@@ -35,8 +35,10 @@ public sealed class EditorInspectorShellTests
         workspace.SetDocument(fixture.Owner.Document.Read().Content);
         workspace.Select(InspectorFixture.Child);
         using var model = new EditorViewModel(workspace, new((_, _) => Task.CompletedTask, CancellationToken.None), transform: inspector);
-        var shell = new EditorView(model, new EditorViewStyle(), null, null, false, null, false,
-            new Factory<EditorInspectorView>(() => new(inspector, new EditorInspectorViewStyle())));
+        var shell = new EditorView(model, new EditorViewStyle(), new()
+        {
+            Inspector = new(new Factory<EditorInspectorView>(() => new(inspector, new EditorInspectorViewStyle())))
+        });
         var outside = new TextBox();
         using var ui = InspectorFixture.Ui(new Panel().WithChildren(outside, shell));
         ui.Update();
@@ -91,11 +93,13 @@ public sealed class EditorInspectorShellTests
         using var hierarchy = new EditorHierarchyViewModel(workspace, test.Owner.Commands, test.Model);
         using var model = new EditorViewModel(workspace, new((_, _) => Task.CompletedTask, CancellationToken.None), documents, test.Model, hierarchy);
         var legacyCalls = 0; var inspectorCalls = 0;
-        var view = new EditorView(model, new EditorViewStyle(),
-            new Factory<EditorDocumentView>(() => new(documents, new EditorDocumentViewStyle())),
-            new Factory<EditorTransformView>(() => { legacyCalls++; return new(test.Model, new EditorTransformViewStyle()); }), false, null,
-            true,
-            new Factory<EditorInspectorView>(() => { inspectorCalls++; return new(test.Model, new EditorInspectorViewStyle()); }));
+        var view = new EditorView(model, new EditorViewStyle(), new()
+        {
+            Documents = new(new Factory<EditorDocumentView>(() => new(documents, new EditorDocumentViewStyle()))),
+            Hierarchy = EditorPanelSource<IEditorHierarchyView>.Registered,
+            Inspector = new(new Factory<EditorInspectorView>(() => { inspectorCalls++; return new(test.Model, new EditorInspectorViewStyle()); })),
+            Transform = new(new Factory<EditorTransformView>(() => { legacyCalls++; return new(test.Model, new EditorTransformViewStyle()); }))
+        });
         using var app = InspectorFixture.HierarchyApp(() => new EditorHierarchyView(hierarchy, new EditorHierarchyViewStyle()));
         using var ui = InspectorFixture.HostedUi(app, view); Refresh();
         Assert.Equal(1, inspectorCalls); Assert.Equal(0, legacyCalls); Assert.Null(view.Transform);
@@ -142,18 +146,20 @@ public sealed class EditorInspectorShellTests
         var resource = new Cleanup();
         var failure = new InvalidOperationException("Inspector creation failed.");
         var inspectorCalled = false;
-        using var view = new EditorView(model, new EditorViewStyle(),
-            new Factory<EditorDocumentView>(() =>
+        using var view = new EditorView(model, new EditorViewStyle(), new()
+        {
+            Documents = new(new Factory<EditorDocumentView>(() =>
             {
                 product = new(documents, new EditorDocumentViewStyle());
                 product.Own(resource);
                 return product;
-            }), null, false, null, false,
-            new Factory<EditorInspectorView>(() =>
+            })),
+            Inspector = new(new Factory<EditorInspectorView>(() =>
             {
                 inspectorCalled = true;
                 return factoryThrows ? throw failure : null!;
-            }));
+            }))
+        });
         var error = Assert.Throws<InvalidOperationException>(() => { using var ui = InspectorFixture.Ui(view); });
         Assert.True(inspectorCalled);
         if (factoryThrows) Assert.Same(failure, error);
@@ -171,8 +177,10 @@ public sealed class EditorInspectorShellTests
         var workspace = new EditorWorkspace(EditorScene.Demo()); workspace.SetDocument(test.Owner.Document.Read().Content);
         using var model = new EditorViewModel(workspace, new((_, _) => Task.CompletedTask, CancellationToken.None), transform: test.Model);
         EditorInspectorView product = null!; var resource = new Cleanup(); var failure = new IOException("root style failed");
-        using var view = new EditorView(model, new FailingStyle(failure), null, null, false, null, false,
-            new Factory<EditorInspectorView>(() => { product = new(test.Model, new EditorInspectorViewStyle()); product.Own(resource); return product; }));
+        using var view = new EditorView(model, new FailingStyle(failure), new()
+        {
+            Inspector = new(new Factory<EditorInspectorView>(() => { product = new(test.Model, new EditorInspectorViewStyle()); product.Own(resource); return product; }))
+        });
         var error = Assert.Throws<IOException>(() => { using var ui = InspectorFixture.Ui(view); });
         Assert.Same(failure, error); Assert.Equal(1, resource.Disposals); Assert.True(product.IsDisposed);
         Assert.Null(product.Child);

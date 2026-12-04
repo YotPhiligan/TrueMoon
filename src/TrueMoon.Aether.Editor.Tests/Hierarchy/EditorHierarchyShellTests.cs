@@ -24,10 +24,12 @@ public sealed class EditorHierarchyShellTests
         using var test = new HierarchyFixture(); using var documents = new EditorDocumentViewModel(test.Owner.Commands);
         using var model = new EditorViewModel(test.Workspace, new((_, _) => Task.CompletedTask, CancellationToken.None), documents, test.Transform, test.Model);
         var products = 0;
-        var view = new EditorView(model, new EditorViewStyle(),
-            new Factory<EditorDocumentView>(() => new(documents, new EditorDocumentViewStyle())),
-            new Factory<EditorTransformView>(() => new(test.Transform, new EditorTransformViewStyle())), false, null,
-            true);
+        var view = new EditorView(model, new EditorViewStyle(), new()
+        {
+            Documents = new(new Factory<EditorDocumentView>(() => new(documents, new EditorDocumentViewStyle()))),
+            Hierarchy = EditorPanelSource<IEditorHierarchyView>.Registered,
+            Transform = new(new Factory<EditorTransformView>(() => new(test.Transform, new EditorTransformViewStyle())))
+        });
         using var app = DocumentUiFixture.HierarchyApp(() => { products++; return new EditorHierarchyView(test.Model, new EditorHierarchyViewStyle()); });
         using var ui = DocumentUiFixture.HostedUi(app, view); Refresh();
         Assert.Equal(1, products);
@@ -66,10 +68,12 @@ public sealed class EditorHierarchyShellTests
         const string name = "editor.hierarchy.name";
         using var test = new HierarchyFixture(); using var documents = new EditorDocumentViewModel(test.Owner.Commands);
         using var model = new EditorViewModel(test.Workspace, new((_, _) => Task.CompletedTask, CancellationToken.None), documents, test.Transform, test.Model);
-        var view = new EditorView(model, new EditorViewStyle(),
-            new Factory<EditorDocumentView>(() => new(documents, new EditorDocumentViewStyle())),
-            new Factory<EditorTransformView>(() => new(test.Transform, new EditorTransformViewStyle())), false, null,
-            true);
+        var view = new EditorView(model, new EditorViewStyle(), new()
+        {
+            Documents = new(new Factory<EditorDocumentView>(() => new(documents, new EditorDocumentViewStyle()))),
+            Hierarchy = EditorPanelSource<IEditorHierarchyView>.Registered,
+            Transform = new(new Factory<EditorTransformView>(() => new(test.Transform, new EditorTransformViewStyle())))
+        });
         using var app = DocumentUiFixture.HierarchyApp(() => new EditorHierarchyView(test.Model, new EditorHierarchyViewStyle()));
         using var ui = DocumentUiFixture.HostedUi(app, view); ui.Update();
         var input = new SemanticUiInput(ui);
@@ -103,10 +107,12 @@ public sealed class EditorHierarchyShellTests
         using var test = new HierarchyFixture(); using var documents = new EditorDocumentViewModel(test.Owner.Commands);
         using var model = new EditorViewModel(test.Workspace, new((_, _) => Task.CompletedTask, CancellationToken.None), documents, test.Transform, test.Model);
         EditorDocumentView createdDocument = null!; EditorTransformView createdTransform = null!;
-        using var view = new EditorView(model, new EditorViewStyle(),
-            new Factory<EditorDocumentView>(() => createdDocument = new(documents, new EditorDocumentViewStyle())),
-            new Factory<EditorTransformView>(() => createdTransform = new(test.Transform, new EditorTransformViewStyle())), false, null,
-            true);
+        using var view = new EditorView(model, new EditorViewStyle(), new()
+        {
+            Documents = new(new Factory<EditorDocumentView>(() => createdDocument = new(documents, new EditorDocumentViewStyle()))),
+            Hierarchy = EditorPanelSource<IEditorHierarchyView>.Registered,
+            Transform = new(new Factory<EditorTransformView>(() => createdTransform = new(test.Transform, new EditorTransformViewStyle())))
+        });
         using var app = DocumentUiFixture.HierarchyApp(() => null!);
         var error = Assert.Throws<InvalidOperationException>(() => { using var ui = DocumentUiFixture.HostedUi(app, view); });
         Assert.Equal($"The hosted View factory for '{typeof(IEditorHierarchyView)}' returned null.", error.Message);
@@ -122,7 +128,10 @@ public sealed class EditorHierarchyShellTests
         using var model = new EditorViewModel(test.Workspace, new((_, _) => Task.CompletedTask, CancellationToken.None));
         EditorHierarchyView created = null!;
         var cleanup = new Cleanup(); var failure = new IOException("shell style failed");
-        using var view = new EditorView(model, new FailingStyle(failure), null, null, false, null, true);
+        using var view = new EditorView(model, new FailingStyle(failure), new()
+        {
+            Hierarchy = EditorPanelSource<IEditorHierarchyView>.Registered
+        });
         using var app = DocumentUiFixture.HierarchyApp(() =>
         {
             created = new(test.Model, new EditorHierarchyViewStyle());

@@ -87,7 +87,7 @@ public sealed class EditorOverlayLayoutTests
     public void CompactEditor_DefaultFrameOverlayUsesLogicalGeometryWithoutAnIdleDocumentBand(float scale)
     {
         using var model = new EditorViewModel(new(EditorScene.Demo()), new((_, _) => Task.CompletedTask, CancellationToken.None));
-        var view = new EditorView(model, new EditorViewStyle(), compactHeader: true);
+        var view = new EditorView(model, new EditorViewStyle(), new() { CompactHeader = true });
         var frame = WindowFrame.CreateDefault("Editor", view); frame.TitleBarOverContent = true;
         using var ui = new UiSession(frame, new Surface(), new((int)(1280 * scale), (int)(800 * scale), scale)); ui.Update();
         var layout = DocumentTree(view).OfType<EditorLayout>().Single();
@@ -108,7 +108,7 @@ public sealed class EditorOverlayLayoutTests
     public void TitleBarResizeUpdatesPanelAndPopupBoundsInBothEditorLayouts(bool compact, bool overContent)
     {
         using var model = new EditorViewModel(new(EditorScene.Demo()), new((_, _) => Task.CompletedTask, CancellationToken.None));
-        var view = new EditorView(model, new EditorViewStyle(), compactHeader: compact);
+        var view = new EditorView(model, new EditorViewStyle(), new() { CompactHeader = compact });
         var frame = WindowFrame.CreateDefault("Editor", view);
         frame.TitleBarOverContent = overContent;
         var title = frame.DefaultTitleBar!;

@@ -64,7 +64,10 @@ public sealed class DocumentShellTests
         var workspace = new EditorWorkspace(new("empty", 0, [])); var gameCalls = new ConcurrentQueue<EditorCommand>();
         var gameCommands = new EditorCommands((command, _) => { gameCalls.Enqueue(command); return Task.CompletedTask; }, CancellationToken.None);
         using var model = new EditorViewModel(workspace, gameCommands, documents);
-        var view = new EditorView(model, new EditorViewStyle(), new Factory<EditorDocumentView>(() => new(documents, new EditorDocumentViewStyle())));
+        var view = new EditorView(model, new EditorViewStyle(), new()
+        {
+            Documents = new(new Factory<EditorDocumentView>(() => new(documents, new EditorDocumentViewStyle())))
+        });
         using var ui = DocumentUiFixture.Ui(view);
         ui.SetTheme(ui.Themes.Current with { ReduceMotion = true });
         ui.Update();
@@ -78,8 +81,9 @@ public sealed class DocumentShellTests
         var childTarget = "editor.scene.entity." + childId;
         Assert.Equal(2, input.TargetIds("editor.scene.entity").Length);
         Assert.Equal(2, model.EntityCount); Assert.False(model.CanBuild);
-        Assert.Contains("2 объектов", model.StatusText); Assert.Contains("2 объектов", view.Status.Value);
-        Assert.Equal(owner.Document.Read().Content!.Document.Id.Value.ToString("D"), view.SceneTitle.Value);
+        Assert.Contains("2 объектов", model.StatusText);
+        Assert.Equal(model.StatusText, input.Node("editor.status.summary").AccessibleName);
+        Assert.Equal(owner.Document.Read().Content!.Document.Id.Value.ToString("D"), input.Node("editor.scene.caption").AccessibleName);
         Assert.Same(path, view.Documents!.PathInput); Assert.Same(canvas, view.Canvas); Assert.True(canvas.Bounds.Height > 0);
         input.MoveTo(childTarget);
         input.Click(childTarget);
@@ -105,7 +109,10 @@ public sealed class DocumentShellTests
     {
         using var owner = new DocumentUiFixture(); using var documents = new EditorDocumentViewModel(owner.Commands);
         using var model = new EditorViewModel(new(new("empty", 0, [])), new((_, _) => Task.CompletedTask, CancellationToken.None), documents);
-        using var view = new EditorView(model, new EditorViewStyle(), new Factory<EditorDocumentView>(() => null!));
+        using var view = new EditorView(model, new EditorViewStyle(), new()
+        {
+            Documents = new(new Factory<EditorDocumentView>(() => null!))
+        });
         var error = Assert.Throws<InvalidOperationException>(() => { using var ui = DocumentUiFixture.Ui(view); });
         Assert.Equal("A view factory must return a View element implementing the requested contract.", error.Message);
         documents.Refresh(); Assert.True(documents.CanNew); Assert.False(owner.Commands.Read().Closed); Assert.Equal(0, owner.RuntimeStops);

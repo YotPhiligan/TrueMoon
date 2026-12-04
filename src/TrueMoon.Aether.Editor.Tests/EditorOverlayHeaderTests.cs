@@ -27,9 +27,14 @@ public sealed class EditorOverlayHeaderTests
     {
         using var test = new HeaderFixture(openDocument: true);
         using var status = new EditorStatusBarViewModel(test.Workspace, test.Simulation, test.Documents.Service, test.Transform.Editing);
-        var editor = new EditorView(test.Model, new EditorViewStyle(), null, null, compactHeader: true,
-            new Factory<IEditorStatusBarView>(() => new EditorStatusBarView(status, new EditorStatusBarViewStyle(),
-                new Factory<IEditorStatusPopupView, EditorStatusPopupArguments>(args => new EditorStatusPopupView(status, new EditorStatusPopupViewStyle(), args)))));
+        var editor = new EditorView(test.Model, new EditorViewStyle(), new()
+        {
+            CompactHeader = true,
+            StatusBar = new(new Factory<IEditorStatusBarView>(() =>
+                new EditorStatusBarView(status, new EditorStatusBarViewStyle(),
+                    new Factory<IEditorStatusPopupView, EditorStatusPopupArguments>(args =>
+                        new EditorStatusPopupView(status, new EditorStatusPopupViewStyle(), args)))))
+        });
         var body = new ContentControl();
         body.SetContent(editor);
         var frame = WindowFrame.CreateDefault("Editor", body);
@@ -97,8 +102,11 @@ public sealed class EditorOverlayHeaderTests
     public void WindowSaveShortcutWritesOnceAndDismissesAnOpenOrExpandedHeaderMenu(bool openMenu, bool expandMenu)
     {
         using var test = new HeaderFixture(openDocument: true);
-        var editor = new EditorView(test.Model, new EditorViewStyle(),
-            new Factory<EditorDocumentView>(() => new(test.Documents, new EditorDocumentViewStyle())), compactHeader: true);
+        var editor = new EditorView(test.Model, new EditorViewStyle(), new()
+        {
+            CompactHeader = true,
+            Documents = new(new Factory<EditorDocumentView>(() => new(test.Documents, new EditorDocumentViewStyle())))
+        });
         var frame = WindowFrame.CreateDefault("Editor", editor);
         var title = frame.DefaultTitleBar!;
         var header = HeaderFixture.CreateHeader(test.Simulation, test.Documents.Service, test.Transform.Editing,
@@ -152,9 +160,11 @@ public sealed class EditorOverlayHeaderTests
         using var test = new HeaderFixture();
         test.Owner.Run(DocumentCommand.New);
         test.Documents.Refresh();
-        var editor = new EditorView(test.Model, new EditorViewStyle(),
-            new Factory<EditorDocumentView>(() => new(test.Documents, new EditorDocumentViewStyle(), compactHeader: compact)),
-            compactHeader: compact);
+        var editor = new EditorView(test.Model, new EditorViewStyle(), new()
+        {
+            CompactHeader = compact,
+            Documents = new(new Factory<EditorDocumentView>(() => new(test.Documents, new EditorDocumentViewStyle(), compactHeader: compact)))
+        });
         var frame = WindowFrame.CreateDefault("Editor", editor);
         if (hasHeader)
         {
@@ -200,9 +210,11 @@ public sealed class EditorOverlayHeaderTests
     public void WindowSaveAsAndShiftCloseWorkWithoutFocus()
     {
         using var test = new HeaderFixture(openDocument: true);
-        var editor = new EditorView(test.Model, new EditorViewStyle(),
-            new Factory<EditorDocumentView>(() => new(test.Documents, new EditorDocumentViewStyle(), compactHeader: true)),
-            compactHeader: true);
+        var editor = new EditorView(test.Model, new EditorViewStyle(), new()
+        {
+            CompactHeader = true,
+            Documents = new(new Factory<EditorDocumentView>(() => new(test.Documents, new EditorDocumentViewStyle(), compactHeader: true)))
+        });
         using var ui = DocumentUiFixture.Ui(editor);
         var input = new SemanticUiInput(ui);
         ui.Update();
@@ -229,8 +241,10 @@ public sealed class EditorOverlayHeaderTests
     public void SceneHistorySkipsAnEmptyTextHistoryAndRunsOnceOutsideTheField(UiKey redoKey, bool shift)
     {
         using var test = new HeaderFixture(openDocument: true);
-        var editor = new EditorView(test.Model, new EditorViewStyle(),
-            new Factory<EditorDocumentView>(() => new(test.Documents, new EditorDocumentViewStyle())));
+        var editor = new EditorView(test.Model, new EditorViewStyle(), new()
+        {
+            Documents = new(new Factory<EditorDocumentView>(() => new(test.Documents, new EditorDocumentViewStyle())))
+        });
         using var ui = DocumentUiFixture.Ui(editor);
         var input = new SemanticUiInput(ui);
         ui.Update();
@@ -288,9 +302,11 @@ public sealed class EditorOverlayHeaderTests
         current.Documents.PathDraft = "ordinary-draft.aetherscene";
         current.Documents.SavePathDraft = "dialog-save.aetherscene";
         var original = current.Owner.Document.Read().Content!.Document;
-        var editor = new EditorView(current.Model, new EditorViewStyle(),
-            new Factory<EditorDocumentView>(() => new(current.Documents, new EditorDocumentViewStyle(), compactHeader: true)),
-            compactHeader: true);
+        var editor = new EditorView(current.Model, new EditorViewStyle(), new()
+        {
+            CompactHeader = true,
+            Documents = new(new Factory<EditorDocumentView>(() => new(current.Documents, new EditorDocumentViewStyle(), compactHeader: true)))
+        });
         var frame = WindowFrame.CreateDefault("Editor", editor);
         var title = frame.DefaultTitleBar!;
         var header = HeaderFixture.CreateHeader(previous.Simulation, previous.Documents.Service, previous.Transform.Editing,

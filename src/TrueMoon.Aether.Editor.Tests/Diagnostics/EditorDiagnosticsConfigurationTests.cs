@@ -3,8 +3,6 @@ using TrueMoon.Aether.Editor.Tooling;
 using TrueMoon.Aether.Editor.Tooling.Diagnostics;
 using TrueMoon.Aether.Editor.UI;
 using TrueMoon.Aether.Editor.UI.Diagnostics;
-using TrueMoon.Aether.Editor.UI.Documents;
-using TrueMoon.Aether.Editor.UI.Editing;
 using TrueMoon.Aether.Runtime.Diagnostics;
 using TrueMoon.Alloy.Runtime;
 using TrueMoon.Argentis;
@@ -18,11 +16,13 @@ namespace TrueMoon.Aether.Editor.Tests.Diagnostics;
 public sealed class EditorDiagnosticsConfigurationTests
 {
     [Fact]
-    public void PublicConstructors_ExposeEditorModelContractsAndInspectorAndLayoutOverloads()
+    public void PublicConstructors_ExposeEditorOptionsAndLayoutContract()
     {
-        Assert.NotNull(typeof(EditorView).GetConstructor([typeof(IEditorViewModel), typeof(IViewStyle<EditorView>),
-            typeof(IFactory<IEditorDocumentView>), typeof(IFactory<IEditorTransformView>), typeof(bool),
-            typeof(IFactory<IEditorStatusBarView>), typeof(bool), typeof(IFactory<IEditorInspectorView>)]));
+        var editor = Assert.Single(typeof(EditorView).GetConstructors());
+        var parameters = editor.GetParameters();
+        Assert.Equal([typeof(IEditorViewModel), typeof(IViewStyle<EditorView>), typeof(EditorViewOptions)],
+            parameters.Select(parameter => parameter.ParameterType));
+        Assert.True(parameters[^1].IsOptional);
         var header = Assert.Single(typeof(EditorHeaderView).GetConstructors());
         Assert.Equal(typeof(IEditorHeaderViewModel), Assert.Single(header.GetParameters()).ParameterType);
         Assert.NotNull(typeof(EditorLayout).GetConstructor([typeof(Element), typeof(Element), typeof(Element), typeof(Element), typeof(Element), typeof(bool), typeof(float)]));

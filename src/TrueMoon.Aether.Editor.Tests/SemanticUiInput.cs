@@ -13,6 +13,12 @@ internal sealed class SemanticUiInput(IUiSession ui)
 {
     internal UiSemanticTargetStatus Target(string id) => Find(id).Status;
 
+    internal UiSemanticNode Node(string id)
+    {
+        Drain();
+        return Assert.Single(ui.CaptureSemantics(includeAccessibleNames: true).Nodes, node => node.Id == id);
+    }
+
     internal string[] TargetIds(string prefix)
     {
         Drain();

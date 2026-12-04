@@ -13,6 +13,7 @@ using TrueMoon.Aether.Editor.Tooling.Documents;
 using TrueMoon.Aether.Editor.Tooling.Editing;
 using TrueMoon.Aether.Editor.UI;
 using TrueMoon.Aether.Editor.UI.Documents;
+using TrueMoon.Aether.Editor.UI.Editing;
 using TrueMoon.Aether.Runtime.Frames;
 using TrueMoon.Aether.Runtime.Sessions;
 using TrueMoon.Aether.Tooling;
@@ -456,7 +457,7 @@ public sealed class AetherEditorCompositionTests
     }
     [Theory]
     [InlineData(false)] [InlineData(true)]
-    public void DocumentContract_CatalogReplacementIsAttachedAndDisposedByEditor(bool microsoft)
+    public void DocumentSource_CatalogReplacementAndExplicitFactoryStayIndependent(bool microsoft)
     {
         using var files = new ProjectFixture(); var runtime = new NeverRuntime();
         var created = new List<ReplacementDocuments>();
@@ -489,6 +490,25 @@ public sealed class AetherEditorCompositionTests
             Assert.Same(app.Services.Resolve<EditorDocumentViewModel>(), document.DataContext);
         }
         Assert.True(Assert.Single(created).IsDisposed);
+
+        ReplacementDocuments? explicitDocument = null;
+        var editorModel = app.Services.Resolve<EditorViewModel>()!;
+        var documentModel = app.Services.Resolve<EditorDocumentViewModel>()!;
+        using var explicitShell = new EditorView(editorModel, new EditorViewStyle(), new()
+        {
+            CompactHeader = true,
+            Documents = new(new Factory<IEditorDocumentView>(() => explicitDocument = new ReplacementDocuments(documentModel))),
+            Inspector = EditorPanelSource<IEditorInspectorView>.Registered
+        });
+        Assert.Null(explicitDocument);
+        using (var ui = DocumentUiFixture.HostedUi(app, explicitShell))
+        {
+            ui.Update();
+            Assert.True(explicitDocument!.IsAttached);
+            Assert.True(explicitShell.Inspector!.IsAttached);
+            Assert.Single(created);
+        }
+        Assert.True(explicitDocument!.IsDisposed);
     }
 
     private sealed class ReplacementDocuments : View<IEditorDocumentViewModel>, IEditorDocumentView
