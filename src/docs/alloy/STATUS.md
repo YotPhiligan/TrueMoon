@@ -3,6 +3,8 @@
 <a id="current-ui-baseline"></a>
 ## Текущее состояние
 
+05.12.2026 UTC — `BindComputed` задаёт вычисляемое UI-свойство по текущему контексту и указанным уведомлениям. На `1.2612.5.7-alpha` прошли 42 Release-теста привязок и 1810 тестов редактора. [Результаты](../engine/HISTORY.md#editor-presentation-bindings-2026-12-05).
+
 05.12.2026 UTC — на `1.2612.5.5-alpha` проверены SkiaSharp `4.159.0`, Windows x64 DLL и общее сглаживание галочек. Прошли 1438 Release-тестов Alloy, 1807 тестов Editor, Vulkan interop и 90 сравнений текущих Raster, OpenGL и Vulkan. Штатный golden manifest закрепляет SHA прежней DLL. [Результаты](HISTORY.md#skia-41590-check-coverage-delivery-2026-12-05).
 
 05.12.2026 UTC — для `main` обновления RichTextKit, адаптера xUnit и FakeTimeProvider проверены на `1.2612.5.4-alpha` со SkiaSharp `4.158.0`. Прошли 1807 Release-тестов Editor, 1438 тестов Alloy и пакетная форма напрямую и через Hosting. [Результаты](HISTORY.md#ui-dependency-refresh-2026-12-05).

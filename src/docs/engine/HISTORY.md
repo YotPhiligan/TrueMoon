@@ -22048,3 +22048,69 @@ dotnet test TrueMoon.Aether.Editor.Tests/TrueMoon.Aether.Editor.Tests.csproj --n
 в Release. Полные наборы прошли в каждой конфигурации Debug и Release, по
 1 546 тестов Editor и 1 252 теста Alloy. TRX, логи и отчёты сохранены в
 `TestResults/InspectorInputStyle-20261124-764f4554`.
+
+<a id="editor-status-popup-bind-items-2026-12-05"></a>
+## 2026-12-05 UTC — Fluent-привязки списков в popup состояния
+
+`EditorStatusPopupView` привязывает каталог моделей и действия переимпорта к
+текущему `DataContext` через `BindItems` с прежними ключами и задаёт видимость
+списков и сообщения каталога через `Bind`. Удалён `FocusFirst` из View и её
+интерфейса. Начальный фокус по-прежнему задаёт `WithPopupFocus`.
+
+`PopupContextReplacementRetainsRowFocusAndReturnsToTriggerOnEscape` проверяет
+оба списка в открытом popup. После подмены модели сохраняются элементы и фокус,
+а ввод до обновления дерева не выполняет действие по устаревшей строке. После
+обновления выбор и переимпорт получают записи новой модели. Escape закрывает
+popup, возвращает фокус на кнопку состояния и освобождает подписки.
+
+Версия `1.2612.5.6-alpha`. Прошли 33 целевых Release-теста строки состояния и
+1808 Release-тестов редактора. [Целевой TRX](../../TestResults/EditorStatusPopup-20261205-083551/results/editor-status-popup.trx) ·
+[Полный TRX](../../TestResults/EditorStatusPopup-20261205-083551/results/editor-release.trx).
+
+<a id="editor-presentation-bindings-2026-12-05"></a>
+## 2026-12-05 UTC — Fluent-привязки строки состояния и панели документов
+
+Argentis `BindComputed` применяет начальное значение до подключения, отслеживает
+текущий `DataContext` и указанные свойства, снимает подписки при отсоединении.
+`EditorStatusBarView` объявляет `KeepBackdropVisible` по состоянию основной
+операции, ошибки и исходников. `EditorDocumentView` привязывает доступность к
+наличию модели. В обычной раскладке панель остаётся видимой при пустой модели.
+В компактной её видимость следует за `IsToolsVisible`. Диалог несохранённых
+изменений сохраняет приоритет перед закрытием панели.
+
+Версия `1.2612.5.7-alpha`. Прошли 62 целевых Release-теста, 1810 тестов
+редактора и 42 теста привязок Alloy. [Целевой TRX](../../TestResults/EditorPresentationBindings-20261205-090946/results/editor-presentation.trx) ·
+[Редактор TRX](../../TestResults/EditorPresentationBindings-20261205-090946/results/editor-release.trx) ·
+[Alloy TRX](../../TestResults/EditorPresentationBindings-20261205-090946/results/alloy-property-bindings.trx).
+
+<a id="editor-transform-bind-items-2026-12-05"></a>
+## 2026-12-05 UTC — `BindItems` для полей Transform
+
+`EditorTransformView` объявляет список полей через `BindItems` с ключом
+`TransformField.Key`. Argentis добавляет, переставляет и освобождает строки.
+Сохранённая строка читает поле текущей модели. Переподключение при замене
+`DataContext` выполняется до следующей раскладки, включая снятие подписок со
+старого поля. Индекс `Fields` следует за временем жизни строк.
+
+Тесты проверяют сохранение редактора и фокуса, показ и редактирование нового
+черновика, применение в новой модели, снятие подписок и удаление строки.
+Отдельно проверена замена объекта поля с тем же ключом в текущей модели.
+На `1.2612.5.8-alpha` прошли 11 целевых и 1811 Release-тестов редактора.
+[Целевой TRX](../../TestResults/EditorTransformBindItems-20261205-100002/results/editor-transform.trx) ·
+[Полный TRX](../../TestResults/EditorTransformBindItems-20261205-100002/results/editor-release.trx).
+
+<a id="editor-inspector-field-bind-items-2026-12-05"></a>
+## 2026-12-05 UTC — `BindItems` для динамических полей инспектора
+
+Секция `EditorInspectorView` получает поля компонента напрямую из `Components`
+текущей модели. `BindItems` управляет строками по ключу поля внутри секции с
+тем же Id. При повторном использовании сохраняются проверки совместимости
+редактора и подписи текущего компонента. Фиксированные ячейки компактного
+Transform продолжают переподключаться по ключам.
+
+Проверены замена `DataContext`, новый черновик до следующей раскладки, сохранение
+редактора и фокуса, ввод в новую модель и снятие старых подписок. Дополнительный
+сценарий проверяет перестановку, замену и удаление полей внутри одной модели.
+На `1.2612.5.9-alpha` прошли 304 теста инспектора и 1812 Release-тестов редактора.
+[Инспектор TRX](../../TestResults/EditorInspectorBindItems-20261205-101152/results/editor-inspector.trx) ·
+[Полный TRX](../../TestResults/EditorInspectorBindItems-20261205-101152/results/editor-release.trx).

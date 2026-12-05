@@ -81,8 +81,10 @@ public sealed class SourceStatusTests
         var body = h.Content.Children.ToArray(); var field = h.Transform.Fields[0]; var summary = h.Status.Summary;
         h.Bind(); var scan = SourcePresentationFixture.Wait(h.Control.Scanner.Next()); h.Refresh(); ui.Update();
         Assert.Equal(EditorStatusKind.Busy, h.Status.SourceKind);
+        Assert.True(view.Bar.KeepBackdropVisible);
         scan.Complete(EditorSourceScan.Difference(h.Control.Files.Source)); h.Until(snapshot => snapshot.State == EditorSourceState.Changed);
         h.Refresh(); ui.SetTheme(Theme.Light); ui.Update();
+        Assert.True(view.Bar.KeepBackdropVisible);
         Assert.Same(sourceButton, view.SourceButton); Assert.Same(primary, view.SummaryButton); Assert.Equal(body, h.Content.Children);
         Assert.True(h.Draft.IsFocused); Assert.Same(draftDocument, h.Draft.Document); Assert.Equal("unsaved text", h.Draft.Text);
         Assert.Equal(2, h.Draft.SelectionStart); Assert.Equal(3, h.Draft.SelectionLength);

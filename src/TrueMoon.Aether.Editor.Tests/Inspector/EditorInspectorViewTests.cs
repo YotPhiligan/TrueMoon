@@ -5,6 +5,7 @@ using TrueMoon.Argentis.Layout;
 using TrueMoon.Argentis.Styling;
 using TrueMoon.Aether.Editor.Tests.Documents;
 using TrueMoon.Aether.Editor.Tests.DocumentsUi;
+using TrueMoon.Aether.Editor.Tooling.Editing;
 using TrueMoon.Aether.Editor.UI.Editing;
 using TrueMoon.Aether.Scenes;
 using TrueMoon.Alloy.Runtime;
@@ -163,6 +164,51 @@ public sealed class EditorInspectorViewTests
         ui.Dispose();
         Assert.Equal(nextSubscribers, DocumentUiFixture.Subscribers(next));
         Assert.Equal(originalSubscribers, DocumentUiFixture.Subscribers(original));
+    }
+
+    [Fact]
+    public void ReplacingAndReorderingFieldsKeepsTheFocusedEditorByComponentAndKey()
+    {
+        using var fixture = new InspectorFixture();
+        using var model = new ProjectedFieldsModel(fixture);
+        model.Refresh(InspectorFixture.Child);
+        var component = model.Components.Single(item => item.Id == DocumentData.Custom);
+        var original = component.Properties.Single(property => property.Key == "text");
+        var flag = component.Properties.Single(property => property.Key == "flag");
+        var number = component.Properties.Single(property => property.Key == "number");
+        original.Value = "original draft";
+        model.Present(component with { Properties = [flag, original, number] });
+        var originalSubscribers = DocumentUiFixture.Subscribers(original);
+        var numberSubscribers = DocumentUiFixture.Subscribers(number);
+        using var view = EditorInspectorView.Create(model, new EditorInspectorViewStyle());
+        using var ui = InspectorFixture.Ui(view);
+        var input = new SemanticUiInput(ui);
+        var id = InspectorSemanticIds.Field(component.Id, original.Key);
+        var editor = Assert.IsType<RichTextEditor>(input.Control(id));
+        var removed = input.Control(InspectorSemanticIds.Field(component.Id, number.Key));
+        input.Click(id);
+        Assert.True(DocumentUiFixture.Subscribers(original) > originalSubscribers);
+
+        var replacement = new InspectorProperty(component.Id, original.Schema, "Новое поле", PropertyValue.From("baseline"))
+        {
+            Value = "replacement draft"
+        };
+        model.Present(component with { Title = "Новый компонент", Properties = [replacement, flag] });
+        ui.Update();
+
+        Assert.Same(editor, input.Control(id));
+        Assert.True(input.IsFocused(id));
+        Assert.Equal("replacement draft", editor.Text);
+        Assert.Contains("Новый компонент", editor.AccessibleName);
+        Assert.Equal(InspectorSemanticIds.FieldRow(component.Id, replacement.Key), Section(view, component.Id).Body.Children[0].SemanticId);
+        Assert.True(removed.IsDisposed);
+        Assert.Equal(numberSubscribers, DocumentUiFixture.Subscribers(number));
+        Assert.Equal(originalSubscribers, DocumentUiFixture.Subscribers(original));
+
+        input.Send(id, new(InputKind.KeyDown, Key: UiKey.A, Control: true));
+        input.Send(id, new(InputKind.Text, Text: "edited"));
+        Assert.Equal("edited", replacement.Value);
+        Assert.Equal("original draft", original.Value);
     }
 
     [Fact]
@@ -508,6 +554,19 @@ public sealed class EditorInspectorViewTests
         else ui.HandleInput(new(InputKind.Text, Text: value));
         ui.Update();
     }
+    private sealed class ProjectedFieldsModel(InspectorFixture fixture)
+        : EditorInspectorViewModel(fixture.Owner.Commands, fixture.Preview), IEditorInspectorViewModel
+    {
+        private IReadOnlyList<InspectorComponent> _visibleComponents = [];
+        IReadOnlyList<InspectorComponent> IEditorInspectorViewModel.Components => _visibleComponents;
+
+        internal void Present(InspectorComponent component)
+        {
+            _visibleComponents = [component];
+            OnPropertyChanged(nameof(Components));
+        }
+    }
+
     private sealed class DisabledDynamicPartsStyle : IViewStyle<EditorInspectorView>
     {
         public void Configure(IViewStyleBuilder<EditorInspectorView> styles)

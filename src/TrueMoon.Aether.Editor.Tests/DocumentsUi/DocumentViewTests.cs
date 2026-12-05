@@ -15,6 +15,38 @@ public sealed class DocumentViewTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
+    public void PanelVisibilityAndAvailabilityFollowCurrentDocumentContext(bool compact)
+    {
+        using var owner = new DocumentUiFixture();
+        using var model = new EditorDocumentViewModel(owner.Commands);
+        using var view = new EditorDocumentView(model, new EditorDocumentViewStyle(), compact);
+        Assert.Equal(!compact, view.IsVisible);
+
+        using var ui = DocumentUiFixture.Ui(view);
+        ui.Update();
+        Assert.True(view.IsEnabled);
+        Assert.Equal(!compact, view.IsVisible);
+
+        model.Request(DocumentCommand.Open);
+        ui.Update();
+        Assert.True(view.IsVisible);
+        view.DataContext = null;
+        ui.Update();
+        Assert.False(view.IsEnabled);
+        Assert.Equal(!compact, view.IsVisible);
+
+        view.DataContext = model;
+        ui.Update();
+        Assert.True(view.IsEnabled);
+        Assert.True(view.IsVisible);
+        model.CancelPath();
+        ui.Update();
+        Assert.Equal(!compact, view.IsVisible);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
     public void ReplacingContextRoutesPathInputActionsAndKeyboardToTheCurrentDocument(bool compact)
     {
         using var first = new DocumentUiFixture();

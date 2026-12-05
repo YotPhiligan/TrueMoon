@@ -15,9 +15,7 @@ public interface IEditorTransformView : IView<IEditorInspectorViewModel> { }
 /// <summary>Retained numeric Transform form; borrows its UI model/style and never owns authoring sessions.</summary>
 public sealed class EditorTransformView : View<IEditorInspectorViewModel>, IEditorTransformView
 {
-    private VStack? _fieldRows;
     private readonly Dictionary<string, TextBox> _fields = new(StringComparer.Ordinal);
-    private event Action? FieldSourcesChanged;
     /// <summary>Gets numeric field containers for scoped styling.</summary>
     public static ViewStyleRole<HStack> FieldRole { get; } = new("TransformField");
     /// <summary>Gets field labels.</summary>
@@ -42,7 +40,12 @@ public sealed class EditorTransformView : View<IEditorInspectorViewModel>, IEdit
         var applyDraft = new DelegateUiCommand(() => DataContext?.Apply(), () => DataContext != null);
         Content(model, ui =>
         {
-            var form = ui.VStack(ui.Text("Transform · десятичная точка")).WithRole(EditorTransformViewRoles.Form)
+            var form = ui.VStack(
+                    ui.Text("Transform · десятичная точка"),
+                    ui.VStack().WithRole(EditorTransformViewRoles.Form)
+                        .BindItems(static data => data.Fields, CreateField, static field => field.Key,
+                            static (element, _) => ((FieldRow)element).RefreshBinding()))
+                .WithRole(EditorTransformViewRoles.Form)
                 .WithFocusShortcut(EditorGestures.ApplyDraft, applyDraft)
                 .WithFocusShortcut(EditorGestures.ApplyDraftWithShift, applyDraft)
                 .OnInput(static (input, context, data) =>
@@ -59,9 +62,6 @@ public sealed class EditorTransformView : View<IEditorInspectorViewModel>, IEdit
                     else return false;
                     return true;
                 });
-            _fieldRows = ui.VStack().WithRole(EditorTransformViewRoles.Form).Element;
-            SynchronizeFields();
-            form.Element.Add(_fieldRows);
             form.WithChildren(
                 ui.HStack(
                     ui.Button("Применить").Named("Apply").Bind(UiProperties.Enabled, x => x.CanApply).OnClick(() => DataContext?.Apply()),
@@ -83,93 +83,33 @@ public sealed class EditorTransformView : View<IEditorInspectorViewModel>, IEdit
                         .Bind(Text.ValueProperty, x => x.PreviewText));
             return form;
         });
-        this.WithViewStyle(style);
+        this.BindComputed(UiProperties.Enabled, this, static data => data != null).WithViewStyle(style);
     }
 
-    protected override void OnContentPrepared() =>
-        this.ObservePropertyChanged(this, (_, change) =>
-        {
-            if (string.IsNullOrEmpty(change.PropertyName) || change.PropertyName == nameof(IEditorInspectorViewModel.Fields))
-            {
-                FieldSourcesChanged?.Invoke();
-                SynchronizeFields();
-            }
-        }, SynchronizeFields, UiSynchronization.AfterTreeChange);
-
-    private void SynchronizeFields()
+    private Element CreateField(TransformField field)
     {
-        var model = DataContext;
-        IsEnabled = model != null;
-        var keys = (model?.Fields ?? []).Select(static source => source.Key).ToArray();
-        var wanted = keys.ToHashSet(StringComparer.Ordinal);
-        if (wanted.Count != keys.Length) throw new InvalidOperationException("Transform field keys must be unique.");
-
-        var rows = _fieldRows!.Items;
-        var drafts = new Dictionary<string, (HStack Row, TextBox Input)>(StringComparer.Ordinal);
-        try
+        var key = field.Key;
+        return BuildSubtree(ui =>
         {
-            foreach (var key in keys)
-                if (!_fields.ContainsKey(key)) drafts.Add(key, CreateField(key));
-
-            foreach (var key in _fields.Keys.Where(key => !wanted.Contains(key)).ToArray())
-            {
-                var row = _fields[key].Parent!;
-                try { rows.Remove(row); }
-                finally
-                {
-                    if (row.Parent == null)
-                    {
-                        _fields.Remove(key);
-                        row.Dispose();
-                    }
-                }
-            }
-
-            for (var index = 0; index < keys.Length; index++)
-            {
-                var key = keys[index];
-                if (drafts.TryGetValue(key, out var draft))
-                {
-                    try { rows.Insert(index, draft.Row); }
-                    finally
-                    {
-                        if (ReferenceEquals(draft.Row.Parent, _fieldRows)) _fields.Add(key, draft.Input);
-                    }
-                }
-                else
-                {
-                    var currentIndex = rows.IndexOf(_fields[key].Parent!);
-                    if (currentIndex != index) rows.Move(currentIndex, index);
-                }
-            }
-        }
-        finally
-        {
-            foreach (var (row, _) in drafts.Values)
-                if (row.Parent == null) row.Dispose();
-        }
-    }
-
-    private (HStack Row, TextBox Input) CreateField(string key)
-    {
-        var context = new FieldContext(this, key);
-        TextBox? input = null;
-        var row = (HStack)BuildSubtree(ui =>
-        {
-            input = ui.TextBox().WithRole(InputRole).BindValueTwoWay(context, x => x.DisplayValue)
+            var row = ui.Create<FieldRow>(UiArgument.Named("view", this), UiArgument.Named("key", key));
+            var context = row.Element;
+            var input = ui.TextBox().WithRole(InputRole).BindValueTwoWay(context, x => x.DisplayValue)
                 .Bind(UiProperties.Enabled, x => x.CanEdit)
                 .Bind(UiProperties.AccessibleName, context, x => x.InputAccessibleName)
                 .Bind(UiProperties.HasError, context, x => x.HasError)
                 .Bind(UiProperties.ErrorMessage, context, x => x.Error);
-            return ui.HStack(ui.Text().WithRole(LabelRole).Bind(Text.ValueProperty, context, x => x.DisplayLabel), input)
+            _fields.Add(key, input.Element);
+            row.Element.Own(new DisposableAction(() => _fields.Remove(key)));
+            return row.WithChildren(ui.Text().WithRole(LabelRole).Bind(Text.ValueProperty, context, x => x.DisplayLabel), input)
                 .WithRole(FieldRole)
                 .Bind(UiProperties.Enabled, x => x.Fields, current => current.Any(item => item.Key == key));
         });
-        return (row, input!);
     }
 
-    private sealed class FieldContext(EditorTransformView view, string key) : IDataContext<TransformField>
+    private sealed class FieldRow(EditorTransformView view, string key) : HStack, IDataContext<TransformField>
     {
+        private event Action? FieldChanged;
+
         public TransformField? DataContext
         {
             get => view.DataContext?.Fields.FirstOrDefault(source => source.Key == key);
@@ -178,9 +118,11 @@ public sealed class EditorTransformView : View<IEditorInspectorViewModel>, IEdit
 
         public event Action? DataContextChanged
         {
-            add { view.DataContextChanged += value; view.FieldSourcesChanged += value; }
-            remove { view.DataContextChanged -= value; view.FieldSourcesChanged -= value; }
+            add { view.DataContextChanged += value; FieldChanged += value; }
+            remove { view.DataContextChanged -= value; FieldChanged -= value; }
         }
+
+        internal void RefreshBinding() => FieldChanged?.Invoke();
     }
 
     private static async Task Observe(Task work) { try { await work.ConfigureAwait(false); } catch { /* Error is retained by the preview coordinator. */ } }

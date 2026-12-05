@@ -229,9 +229,16 @@ public sealed partial class EditorInspectorView : View<IEditorInspectorViewModel
     }
 
     /// <summary>Builds one section and gives its field container a second keyed binding, so rows never overlap.</summary>
-    private Element CreateComponentSection(InspectorComponent component)
+    private Element CreateComponentSection(InspectorComponent component) => BuildSubtree(ui =>
     {
-        var section = new ComponentSection(component, SectionKey(component, DataContext));
+        var key = SectionKey(component, DataContext);
+        var fields = key.Transform ? null : ui.VStack().WithRole(EditorInspectorViewRoles.Stack)
+            .BindItems(static model => model.Components,
+                components => components.FirstOrDefault(candidate => candidate.Id == key.Id && SectionKey(candidate, DataContext) == key)?.Properties,
+                property => CreatePropertyRow(key.Id, property), FieldKey,
+                (element, property) => PresentPropertyRow((FieldRow)element, DataContext, CurrentComponent(key.Id), property)).Element;
+        var section = ui.Create<ComponentSection>(UiArgument.Named("component", component), UiArgument.Named("key", key),
+            UiArgument.Named("fields", fields)).Element;
         section.Header.SemanticId(InspectorSemanticIds.Component(component.Id));
         section.Header.OnClick(() => ToggleComponent(section));
         section.Remove.OnClick(() => DataContext?.RemoveComponent(section.Address));
@@ -243,14 +250,10 @@ public sealed partial class EditorInspectorView : View<IEditorInspectorViewModel
             buttons.Orthographic.OnClick(() =>
                 DataContext?.SelectCameraProjection(section.Address, InspectorCameraProjection.Orthographic));
         }
-        // A specialized Transform section keeps its fields inside the compact editor instead of the bound body.
-        if (!IsSpecializedTransform(component)) section.FieldContainer.BindItems(section.Fields,
-            property => CreatePropertyRow(section, property),
-            FieldKey);
         section.Present(component);
         PresentSection(section);
         return section;
-    }
+    });
 
     /// <summary>Brings one section to the live model: availability, disclosures, the specialized editor and the fields.</summary>
     private void PresentSection(ComponentSection section)
@@ -264,17 +267,8 @@ public sealed partial class EditorInspectorView : View<IEditorInspectorViewModel
         section.Metadata.IsVisible = visible;
         section.Details.Tone = visible ? ControlTone.Accent : ControlTone.Neutral;
         if (section.TransformPanel != null) section.TransformPanel.IsVisible = visible;
-        if (section.Key.Transform)
-        {
-            if (model != null && section.Transform == null) AddTransform(section, model);
-            PresentFields(section, model, section.Component);
-            return;
-        }
-
+        if (section.Key.Transform && model != null && section.Transform == null) AddTransform(section, model);
         PresentFields(section, model, section.Component);
-        section.Fields.Clear();
-        section.Fields.AddRange(section.Component.Properties);
-        section.FieldContainer.RefreshItems();
     }
 
     private static void PresentCameraProjection(ComponentSection section, IEditorInspectorViewModel? model)
@@ -296,6 +290,8 @@ public sealed partial class EditorInspectorView : View<IEditorInspectorViewModel
     private static (ComponentId Id, bool Transform, bool Camera) SectionKey(InspectorComponent component, IEditorInspectorViewModel? model) =>
         (component.Id, IsSpecializedTransform(component), model?.CameraProjection(component.Id) != null);
 
+    private InspectorComponent? CurrentComponent(ComponentId id) => DataContext?.Components.FirstOrDefault(component => component.Id == id);
+
     private static (string Key, PropertyValueKind Kind, bool Nullable, bool RenderReference, bool LayerMask, bool Degrees) FieldKey(
         InspectorProperty property) => (property.Key, property.Kind, property.IsNullable, property.IsRenderReference,
         property.IsLayerMask, property.DisplayNumberInDegrees);
@@ -307,11 +303,7 @@ public sealed partial class EditorInspectorView : View<IEditorInspectorViewModel
         {
             var key = FieldKey(row.Controls.Property);
             var property = properties?.FirstOrDefault(candidate => FieldKey(candidate) == key);
-            row.Binding.Present(property != null ? model : null, property);
-            if (property == null) continue;
-            InspectorPropertyEditorFactory.UpdateComponentNames(row, component!.Title);
-            ApplyEditorState(row.Controls);
-            ApplyGenericState(row);
+            PresentPropertyRow(row, model, component, property);
         }
 
         foreach (var binding in section.TransformFields)
@@ -323,12 +315,23 @@ public sealed partial class EditorInspectorView : View<IEditorInspectorViewModel
         }
     }
 
-    private FieldRow CreatePropertyRow(ComponentSection section, InspectorProperty property)
+    private static void PresentPropertyRow(FieldRow row, IEditorInspectorViewModel? model,
+        InspectorComponent? component, InspectorProperty? property)
+    {
+        row.Binding.Present(property != null ? model : null, property);
+        if (property == null || component == null) return;
+        InspectorPropertyEditorFactory.UpdateComponentNames(row, component.Title);
+        ApplyEditorState(row.Controls);
+        ApplyGenericState(row);
+    }
+
+    private FieldRow CreatePropertyRow(ComponentId componentId, InspectorProperty property)
     {
         var model = DataContext ?? throw new InvalidOperationException("A property row requires a presented inspector model.");
         var binding = new InspectorFieldBinding<InspectorProperty>(model, property);
-        var title = section.Component.Title;
-        var showDetails = _details.Contains(section.Address);
+        var component = CurrentComponent(componentId) ?? throw new InvalidOperationException("A property row requires a presented component.");
+        var title = component.Title;
+        var showDetails = _details.Contains(componentId);
         var row = property is { Kind: PropertyValueKind.String, IsRenderReference: false }
             ? (FieldRow)BuildSubtree(ui => InspectorPropertyEditorFactory.CreateString(ui, binding, title, showDetails))
             : InspectorPropertyEditorFactory.Create(binding, title, showDetails,
@@ -739,7 +742,7 @@ public sealed partial class EditorInspectorView : View<IEditorInspectorViewModel
     /// </summary>
     private sealed class ComponentSection : Border
     {
-        public ComponentSection(InspectorComponent component, (ComponentId Id, bool Transform, bool Camera) key)
+        public ComponentSection(InspectorComponent component, (ComponentId Id, bool Transform, bool Camera) key, VStack? fields)
         {
             Component = component;
             Key = key;
@@ -749,8 +752,9 @@ public sealed partial class EditorInspectorView : View<IEditorInspectorViewModel
             Details = Action(UiSymbol.More, DetailsName(component));
             Remove = Action(UiSymbol.Delete, RemoveName(component)).SemanticId(address + ".remove");
             Metadata = new Text().WithRole(EditorInspectorViewRoles.Metadata).SemanticId(address + ".metadata");
-            Body = new VStack().WithRole(EditorInspectorViewRoles.Stack).SemanticId(address + ".body");
-            FieldContainer = Body;
+            Body = (key.Camera || fields == null ? new VStack().WithRole(EditorInspectorViewRoles.Stack) : fields)
+                .SemanticId(address + ".body");
+            FieldContainer = fields ?? (key.Camera ? new VStack().WithRole(EditorInspectorViewRoles.Stack) : Body);
             if (key.Camera)
             {
                 var semanticId = $"editor.inspector.camera.{component.Id.Value:N}";
@@ -758,7 +762,6 @@ public sealed partial class EditorInspectorView : View<IEditorInspectorViewModel
                 var orthographic = new ProjectionButton("Ортографическая").WithRole(EditorInspectorViewRoles.Action).SemanticId(semanticId + ".orthographic");
                 CameraButtons = (perspective, orthographic);
                 Body.Add(new HStack().WithRole(EditorInspectorViewRoles.Row).WithChildren(perspective, orthographic));
-                FieldContainer = new VStack().WithRole(EditorInspectorViewRoles.Stack);
                 Body.Add(FieldContainer);
             }
             Header.Set(StackBase.FillProperty, true);
@@ -776,8 +779,6 @@ public sealed partial class EditorInspectorView : View<IEditorInspectorViewModel
         internal VStack Body { get; }
         internal VStack FieldContainer { get; }
         internal (Button Perspective, Button Orthographic)? CameraButtons { get; }
-        /// <summary>Source mirror of the field binding; a specialized Transform section keeps its body unbound.</summary>
-        internal readonly List<InspectorProperty> Fields = [];
         internal TransformEditor? Transform { get; set; }
         internal VStack? TransformPanel { get; set; }
         internal readonly List<InspectorFieldBinding<TransformField>> TransformFields = [];

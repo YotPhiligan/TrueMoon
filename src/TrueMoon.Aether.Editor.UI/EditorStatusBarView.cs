@@ -57,27 +57,18 @@ public sealed class EditorStatusBarView : View<IEditorStatusBarViewModel>, IEdit
             var details = ui.Create<DetailsAction>().WithPopup(_ => CreatePopup(preview: false))
                 .SemanticId("editor.status.details")
                 .Element.Named<IconButton>("DetailsButton");
-            var bar = ui.Create<StatusBar>(
+            return ui.Create<StatusBar>(
                 UiArgument.Named("primary", summary),
                 UiArgument.Named("action", cancel),
                 UiArgument.Named("secondary", new Element[] { entities, preview, source }),
-                UiArgument.Named("details", details)).Named("Bar");
-            return bar.ObservePropertyChanged((_, change) =>
-            {
-                if (string.IsNullOrEmpty(change.PropertyName) || change.PropertyName is nameof(IEditorStatusBarViewModel.Kind) or
-                    nameof(IEditorStatusBarViewModel.HasError) or nameof(IEditorStatusBarViewModel.SourceKind) or nameof(IEditorStatusBarViewModel.HasSource))
-                    SynchronizeStatus();
-            }, SynchronizeStatus);
-
-            void SynchronizeStatus()
-            {
-                var data = DataContext;
-                IsEnabled = data != null;
-                bar.Element.KeepBackdropVisible = data != null &&
+                UiArgument.Named("details", details)).Named("Bar")
+                .BindComputed(StatusBar.KeepBackdropVisibleProperty, static data => data != null &&
                     (data.HasError || data.Kind is EditorStatusKind.Busy or EditorStatusKind.Error or EditorStatusKind.Waiting ||
-                    data.HasSource && data.SourceKind is EditorStatusKind.Busy or EditorStatusKind.Waiting);
-            }
+                     data.HasSource && data.SourceKind is EditorStatusKind.Busy or EditorStatusKind.Waiting),
+                    nameof(IEditorStatusBarViewModel.HasError), nameof(IEditorStatusBarViewModel.Kind),
+                    nameof(IEditorStatusBarViewModel.HasSource), nameof(IEditorStatusBarViewModel.SourceKind));
         });
+        this.BindComputed(UiProperties.Enabled, this, static data => data != null);
         this.WithViewStyle(style);
 
         Element CreatePopup(bool preview) => popups.Create(new(preview)) is View popup

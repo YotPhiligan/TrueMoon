@@ -289,6 +289,35 @@ public static partial class ElementExtensions
         where T : Element where TData : class, INotifyPropertyChanged =>
         BindContext(element, property, context, selector, twoWay: true, back: converter);
 
+    /// <summary>Binds a UI property to a computed value of the current data context, including a null context.</summary>
+    /// <remarks>Applies the value at declaration and on attachment or context replacement. While attached,
+    /// changes to the given property names and all-properties notifications update it on the UI thread.
+    /// With no property names, only context changes are observed.</remarks>
+    public static T BindComputed<T, TData, TValue>(this T element, UiProperty<TValue> property,
+        IDataContext<TData> context, Func<TData?, TValue> select, params string[] dependencies)
+        where T : Element where TData : class, INotifyPropertyChanged
+    {
+        ArgumentNullException.ThrowIfNull(element);
+        ArgumentNullException.ThrowIfNull(property);
+        ArgumentNullException.ThrowIfNull(context);
+        ArgumentNullException.ThrowIfNull(select);
+        ArgumentNullException.ThrowIfNull(dependencies);
+        var properties = dependencies.ToArray();
+        element.OwnBinding(property, () =>
+        {
+            if (!element.IsAttached) Synchronize();
+            return new AttachmentDataContext<TData>(element, context,
+                (source, isCurrent) => properties.Length == 0 ? null : new AttachmentPropertyObserver(element, source, (_, change) =>
+                {
+                    if (string.IsNullOrEmpty(change.PropertyName) || properties.Contains(change.PropertyName, StringComparer.Ordinal))
+                        Synchronize();
+                }, null, isCurrent: isCurrent), _ => Synchronize());
+        });
+        return element;
+
+        void Synchronize() => element.Set(property, select(context.DataContext));
+    }
+
     internal static T BindContext<T, TData, TSourceValue, TValue>(T element, UiProperty<TValue> property,
         IDataContext<TData> context, Expression<Func<TData, TSourceValue>> selector, bool twoWay,
         Func<TSourceValue, TValue>? convert = null, ITwoWayValueConverter<TSourceValue, TValue>? back = null,

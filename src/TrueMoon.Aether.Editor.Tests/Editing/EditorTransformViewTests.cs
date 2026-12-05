@@ -97,6 +97,34 @@ public sealed class EditorTransformViewTests
     }
 
     [Fact]
+    public void ReplacingFieldAtSameKeyRebindsFocusedEditorWithinCurrentModel()
+    {
+        using var fixture = new EditingFixture();
+        using var model = new ProjectedTransformModel(fixture, "x");
+        var oldField = ((IEditorInspectorViewModel)model).Fields.Single();
+        var replacement = new TransformField(oldField.ComponentId, oldField.Key, "Новое поле", 27);
+        var oldSubscribers = DocumentUiFixture.Subscribers(oldField);
+        using var view = new EditorTransformView(model, new EditorTransformViewStyle());
+        using var ui = DocumentUiFixture.Ui(view);
+        ui.Update();
+        var editor = view.Fields["x"];
+        ui.Focus(editor);
+        Assert.True(DocumentUiFixture.Subscribers(oldField) > oldSubscribers);
+
+        model.PresentFields(replacement);
+        ui.Update();
+        Assert.Same(editor, view.Fields["x"]);
+        Assert.Same(editor, ui.FocusedElement);
+        Assert.Equal("27", editor.Value);
+        Assert.Equal(replacement.InputAccessibleName, editor.AccessibleName);
+        Assert.Equal(oldSubscribers, DocumentUiFixture.Subscribers(oldField));
+
+        Enter(ui, editor, "31");
+        Assert.Equal("31", replacement.Value);
+        Assert.Equal("4", oldField.Value);
+    }
+
+    [Fact]
     public void TwoWayInputs_CommitAndCancelThroughButtonsAndShowFieldValidation()
     {
         using var test = new EditingFixture(); var model = test.Model;
@@ -215,7 +243,7 @@ public sealed class EditorTransformViewTests
 
     [Theory]
     [InlineData(false)] [InlineData(true)]
-    public void AttachStyleFailure_DiscardsPreparedFieldsAndLeavesRootCleanupToItsOwner(bool cleanupFailure)
+    public void AttachStyleFailure_LeavesNoPublishedFieldsAndLeavesRootCleanupToItsOwner(bool cleanupFailure)
     {
         using var test = new EditingFixture();
         var failure = new IOException("transform style failed"); var cleanup = new IOException("form cleanup failed");
@@ -223,7 +251,7 @@ public sealed class EditorTransformViewTests
         Element? form = null;
         var unpublished = new EditorTransformView(test.Model, new FailingStyle(view => { form = view.Child; view.Own(resource); }, failure));
         Assert.Same(failure, Record.Exception(() => { using var ui = DocumentUiFixture.Ui(unpublished); }));
-        Assert.True(form!.IsDisposed); Assert.All(unpublished.Fields.Values, field => Assert.True(field.IsDisposed));
+        Assert.True(form!.IsDisposed); Assert.Empty(unpublished.Fields);
         Assert.False(unpublished.IsDisposed);
         var ownerCleanup = Record.Exception(unpublished.Dispose);
         if (cleanupFailure) Assert.Same(cleanup, ownerCleanup);
@@ -234,7 +262,7 @@ public sealed class EditorTransformViewTests
 
     private sealed class ProjectedTransformModel : EditorInspectorViewModel, IEditorInspectorViewModel
     {
-        private readonly IReadOnlyList<TransformField> _visibleFields;
+        private IReadOnlyList<TransformField> _visibleFields;
 
         internal ProjectedTransformModel(EditingFixture fixture, params string[] keys)
             : base(fixture.Owner.Commands, fixture.Preview)
@@ -244,6 +272,12 @@ public sealed class EditorTransformViewTests
         }
 
         IReadOnlyList<TransformField> IEditorInspectorViewModel.Fields => _visibleFields;
+
+        internal void PresentFields(params TransformField[] fields)
+        {
+            _visibleFields = fields;
+            OnPropertyChanged(nameof(Fields));
+        }
     }
 
     private sealed class FailingStyle(Action<EditorTransformView> capture, Exception failure) : IViewStyle<EditorTransformView>

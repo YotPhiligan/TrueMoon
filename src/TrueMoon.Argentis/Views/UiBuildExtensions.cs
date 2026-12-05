@@ -460,6 +460,14 @@ public static class UiBuildExtensions
             return control;
         }
 
+        /// <summary>Binds a computed value to the current context and the listed property notifications.</summary>
+        public UiControl<TControl, TData> BindComputed<TValue>(UiProperty<TValue> property, Func<TData?, TValue> select,
+            params string[] dependencies)
+        {
+            control.Element.BindComputed(property, control.Context, select, dependencies);
+            return control;
+        }
+
         /// <summary>Binds bidirectionally to the view's current context.</summary>
         public UiControl<TControl, TData> BindTwoWay<TValue>(UiProperty<TValue> property, Expression<Func<TData, TValue>> selector) =>
             control.BindTwoWay(property, control.Context, selector);

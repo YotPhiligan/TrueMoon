@@ -1,21 +1,14 @@
-using TrueMoon.Argentis.Bindings;
 using TrueMoon.Argentis.Editors;
-using TrueMoon.Argentis.Input;
 using TrueMoon.Argentis.Layout;
 using TrueMoon.Argentis.Painting;
 using TrueMoon.Argentis.Styling;
 using TrueMoon.Argentis.Views;
-using System.ComponentModel;
 using TrueMoon.Argentis;
 
 namespace TrueMoon.Aether.Editor.UI;
 
 /// <summary>Contract for the editor status popup view.</summary>
-public interface IEditorStatusPopupView : IView<IEditorStatusBarViewModel>
-{
-    /// <summary>Focuses an initial control when a caller opens this popup manually.</summary>
-    void FocusFirst(IInputContext context);
-}
+public interface IEditorStatusPopupView : IView<IEditorStatusBarViewModel>;
 
 
 /// <summary>Chooses the popup heading; both popups expose full details when compact segments overflow.</summary>
@@ -24,10 +17,6 @@ public sealed record EditorStatusPopupArguments(bool Preview);
 /// <summary>Overlay-owned live details and preview actions over borrowed status presentation.</summary>
 public sealed class EditorStatusPopupView : View<IEditorStatusBarViewModel>, IEditorStatusPopupView
 {
-    private readonly List<EditorModelReimportAction> _reimports = [];
-    private readonly List<EditorProjectModelRow> _catalog = [];
-    private IEditorStatusBarViewModel? _rowsContext;
-
     /// <summary>Creates a transient view. OverlayHost owns it; the model/style stay App-owned.</summary>
     public EditorStatusPopupView(IEditorStatusBarViewModel model, IViewStyle<EditorStatusPopupView> style, EditorStatusPopupArguments arguments)
     {
@@ -38,18 +27,23 @@ public sealed class EditorStatusPopupView : View<IEditorStatusBarViewModel>, IEd
             ui.Button("Модели проекта").Named("ReadModelCatalog")
                 .Bind(UiProperties.Visible, x => x.HasModelCatalog)
                 .Bind(UiProperties.Enabled, x => x.CanReadModelCatalog).OnClick(() => DataContext?.ReadModelCatalog()),
-            Row(ui, x => x.ModelCatalogMessage).Named("ModelCatalogMessage"),
+            Row(ui, x => x.ModelCatalogMessage).Named("ModelCatalogMessage")
+                .Bind(UiProperties.Visible, static data => data.ModelCatalogMessage,
+                    static message => !string.IsNullOrEmpty(message), fallback: false),
             ui.ScrollViewer(ui.VStack().Named("ModelCatalogRows")
-                .BindItems(_catalog, row => new CatalogRow(this, row), row => (row.OpeningId, row.SourceId),
+                .BindItems(static data => data.ProjectModels, row => new CatalogRow(this, row),
+                    static row => (row.OpeningId, row.SourceId),
                     static (element, row) => ((CatalogRow)element).Update(row))).Named("ModelCatalogList")
+                .Bind(UiProperties.Visible, static data => data.ProjectModels, static rows => rows.Count > 0, fallback: false)
                 .Configure(list => list.MaxHeight = 150),
             Row(ui, x => x.Summary), Row(ui, x => x.RuntimeDetails), Row(ui, x => x.OperationDetails),
             Row(ui, x => x.SourceSummary), Row(ui, x => x.SourceDetails),
             Row(ui, x => x.ModelImportDetails).Named("ModelImportDetails").Bind(UiProperties.Visible, x => x.HasModelImports),
             ui.VStack().Named("ReimportActions")
-                .BindItems(_reimports, action => new ReimportButton(this, action),
-                    action => (action.OpeningId, action.SourceId, action.Name),
-                    static (element, action) => ((ReimportButton)element).Update(action)),
+                .BindItems(static data => data.ModelReimports, action => new ReimportButton(this, action),
+                    static action => (action.OpeningId, action.SourceId, action.Name),
+                    static (element, action) => ((ReimportButton)element).Update(action))
+                .Bind(UiProperties.Visible, static data => data.ModelReimports, static actions => actions.Count > 0, fallback: false),
             Row(ui, x => x.EntityText), Row(ui, x => x.PreviewSummary), Row(ui, x => x.PreviewDetails),
             ui.HStack(
                 ui.Button("Запустить / обновить Preview").Named("StartPreview")
@@ -69,56 +63,14 @@ public sealed class EditorStatusPopupView : View<IEditorStatusBarViewModel>, IEd
     }
 
     /// <inheritdoc />
-    protected override void OnContentPrepared()
-    {
+    protected override void OnContentPrepared() =>
         this.ObservePropertyChanged(this, static (_, _) => { }, () => IsEnabled = DataContext != null);
-        this.ObservePropertyChanged(this, ModelChanged, SynchronizeRows, UiSynchronization.AfterTreeChange);
-    }
 
-    private void SynchronizeRows()
-    {
-        SynchronizeReimport();
-        SynchronizeCatalog();
-        _rowsContext = DataContext;
-    }
-
-    private void ModelChanged(object? sender, PropertyChangedEventArgs args)
-    {
-        if (string.IsNullOrEmpty(args.PropertyName)) { SynchronizeRows(); return; }
-        if (args.PropertyName == nameof(IEditorStatusBarViewModel.ModelReimports)) SynchronizeReimport();
-        if (args.PropertyName is nameof(IEditorStatusBarViewModel.ProjectModels) or nameof(IEditorStatusBarViewModel.ModelCatalogMessage))
-            SynchronizeCatalog();
-    }
-
-    private void SynchronizeCatalog()
-    {
-        _catalog.Clear();
-        if (DataContext is { } model) _catalog.AddRange(model.ProjectModels);
-        this.ModelCatalogRows.RefreshItems();
-        this.ModelCatalogList.IsVisible = _catalog.Count > 0;
-        this.ModelCatalogMessage.IsVisible = !string.IsNullOrEmpty(DataContext?.ModelCatalogMessage);
-    }
-
-    private void SynchronizeReimport()
-    {
-        _reimports.Clear();
-        if (DataContext is { } model) _reimports.AddRange(model.ModelReimports);
-        this.ReimportActions.RefreshItems().IsVisible = _reimports.Count > 0;
-    }
-
-    /// <summary>Focuses a safe initial target without executing an action.</summary>
-    public void FocusFirst(IInputContext context)
-    {
-        // Details remain keyboard reachable even when both preview commands are unavailable.
-        if (!context.TryFocus(this.StartPreview)) context.TryFocus(this.StopPreview);
-    }
     /// <inheritdoc />
     protected override BackdropMaterial? ThemeBackdrop => Theme.MenuBackdrop;
     /// <inheritdoc />
     protected override Color ThemeBackground => Backdrop == null ? Theme.Surface : Color.Transparent;
     private static async Task Observe(Task pending) { try { await pending.ConfigureAwait(false); } catch { /* The coordinator retains the diagnostic. */ } }
-
-    private IEditorStatusBarViewModel? RowsContext => ReferenceEquals(_rowsContext, DataContext) ? DataContext : null;
 
     private sealed class CatalogRow : HStack
     {
@@ -132,11 +84,18 @@ public sealed class EditorStatusPopupView : View<IEditorStatusBarViewModel>, IEd
             _check.OnClick(() =>
             {
                 _check.IsChecked = _row.Selected;
-                view.RowsContext?.SelectModel(_row);
+                WithCurrentRow(static (model, current) => model.SelectModel(current));
             });
-            _place.OnClick(() => view.RowsContext?.PlaceModel(_row));
+            _place.OnClick(() => WithCurrentRow(static (model, current) => model.PlaceModel(current)));
             this.WithRole(EditorStatusPopupViewStyle.CatalogRow).WithChildren(_place, _check);
             Update(row);
+
+            void WithCurrentRow(Action<IEditorStatusBarViewModel, EditorProjectModelRow> execute)
+            {
+                // Input can arrive before BindItems has presented the current snapshot.
+                if (view.DataContext is { } model && model.ProjectModels.FirstOrDefault(candidate => candidate == _row) is { } current)
+                    execute(model, current);
+            }
         }
 
         internal void Update(EditorProjectModelRow row)
@@ -159,7 +118,11 @@ public sealed class EditorStatusPopupView : View<IEditorStatusBarViewModel>, IEd
             : base($"Переимпортировать «{action.Name}»")
         {
             _action = action;
-            this.WithRole(EditorStatusPopupViewStyle.Reimport).OnClick(() => view.RowsContext?.ReimportModel(_action));
+            this.WithRole(EditorStatusPopupViewStyle.Reimport).OnClick(() =>
+            {
+                if (view.DataContext is { } model && model.ModelReimports.FirstOrDefault(candidate => candidate == _action) is { } current)
+                    model.ReimportModel(current);
+            });
             Update(action);
         }
 

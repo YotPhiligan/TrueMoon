@@ -80,6 +80,43 @@ public sealed class PropertyBindingTests
     private sealed class FallbackView : View<Model>;
 
     [Fact]
+    public void ComputedBindingTracksListedPropertiesAndCurrentContext()
+    {
+        var first = new Model { Value = "first", Number = 1 };
+        var context = new BindingContext { DataContext = first };
+        var label = new Text().BindComputed(Text.ValueProperty, context,
+            static model => model is null ? "empty" : $"{model.Value}/{model.Number}", nameof(Model.Value), nameof(Model.Number));
+        Assert.Equal("first/1", label.Value);
+        using var session = Create(label);
+
+        first.Value = "updated";
+        session.Update();
+        Assert.Equal("updated/1", label.Value);
+        first.Number = 2;
+        session.Update();
+        Assert.Equal("updated/2", label.Value);
+        first.SetSilently("all properties");
+        first.Notify(nameof(Model.Child));
+        session.Update();
+        Assert.Equal("updated/2", label.Value);
+        first.Notify(null);
+        session.Update();
+        Assert.Equal("all properties/2", label.Value);
+
+        first.Value = "queued";
+        context.DataContext = null;
+        session.Update();
+        Assert.Equal("empty", label.Value);
+        Assert.Equal(0, first.Subscribers);
+        var replacement = new Model { Value = "replacement", Number = 3 };
+        context.DataContext = replacement;
+        Assert.Equal("replacement/3", label.Value);
+        session.Dispose();
+        Assert.Equal(0, replacement.Subscribers);
+        Assert.Equal(0, context.Subscribers);
+    }
+
+    [Fact]
     public void ContextBindings_DiscardQueuedAndInFlightNotificationsAfterRoundTrip()
     {
         var first = new Model { Value = "first" };

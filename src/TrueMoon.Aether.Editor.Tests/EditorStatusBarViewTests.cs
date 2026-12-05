@@ -290,6 +290,14 @@ public sealed class EditorStatusBarViewTests
         DocumentUiFixture.Click(ui, test.View.DetailsButton);
         ui.Update();
         Assert.Same(alternate, Assert.IsType<EditorStatusPopupView>(test.Overlays.Popup).DataContext);
+        test.Overlays.Close();
+        test.View.DataContext = null;
+        ui.Update();
+        Assert.False(test.View.IsEnabled);
+        Assert.False(test.View.Bar.KeepBackdropVisible);
+        test.View.DataContext = test.Model;
+        ui.Update();
+        Assert.True(test.View.IsEnabled);
         ui.Dispose();
         Assert.Equal(alternateSubscribers, DocumentUiFixture.Subscribers(alternate));
     }
@@ -548,10 +556,12 @@ public sealed class EditorStatusBarViewTests
         Assert.Same(secondCheck, ui.FocusedElement);
 
         host.Items.Remove(popup);
+        Assert.Equal(0, model.Subscribers);
         model.Publish(second with { Selected = true }, first);
         Assert.False(secondCheck.IsChecked);
         host.Add(popup);
         ui.Update();
+        Assert.True(model.Subscribers > 0);
         Assert.Same(secondCheck, CheckAt(0));
         Assert.True(secondCheck.IsChecked);
         Assert.Equal("Second · second.gltf", secondCheck.Value);
@@ -599,8 +609,10 @@ public sealed class EditorStatusBarViewTests
         Assert.False(popup.ReimportActions.IsVisible);
     }
 
-    [Fact]
-    public void PopupContextReplacementRebindsRetainedRowsAndReleasesObservers()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void PopupContextReplacementRetainsRowFocusAndReturnsToTriggerOnEscape(bool focusCatalog)
     {
         var original = new CatalogStatus();
         var replacement = new CatalogStatus();
@@ -614,38 +626,55 @@ public sealed class EditorStatusBarViewTests
         original.PublishReimports(oldAction);
         replacement.Publish(newRow);
         replacement.PublishReimports(newAction);
-        var popup = new EditorStatusPopupView(original, new EditorStatusPopupViewStyle(), new(false));
-        var host = new Panel().WithChildren(popup);
-        using var ui = DocumentUiFixture.Ui(host);
+        replacement.PublishCatalogMessage("Каталог новой модели");
+        using var test = new StatusFixture();
+        using var ui = test.Ui();
+        ui.Update();
+        var input = new SemanticUiInput(ui);
+        const string trigger = "editor.status.summary";
+        input.Click(trigger);
+        var popup = Assert.IsType<EditorStatusPopupView>(test.Overlays.Popup);
+        popup.DataContext = original;
         ui.Update();
         Assert.True(original.Subscribers > 0);
+        Assert.False(popup.ModelCatalogMessage.IsVisible);
+        Assert.True(popup.ModelCatalogList.IsVisible);
+        Assert.True(popup.ReimportActions.IsVisible);
         var choice = Assert.Single(popup.ModelCatalogRows.Children[0].Children.OfType<CheckBox>());
         var reimport = Assert.IsAssignableFrom<Button>(Assert.Single(popup.ReimportActions.Children));
-        ui.Focus(reimport);
+        Element focusedRow = focusCatalog ? choice : reimport;
+        ui.Focus(focusedRow);
 
         popup.DataContext = replacement;
         ActivateFocused(ui);
+        Assert.Null(original.Selected);
+        Assert.Null(replacement.Selected);
         Assert.Null(original.Reimported);
         Assert.Null(replacement.Reimported);
         Assert.Equal(0, original.Subscribers);
         ui.Update();
         Assert.Same(choice, Assert.Single(popup.ModelCatalogRows.Children[0].Children.OfType<CheckBox>()));
         Assert.Same(reimport, Assert.Single(popup.ReimportActions.Children));
-        Assert.Same(reimport, ui.FocusedElement);
+        Assert.Same(focusedRow, ui.FocusedElement);
         Assert.Equal("New · new.gltf", choice.Value);
+        Assert.True(popup.ModelCatalogMessage.IsVisible);
+        Assert.Equal("Каталог новой модели", popup.ModelCatalogMessage.Value);
         ActivateFocused(ui);
-        ui.Focus(choice);
+        ui.Focus(focusCatalog ? reimport : choice);
         ActivateFocused(ui);
         Assert.Same(newAction, replacement.Reimported);
         Assert.Same(newRow, replacement.Selected);
         Assert.Null(original.Selected);
+        Assert.Null(original.Reimported);
 
-        Assert.True(host.Items.Remove(popup));
-        Assert.Equal(0, replacement.Subscribers);
-        host.Add(popup);
+        replacement.PublishCatalogMessage("");
         ui.Update();
+        Assert.False(popup.ModelCatalogMessage.IsVisible);
         Assert.True(replacement.Subscribers > 0);
-        ui.Dispose();
+        input.Send(new(InputKind.KeyDown, Key: UiKey.Escape));
+        Assert.Null(test.Overlays.Popup);
+        Assert.True(popup.IsDisposed);
+        Assert.True(input.IsFocused(trigger));
         Assert.Equal(0, replacement.Subscribers);
     }
 
@@ -663,6 +692,7 @@ public sealed class EditorStatusBarViewTests
         internal int Subscribers => PropertyChanged?.GetInvocationList().Length ?? 0;
         public IReadOnlyList<EditorProjectModelRow> ProjectModels { get; private set; } = [];
         public IReadOnlyList<EditorModelReimportAction> ModelReimports { get; private set; } = [];
+        public string ModelCatalogMessage { get; private set; } = "";
         internal EditorProjectModelRow? Selected { get; private set; }
         internal EditorModelReimportAction? Reimported { get; private set; }
         public void SelectModel(EditorProjectModelRow row) => Selected = row;
@@ -676,6 +706,11 @@ public sealed class EditorStatusBarViewTests
         {
             ModelReimports = actions;
             PropertyChanged?.Invoke(this, new(nameof(ModelReimports)));
+        }
+        public void PublishCatalogMessage(string message)
+        {
+            ModelCatalogMessage = message;
+            PropertyChanged?.Invoke(this, new(nameof(ModelCatalogMessage)));
         }
         public string Summary => "Готово";
         public EditorStatusKind Kind => EditorStatusKind.Ready;

@@ -27,8 +27,6 @@ public sealed class EditorDocumentView : View<IEditorDocumentViewModel>, IEditor
         CompactHeader = compactHeader;
         try
         {
-            if (compactHeader) IsVisible = model.IsToolsVisible;
-
             Content(model, ui =>
             {
                 var path = ui.TextBox().Named("PathInput").SemanticId("editor.document.path")
@@ -87,11 +85,14 @@ public sealed class EditorDocumentView : View<IEditorDocumentViewModel>, IEditor
                         .Bind(UiProperties.Visible, x => x.CanDismissTools).OnClick(() => DataContext?.CancelPath()));
                 return content;
             });
-            this.SemanticId("editor.document.tools");
+            this.SemanticId("editor.document.tools")
+                .BindComputed(UiProperties.Enabled, this, static data => data != null);
             if (compactHeader)
-                this.WithDismissal(() => DataContext?.CancelPath(),
-                    isActive: () => DataContext?.IsToolsVisible == true,
-                    canDismiss: () => DataContext?.AwaitingDecision == false);
+                this.BindComputed(UiProperties.Visible, this, static data => data?.IsToolsVisible == true,
+                        nameof(IEditorDocumentViewModel.IsToolsVisible))
+                    .WithDismissal(() => DataContext?.CancelPath(),
+                        isActive: () => DataContext?.IsToolsVisible == true,
+                        canDismiss: () => DataContext?.AwaitingDecision == false);
             this.WithViewStyle(style);
         }
         catch (Exception error)
@@ -104,19 +105,6 @@ public sealed class EditorDocumentView : View<IEditorDocumentViewModel>, IEditor
             Expression<Func<IEditorDocumentViewModel, bool>> enabled)
             => ui.Button(label).SemanticId($"editor.document.command.{command}")
                 .Bind(UiProperties.Enabled, enabled).OnClick(() => DataContext?.Execute(command));
-    }
-
-    protected override void OnContentPrepared() =>
-        this.ObservePropertyChanged(this, (_, change) =>
-        {
-            if (string.IsNullOrEmpty(change.PropertyName) || change.PropertyName == nameof(IEditorDocumentViewModel.IsToolsVisible))
-                SynchronizePresentation();
-        }, SynchronizePresentation);
-
-    private void SynchronizePresentation()
-    {
-        IsEnabled = DataContext != null;
-        if (CompactHeader) IsVisible = DataContext?.IsToolsVisible == true;
     }
 
 }
