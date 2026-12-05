@@ -1,8 +1,8 @@
 using TrueMoon.Argentis.Styling;
-using TrueMoon.Aether.Editor.Tooling.Diagnostics;
 using TrueMoon.Aether.Editor.Tooling.Documents;
 using TrueMoon.Aether.Editor.Tooling.Editing;
 using TrueMoon.Aether.Editor.UI;
+using TrueMoon.Aether.Editor.UI.Diagnostics;
 using TrueMoon.Aether.Editor.UI.Documents;
 using TrueMoon.Argentis;
 
@@ -30,7 +30,7 @@ public static class HeaderConfigurationExtensions
                     var simulation = r.Resolve<IEditorSimulation>()!;
                     var documents = r.Resolve<EditorDocumentService>()!;
                     var draft = r.Resolve<EditorSceneEditing>()!;
-                    var diagnostics = r.TryResolve<EditorDiagnosticsViewModel>();
+                    var diagnostics = r.TryResolve<IEditorDiagnosticsVisibility>();
                     return new Factory<IEditorHeaderViewModel, EditorHeaderModelArguments>(args =>
                         new EditorHeaderViewModel(simulation, documents, draft, args, diagnostics));
                 });

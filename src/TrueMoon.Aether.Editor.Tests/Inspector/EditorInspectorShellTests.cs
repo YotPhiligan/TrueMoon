@@ -1,3 +1,4 @@
+using static AetherGuiConsumer.InspectorUiProbe;
 using TrueMoon.Argentis.Editors;
 using TrueMoon.Argentis.Input;
 using TrueMoon.Argentis.Layout;
@@ -43,7 +44,7 @@ public sealed class EditorInspectorShellTests
         using var ui = InspectorFixture.Ui(new Panel().WithChildren(outside, shell));
         ui.Update();
         var field = inspector.Fields.Single(field => field.Key == "x");
-        var editor = shell.FindInspector()!.Properties[(DocumentData.Transform, "x")].Input;
+        var editor = Field(shell.FindInspector()!, (DocumentData.Transform, "x")).Input;
         var apply = new UiInput(InputKind.KeyDown, Key: UiKey.Enter, Control: true, Shift: shift);
         var cancel = new UiInput(InputKind.KeyDown, Key: UiKey.Escape, Control: controlOnEscape, Shift: shift);
 
@@ -108,9 +109,9 @@ public sealed class EditorInspectorShellTests
         Assert.DoesNotContain(ui.CaptureSemantics().Nodes, node => node.Id == "editor.inspector.hint");
         Assert.Empty(DocumentUiFixture.Tree(view).OfType<PropertyRow>());
         var inspector = view.FindInspector()!; var explorer = Assert.IsType<EditorHierarchyView>(view.FindHierarchy()); var tree = explorer.Tree;
-        tree.Select(InspectorFixture.Parent); ui.Update(); Assert.Equal(2, inspector.Components.Count);
+        tree.Select(InspectorFixture.Parent); ui.Update(); Assert.Equal(2, RenderedComponents(inspector).Length);
         Assert.Equal(InspectorFixture.Parent, model.SelectedId);
-        tree.Select(InspectorFixture.Child); ui.Update(); Assert.Equal(5, inspector.Components.Count);
+        tree.Select(InspectorFixture.Child); ui.Update(); Assert.Equal(5, RenderedComponents(inspector).Length);
         test.Property(DocumentData.Custom, "text").Value = "pending ECS"; hierarchy.Refresh();
         Assert.False(hierarchy.CanMove); Assert.False(hierarchy.Move(InspectorFixture.Child, null));
         Assert.Equal(DocumentData.Parent, test.Owner.Document.Read().Content!.Resolved.Entities[DocumentData.Child].ParentId);
@@ -124,7 +125,7 @@ public sealed class EditorInspectorShellTests
         Assert.Equal(2, test.Owner.Document.Read().Content!.UndoCount);
         ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.Z, Control: true)); Refresh();
         Assert.Equal(DocumentData.Parent, test.Owner.Document.Read().Content!.Resolved.Entities[DocumentData.Child].ParentId);
-        Assert.Equal("pending ECS", Assert.IsType<RichTextEditor>(inspector.Properties[(DocumentData.Custom, "text")].Input).Text);
+        Assert.Equal("pending ECS", Assert.IsType<RichTextEditor>(Field(inspector, (DocumentData.Custom, "text")).Input).Text);
         ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.Z, Control: true)); Refresh();
         Assert.False(test.Owner.Document.Read().IsDirty); Assert.Equal(DocumentData.Text, test.Property(DocumentData.Custom, "text").Value);
         ui.SetTheme(Theme.Light); ui.Update(); Assert.Same(inspector, view.FindInspector());
@@ -241,7 +242,7 @@ public sealed class EditorInspectorShellTests
         var error = Assert.Throws<IOException>(() => { using var ui = InspectorFixture.Ui(view); });
         Assert.Same(failure, error); Assert.Equal(1, resource.Disposals); Assert.True(product.IsDisposed);
         Assert.Null(product.Child);
-        Assert.Empty(product.Properties);
+        Assert.Empty(RenderedFieldRows(product));
         Assert.False(view.IsAttached); Assert.False(view.IsDisposed); Assert.Null(view.Child);
         test.Refresh(); test.Property(DocumentData.Custom, "flag").BooleanValue = true; test.Model.Apply();
         Assert.True(test.Owner.Document.Read().Content!.Resolved.Entities[DocumentData.Child].Components[DocumentData.Custom].Properties["flag"].Value.GetBoolean());

@@ -42,6 +42,7 @@ namespace AetherGuiConsumer;
 
 internal static class Workflow
 {
+    private const string DiagnosticsId = "editor.diagnostics";
     private sealed record ShortcutSave(string Gesture, string Path, bool Prompted, int Writes);
 
     internal static EditorHeaderView? FindHeader(IUiSession ui) =>
@@ -195,8 +196,8 @@ internal static class Workflow
                 {
                     await ui.InvokeAsync(() =>
                     {
-                        var console = EditorShellProbe.Find<EditorDiagnosticsView>(view, "editor.diagnostics");
-                        var data = console?.DataContext;
+                        var console = FindConsole(ui);
+                        var data = app.Services.GetService(typeof(EditorDiagnosticsViewModel)) as EditorDiagnosticsViewModel;
                         File.WriteAllText(Path.Combine(directory, "condition-timeout.json"), JsonSerializer.Serialize(new
                         {
                             Line = line, ui.NeedsUpdate, Open = data?.IsOpen, Visible = console?.IsVisible, data?.RetainedCount,
@@ -526,8 +527,6 @@ internal static class Workflow
         {
             Progress("Diagnostics console");
             var data = app.Services.Resolve<EditorDiagnosticsViewModel>()!;
-            var console = EditorShellProbe.Find<EditorDiagnosticsView>(view, "editor.diagnostics")
-                ?? throw new InvalidOperationException("Missing console view.");
             var retained = document.Read().Content; var selected = workspace.SelectedId;
             var emitter = app.Services.Resolve<IEventsSourceFactory>()!.Create("TrueMoon.Acceptance.Console");
             var diagnosticThreads = new HashSet<int>();
@@ -546,18 +545,25 @@ internal static class Workflow
                 for (var i = 0; i < 21; i++)
                     emitter.Write(DiagnosticLevel.Warning, 8801, "Console.Native", "acceptance diagnostic PRIVATE_CONSOLE_TEXT", () =>
                         new Dictionary<string, string?> { ["SessionId"] = correlation, ["Generation"] = i == 20 ? "701" : "700", ["RuntimeRole"] = "Acceptance", ["Nonce"] = "PRIVATE_CONSOLE_NONCE" });
-                await Until(() => data.Snapshot().Records.Count(record => record.EventName == "Console.Native") == 21 && console.IsVisible);
+                var console = await ObserveConsole(data, open: true);
+                var details = console.Details;
+                await Until(() => data.Snapshot().Records.Count(record => record.EventName == "Console.Native") == 21);
                 Progress("Diagnostics live events visible");
                 await SetPart(() => console.Source, "Acceptance.Console"); await SetPart(() => console.Session, correlation);
                 await Until(() => data.Entries.Count == 2 && data.Entries[0].Count == 20);
                 Progress("Diagnostics filters and groups");
                 EditorDiagnosticEntry oldEntry = null!;
+                string selectedText = "";
                 await ui.InvokeAsync(() =>
                 {
-                    oldEntry = data.Entries[0]; console.Events.Select(oldEntry.Id); console.Details.Select(0, 12);
+                    oldEntry = data.Entries[0]; console.Events.Select(oldEntry.Id); details.Select(0, 12);
+                    selectedText = details.SelectedText;
+                    Program.Check(details.SelectionLength == 12 && selectedText.Length == 12, "Diagnostic text was not selected.");
                 }).WaitAsync(token);
                 await SetPart(() => console.Generation, "701"); await Until(() => data.Entries.Count == 1 && data.Entries[0].Record.Properties["Generation"] == "701");
-                await ui.InvokeAsync(() => Program.Check(data.SelectedId == oldEntry.Id && console.Details.SelectionLength == 12,
+                await ObserveConsole(data, open: true, retained: console);
+                await ui.InvokeAsync(() => Program.Check(data.SelectedId == oldEntry.Id && ReferenceEquals(console.Details, details) &&
+                    details.SelectionLength == 12 && details.SelectedText == selectedText,
                     "Filtering discarded the inspected old generation.")).WaitAsync(token);
                 await SetPart(() => console.Generation, "");
                 Progress("Diagnostics inspected old generation");
@@ -577,11 +583,13 @@ internal static class Workflow
                     var viewport = ui.Viewport;
                     if (Math.Abs(viewport.Width / viewport.Scale - resizedWidth) >= 2 ||
                         Math.Abs(viewport.Height / viewport.Scale - resizedHeight) >= 2 || !Ready(console.Export)) return false;
-                    Program.Check(data.SelectedId == oldEntry.Id && console.Details.SelectionLength == 12 && !data.FollowTail,
+                    Program.Check(data.SelectedId == oldEntry.Id && ReferenceEquals(console.Details, details) &&
+                        details.SelectionLength == 12 && details.SelectedText == selectedText && !data.FollowTail,
                         "Native resize lost the inspected diagnostic or changed follow-tail.");
                     afterResize = viewport;
                     return true;
                 });
+                await ObserveConsole(data, open: true, retained: console);
                 Progress("Diagnostics retained selection and layout after native resize");
                 var exportPath = Path.Combine(directory, "console-report.json");
                 await SetPart(() => console.ExportPath, exportPath); await ClickPart(() => console.Export);
@@ -651,8 +659,9 @@ internal static class Workflow
                 Progress("Diagnostics structured filters restored");
                 await Until(() => data.Entries.Count == 2 && data.SelectedId == oldEntry.Id);
                 Progress("Diagnostics raw stdout/stderr and health");
-                await ClickPart(() => console.Close); await Until(() => !console.IsVisible);
-                await ui.InvokeAsync(() => data.IsOpen = true).WaitAsync(token); await Until(() => console.IsVisible);
+                await ClickPart(() => console.Close); await ObserveConsole(data, open: false, retained: console);
+                await ui.InvokeAsync(() => data.IsOpen = true).WaitAsync(token);
+                await ObserveConsole(data, open: true, retained: console);
                 Program.Check(ReferenceEquals(retained, document.Read().Content) && workspace.SelectedId == selected && data.SelectedId == oldEntry.Id &&
                     diagnosticThreads.SetEquals([owner]) && data.RetainedCount <= 512 && data.RetainedBytes <= 1024 * 1024, "Console changed domain state, owner thread or budgets.");
                 await ClickPart(() => console.Close);
@@ -666,6 +675,34 @@ internal static class Workflow
             }
             finally { data.PropertyChanged -= Notification; }
         }
+        static EditorDiagnosticsView? FindConsole(IUiSession current) =>
+            InspectorUiProbe.Find<EditorDiagnosticsView>(current.Root, DiagnosticsId);
+
+        async Task<EditorDiagnosticsView> ObserveConsole(EditorDiagnosticsViewModel data, bool open, EditorDiagnosticsView? retained = null)
+        {
+            await Until(() => data.IsOpen == open);
+            var observed = new TaskCompletionSource<EditorDiagnosticsView>(TaskCreationOptions.RunContinuationsAsynchronously);
+            void Presented(IUiSession current)
+            {
+                if (current.NeedsUpdate) { window.RequestFrame(); return; }
+                window.FramePresented -= Presented;
+                try
+                {
+                    var snapshot = current.CaptureSemantics(maximumNodes: 4096);
+                    var node = snapshot.Nodes.SingleOrDefault(item => item.Id == DiagnosticsId);
+                    Program.Check(!snapshot.IsTruncated && node?.IsVisible == open && data.IsOpen == open,
+                        "The diagnostic console visibility differs from the ViewModel.");
+                    var console = FindConsole(current) ?? throw new InvalidOperationException("Missing console view.");
+                    Program.Check(retained == null || ReferenceEquals(retained, console), "The diagnostic console was recreated.");
+                    observed.TrySetResult(console);
+                }
+                catch (Exception failure) { observed.TrySetException(failure); }
+            }
+            window.FramePresented += Presented; window.RequestFrame();
+            try { return await observed.Task.WaitAsync(TimeSpan.FromSeconds(30), token); }
+            finally { window.FramePresented -= Presented; }
+        }
+
         async Task SaveShortcut(bool saveAs)
         {
             const string file = "Edited.aetherscene";
@@ -751,7 +788,7 @@ internal static class Workflow
                 document.Read().Content is not { } content || !content.Resolved.Entities.TryGetValue(new EntityId(selected), out var entity))
                 return null;
             var transform = entity.Components.Values.SingleOrDefault(component => component.TypeId == BuiltInComponents.TransformId);
-            return transform != null && panel.Properties.TryGetValue((transform.Id, "x"), out var field) ? field.Input as TextBox : null;
+            return transform == null ? null : InspectorUiProbe.Find<TextBox>(panel, $"editor.inspector.transform.{transform.Id.Value:N}.x");
         }
         TextBox TransformX() => SelectedTransformX() ?? throw new InvalidOperationException("Selected Transform x field is not available.");
         async Task<TextBox> ReadTransformX(Func<bool>? selectionReady = null)

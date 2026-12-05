@@ -40,8 +40,10 @@ public sealed class EditorDiagnosticsConfigurationTests
             Assert.Same(context, context.UseAetherEditorDiagnostics());
             context.UseDiagnostics(new DiagnosticPipelineOptions { MemoryCapacity = 16 });
         }).Build();
+        var visibility = app.Services.Resolve<IEditorDiagnosticsVisibility>()!;
+        visibility.IsOpen = true;
         var model = app.Services.Resolve<EditorDiagnosticsViewModel>()!; var factory = app.Services.Resolve<IFactory<IEditorDiagnosticsView>>()!;
-        Assert.True(model.CollectorAvailable); model.IsOpen = true;
+        Assert.True(model.CollectorAvailable); Assert.True(model.IsOpen);
         var source = app.Services.Resolve<IEventsSourceFactory>()!.Create("TrueMoon.TestConsole");
         source.Write(DiagnosticLevel.Warning, 1202, "Console.Integrated", "live parent event"); model.Refresh();
         Assert.NotNull(model.CollectorHealth); Assert.True(model.Processes!.RuntimeAvailable); Assert.Single(model.Processes.Processes);

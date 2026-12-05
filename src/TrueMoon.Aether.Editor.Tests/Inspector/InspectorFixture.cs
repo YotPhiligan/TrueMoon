@@ -13,6 +13,8 @@ using TrueMoon.Dependencies;
 using TrueMoon.Alloy.Rendering.Skia;
 using TrueMoon.Alloy.Runtime;
 using TrueMoon.Argentis;
+using TrueMoon.Argentis.Editors;
+using Xunit;
 
 namespace TrueMoon.Aether.Editor.Tests.Inspector;
 
@@ -37,6 +39,12 @@ internal sealed class InspectorFixture : IDisposable
     }
 
     public InspectorProperty Property(ComponentId component, string key) => Model.Components.Single(item => item.Id == component).Properties.Single(item => item.Key == key);
+
+    internal static PropertyEditorRow FieldRow(SemanticUiInput input, ComponentId component, string key)
+    {
+        var parent = input.Control(InspectorSemanticIds.Field(component, key)).Parent;
+        return Assert.IsType<PropertyEditorRow>(parent is NumberBox number ? number.Parent : parent);
+    }
     public void Refresh(string? selected = null) => Model.Refresh(selected ?? Child);
     public void Dispose() { Model.Dispose(); Preview.Dispose(); Owner.Dispose(); }
 

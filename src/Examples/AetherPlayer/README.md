@@ -11,6 +11,10 @@ dotnet run --project Examples/AetherPlayer -- --artifact <delivered-build-direct
 `--help` перечисляет window/font/report options. Формат по умолчанию — полный
 scene World JSON. Старый ограниченный SceneSnapshot требует явного
 `--scene-format snapshot`: `{ "formatVersion": 1, "id": "scene", "revision": 1, "entities": [] }`.
+Для World-сцены с компонентами `PointLight` флаг `--experimental-gi`
+включает экспериментальный диффузный отскок и прямой свет. Положительный
+радиус источника включает мягкие тени с накоплением видимости. Подготовка источников описана
+в [руководстве Player](../../docs/engine/PLAYER.md#экспериментальное-gi).
 
 Build должен быть опубликован заранее для **точного entry/shared fingerprint этого
 Player** (`BuildIdentity.ForPlayer` в publisher; в запущенном Player `BuildIdentity.HostId`).

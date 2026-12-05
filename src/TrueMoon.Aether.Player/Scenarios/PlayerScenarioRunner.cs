@@ -59,9 +59,15 @@ public static class PlayerScenarioRunner
         => RunCoreAsync(scenarioPath, buildDirectory, scenePath, outputDirectory, legacyScene,
             createWindowFonts, configureDiagnostics, cancellationToken, checkpointOptions ?? throw new ArgumentNullException(nameof(checkpointOptions)));
 
+    internal static Task<int> RunFrameProfileAsync(string scenarioPath, string buildDirectory, string scenePath, string outputDirectory,
+        Func<SkiaFontCatalog> createWindowFonts, Action<PlayerOptions> configurePlayer, CancellationToken cancellationToken,
+        bool legacyScene = false)
+        => RunCoreAsync(scenarioPath, buildDirectory, scenePath, outputDirectory, legacyScene, createWindowFonts,
+            null, cancellationToken, null, configurePlayer);
+
     private static async Task<int> RunCoreAsync(string scenarioPath, string buildDirectory, string scenePath, string outputDirectory,
         bool legacyScene, Func<SkiaFontCatalog>? createWindowFonts, Action<DiagnosticPipelineOptions>? configureDiagnostics,
-        CancellationToken cancellationToken, PlayerScenarioCheckpointOptions? checkpointOptions)
+        CancellationToken cancellationToken, PlayerScenarioCheckpointOptions? checkpointOptions, Action<PlayerOptions>? configurePlayer = null)
     {
         var headless = createWindowFonts == null;
         try { outputDirectory = ReserveOutputDirectory(outputDirectory); }
@@ -136,6 +142,7 @@ public static class PlayerScenarioRunner
                         player.Title = "Aether Player Scenario";
                         player.Validation = scenario.Validation;
                         player.ManualTicks = true;
+                        configurePlayer?.Invoke(player);
                     });
                 }
             });

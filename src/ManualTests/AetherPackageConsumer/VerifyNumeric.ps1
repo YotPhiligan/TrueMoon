@@ -65,6 +65,7 @@ try {
             Report = $reportDirectory; Passed = $true; Proofs = @($report.Workflow.Proofs).Count })
     }
     $sources = @('ManualTests/AetherPackageConsumer/Gui/Program.cs', 'ManualTests/AetherPackageConsumer/Gui/NumericWorkflow.cs',
+        'ManualTests/AetherPackageConsumer/Gui/InspectorUiProbe.cs',
         'ManualTests/AetherPackageConsumer/Gui/EditorShellProbe.cs',
         'ManualTests/AetherPackageConsumer/VerifyNumeric.ps1', 'TrueMoon.Alloy.Platform.Silk/SilkWindowHost.cs',
         'TrueMoon.Alloy.Platform.Silk/WindowPointerState.cs', 'TrueMoon.Alloy.Tests/WindowPointerStateTests.cs',

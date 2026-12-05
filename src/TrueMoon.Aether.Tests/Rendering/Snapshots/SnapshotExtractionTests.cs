@@ -12,6 +12,34 @@ namespace TrueMoon.Aether.Tests.Rendering.Snapshots;
 
 public sealed class SnapshotExtractionTests
 {
+    [Fact]
+    public async Task LightingSnapshotDetachesWorldPointLightsAndIgnoresCameraLayers()
+    {
+        await using var t = await SnapshotFixture.CreateAsync(new RenderSnapshotOptions { CaptureGiGeometry = true });
+        t.World.SetComponent(t.Second, t.World.GetComponent<MeshRenderer>(t.Second) with { Layers = 2 });
+        t.World.SetComponent(t.Camera, PerspectiveCamera.Default with { Layers = 1 });
+        var first = t.World.CreateEntity();
+        var disabled = t.World.CreateEntity();
+        t.World.AddComponent(first, new PointLight(new(1, .5f, .25f), 12));
+        t.World.AddComponent(first, new WorldTransform(Matrix4x4.CreateTranslation(3, 5, 7), 0));
+        t.World.AddComponent(disabled, new PointLight(Vector3.One, 10, Enabled: false));
+
+        var before = await t.CaptureAsync();
+        Assert.Equal(new RenderPointLight(first, new(3, 5, 7), new(12, 6, 3)), Assert.Single(before.GiLights));
+        Assert.Equal(t.First, Assert.Single(before.Draws).Entity);
+        Assert.Equal(new[] { t.First, t.Second }, before.GiGeometry.Select(item => item.Entity));
+        Assert.Equal(256L + Unsafe.SizeOf<RenderDrawRange>() + 2L * Unsafe.SizeOf<RenderGiRange>() +
+            Unsafe.SizeOf<RenderPointLight>(), before.PayloadBytes);
+
+        t.Advance(1);
+        t.World.SetComponent(first, new WorldTransform(Matrix4x4.CreateTranslation(-2, 4, 6), 1));
+        t.World.SetComponent(first, new PointLight(new(.25f, .5f, 1), 8) { ShadowRadius = .5f, InfluenceRadius = 4 });
+        var after = await t.CaptureAsync(1);
+        Assert.Equal(new RenderPointLight(first, new(-2, 4, 6), new(2, 4, 8), .5f, 4), Assert.Single(after.GiLights));
+        Assert.Equal(new Vector3(3, 5, 7), Assert.Single(before.GiLights).Position);
+        Assert.Equal(0f, Assert.Single(before.GiLights).InfluenceRadius);
+    }
+
     [Theory]
     [InlineData(false)] [InlineData(true)]
     public async Task ExplicitCamera_DetachesOrderedExactRevisionsAffineBoundsAndLinearTint(bool external)

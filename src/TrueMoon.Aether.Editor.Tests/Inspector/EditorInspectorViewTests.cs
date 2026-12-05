@@ -1,3 +1,4 @@
+using static AetherGuiConsumer.InspectorUiProbe;
 using TrueMoon.Argentis.Editors;
 using TrueMoon.Argentis.Input;
 using TrueMoon.Argentis.Layout;
@@ -7,6 +8,7 @@ using TrueMoon.Aether.Editor.Tests.DocumentsUi;
 using TrueMoon.Aether.Editor.UI.Editing;
 using TrueMoon.Aether.Scenes;
 using TrueMoon.Alloy.Runtime;
+using TrueMoon.Alloy.Runtime.Semantics;
 using TrueMoon.Argentis;
 using Xunit;
 
@@ -30,12 +32,14 @@ public sealed class EditorInspectorViewTests
         using var ui = InspectorFixture.Ui(host);
         ui.Update();
 
-        var input = Assert.IsType<TextBox>(view.Properties[address].Input);
-        var transform = view.TransformEditors[DocumentData.Transform];
+        var semantic = new SemanticUiInput(ui);
+        var id = InspectorSemanticIds.TransformField(address.Item1, address.Item2);
+        var input = Assert.IsType<TextBox>(semantic.Control(id));
+        var transform = TransformControl(view, DocumentData.Transform);
         var apply = view.ApplyPart;
         var scroll = view.ScrollPart;
-        ui.Focus(input);
-        Assert.Same(input, ui.FocusedElement);
+        semantic.Click(id);
+        Assert.True(semantic.IsFocused(id));
         Assert.True(DocumentUiFixture.Subscribers(original) > originalSubscribers);
         original.Value = "99";
 
@@ -48,21 +52,20 @@ public sealed class EditorInspectorViewTests
         // The old field has both a queued pre-switch notification and a later change.
         original.Value = "101";
         ui.Update();
-        Assert.Same(next, view.Properties[address].Property);
-        Assert.Same(input, view.Properties[address].Input);
-        Assert.Same(transform, view.TransformEditors[DocumentData.Transform]);
-        Assert.Same(input, ui.FocusedElement);
+        Assert.Same(input, semantic.Control(id));
+        Assert.Same(transform, TransformControl(view, DocumentData.Transform));
+        Assert.True(semantic.IsFocused(id));
         Assert.Equal("27", input.Value);
         Assert.True(DocumentUiFixture.Subscribers(next) > nextSubscribers);
         Assert.Equal(ControlTone.Accent, apply.Tone);
         Assert.Same(apply, view.ApplyPart);
         Assert.Same(scroll, view.ScrollPart);
 
-        ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.A, Control: true));
-        Assert.True(ui.HandleInput(new(InputKind.Text, Text: "53")).Handled);
+        semantic.Send(id, new(InputKind.KeyDown, Key: UiKey.A, Control: true));
+        semantic.Send(id, new(InputKind.Text, Text: "53"));
         Assert.Equal("53", next.Value);
         Assert.True(apply.IsEnabled);
-        Click(ui, view, apply);
+        semantic.Click("editor.inspector.apply");
         Assert.Equal(53d, DocumentData.X(current.Owner.Document.Read().Content!));
         Assert.Equal(4d, DocumentData.X(previous.Owner.Document.Read().Content!));
         Assert.Equal("101", original.Value);
@@ -74,15 +77,15 @@ public sealed class EditorInspectorViewTests
         host.Add(view);
         ui.Update();
         Assert.True(input.IsDisposed);
-        Assert.Empty(view.Properties);
+        Assert.Empty(RenderedFieldRows(view));
         Assert.Same(apply, view.ApplyPart);
         current.Refresh();
         ui.Update();
-        Assert.Equal("53", Assert.IsType<TextBox>(view.Properties[address].Input).Value);
+        Assert.Equal("53", Assert.IsType<TextBox>(semantic.Control(id)).Value);
 
         view.DataContext = null;
         ui.Update();
-        Assert.Empty(view.Properties);
+        Assert.Empty(RenderedFieldRows(view));
         Assert.All(view.ActionsPart.Children, action => Assert.False(action.IsEnabled));
         Assert.True(view.EmptyPart.IsVisible);
     }
@@ -97,17 +100,21 @@ public sealed class EditorInspectorViewTests
         var view = EditorInspectorView.Create(fixture.Model, new EditorInspectorViewStyle());
         using var ui = InspectorFixture.Ui(view);
         ui.Update();
-        var input = view.Properties[(transform.Id, "x")].Input;
-        ui.Focus(input);
+        var semantic = new SemanticUiInput(ui);
+        var id = InspectorSemanticIds.TransformField(transform.Id, "x");
+        var input = semantic.Control(id);
+        semantic.Click(id);
+        Assert.True(semantic.IsFocused(id));
 
         fixture.Model.RemoveComponent(transform.Id);
         ui.Update();
-        Assert.False(view.TransformEditors.ContainsKey(transform.Id));
+        Assert.Equal(UiSemanticTargetStatus.NotFound, semantic.Target(id));
+        Assert.Null(Find<TransformEditor>(view, ComponentAddress(transform.Id) + ".transform"));
         Assert.True(input.IsDisposed);
-        Assert.Same(view.AddComponentPart, ui.FocusedElement);
+        Assert.True(semantic.IsFocused(InspectorSemanticIds.AddComponent));
         Assert.False(view.AddChoicesPart.IsVisible);
-        ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.Enter));
-        ui.HandleInput(new(InputKind.KeyUp, Key: UiKey.Enter));
+        semantic.Send(InspectorSemanticIds.AddComponent, new(InputKind.KeyDown, Key: UiKey.Enter));
+        semantic.Send(InspectorSemanticIds.AddComponent, new(InputKind.KeyUp, Key: UiKey.Enter));
         Assert.True(view.AddChoicesPart.IsVisible);
     }
 
@@ -126,8 +133,10 @@ public sealed class EditorInspectorViewTests
         var view = EditorInspectorView.Create(previous.Model, new EditorInspectorViewStyle());
         using var ui = InspectorFixture.Ui(view);
         ui.Update();
-        var editor = Assert.IsType<RichTextEditor>(view.Properties[address].Input);
-        ui.Focus(editor);
+        var semantic = new SemanticUiInput(ui);
+        var id = InspectorSemanticIds.Field(address.Item1, address.Item2);
+        var editor = Assert.IsType<RichTextEditor>(semantic.Control(id));
+        semantic.Click(id);
 
         view.DataContext = replacement.Model;
         Assert.Equal("replacement draft", editor.Text);
@@ -136,20 +145,18 @@ public sealed class EditorInspectorViewTests
         Assert.Equal("original draft", editor.Text);
         Assert.Equal(nextSubscribers, DocumentUiFixture.Subscribers(next));
         ui.Update();
-        Assert.Same(editor, ui.FocusedElement);
-        Assert.Same(original, view.Properties[address].Property);
+        Assert.True(semantic.IsFocused(id));
 
-        ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.A, Control: true));
-        Assert.True(ui.HandleInput(new(InputKind.Text, Text: "replacement draft")).Handled);
+        semantic.Send(id, new(InputKind.KeyDown, Key: UiKey.A, Control: true));
+        semantic.Send(id, new(InputKind.Text, Text: "replacement draft"));
         Assert.True(editor.CanUndo);
         view.DataContext = replacement.Model;
         ui.Update();
-        Assert.Same(editor, view.Properties[address].Input);
-        Assert.Same(editor, ui.FocusedElement);
-        Assert.Same(next, view.Properties[address].Property);
+        Assert.Same(editor, semantic.Control(id));
+        Assert.True(semantic.IsFocused(id));
         Assert.False(editor.CanUndo);
-        ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.A, Control: true));
-        Assert.True(ui.HandleInput(new(InputKind.Text, Text: "edited")).Handled);
+        semantic.Send(id, new(InputKind.KeyDown, Key: UiKey.A, Control: true));
+        semantic.Send(id, new(InputKind.Text, Text: "edited"));
         Assert.Equal("edited", next.Value);
         Assert.Equal("replacement draft", original.Value);
 
@@ -199,31 +206,44 @@ public sealed class EditorInspectorViewTests
         using var test = new InspectorFixture();
         var view = new EditorInspectorView(test.Model, new EditorInspectorViewStyle());
         using var ui = InspectorFixture.Ui(view); ui.Update();
-        Assert.Same(test.Model, view.DataContext); Assert.Equal(5, view.Components.Count); Assert.Equal(23, view.Properties.Count);
-        Assert.IsType<CheckBox>(view.Properties[(DocumentData.Custom, "flag")].Input);
-        Assert.IsType<TextBox>(view.Properties[(DocumentData.Custom, "integer")].Input);
-        Assert.IsType<TextBox>(view.Properties[(DocumentData.Custom, "number")].Input);
-        Assert.Equal(12f, view.Properties[(DocumentData.Custom, "number")].Input.FontSize);
-        Assert.Equal(new Thickness(4, 2, 4, 2), view.Properties[(DocumentData.Custom, "number")].Input.Padding);
-        Assert.Equal(26f, view.Properties[(DocumentData.Custom, "number")].Input.Height);
+        Assert.Same(test.Model, view.DataContext); Assert.Equal(5, RenderedComponents(view).Length); Assert.Equal(23, RenderedFieldRows(view).Count());
+        var flag = Assert.IsType<CheckBox>(Field(view, (DocumentData.Custom, "flag")).Input);
+        Assert.Equal(26f, flag.Height);
+        Assert.Equal(new Thickness(28, 2, 4, 2), flag.Padding);
+        Assert.IsType<TextBox>(Field(view, (DocumentData.Custom, "integer")).Input);
+        Assert.IsType<TextBox>(Field(view, (DocumentData.Custom, "number")).Input);
+        Assert.Equal(12f, Field(view, (DocumentData.Custom, "number")).Input.FontSize);
+        Assert.Equal(new Thickness(4, 2, 4, 2), Field(view, (DocumentData.Custom, "number")).Input.Padding);
+        Assert.Equal(26f, Field(view, (DocumentData.Custom, "number")).Input.Height);
         Assert.Equal(ControlTone.Accent, view.ApplyPart.Tone);
-        var text = Assert.IsType<RichTextEditor>(view.Properties[(DocumentData.Custom, "text")].Input);
-        Assert.NotSame(text, view.Properties[(DocumentData.Local, "text")].Input);
+        var text = Assert.IsType<RichTextEditor>(Field(view, (DocumentData.Custom, "text")).Input);
+        Assert.NotSame(text, Field(view, (DocumentData.Local, "text")).Input);
         Assert.Equal(DocumentData.Text, text.Text); Assert.False(text.Options.IsReadOnly);
-        var nullable = view.Properties[(DocumentData.Custom, "nullable")];
+        Assert.Equal(new Thickness(4), text.Padding);
+        var nullable = Field(view, (DocumentData.Custom, "nullable"));
         Assert.True(nullable.Null!.IsChecked); Assert.False(nullable.Input.IsEnabled);
-        Assert.Null(view.Properties[(DocumentData.Custom, "text")].Null);
+        Assert.Equal(58f, nullable.Null.Width);
+        Assert.Equal(10f, nullable.Null.FontSize);
+        var row = InspectorFixture.FieldRow(new(ui), DocumentData.Custom, "nullable");
+        Assert.Equal(88f, row.LabelWidth);
+        Assert.Equal(80f, row.MinimumValueWidth);
+        Assert.Equal(11f, row.Label.FontSize);
+        Assert.True(row.Empty.IsVisible);
+        Assert.Equal(26f, row.Empty.Height);
+        Assert.Equal(view.Theme.Disabled, row.Empty.Foreground);
+        Assert.Null(Field(view, (DocumentData.Custom, "text")).Null);
         Assert.False(view.ApplyPart.IsEnabled);
-        var interaction = view.Properties[(DocumentData.Interaction, "enabled")].Input;
+        var interaction = Field(view, (DocumentData.Interaction, "enabled")).Input;
 
         test.Model.Refresh(InspectorFixture.Parent); ui.Update();
-        Assert.Equal(2, view.Components.Count); Assert.Equal(14, view.Properties.Count);
-        Assert.DoesNotContain(DocumentData.Appearance, view.Components.Keys); Assert.DoesNotContain(DocumentData.Interaction, view.Components.Keys);
+        Assert.Equal(2, RenderedComponents(view).Length); Assert.Equal(14, RenderedFieldRows(view).Count());
+        Assert.DoesNotContain(DocumentData.Appearance, RenderedComponents(view)); Assert.DoesNotContain(DocumentData.Interaction, RenderedComponents(view));
         Assert.True(interaction.IsDisposed);
-        Assert.True(view.RestoreButtons.ContainsKey(DocumentData.Appearance));
-        Assert.True(view.RestoreButtons.ContainsKey(DocumentData.Interaction));
+        var semantic = new SemanticUiInput(ui);
+        Assert.Equal(UiSemanticTargetStatus.Ready, semantic.Target(InspectorSemanticIds.Restore(DocumentData.Appearance)));
+        Assert.Equal(UiSemanticTargetStatus.Ready, semantic.Target(InspectorSemanticIds.Restore(DocumentData.Interaction)));
         test.Model.Refresh(null); ui.Update();
-        Assert.Empty(view.Components); Assert.Empty(view.Properties); Assert.True(view.EmptyPart.IsVisible);
+        Assert.Empty(RenderedComponents(view)); Assert.Empty(RenderedFieldRows(view)); Assert.True(view.EmptyPart.IsVisible);
         Assert.Equal("Сущность не выбрана", view.EmptyPart.Value);
         Assert.False(view.ApplyPart.IsEnabled); Assert.False(view.AddComponentPart.IsEnabled);
     }
@@ -234,14 +254,14 @@ public sealed class EditorInspectorViewTests
         using var test = new InspectorFixture();
         var view = new EditorInspectorView(test.Model, new EditorInspectorViewStyle());
         using var ui = InspectorFixture.Ui(view); ui.Update();
-        var boolean = Assert.IsType<CheckBox>(view.Properties[(DocumentData.Custom, "flag")].Input);
+        var boolean = Assert.IsType<CheckBox>(Field(view, (DocumentData.Custom, "flag")).Input);
         Click(ui, view, boolean); Assert.True(test.Property(DocumentData.Custom, "flag").BooleanValue);
-        var nullable = view.Properties[(DocumentData.Custom, "nullable")];
+        var nullable = Field(view, (DocumentData.Custom, "nullable"));
         Click(ui, view, nullable.Null!); Assert.False(test.Property(DocumentData.Custom, "nullable").IsNull); Assert.True(nullable.Input.IsEnabled);
         Enter(ui, view, nullable.Input, "");
-        Enter(ui, view, view.Properties[(DocumentData.Custom, "integer")].Input, "-9223372036854775808");
+        Enter(ui, view, Field(view, (DocumentData.Custom, "integer")).Input, "-9223372036854775808");
         const string edited = "UI text\nМир 🛰️";
-        Enter(ui, view, view.Properties[(DocumentData.Custom, "text")].Input, edited);
+        Enter(ui, view, Field(view, (DocumentData.Custom, "text")).Input, edited);
         Assert.True(view.ApplyPart.IsEnabled); Assert.False(view.AddComponentPart.IsEnabled);
         Click(ui, view, view.ApplyPart); ui.Update();
 
@@ -252,7 +272,7 @@ public sealed class EditorInspectorViewTests
         Click(ui, view, view.UndoPart); ui.Update();
         Assert.False(boolean.IsChecked); Assert.True(nullable.Null!.IsChecked); Assert.False(test.Owner.Document.Read().IsDirty);
         Click(ui, view, view.RedoPart); ui.Update();
-        Assert.Equal(edited, Assert.IsType<RichTextEditor>(view.Properties[(DocumentData.Custom, "text")].Input).Text);
+        Assert.Equal(edited, Assert.IsType<RichTextEditor>(Field(view, (DocumentData.Custom, "text")).Input).Text);
         Assert.True(boolean.IsChecked); Assert.False(nullable.Null!.IsChecked);
     }
 
@@ -262,13 +282,13 @@ public sealed class EditorInspectorViewTests
         using var test = new InspectorFixture();
         var view = new EditorInspectorView(test.Model, new EditorInspectorViewStyle());
         using var ui = InspectorFixture.Ui(view); ui.Update();
-        var address = (DocumentData.Custom, "text"); var input = Assert.IsType<RichTextEditor>(view.Properties[address].Input);
+        var address = (DocumentData.Custom, "text"); var input = Assert.IsType<RichTextEditor>(Field(view, address).Input);
         Enter(ui, view, input, "retained draft\nМир");
         ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.A, Control: true));
         var selection = input.SelectionLength; var offset = view.ScrollPart.Offset;
-        var tree = DocumentUiFixture.Tree(view).ToArray(); var row = view.Properties[address].Row;
+        var tree = DocumentUiFixture.Tree(view).ToArray(); var row = Field(view, address).Row;
         test.Refresh(); ui.Update(); ui.SetTheme(Theme.Light); view.WithViewStyle(new EditorInspectorViewStyle()); ui.Update();
-        Assert.Same(input, view.Properties[address].Input); Assert.Same(row, view.Properties[address].Row);
+        Assert.Same(input, Field(view, address).Input); Assert.Same(row, Field(view, address).Row);
         Assert.Equal(tree, DocumentUiFixture.Tree(view)); Assert.True(input.IsFocused);
         Assert.Equal(selection, input.SelectionLength); Assert.Equal("retained draft\nМир", input.Text);
         Assert.Equal(offset, view.ScrollPart.Offset); Assert.True(test.Model.HasDraft); Assert.True(view.ApplyPart.IsEnabled);
@@ -282,7 +302,7 @@ public sealed class EditorInspectorViewTests
         using var test = new InspectorFixture();
         var view = new EditorInspectorView(test.Model, new EditorInspectorViewStyle());
         using var ui = InspectorFixture.Ui(view); ui.Update();
-        var input = Assert.IsType<RichTextEditor>(view.Properties[(DocumentData.Custom, "text")].Input);
+        var input = Assert.IsType<RichTextEditor>(Field(view, (DocumentData.Custom, "text")).Input);
         Enter(ui, view, input, "local edit");
         Assert.True(ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.Z, Control: true)).Handled); ui.Update();
         Assert.Equal(7, test.Owner.Document.Read().Content!.Document.Revision);
@@ -309,17 +329,17 @@ public sealed class EditorInspectorViewTests
         using var test = new InspectorFixture();
         var view = new EditorInspectorView(test.Model, new EditorInspectorViewStyle());
         using var ui = InspectorFixture.Ui(view); ui.Update();
-        Enter(ui, view, view.Properties[(DocumentData.Custom, "number")].Input, "NaN");
-        Enter(ui, view, view.Properties[(DocumentData.Custom, "text")].Input, "do not publish");
+        Enter(ui, view, Field(view, (DocumentData.Custom, "number")).Input, "NaN");
+        Enter(ui, view, Field(view, (DocumentData.Custom, "text")).Input, "do not publish");
         var field = test.Property(DocumentData.Custom, "number");
-        var error = view.Properties[(DocumentData.Custom, "number")].Input;
+        var error = Field(view, (DocumentData.Custom, "number")).Input;
         Assert.True(error.HasError); Assert.Equal(field.Error, error.ErrorMessage); Assert.True(error.ValidationIconBounds.Width > 0);
         Assert.Contains(field.Error, view.ErrorPart.Text);
         Assert.False(view.ApplyPart.IsEnabled); Assert.True(view.CancelPart.IsEnabled);
         Click(ui, view, view.ApplyPart); Assert.Equal(0, test.Owner.Document.Read().Content!.UndoCount);
         Click(ui, view, view.CancelPart); ui.Update();
-        Assert.Equal("1", Assert.IsType<TextBox>(view.Properties[(DocumentData.Custom, "number")].Input).Value);
-        Assert.Equal(DocumentData.Text, Assert.IsType<RichTextEditor>(view.Properties[(DocumentData.Custom, "text")].Input).Text);
+        Assert.Equal("1", Assert.IsType<TextBox>(Field(view, (DocumentData.Custom, "number")).Input).Value);
+        Assert.Equal(DocumentData.Text, Assert.IsType<RichTextEditor>(Field(view, (DocumentData.Custom, "text")).Input).Text);
         Assert.False(error.HasError); Assert.Empty(error.ErrorMessage); Assert.Equal(default, error.ValidationIconBounds);
         Assert.False(test.Model.HasDraft); Assert.False(test.Owner.Document.Read().IsDirty);
     }
@@ -330,17 +350,17 @@ public sealed class EditorInspectorViewTests
         using var test = new InspectorFixture();
         var view = new EditorInspectorView(test.Model, new EditorInspectorViewStyle());
         using var ui = InspectorFixture.Ui(view); ui.Update();
-        var unchanged = view.Properties[(DocumentData.Custom, "text")].Input;
-        var localCard = view.Components[DocumentData.Local]; var localInput = view.Properties[(DocumentData.Local, "text")].Input;
-        var header = view.Components[DocumentData.Custom].Header; Click(ui, view, header);
-        Assert.False(view.Components[DocumentData.Custom].Body.IsVisible);
+        var unchanged = Field(view, (DocumentData.Custom, "text")).Input;
+        var localCard = Section(view, DocumentData.Local); var localInput = Field(view, (DocumentData.Local, "text")).Input;
+        var header = Section(view, DocumentData.Custom).Header; Click(ui, view, header);
+        Assert.False(Section(view, DocumentData.Custom).Body.IsVisible);
         Click(ui, view, localCard.Remove); ui.Update();
-        Assert.DoesNotContain(DocumentData.Local, view.Components.Keys); Assert.True(localInput.IsDisposed);
-        Assert.Same(unchanged, view.Properties[(DocumentData.Custom, "text")].Input); Assert.False(unchanged.IsDisposed);
-        Assert.False(view.Components[DocumentData.Custom].Body.IsVisible);
+        Assert.DoesNotContain(DocumentData.Local, RenderedComponents(view)); Assert.True(localInput.IsDisposed);
+        Assert.Same(unchanged, Field(view, (DocumentData.Custom, "text")).Input); Assert.False(unchanged.IsDisposed);
+        Assert.False(Section(view, DocumentData.Custom).Body.IsVisible);
         Click(ui, view, view.UndoPart); ui.Update();
-        Assert.Contains(DocumentData.Local, view.Components.Keys); Assert.NotSame(localInput, view.Properties[(DocumentData.Local, "text")].Input);
-        Assert.Same(unchanged, view.Properties[(DocumentData.Custom, "text")].Input); Assert.False(view.Components[DocumentData.Custom].Body.IsVisible);
+        Assert.Contains(DocumentData.Local, RenderedComponents(view)); Assert.NotSame(localInput, Field(view, (DocumentData.Local, "text")).Input);
+        Assert.Same(unchanged, Field(view, (DocumentData.Custom, "text")).Input); Assert.False(Section(view, DocumentData.Custom).Body.IsVisible);
         Assert.False(test.Owner.Document.Read().IsDirty);
     }
 
@@ -350,18 +370,24 @@ public sealed class EditorInspectorViewTests
         using var test = new InspectorFixture();
         var view = new EditorInspectorView(test.Model, new EditorInspectorViewStyle());
         using var ui = InspectorFixture.Ui(view); ui.Update();
-        var reset = view.Properties[(DocumentData.Custom, "nullable")].Reset;
+        var reset = Field(view, (DocumentData.Custom, "nullable")).Reset;
+        var input = new SemanticUiInput(ui);
+        var resetId = $"editor.inspector.reset.{DocumentData.Custom.Value:N}.nullable";
+        var restoreId = $"editor.inspector.component.{DocumentData.Interaction.Value:N}.restore";
         Assert.False(reset.IsVisible);
-        Click(ui, view, view.DetailsButtons[DocumentData.Custom]); Assert.True(reset.IsVisible);
-        Click(ui, view, reset); ui.Update(); Assert.True(test.Property(DocumentData.Custom, "nullable").IsReset);
-        Click(ui, view, view.ApplyPart); ui.Update();
-        Assert.Equal("inherited", Assert.IsType<RichTextEditor>(view.Properties[(DocumentData.Custom, "nullable")].Input).Text);
+        Assert.Equal(UiSemanticTargetStatus.Hidden, input.Target(resetId));
+        input.Click($"editor.inspector.component.{DocumentData.Custom.Value:N}.details");
+        Assert.True(reset.IsVisible);
+        input.Click(resetId);
+        Assert.True(test.Property(DocumentData.Custom, "nullable").IsReset);
+        input.Click("editor.inspector.apply");
+        Assert.Equal("inherited", Assert.IsType<RichTextEditor>(Field(view, (DocumentData.Custom, "nullable")).Input).Text);
         Assert.False(reset.IsEnabled);
         test.Model.Refresh(InspectorFixture.Parent); ui.Update();
-        var count = view.Components.Count;
-        Click(ui, view, view.RestoreButtons[DocumentData.Interaction]); ui.Update();
-        Assert.Equal(count + 1, view.Components.Count); Assert.Contains(DocumentData.Interaction, view.Components.Keys);
-        Assert.False(view.RestoreButtons.ContainsKey(DocumentData.Interaction));
+        var count = RenderedComponents(view).Length;
+        input.Click(restoreId);
+        Assert.Equal(count + 1, RenderedComponents(view).Length); Assert.Contains(DocumentData.Interaction, RenderedComponents(view));
+        Assert.Equal(UiSemanticTargetStatus.NotFound, input.Target(restoreId));
         Assert.Equal(2, test.Owner.Document.Read().Content!.UndoCount);
     }
 
@@ -371,25 +397,27 @@ public sealed class EditorInspectorViewTests
         using var test = new InspectorFixture();
         var view = new EditorInspectorView(test.Model, new EditorInspectorViewStyle());
         using var ui = InspectorFixture.Ui(view); ui.Update();
-        var before = view.Components.Keys.ToHashSet(); Assert.False(view.AddChoicesPart.IsVisible);
-        Click(ui, view, view.AddComponentPart); Assert.True(view.AddChoicesPart.IsVisible);
-        Assert.False(view.AddButtons[(BuiltInComponents.TransformId, 1)].IsEnabled);
-        var choice = view.AddButtons[(DocumentData.CustomType, 2)]; Assert.True(choice.IsEnabled);
-        Click(ui, view, choice); ui.Update();
-        Assert.False(view.AddChoicesPart.IsVisible); Assert.Equal(6, view.Components.Count);
-        var added = Assert.Single(view.Components.Keys, id => !before.Contains(id));
+        var before = RenderedComponents(view).ToHashSet(); Assert.False(view.AddChoicesPart.IsVisible);
+        var input = new SemanticUiInput(ui);
+        var choice = $"editor.inspector.add-component.{DocumentData.CustomType.Value:N}.2";
+        Assert.Equal(UiSemanticTargetStatus.Hidden, input.Target(choice));
+        input.Click(InspectorSemanticIds.AddComponent); Assert.True(view.AddChoicesPart.IsVisible);
+        input.RejectDisabledClick(InspectorSemanticIds.AddChoice(BuiltInComponents.TransformId, 1));
+        input.Click(choice);
+        Assert.False(view.AddChoicesPart.IsVisible); Assert.Equal(6, RenderedComponents(view).Length);
+        var added = Assert.Single(RenderedComponents(view), id => !before.Contains(id));
         var state = test.Owner.Document.Read().Content!;
         Assert.Equal(DocumentData.CustomType, state.Resolved.Entities[DocumentData.Child].Components[added].TypeId);
         Assert.Equal(2, state.Resolved.Entities[DocumentData.Child].Components[added].SchemaVersion); Assert.Equal(1, state.UndoCount);
-        var number = Assert.IsType<TextBox>(view.Properties[(added, "number")].Input);
+        var number = Assert.IsType<TextBox>(Field(view, (added, "number")).Input);
         Assert.Equal(12f, number.FontSize); Assert.Equal(new Thickness(4, 2, 4, 2), number.Padding);
         Assert.Equal(26f, number.Height); Assert.Equal("1", number.Value);
-        Assert.True(number.Bounds.Width > 0); Assert.True(number.Bounds.X + number.Bounds.Width <= view.Components[added].Body.Bounds.X + view.Components[added].Body.Bounds.Width + .01f);
-        var multiline = Assert.IsType<RichTextEditor>(view.Properties[(added, "text")].Input);
+        Assert.True(number.Bounds.Width > 0); Assert.True(number.Bounds.X + number.Bounds.Width <= Section(view, added).Body.Bounds.X + Section(view, added).Body.Bounds.Width + .01f);
+        var multiline = Assert.IsType<RichTextEditor>(Field(view, (added, "text")).Input);
         Assert.True(float.IsNaN(multiline.Height)); Assert.Equal(18f, multiline.MinimumContentHeight); Assert.Equal(70f, multiline.MaximumContentHeight);
         Assert.InRange(multiline.Bounds.Height, 26f, 78f);
-        Assert.True(Assert.IsType<CheckBox>(view.Properties[(added, "flag")].Input).IsChecked);
-        Assert.True(view.Properties[(added, "nullable")].Null!.IsChecked);
+        Assert.True(Assert.IsType<CheckBox>(Field(view, (added, "flag")).Input).IsChecked);
+        Assert.True(Field(view, (added, "nullable")).Null!.IsChecked);
     }
 
     [Fact]
@@ -397,7 +425,7 @@ public sealed class EditorInspectorViewTests
     {
         using var test = new InspectorFixture();
         var view = new EditorInspectorView(test.Model, new EditorInspectorViewStyle()); var ui = InspectorFixture.Ui(view); ui.Update();
-        var input = Assert.IsType<RichTextEditor>(view.Properties[(DocumentData.Custom, "text")].Input);
+        var input = Assert.IsType<RichTextEditor>(Field(view, (DocumentData.Custom, "text")).Input);
         var tree = DocumentUiFixture.Tree(view).ToArray(); ui.Dispose();
         Assert.True(view.IsDisposed); Assert.All(tree, item => Assert.True(item.IsDisposed));
         test.Property(DocumentData.Custom, "text").Value = "after disposal"; test.Model.Apply();

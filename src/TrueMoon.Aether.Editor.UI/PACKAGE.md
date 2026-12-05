@@ -36,6 +36,12 @@ receives the viewport through `IEditorView.Canvas`.
 The built-in editor layout and row styles use internal generated role tokens.
 The former public style-role getters on `EditorView` have been removed.
 
+The inspector uses internal generated style tokens. Section, stack, row,
+action, and metadata tokens are inferred from the composition. The other
+formerly public tokens are declared with `[ViewRole<T>]` in `EditorInspectorViewStyle`
+and keep their original element types. The inspector's public role getters
+have been removed.
+
 Independent Editor views, data, styles and presentation ports over Runtime and Alloy.Hosting.
 This package has no Tooling/compiler/project dependency.
 
@@ -50,6 +56,34 @@ An application implementing `IEditorInspectorViewModel` can construct
 UI owner thread. The constructors initialize a clean draft and accept field
 editability and value provenance. Transform values use canonical units,
 including radians for rotation.
+
+On `1.2612.2.26-alpha`, rebuild callers of the removed `EditorInspectorView`
+properties `Properties`, `Components` and `TransformEditors`. Read component
+and field state from `IEditorInspectorViewModel`. Use the inspector semantic
+targets for routed input and observations of the live UI.
+
+On `1.2612.2.25-alpha`, rebuild callers of the removed `EditorInspectorView`
+properties `DetailsButtons`, `AddButtons` and `RestoreButtons`. Use the
+semantic targets `editor.inspector.component.<componentId>.details`,
+`editor.inspector.add-component.<typeId>.<schemaVersion>` and
+`editor.inspector.component.<componentId>.restore` for routed input.
+Inspector field and Transform group reset targets use the `editor.inspector.reset`
+and `editor.inspector.reset-group` prefixes.
+
+On `1.2612.2.24-alpha`, `EditorInspectorView.GenericEditors` has been removed.
+Rebuild callers of that property and address inspector input through semantic
+targets. Existing field and Transform IDs keep their format. Oversized field
+addresses use a deterministic hash so every supported schema key fits.
+
+On `1.2612.2.21-alpha`, compact document tools declare `WithDismissal`.
+The session routes Escape and outside pointer presses. The unsaved-changes
+dialog owns its cancellation action and focus. Rebuild consumers that used
+`EditorDocumentView` as a window input observer.
+
+On `1.2612.2.21-alpha`, compact document tools declare `WithDismissal`.
+The session routes Escape and outside pointer presses. The unsaved-changes
+dialog owns its cancellation action and focus. Rebuild consumers that used
+`EditorDocumentView` as a window input observer.
 
 On `1.2612.2.20-alpha`, `EditorHierarchyView` declares its commands with
 `WithContextMenu` on the tree. Rebuild consumers that used the hierarchy as
@@ -211,6 +245,22 @@ Several notifications before the queue runs produce one caption and command refr
 The standard window header owns its factory-created model. A header constructed
 with an existing `IEditorHeaderViewModel` borrows it.
 
+From `1.2612.3.2-alpha`, construct `EditorHeaderViewModel` with an
+`IEditorSimulation` as its first argument. The standard Tooling composition
+supplies the App's shared service. Standalone header factories supply their own
+implementation of that contract and refresh its published availability on the
+presentation owner thread. Rebuild direct callers against the new constructor.
+
+From `1.2612.3.5-alpha`, the second argument of `EditorHeaderViewModel` is
+`IEditorDocuments`. Hosted headers borrow the App's shared document service for
+captions, command availability and save shortcuts. Direct factories supply the
+same document interaction used by their document tools.
+
+From `1.2612.3.6-alpha`, the third argument of `EditorHeaderViewModel` is
+`IEditorDraftCommands`. It supplies the current scene's draft, Undo and Redo
+actions. The standard Tooling factory supplies the service shared with the
+inspector and status bar. Direct callers rebuild against the new constructor.
+
 For a caller-owned model, apply the style with
 `ViewCreation.Prepare(new EditorHeaderView(model), style)`.
 For an owned model and notification queue, use the Tooling registration or
@@ -239,22 +289,6 @@ the overlay backdrop revealed while the popup takes focus.
 From `1.2612.2.6-alpha`, the editor header declares menu activity with
 `.WithTitleBarActivity()`. The `WindowTitleBar` uses that declaration to keep
 the overlay backdrop revealed while the popup takes focus.
-From `1.2612.3.2-alpha`, construct `EditorHeaderViewModel` with an
-`IEditorSimulation` as its first argument. The standard Tooling composition
-supplies the App's shared service. Standalone header factories supply their own
-implementation of that contract and refresh its published availability on the
-presentation owner thread. Rebuild direct callers against the new constructor.
-
-From `1.2612.3.5-alpha`, the second argument of `EditorHeaderViewModel` is
-`IEditorDocuments`. Hosted headers borrow the App's shared document service for
-captions, command availability and save shortcuts. Direct factories supply the
-same document interaction used by their document tools.
-
-From `1.2612.3.6-alpha`, the third argument of `EditorHeaderViewModel` is
-`IEditorDraftCommands`. It supplies the current scene's draft, Undo and Redo
-actions. The standard Tooling factory supplies the service shared with the
-inspector and status bar. Direct callers rebuild against the new constructor.
-
 
 From `1.2611.30.3-alpha`, the editor shell, document panel, standalone Transform
 form, status bar and status popup use their current `DataContext` for display

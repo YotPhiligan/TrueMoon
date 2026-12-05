@@ -1,3 +1,4 @@
+using static AetherGuiConsumer.InspectorUiProbe;
 using TrueMoon.Argentis.Editors;
 using TrueMoon.Argentis.Input;
 using TrueMoon.Argentis.Layout;
@@ -29,7 +30,7 @@ public sealed class InspectorNumericGestureTests
         test.Ui.HandleInput(new(InputKind.PointerMove, start.X + 4, start.Y));
         test.Ui.HandleInput(new(InputKind.PointerUp, start.X + 4, start.Y)); test.Drain();
         Assert.False(box.IsDragging); Assert.True(test.Transform.ResetScale.IsEnabled);
-        test.Click(test.Transform.ResetScale);
+        new SemanticUiInput(test.Ui).Click(InspectorSemanticIds.GroupReset(DocumentData.Transform, "scale"));
         Assert.All(test.Fields, field => Assert.True(field.IsReset));
         box.CancelGesture(); test.Drain(); Assert.All(test.Fields, field => Assert.True(field.IsReset));
         Assert.Equal(0, test.Owner.Owner.Document.Read().Content!.UndoCount);
@@ -40,15 +41,29 @@ public sealed class InspectorNumericGestureTests
     {
         using var owner = new InspectorFixture(); var view = new EditorInspectorView(owner.Model, new EditorInspectorViewStyle());
         using var ui = InspectorFixture.Ui(view); ui.Update(); ui.Update();
-        var transform = view.TransformEditors[DocumentData.Transform];
+        var transform = TransformControl(view, DocumentData.Transform);
         Assert.False(owner.Model.ScaleLinked); Assert.False(transform.LinkScale.IsChecked); Assert.True(transform.LinkScale.IsEnabled);
         Assert.Equal(new Element[] { transform.Position.Parent!, transform.Rotation.Parent!, transform.Degrees, transform.Scale.Parent!, transform.LinkScale }, transform.Children);
         Assert.Equal(new Element[] { transform.Position, transform.ResetPosition }, transform.Position.Parent!.Children);
         Assert.Equal(new Element[] { transform.Rotation, transform.ResetRotation }, transform.Rotation.Parent!.Children);
         Assert.Equal(new Element[] { transform.Scale, transform.ResetScale }, transform.Scale.Parent!.Children);
+        foreach (var vector in new[] { transform.Position, transform.Rotation, transform.Scale })
+        {
+            Assert.Equal(88f, vector.LabelWidth);
+            Assert.Equal(60f, vector.ColumnWidth);
+            Assert.Equal(4f, vector.Spacing);
+            Assert.Equal(11f, vector.Label.FontSize);
+            Assert.Equal(11f, vector.First.Prefix.FontSize);
+            Assert.Equal(26f, vector.First.Editor.Height);
+            Assert.Equal(new Thickness(4, 2, 4, 2), vector.First.Editor.Padding);
+        }
+        Assert.Equal(24f, transform.ResetPosition.Width);
+        Assert.Equal(24f, transform.ResetPosition.Height);
+        Assert.Equal(new Thickness(0), transform.ResetPosition.Padding);
+        Assert.Equal(new Thickness(28, 2, 4, 2), transform.Degrees.Padding);
         Assert.Equal(.1, transform.Position.First.Step); Assert.Equal(.01, transform.Rotation.First.Step); Assert.Equal(.01, transform.Scale.First.Step);
         Assert.Equal(float.Epsilon, transform.Scale.First.Minimum); Assert.Equal(float.MaxValue, transform.Position.First.Maximum);
-        var integer = Assert.IsType<NumberBox>(view.GenericEditors[(DocumentData.Custom, "integer")].Editor);
+        var integer = Assert.IsType<NumberBox>(InspectorFixture.FieldRow(new(ui), DocumentData.Custom, "integer").Editor);
         Assert.Equal(NumericValueKind.Integer, integer.NumericKind); Assert.Equal(1, integer.Step); Assert.True(integer.AdjustmentEnabled);
         Assert.True(transform.Position.First.AdjustmentEnabled); Assert.True(transform.Rotation.First.AdjustmentEnabled); Assert.True(transform.Scale.First.AdjustmentEnabled);
         owner.Model.ScaleLinked = true; ui.Update(); ui.Update(); Assert.True(transform.LinkScale.IsChecked);
@@ -251,7 +266,7 @@ public sealed class InspectorNumericGestureTests
     {
         using var test = new NumericInspectorFixture(); test.Owner.Model.ScaleLinked = true; test.Drain();
         var second = new EditorInspectorView(test.Owner.Model, new EditorInspectorViewStyle()); using var secondUi = InspectorFixture.Ui(second); secondUi.Update(); secondUi.Update();
-        var firstBox = test.Transform.Scale.First; var secondBox = second.TransformEditors[DocumentData.Transform].Scale.First;
+        var firstBox = test.Transform.Scale.First; var secondBox = TransformControl(second, DocumentData.Transform).Scale.First;
         var firstResults = new List<NumericGestureResult>(); var secondResults = new List<NumericGestureResult>();
         firstBox.GestureEnded += firstResults.Add; secondBox.GestureEnded += secondResults.Add;
         var firstStart = test.Start(firstBox); test.Ui.HandleInput(new(InputKind.PointerMove, firstStart.X + 4, firstStart.Y)); test.Drain();
@@ -285,7 +300,7 @@ public sealed class InspectorNumericGestureTests
         public EditorInspectorView View { get; }
         public Panel Root { get; } = new();
         public UiSession Ui { get; }
-        public TransformEditor Transform => View.TransformEditors[DocumentData.Transform];
+        public TransformEditor Transform => TransformControl(View, DocumentData.Transform);
         public InspectorProperty[] Fields => new[] { Field("sx"), Field("sy"), Field("sz") };
         public NumericInspectorFixture(SceneDocument? scene = null)
         { Owner = new(scene ?? ScaleScene()); View = new(Owner.Model, new EditorInspectorViewStyle()); Root.Add(View); Ui = InspectorFixture.Ui(Root); Drain(); }

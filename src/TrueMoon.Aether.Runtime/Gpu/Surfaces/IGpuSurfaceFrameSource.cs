@@ -15,4 +15,8 @@ public interface IGpuSurfaceFrameSource
 
 /// <summary>Typed surface arguments; the backend factory borrows the exact live surface device and exposes no native handles.</summary>
 public sealed record GpuSurfaceRenderRequest(GpuFrameStamp Stamp, int Width, int Height,
-    IFactory<IRenderResourceBackend, RenderDeviceRequest> Backends);
+    IFactory<IRenderResourceBackend, RenderDeviceRequest> Backends)
+{
+    internal bool CaptureGiGeometry { get; init; }
+    internal bool ExtendedDirectLights { get; init; }
+}

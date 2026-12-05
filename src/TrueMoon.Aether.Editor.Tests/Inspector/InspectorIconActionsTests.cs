@@ -1,3 +1,4 @@
+using static AetherGuiConsumer.InspectorUiProbe;
 using TrueMoon.Argentis.Input;
 using TrueMoon.Argentis.Layout;
 using TrueMoon.Argentis.Menus;
@@ -20,7 +21,7 @@ public sealed class InspectorIconActionsTests
     [InlineData(false)] [InlineData(true)]
     public void GroupResetTooltip_ExplainsInheritanceAndDisabledPendingResetWithoutStealingFocus(bool pending)
     {
-        using var test = new IconsFixture(); var transform = test.View.TransformEditors[DocumentData.Transform];
+        using var test = new IconsFixture(); var transform = TransformControl(test.View, DocumentData.Transform);
         if (pending) test.Owner.Model.ResetTransformGroup(TransformGroup.Position);
         test.Drain(); var input = transform.Rotation.First.Editor; test.Ui.Focus(input);
         test.Hover(transform.ResetPosition); test.Clock.Advance(499); test.Drain(); Assert.Null(test.Hint);
@@ -36,40 +37,58 @@ public sealed class InspectorIconActionsTests
     {
         using var test = new IconsFixture();
         var view = test.View;
+        var input = new SemanticUiInput(test.Ui);
         Assert.Equal(new[] { view.ApplyPart, view.CancelPart, view.UndoPart, view.RedoPart, view.AddComponentPart }, view.ActionsPart.Children);
+        Assert.Equal(3f, view.ActionsPart.Spacing);
         AssertIcon(view.ApplyPart, UiSymbol.Check); AssertIcon(view.CancelPart, UiSymbol.Close);
+        Assert.Equal(12f, view.ApplyPart.FontSize);
         AssertIcon(view.UndoPart, UiSymbol.Undo); AssertIcon(view.RedoPart, UiSymbol.Redo); AssertIcon(view.AddComponentPart, UiSymbol.Add);
-        foreach (var section in view.Components.Values)
+        foreach (var section in RenderedComponents(view).Select(id => Section(view, id)))
         {
+            Assert.Equal(1f, section.Section.BorderWidth);
+            Assert.Equal(new Thickness(6), section.Section.Padding);
+            Assert.Equal(4f, section.Body.Spacing);
+            Assert.Equal(10f, section.Metadata.FontSize);
+            Assert.Equal(view.Theme.Disabled, section.Metadata.Foreground);
             AssertIcon(section.Remove, UiSymbol.Delete);
             Assert.Same(section.Header.Parent, section.Remove.Parent);
             Assert.True(section.Header.Bounds.X + section.Header.Bounds.Width <= section.Remove.Bounds.X + .01f);
         }
-        Assert.All(view.Properties.Values, property => Assert.False(property.Reset.IsVisible));
-        foreach (var details in view.DetailsButtons.Values)
+        Assert.All(ModelFields(view), property => Assert.False(property.Reset.IsVisible));
+        foreach (var component in RenderedComponents(view))
+            input.Click(InspectorSemanticIds.Details(component));
+        foreach (var property in ModelFields(view)) { Assert.True(property.Reset.IsVisible); AssertIcon(property.Reset, UiSymbol.Undo, 24); }
+        var choices = test.Ui.CaptureSemantics().Nodes.Where(node => node.Id?.StartsWith(
+            InspectorSemanticIds.AddComponent + ".", StringComparison.Ordinal) == true).ToArray();
+        Assert.NotEmpty(choices);
+        Assert.All(choices, node =>
         {
-            view.ScrollPart.BringIntoView(details.Bounds); test.Drain(); DocumentUiFixture.Click(test.Ui, details); test.Drain();
-        }
-        foreach (var property in view.Properties.Values) { Assert.True(property.Reset.IsVisible); AssertIcon(property.Reset, UiSymbol.Undo, 24); }
-        Assert.All(view.AddButtons.Values, button => { Assert.IsNotType<IconButton>(button); Assert.NotEmpty(button.Value); });
+            var button = Assert.IsAssignableFrom<Button>(input.Control(node.Id!));
+            Assert.IsNotType<IconButton>(button);
+            Assert.NotEmpty(button.Value);
+            Assert.Equal(12f, button.FontSize);
+            Assert.Equal(26f, button.Height);
+            Assert.Equal(new Thickness(4, 2, 4, 2), button.Padding);
+        });
 
         test.Owner.Model.Refresh(InspectorFixture.Parent); test.Drain();
-        Assert.Equal(2, view.RestoreButtons.Count);
+        Assert.Equal(2, test.Ui.CaptureSemantics().Nodes.Count(node => node.Id?.EndsWith(".restore", StringComparison.Ordinal) == true));
         foreach (var removed in test.Owner.Model.RemovedComponents)
         {
-            var restore = view.RestoreButtons[removed.Id]; AssertIcon(restore, UiSymbol.Redo);
+            var restore = Assert.IsType<IconButton>(input.Control(InspectorSemanticIds.Restore(removed.Id)));
+            AssertIcon(restore, UiSymbol.Redo);
             Assert.Contains(restore.Parent!.Children.OfType<Text>(), label => label.Value == removed.Title && label.IsVisible);
         }
         var apply = view.ApplyPart; var tree = DocumentUiFixture.Tree(view).ToArray();
         test.Ui.SetTheme(Theme.Light); view.WithViewStyle(new EditorInspectorViewStyle()); test.Drain();
         Assert.Same(apply, view.ApplyPart); Assert.Equal(tree, DocumentUiFixture.Tree(view));
-        AssertIcon(view.Properties[(DocumentData.Custom, "text")].Reset, UiSymbol.Undo, 24);
+        AssertIcon(Field(view, (DocumentData.Custom, "text")).Reset, UiSymbol.Undo, 24);
     }
 
     [Fact]
     public void Tooltip_DisabledIconAppearsAtExact500MillisecondsWithoutStealingFocusOrKeepingIdleFrames()
     {
-        using var test = new IconsFixture(); var view = test.View; var input = view.Properties[(DocumentData.Transform, "x")].Input;
+        using var test = new IconsFixture(); var view = test.View; var input = Field(view, (DocumentData.Transform, "x")).Input;
         test.Ui.Focus(input); test.Hover(view.ApplyPart);
         Assert.False(view.ApplyPart.IsEnabled);
         test.Clock.Advance(499); test.Drain();
@@ -138,7 +157,9 @@ public sealed class InspectorIconActionsTests
     {
         using var test = new IconsFixture();
         if (change == "scroll") { test.Ui.Resize(new(1280, 200)); test.Drain(); Assert.True(test.View.ScrollPart.Extent > test.View.ScrollPart.Bounds.Height); }
-        var target = change == "component-selection" ? test.View.DetailsButtons[DocumentData.Custom] : test.View.ApplyPart;
+        var target = change == "component-selection"
+            ? Assert.IsType<IconButton>(new SemanticUiInput(test.Ui).Control(InspectorSemanticIds.Details(DocumentData.Custom)))
+            : test.View.ApplyPart;
         test.ShowHint(target); var initialOffset = test.View.ScrollPart.Offset;
         var popup = test.Hint!; var before = test.Owner.Owner.Document.Read().Content;
         switch (change)
@@ -198,7 +219,7 @@ public sealed class InspectorIconActionsTests
     public void NumericDragSuppressesTooltipUntilReleaseOrEscapeAndFreshHover(bool escape)
     {
         using var test = new IconsFixture();
-        var box = test.View.TransformEditors[DocumentData.Transform].Position.First;
+        var box = TransformControl(test.View, DocumentData.Transform).Position.First;
         var target = test.View.AddComponentPart;
         test.ShowHint(target);
         var previous = test.Hint!;

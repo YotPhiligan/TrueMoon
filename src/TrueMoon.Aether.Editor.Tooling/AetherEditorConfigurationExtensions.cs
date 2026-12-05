@@ -120,6 +120,7 @@ public static class AetherEditorConfigurationExtensions
             });
             if (!services.Exist<EditorDocumentService>()) services.Singleton<EditorDocumentService>(r =>
                 new(r.Resolve<EditorDocumentCommands>(), r.Resolve<EditorScenePlayback>(), r.Resolve<EditorSceneEditing>()));
+            if (!services.Exist<IEditorDocuments>()) services.Singleton<IEditorDocuments>(r => new EditorDocuments(r.Resolve<EditorDocumentService>()!));
             if (!services.Exist<EditorDocumentViewModel>()) services.Singleton<EditorDocumentViewModel>(r =>
                 new(r.Resolve<EditorDocumentService>()));
             if (!services.Exist<EditorScenePlayback>()) services.Singleton<EditorScenePlayback>(r =>
@@ -140,7 +141,7 @@ public static class AetherEditorConfigurationExtensions
                 r.Resolve<EditorDocumentCommands>(), r.Resolve<EditorSceneEditing>(), r.Resolve<EditorScenePlayback>(), r.Resolve<IEditorSimulation>()));
             if (!services.Exist<EditorViewModel>()) services.Singleton<EditorViewModel>(r => new(r.Resolve<EditorWorkspace>(), r.Resolve<EditorCommands>(),
                 r.Resolve<EditorDocumentService>(), r.Resolve<IEditorSimulation>(), r.Resolve<EditorSession.StatePublisher>(),
-                draft: r.Resolve<EditorSceneEditing>()));
+                r.TryResolve<IEditorDiagnosticsVisibility>(), r.Resolve<EditorSceneEditing>()));
             if (!services.Exist<IFactory<IEditorView>>()) services.ViewFactory<IEditorView>(r =>
                 new Factory<IEditorView>(() => new EditorView(r.Resolve<EditorViewModel>(), r.Resolve<IViewStyle<EditorView>>(), new()
                 {
@@ -149,7 +150,7 @@ public static class AetherEditorConfigurationExtensions
                     Hierarchy = EditorPanelSource<IEditorHierarchyView>.Registered,
                     Inspector = EditorPanelSource<IEditorInspectorView>.Registered,
                     StatusBar = new(r.Resolve<IFactory<IEditorStatusBarView>>()),
-                    Diagnostics = EditorPanelSource<IEditorDiagnosticsView>.Registered
+                    Diagnostics = new(r.Resolve<IFactory<IEditorDiagnosticsView>>())
                 })));
         });
         context.UseAetherEditorEditing(previewInStatusBar: true);

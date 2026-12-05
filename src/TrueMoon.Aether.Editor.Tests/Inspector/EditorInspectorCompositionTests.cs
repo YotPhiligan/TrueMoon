@@ -1,3 +1,4 @@
+using static AetherGuiConsumer.InspectorUiProbe;
 using TrueMoon.Argentis.Editors;
 using TrueMoon.Argentis.Styling;
 using TrueMoon.Aether.Editor.Tests.Documents;
@@ -40,11 +41,11 @@ public sealed class EditorInspectorCompositionTests
         Assert.Equal(new Thickness(19), second.Padding);
         Assert.Same(model, first.DataContext); Assert.Same(model, second.DataContext); Assert.NotSame(first, second);
         var address = (DocumentData.Custom, "text");
-        Assert.NotSame(first.Properties[address].Input, second.Properties[address].Input);
+        Assert.NotSame(Field(first, address).Input, Field(second, address).Input);
         model.Components.Single(item => item.Id == DocumentData.Custom).Properties.Single(item => item.Key == "text").Value = "shared draft";
         ui1.Update(); ui2.Update();
-        Assert.Equal("shared draft", Assert.IsType<RichTextEditor>(first.Properties[address].Input).Text);
-        Assert.Equal("shared draft", Assert.IsType<RichTextEditor>(second.Properties[address].Input).Text);
+        Assert.Equal("shared draft", Assert.IsType<RichTextEditor>(Field(first, address).Input).Text);
+        Assert.Equal("shared draft", Assert.IsType<RichTextEditor>(Field(second, address).Input).Text);
         ui1.Dispose(); Assert.True(first.IsDisposed); Assert.False(second.IsDisposed); Assert.False(test.Owner.Commands.Read().Closed);
         model.Apply(); Assert.True(model.CanUndo, $"HasDraft={model.HasDraft}; Error={model.ErrorText}");
         ui2.Update(); ui2.Update(); Assert.Equal(1, test.Owner.Document.Read().Content!.UndoCount); Assert.True(second.UndoPart.IsEnabled);
@@ -52,7 +53,7 @@ public sealed class EditorInspectorCompositionTests
         Assert.Throws<ObjectDisposedException>(() => model.Refresh(InspectorFixture.Child));
         Assert.False(second.IsDisposed); Assert.True(test.Owner.Commands.Read().Closed);
         Assert.Equal(1, test.Owner.Authoring.Products[0].Disposals);
-        var secondText = second.Properties[address].Input;
+        var secondText = Field(second, address).Input;
         ui2.Dispose(); Assert.True(second.IsDisposed); Assert.True(secondText.IsDisposed);
     }
 
@@ -76,7 +77,7 @@ public sealed class EditorInspectorCompositionTests
         using var ui = InspectorFixture.Ui(current);
         using var legacyUi = InspectorFixture.Ui(legacy);
         ui.Update(); legacyUi.Update();
-        Assert.Equal(5, current.Components.Count); Assert.Equal(9, legacy.Fields.Count);
+        Assert.Equal(5, RenderedComponents(current).Length); Assert.Equal(9, legacy.Fields.Count);
         app.Dispose(); Assert.False(current.IsDisposed); Assert.False(legacy.IsDisposed);
     }
 

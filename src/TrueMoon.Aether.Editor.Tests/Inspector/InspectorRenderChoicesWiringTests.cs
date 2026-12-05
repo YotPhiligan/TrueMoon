@@ -1,3 +1,4 @@
+using static AetherGuiConsumer.InspectorUiProbe;
 using TrueMoon.Aether.Editor.Tests.Documents;
 using TrueMoon.Alloy.Runtime;
 using TrueMoon.Aether.Editor.UI.Editing;
@@ -29,13 +30,13 @@ public sealed class InspectorRenderChoicesWiringTests
         Assert.False(choices.Host.IsVisible);
         Assert.False(choices.Slot.HasBranch);
 
-        Activate(ui, (Button)view.Properties[(Renderer, "mesh")].Input);
+        Activate(ui, (Button)Field(view, (Renderer, "mesh")).Input);
         Assert.True(choices.Host.IsVisible);
         ui.Update();
         var first = Assert.IsType<VStack>(choices.Slot.Child);
         Assert.Equal(["Один", "Два"], Names(first));
 
-        Activate(ui, (Button)view.Properties[(Renderer, "mesh")].Input);
+        Activate(ui, (Button)Field(view, (Renderer, "mesh")).Input);
         Assert.False(choices.Host.IsVisible);
         Assert.True(choices.Slot.HasBranch);
         ui.Update();
@@ -43,7 +44,7 @@ public sealed class InspectorRenderChoicesWiringTests
         Assert.Null(choices.Slot.AppliedState);
         Assert.True(first.IsDisposed);
 
-        Activate(ui, (Button)view.Properties[(Renderer, "mesh")].Input);
+        Activate(ui, (Button)Field(view, (Renderer, "mesh")).Input);
         Assert.True(choices.Host.IsVisible);
         ui.Update();
         var second = Assert.IsType<VStack>(choices.Slot.Child);
@@ -59,7 +60,7 @@ public sealed class InspectorRenderChoicesWiringTests
         using var ui = InspectorFixture.Ui(view);
         ui.Update();
         var choices = Choices(view);
-        Activate(ui, (Button)view.Properties[(Renderer, "mesh")].Input);
+        Activate(ui, (Button)Field(view, (Renderer, "mesh")).Input);
         ui.Update();
         var rows = Assert.IsType<VStack>(choices.Slot.Child);
 
@@ -81,7 +82,7 @@ public sealed class InspectorRenderChoicesWiringTests
         using var ui = InspectorFixture.Ui(view);
         ui.Update();
         var choices = Choices(view);
-        Activate(ui, (Button)view.Properties[(Renderer, "mesh")].Input);
+        Activate(ui, (Button)Field(view, (Renderer, "mesh")).Input);
         ui.Update();
         var first = Assert.IsType<VStack>(choices.Slot.Child);
 
@@ -93,7 +94,7 @@ public sealed class InspectorRenderChoicesWiringTests
         Assert.False(choices.Slot.HasBranch);
         Assert.True(first.IsDisposed);
 
-        Activate(ui, (Button)view.Properties[(Renderer, "mesh")].Input);
+        Activate(ui, (Button)Field(view, (Renderer, "mesh")).Input);
         ui.Update();
         Assert.Equal(["Один", "Два", "Три"], Names(Assert.IsType<VStack>(choices.Slot.Child)));
     }
@@ -106,7 +107,7 @@ public sealed class InspectorRenderChoicesWiringTests
         using var ui = InspectorFixture.Ui(view);
         ui.Update();
         var choices = Choices(view);
-        Activate(ui, (Button)view.Properties[(Renderer, "mesh")].Input);
+        Activate(ui, (Button)Field(view, (Renderer, "mesh")).Input);
         ui.Update();
         var first = Assert.IsType<VStack>(choices.Slot.Child);
 
@@ -117,7 +118,7 @@ public sealed class InspectorRenderChoicesWiringTests
         Assert.False(choices.Slot.HasBranch);
         Assert.True(first.IsDisposed);
 
-        Activate(ui, (Button)view.Properties[(Renderer, "mesh")].Input);
+        Activate(ui, (Button)Field(view, (Renderer, "mesh")).Input);
         ui.Update();
         var rows = Assert.IsType<VStack>(choices.Slot.Child);
         Assert.Equal(["Один · недоступен"], Names(rows));
@@ -142,10 +143,12 @@ public sealed class InspectorRenderChoicesWiringTests
         using var view = new EditorInspectorView(model, new EditorInspectorViewStyle());
         using var ui = InspectorFixture.Ui(view);
         ui.Update();
-        var controls = view.Properties[(Renderer, "bindings")];
-        var slots = controls.SlotPickers!.Value.Panel;
-        var oldFirst = Assert.IsAssignableFrom<Button>(slots.Items[0]);
-        var target = Assert.IsAssignableFrom<Button>(slots.Items[1]);
+        var controls = Field(view, (Renderer, "bindings"));
+        var oldFirst = Target<Button>(view, $"editor.inspector.material.slot.{firstId:N}");
+        var target = Target<Button>(view, $"editor.inspector.material.slot.{secondId:N}");
+        var slots = Assert.IsType<VStack>(oldFirst.Parent);
+        Assert.Same(oldFirst, slots.Items[0]);
+        Assert.Same(target, slots.Items[1]);
         ui.Focus(target);
 
         var replacement = second with { Name = "Обновлённый", Materials = [new(currentMaterial, "Новый")] };
@@ -159,7 +162,7 @@ public sealed class InspectorRenderChoicesWiringTests
         Assert.Contains(replacement.Name, target.Value);
         Activate(ui, target);
         ui.Update();
-        var choices = Assert.IsType<VStack>(controls.RenderChoices!.Value.Slot.Child);
+        var choices = Assert.IsType<VStack>(Choices(view, "bindings").Slot.Child);
         var choice = Assert.IsAssignableFrom<Button>(Assert.Single(choices.Items));
         Assert.Equal("Новый", choice.Value);
         Activate(ui, choice);
@@ -180,11 +183,11 @@ public sealed class InspectorRenderChoicesWiringTests
     }
 
     private static (ScrollViewer Host, ConditionalContent<EditorInspectorView.RenderChoicesState?> Slot) Choices(
-        EditorInspectorView view)
+        EditorInspectorView view, string key = "mesh")
     {
-        var controls = view.Properties[(Renderer, "mesh")];
-        Assert.NotNull(controls.RenderChoices);
-        return controls.RenderChoices!.Value;
+        var row = Field(view, (Renderer, key)).Row;
+        var host = Assert.Single(row.Children.OfType<ScrollViewer>());
+        return (host, Assert.Single(host.Children.OfType<ConditionalContent<EditorInspectorView.RenderChoicesState?>>()));
     }
 
     private static string[] Names(VStack rows) => rows.Items.OfType<Button>().Select(button => button.Value).ToArray();

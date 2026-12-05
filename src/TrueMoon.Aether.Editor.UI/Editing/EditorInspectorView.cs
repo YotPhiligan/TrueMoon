@@ -17,45 +17,7 @@ public interface IEditorInspectorView : IView<IEditorInspectorViewModel> { }
 /// <summary>Schema-driven retained inspector. Borrows one model/style and owns only its control tree and subscriptions.</summary>
 public sealed partial class EditorInspectorView : View<IEditorInspectorViewModel>, IEditorInspectorView
 {
-    /// <summary>Component section appearance.</summary>
-    public static ViewStyleRole<Border> SectionRole { get; } = new("InspectorSection");
-    /// <summary>Stack spacing inside dynamic sections.</summary>
-    public static ViewStyleRole<VStack> StackRole { get; } = new("InspectorStack");
-    /// <summary>Compact action rows.</summary>
-    public static ViewStyleRole<HStack> RowRole { get; } = new("InspectorRow");
     internal static ViewStyleRole<HStack> TransformGroupRole { get; } = new("InspectorTransformGroup");
-    /// <summary>Component disclosure buttons.</summary>
-    public static ViewStyleRole<Button> HeaderRole { get; } = new("InspectorHeader");
-    /// <summary>Compact inspector actions, including dynamic schema and presence buttons.</summary>
-    public static ViewStyleRole<Button> ActionRole { get; } = new("InspectorAction");
-    /// <summary>Square icon-only actions, separate from labeled schema choices.</summary>
-    public static ViewStyleRole<IconButton> IconRole { get; } = new("InspectorIcon");
-    /// <summary>Scalar property labels.</summary>
-    public static ViewStyleRole<Text> LabelRole { get; } = new("InspectorLabel");
-    /// <summary>Numeric scalar inputs.</summary>
-    public static ViewStyleRole<TextBox> InputRole { get; } = new("InspectorInput");
-    /// <summary>Responsive three-column numeric rows.</summary>
-    public static ViewStyleRole<Vector3Editor> VectorRole { get; } = new("InspectorVector");
-    /// <summary>Vector labels and axis prefixes without the scalar label's fixed width.</summary>
-    public static ViewStyleRole<Text> VectorLabelRole { get; } = new("InspectorVectorLabel");
-    /// <summary>Responsive rows for all schema-defined scalar editors.</summary>
-    public static ViewStyleRole<PropertyEditorRow> FieldRole { get; } = new("InspectorField");
-    /// <summary>Compact explicit-null presentation.</summary>
-    public static ViewStyleRole<Text> EmptyValueRole { get; } = new("InspectorEmptyValue");
-    /// <summary>Opt-in numeric pointer and keyboard adjustment configuration.</summary>
-    public static ViewStyleRole<NumberBox> NumberRole { get; } = new("InspectorNumber");
-    /// <summary>Boolean scalar inputs.</summary>
-    public static ViewStyleRole<CheckBox> BooleanRole { get; } = new("InspectorBoolean");
-    /// <summary>Nullable switches.</summary>
-    public static ViewStyleRole<CheckBox> NullRole { get; } = new("InspectorNull");
-    /// <summary>Multiline string inputs.</summary>
-    public static ViewStyleRole<RichTextEditor> StringRole { get; } = new("InspectorString");
-    /// <summary>Reset action.</summary>
-    public static ViewStyleRole<Button> ResetRole { get; } = new("InspectorReset");
-    /// <summary>Metadata and provenance.</summary>
-    public static ViewStyleRole<Text> MetadataRole { get; } = new("InspectorMetadata");
-    /// <summary>Field validation diagnostics.</summary>
-    public static ViewStyleRole<Text> ErrorRole { get; } = new("InspectorError");
 
     private IEditorInspectorViewModel? _presentedContext;
     private IEditorInspectorViewModel? _boundContext;
@@ -72,34 +34,9 @@ public sealed partial class EditorInspectorView : View<IEditorInspectorViewModel
     private readonly List<InspectorRemovedComponent> _removedComponents = [];
     private readonly HashSet<ComponentId> _collapsed = [];
     private readonly HashSet<ComponentId> _details = [];
-    /// <summary>Generic numeric, Boolean and string rows projected from the field rows the bindings retain.</summary>
-    public IReadOnlyDictionary<(ComponentId, string), PropertyEditorRow> GenericEditors =>
-        PropertyRows().ToDictionary(row => row.Address, row => row.Editor);
     private long _presentationGeneration;
     /// <summary>Engine queue: model notifications fold into one structural pass, and its open window blocks input on the dynamic parts.</summary>
     private readonly DeferredTreeSync<InspectorUpdate> _tree;
-    /// <summary>Retained per-component details disclosures for provenance and inheritance resets.</summary>
-    public IReadOnlyDictionary<ComponentId, IconButton> DetailsButtons =>
-        Sections().ToDictionary(section => section.Address, section => section.Details);
-    /// <summary>Specialized controls selected by exact built-in component type and schema.</summary>
-    public IReadOnlyDictionary<ComponentId, TransformEditor> TransformEditors =>
-        Sections().Where(section => section.Transform != null)
-            .ToDictionary(section => section.Address, section => section.Transform!);
-    /// <summary>Gets retained component parts.</summary>
-    public IReadOnlyDictionary<ComponentId, InspectorComponentControls> Components =>
-        Sections().ToDictionary(section => section.Address, section => section.Controls);
-    /// <summary>Gets property editors using stable addresses.</summary>
-    public IReadOnlyDictionary<(ComponentId, string), InspectorPropertyControls> Properties =>
-        AllFields().ToDictionary(controls => (controls.Property.ComponentId, controls.Property.Key));
-    /// <summary>Gets addition choices projected from the rows the binding currently retains.</summary>
-    public IReadOnlyDictionary<(ComponentTypeId, int), Button> AddButtons => IsDisposed
-        ? new Dictionary<(ComponentTypeId, int), Button>()
-        : this.AddChoicesPart.Items.OfType<AddChoiceButton>().ToDictionary(button => button.Address, button => (Button)button);
-    /// <summary>Gets hidden occurrence restoration actions projected from the rows the binding currently retains.</summary>
-    public IReadOnlyDictionary<ComponentId, Button> RestoreButtons => IsDisposed
-        ? new Dictionary<ComponentId, Button>()
-        : this.RemovedPart.Items.OfType<RestoreRow>().ToDictionary(row => row.Address, row => (Button)row.Restore);
-
     /// <summary>Builds a parent-owned inspector on the UI owner thread.</summary>
     /// <param name="model">Borrowed presentation.</param><param name="style">Borrowed scoped appearance.</param>
     public EditorInspectorView(IEditorInspectorViewModel model, IViewStyle<EditorInspectorView> style)
@@ -122,7 +59,7 @@ public sealed partial class EditorInspectorView : View<IEditorInspectorViewModel
         _tree = new(this, InspectorUpdate.None, static (left, right) => left | right, Synchronize);
         _applyDraft = new(ApplyDraft, () => DataContext != null);
         _cancelDraft = new(CancelDraft, CanCancelDraft);
-        SemanticId = "editor.inspector";
+        SemanticId = InspectorSemanticIds.Prefix;
         Content(model, ui => ui.ScrollViewer().Named("ScrollPart")
             .OnInput((input, _) => HandleHistoryShortcut(input))
             .WithFocusShortcut(EditorGestures.ApplyDraft, _applyDraft)
@@ -155,11 +92,11 @@ public sealed partial class EditorInspectorView : View<IEditorInspectorViewModel
                         .Bind(UiProperties.Enabled, model => model.CanRedo)
                         .OnClick(() => DataContext?.Redo()),
                     ui.IconButton(UiSymbol.Add, "Добавить компонент").Configure(button => ConfigureAction(button)).Named("AddComponentPart")
-                        .SemanticId("editor.inspector.add-component")
+                        .SemanticId(InspectorSemanticIds.AddComponent)
                         .Bind(UiProperties.Enabled, model => model.CanChangeComponents)
                         .OnClick(() => this.AddChoicesPart.IsVisible = !this.AddChoicesPart.IsVisible))
-                    .Named("ActionsPart").WithRole(RowRole),
-                ui.VStack().Named("AddChoicesPart").WithRole(StackRole).Configure(choices => choices.IsVisible = false),
+                    .Named("ActionsPart").WithRole(EditorInspectorViewRoles.Row),
+                ui.VStack().Named("AddChoicesPart").WithRole(EditorInspectorViewRoles.Stack).Configure(choices => choices.IsVisible = false),
                 ui.RichTextEditor(new() { IsReadOnly = true, WordWrap = true }).Named("ErrorPart")
                     .Configure(error => { error.MinWidth = 0; error.MinHeight = 0; })
                     .Bind(RichTextEditor.TextProperty, model => model.DiagnosticsText)
@@ -167,10 +104,10 @@ public sealed partial class EditorInspectorView : View<IEditorInspectorViewModel
                 BuildMaterials(ui),
                 BuildTextures(ui),
                 BuildMeshes(ui),
-                ui.VStack().Named("ComponentListPart").WithRole(StackRole)
+                ui.VStack().Named("ComponentListPart").WithRole(EditorInspectorViewRoles.Stack)
                     .WithFocusRecovery(() => this.AddComponentPart),
-                ui.VStack().Named("RemovedPart").WithRole(StackRole))
-                .Named("FormPart").WithRole(StackRole)));
+                ui.VStack().Named("RemovedPart").WithRole(EditorInspectorViewRoles.Stack))
+                .Named("FormPart").WithRole(EditorInspectorViewRoles.Stack)));
     }
 
     /// <inheritdoc />
@@ -295,10 +232,10 @@ public sealed partial class EditorInspectorView : View<IEditorInspectorViewModel
     private Element CreateComponentSection(InspectorComponent component)
     {
         var section = new ComponentSection(component, SectionKey(component, DataContext));
-        section.Header.SemanticId($"editor.inspector.component.{component.Id.Value:N}");
+        section.Header.SemanticId(InspectorSemanticIds.Component(component.Id));
         section.Header.OnClick(() => ToggleComponent(section));
         section.Remove.OnClick(() => DataContext?.RemoveComponent(section.Address));
-        section.Details.OnClick(() => ToggleDetails(section));
+        section.Details.SemanticId(InspectorSemanticIds.Details(component.Id)).OnClick(() => ToggleDetails(section));
         if (section.CameraButtons is { } buttons)
         {
             buttons.Perspective.OnClick(() =>
@@ -407,6 +344,7 @@ public sealed partial class EditorInspectorView : View<IEditorInspectorViewModel
                 },
                 (state, host) => binding.DataContext is { } current ? CreateRenderChoices(current, state, host) : null);
         // A row created inside a reconcile must arrive fully presented: the later editor passes only refresh live rows.
+        row.SemanticId = InspectorSemanticIds.FieldRow(property.ComponentId, property.Key);
         ApplyEditorState(row.Controls);
         ApplyGenericState(row);
         ApplyRenderEditor(row);
@@ -439,7 +377,8 @@ public sealed partial class EditorInspectorView : View<IEditorInspectorViewModel
 
     private Element CreateAddChoice(InspectorComponentType choice)
     {
-        var button = new AddChoiceButton(choice).WithRole(ActionRole);
+        var button = new AddChoiceButton(choice).WithRole(EditorInspectorViewRoles.Action)
+            .SemanticId(InspectorSemanticIds.AddChoice(choice.Schema.TypeId, choice.Schema.Version));
         // Click reads the row's current choice and the live model, so a reused row never keeps a stale capture.
         button.OnClick(() =>
         {
@@ -462,7 +401,7 @@ public sealed partial class EditorInspectorView : View<IEditorInspectorViewModel
     private Element CreateRestoreRow(InspectorRemovedComponent removed)
     {
         var row = new RestoreRow(removed);
-        row.Restore.OnClick(() => DataContext?.RestoreComponent(row.Address));
+        row.Restore.SemanticId(InspectorSemanticIds.Restore(removed.Id)).OnClick(() => DataContext?.RestoreComponent(row.Address));
         PresentRestoreRow(row, removed);
         return row;
     }
@@ -551,6 +490,7 @@ public sealed partial class EditorInspectorView : View<IEditorInspectorViewModel
     private void AddTransform(ComponentSection section, IEditorInspectorViewModel model)
     {
         var parts = InspectorTransformEditorFactory.Create(this, model, section.Component);
+        parts.Editor.SemanticId = InspectorSemanticIds.Component(section.Address) + ".transform";
         section.Transform = parts.Editor;
         section.TransformPanel = parts.Details;
         section.TransformFields.AddRange(parts.Fields);
@@ -618,7 +558,7 @@ public sealed partial class EditorInspectorView : View<IEditorInspectorViewModel
         (IReadOnlyList<InspectorRenderAssetChoice> Items, Guid? Selected) choices =
             slot == null ? RenderChoices(property) : (slot.Materials ?? selection.Materials, slot.Material);
         var label = slot == null ? property.Label : "Материал слота " + slot.Name;
-        var rows = new VStack().WithRole(StackRole);
+        var rows = new VStack().WithRole(EditorInspectorViewRoles.Stack);
         var materialSlotId = property.Key == "bindings" ? slot?.Id ?? selection.SingleSlotId : null;
         if (materialSlotId is { } currentSlot && choices.Selected is { } selectedMaterial)
             AddMaterialSlotActions(rows, model, selection, currentSlot, selectedMaterial, host);
@@ -628,7 +568,7 @@ public sealed partial class EditorInspectorView : View<IEditorInspectorViewModel
         foreach (var item in choices.Items)
         {
             var name = authored?.Contains(item.Id) == true ? MaterialDisplayName(item) : item.Name;
-            var button = new Button(item.CanSelect ? name : $"{name} · недоступен").WithRole(ActionRole).OnClick(() =>
+            var button = new Button(item.CanSelect ? name : $"{name} · недоступен").WithRole(EditorInspectorViewRoles.Action).OnClick(() =>
             {
                 CloseRenderChoices(host);
                 if (!item.CanSelect || !ReferenceEquals(DataContext, model)) return;
@@ -645,7 +585,7 @@ public sealed partial class EditorInspectorView : View<IEditorInspectorViewModel
             rows.Add(button);
             if (slot == null && property.Key == "mesh" && selection.MeshesWithMaterialTransfer.Contains(item.Id))
             {
-                var transfer = new Button("Выбрать с переносом материалов").WithRole(ActionRole).OnClick(() =>
+                var transfer = new Button("Выбрать с переносом материалов").WithRole(EditorInspectorViewRoles.Action).OnClick(() =>
                 {
                     CloseRenderChoices(host);
                     if (ReferenceEquals(DataContext, model)) model.SelectMeshWithMaterialOverrides(selection, item.Id);
@@ -732,7 +672,7 @@ public sealed partial class EditorInspectorView : View<IEditorInspectorViewModel
     {
         button.Clear(UiProperties.Width); button.Clear(UiProperties.Height); button.Clear(UiProperties.Padding);
         SetActionName(button, button.AccessibleName);
-        return button.WithRole(ActionRole).WithRole(IconRole);
+        return button.WithRole(EditorInspectorViewRoles.Action).WithRole(EditorInspectorViewStyle.InspectorIcon);
     }
 
     [Flags]
@@ -755,7 +695,6 @@ public sealed partial class EditorInspectorView : View<IEditorInspectorViewModel
     {
         public AddChoiceButton(InspectorComponentType choice) : base(choice.Title) => Choice = choice;
         internal InspectorComponentType Choice { get; private set; }
-        internal (ComponentTypeId, int) Address => (Choice.Schema.TypeId, Choice.Schema.Version);
         internal void Present(InspectorComponentType choice, bool enabled)
         {
             Choice = choice;
@@ -769,9 +708,9 @@ public sealed partial class EditorInspectorView : View<IEditorInspectorViewModel
     {
         public RestoreRow(InspectorRemovedComponent removed)
         {
-            this.WithRole(RowRole);
+            this.WithRole(EditorInspectorViewRoles.Row);
             Add(Restore = Action(UiSymbol.Redo, RestoreName(removed)));
-            Add(Title = new Text(removed.Title).WithRole(MetadataRole));
+            Add(Title = new Text(removed.Title).WithRole(EditorInspectorViewRoles.Metadata));
             Removed = removed;
         }
         internal IconButton Restore { get; }
@@ -804,26 +743,27 @@ public sealed partial class EditorInspectorView : View<IEditorInspectorViewModel
         {
             Component = component;
             Key = key;
-            Header = new ComponentHeader().WithRole(HeaderRole);
+            var address = InspectorSemanticIds.Component(component.Id);
+            SemanticId = address + ".section";
+            Header = new ComponentHeader().WithRole(EditorInspectorViewStyle.InspectorHeader);
             Details = Action(UiSymbol.More, DetailsName(component));
-            Remove = Action(UiSymbol.Delete, RemoveName(component));
-            Metadata = new Text().WithRole(MetadataRole);
-            Body = new VStack().WithRole(StackRole);
+            Remove = Action(UiSymbol.Delete, RemoveName(component)).SemanticId(address + ".remove");
+            Metadata = new Text().WithRole(EditorInspectorViewRoles.Metadata).SemanticId(address + ".metadata");
+            Body = new VStack().WithRole(EditorInspectorViewRoles.Stack).SemanticId(address + ".body");
             FieldContainer = Body;
             if (key.Camera)
             {
                 var semanticId = $"editor.inspector.camera.{component.Id.Value:N}";
-                var perspective = new ProjectionButton("Перспектива").WithRole(ActionRole).SemanticId(semanticId + ".perspective");
-                var orthographic = new ProjectionButton("Ортографическая").WithRole(ActionRole).SemanticId(semanticId + ".orthographic");
+                var perspective = new ProjectionButton("Перспектива").WithRole(EditorInspectorViewRoles.Action).SemanticId(semanticId + ".perspective");
+                var orthographic = new ProjectionButton("Ортографическая").WithRole(EditorInspectorViewRoles.Action).SemanticId(semanticId + ".orthographic");
                 CameraButtons = (perspective, orthographic);
-                Body.Add(new HStack().WithRole(RowRole).WithChildren(perspective, orthographic));
-                FieldContainer = new VStack().WithRole(StackRole);
+                Body.Add(new HStack().WithRole(EditorInspectorViewRoles.Row).WithChildren(perspective, orthographic));
+                FieldContainer = new VStack().WithRole(EditorInspectorViewRoles.Stack);
                 Body.Add(FieldContainer);
             }
             Header.Set(StackBase.FillProperty, true);
             var heading = new HStack { Spacing = 3 }.WithChildren(Header, Details, Remove);
-            this.WithRole(SectionRole).Content(new VStack().WithRole(StackRole).WithChildren(heading, Metadata, Body));
-            Controls = new InspectorComponentControls(this, Header, Body, Remove, Metadata);
+            this.WithRole(EditorInspectorViewRoles.Section).Content(new VStack().WithRole(EditorInspectorViewRoles.Stack).WithChildren(heading, Metadata, Body));
         }
 
         internal InspectorComponent Component { get; private set; }
@@ -836,7 +776,6 @@ public sealed partial class EditorInspectorView : View<IEditorInspectorViewModel
         internal VStack Body { get; }
         internal VStack FieldContainer { get; }
         internal (Button Perspective, Button Orthographic)? CameraButtons { get; }
-        internal InspectorComponentControls Controls { get; }
         /// <summary>Source mirror of the field binding; a specialized Transform section keeps its body unbound.</summary>
         internal readonly List<InspectorProperty> Fields = [];
         internal TransformEditor? Transform { get; set; }
@@ -864,7 +803,6 @@ public sealed partial class EditorInspectorView : View<IEditorInspectorViewModel
         internal PropertyEditorRow Editor { get; private set; } = null!;
         internal NumberBox? Number => Binding.Number;
         internal ScrollViewer? Choices { get; private set; }
-        internal (ComponentId, string) Address => (Controls.Property.ComponentId, Controls.Property.Key);
         internal void Initialize(InspectorFieldBinding<InspectorProperty> binding, PropertyEditorRow editor, ScrollViewer? choices)
         {
             Binding = binding;

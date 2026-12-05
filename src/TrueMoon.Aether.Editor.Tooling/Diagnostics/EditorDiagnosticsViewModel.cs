@@ -1,4 +1,5 @@
 using TrueMoon.Argentis.Bindings;
+using System.ComponentModel;
 using System.Collections.ObjectModel;
 using System.Text;
 using TrueMoon.Aether.Editor.UI.Diagnostics;
@@ -14,12 +15,13 @@ public sealed partial class EditorDiagnosticsViewModel : ViewModel, IDisposable
     private readonly IDiagnosticRecordReader? _reader;
     private readonly EditorDiagnosticsOptions _options;
     private readonly EditorDiagnosticReportWriter _reports;
+    private readonly IEditorDiagnosticsVisibility _visibility;
     private readonly Queue<(DiagnosticRecord Record, int Bytes)> _records = new();
     private readonly CancellationTokenSource _lifetime = new();
     private readonly Lock _shutdownGate = new();
     private Task? _stop;
     private Task? _export;
-    private bool _disposed, _open, _follow = true, _group = true;
+    private bool _disposed, _follow = true, _group = true;
     private string _search = "", _source = "", _event = "", _session = "", _generation = "", _role = "";
     private DiagnosticLevel? _level;
     private long? _selection;
@@ -55,7 +57,11 @@ public sealed partial class EditorDiagnosticsViewModel : ViewModel, IDisposable
         get => _exportPath;
         set { VerifyOpen(); ArgumentNullException.ThrowIfNull(value); if (_exportPath == value) return; _exportPath = value; OnPropertyChanged(nameof(ExportPath)); }
     }
-    public bool IsOpen { get => _open; set { VerifyOpen(); if (_open == value) return; _open = value; OnPropertyChanged(nameof(IsOpen)); } }
+    public bool IsOpen
+    {
+        get => _visibility.IsOpen;
+        set { VerifyOpen(); _visibility.IsOpen = value; }
+    }
     public bool FollowTail { get => _follow; set { VerifyOpen(); if (_follow == value) return; _follow = value; OnPropertyChanged(nameof(FollowTail)); } }
     public bool GroupRepeats { get => _group; set { VerifyOpen(); if (_group == value) return; _group = value; Rebuild(); OnPropertyChanged(nameof(GroupRepeats)); } }
     public DiagnosticLevel? MinimumLevel { get => _level; set { VerifyOpen(); if (value.HasValue && !Enum.IsDefined(value.Value)) throw new ArgumentOutOfRangeException(nameof(value)); if (_level == value) return; _level = value; Rebuild(); OnPropertyChanged(nameof(MinimumLevel)); } }
@@ -66,7 +72,17 @@ public sealed partial class EditorDiagnosticsViewModel : ViewModel, IDisposable
     public string Generation { get => _generation; set => Filter(ref _generation, value, nameof(Generation)); }
     public string RuntimeRole { get => _role; set => Filter(ref _role, value, nameof(RuntimeRole)); }
 
-    public void Toggle() => IsOpen = !IsOpen;
+    public void Toggle()
+    {
+        VerifyOpen();
+        _visibility.Toggle();
+    }
+
+    private void VisibilityChanged(object? sender, PropertyChangedEventArgs change)
+    {
+        if (!_disposed && change.PropertyName is null or "" or nameof(IEditorDiagnosticsVisibility.IsOpen))
+            OnPropertyChanged(nameof(IsOpen));
+    }
 
     /// <summary>Reads at most one bounded batch. Call on the presentation owner, at RefreshInterval or slower.</summary>
     public void Refresh()
@@ -251,7 +267,9 @@ public sealed partial class EditorDiagnosticsViewModel : ViewModel, IDisposable
     public void Dispose()
     {
         if (_disposed) return;
-        _disposed = true; StopAsync().GetAwaiter().GetResult(); _lifetime.Dispose(); _records.Clear(); _entries = Array.Empty<EditorDiagnosticEntry>();
+        _disposed = true;
+        _visibility.PropertyChanged -= VisibilityChanged;
+        StopAsync().GetAwaiter().GetResult(); _lifetime.Dispose(); _records.Clear(); _entries = Array.Empty<EditorDiagnosticEntry>();
         _bytes = 0; _details = ""; _rows = []; _processes = null; _health = null; _inspectedContext = ""; _selectedSource = null; _navigation = null;
         _presentation = null; _exportCancellation?.Dispose(); _exportCancellation = null; ClearPropertyChangedSubscribers();
     }

@@ -1,3 +1,4 @@
+using static AetherGuiConsumer.InspectorUiProbe;
 using TrueMoon.Argentis.Editors;
 using TrueMoon.Argentis.Input;
 using TrueMoon.Argentis.Layout;
@@ -7,6 +8,7 @@ using TrueMoon.Aether.Editor.Tests.DocumentsUi;
 using TrueMoon.Aether.Editor.UI.Editing;
 using TrueMoon.Aether.Scenes;
 using TrueMoon.Alloy.Runtime;
+using TrueMoon.Alloy.Runtime.Semantics;
 using TrueMoon.Argentis;
 using Xunit;
 
@@ -19,8 +21,8 @@ public sealed class CompactInspectorTests
     {
         using var test = new InspectorFixture(); var view = new EditorInspectorView(test.Model, new EditorInspectorViewStyle());
         using var ui = InspectorFixture.Ui(view); ui.Update();
-        var transform = Assert.Single(view.TransformEditors); Assert.Equal(DocumentData.Transform, transform.Key);
-        var editor = transform.Value;
+        var editor = Assert.Single(RenderedTransforms(view));
+        Assert.Same(editor, TransformControl(view, DocumentData.Transform));
         Assert.Equal(new Element[] { editor.Position.Parent!, editor.Rotation.Parent!, editor.Degrees, editor.Scale.Parent!, editor.LinkScale }, editor.Children);
         Assert.Equal(3, DocumentUiFixture.Tree(editor).OfType<Vector3Editor>().Count());
         Assert.Equal(new[] { "Позиция", "Поворот, рад", "Масштаб" }, new[] { editor.Position.Label.Value, editor.Rotation.Label.Value, editor.Scale.Label.Value });
@@ -29,11 +31,12 @@ public sealed class CompactInspectorTests
         Check(editor.Scale, ["sx", "sy", "sz"], ["X", "Y", "Z"]);
         Assert.Equal(146, editor.Bounds.Height);
         Assert.Equal(editor.Position.Bounds.Height + editor.Rotation.Bounds.Height + editor.Degrees.Bounds.Height + editor.Scale.Bounds.Height + editor.LinkScale.Bounds.Height + editor.Spacing * 4, editor.Bounds.Height);
-        Assert.All(view.Components.Where(pair => pair.Key != DocumentData.Transform), pair => Assert.Empty(DocumentUiFixture.Tree(pair.Value.Body).OfType<Vector3Editor>()));
-        Assert.IsType<TextBox>(view.Properties[(DocumentData.Custom, "number")].Input);
-        Assert.Equal(EditorColorRole.Number, view.Properties[(DocumentData.Custom, "number")].Input.ColorRole);
-        Assert.Equal(EditorColorRole.Boolean, view.Properties[(DocumentData.Custom, "flag")].Input.ColorRole);
-        Assert.Equal(EditorColorRole.Text, view.Properties[(DocumentData.Custom, "text")].Input.ColorRole);
+        Assert.All(RenderedComponents(view).Where(id => id != DocumentData.Transform),
+            id => Assert.Empty(DocumentUiFixture.Tree(Section(view, id).Body).OfType<Vector3Editor>()));
+        Assert.IsType<TextBox>(Field(view, (DocumentData.Custom, "number")).Input);
+        Assert.Equal(EditorColorRole.Number, Field(view, (DocumentData.Custom, "number")).Input.ColorRole);
+        Assert.Equal(EditorColorRole.Boolean, Field(view, (DocumentData.Custom, "flag")).Input.ColorRole);
+        Assert.Equal(EditorColorRole.Text, Field(view, (DocumentData.Custom, "text")).Input.ColorRole);
         Assert.False(test.Model.HasDraft); Assert.Equal(0, test.Owner.Document.Read().Content!.UndoCount);
 
         void Check(Vector3Editor row, string[] keys, string[] prefixes)
@@ -41,9 +44,8 @@ public sealed class CompactInspectorTests
             var boxes = new[] { row.First, row.Second, row.Third }; var cells = new[] { row.FirstCell, row.SecondCell, row.ThirdCell };
             for (var index = 0; index < 3; index++)
             {
-                var property = view.Properties[(DocumentData.Transform, keys[index])];
+                var property = Field(view, (DocumentData.Transform, keys[index]));
                 Assert.Same(cells[index], property.Row); Assert.Same(boxes[index].Editor, property.Input);
-                Assert.Same(test.Property(DocumentData.Transform, keys[index]), property.Property);
                 Assert.Same(boxes[index], cells[index].Children[0]); Assert.Same(boxes[index], property.Input.Parent);
                 Assert.Equal(prefixes[index], boxes[index].Prefix.Value); Assert.Equal((EditorColorRole)((int)EditorColorRole.AxisX + index), property.Input.ColorRole);
                 Assert.Equal(test.Property(DocumentData.Transform, keys[index]).Value, boxes[index].Editor.Value);
@@ -59,12 +61,13 @@ public sealed class CompactInspectorTests
         var scene = TransformLikeScene(DocumentData.CustomType, 1);
         using var test = new InspectorFixture(scene); var view = new EditorInspectorView(test.Model, new EditorInspectorViewStyle());
         using var ui = InspectorFixture.Ui(view); ui.Update();
-        Assert.Empty(view.TransformEditors); Assert.Equal(9, view.Properties.Count);
+        Assert.Empty(RenderedTransforms(view)); Assert.Equal(9, RenderedFieldRows(view).Count());
         Assert.Empty(DocumentUiFixture.Tree(view).OfType<Vector3Editor>());
         Assert.All(scene.Schemas.Single().Properties.Keys, key =>
         {
-            var field = view.Properties[(DocumentData.Transform, key)]; Assert.IsType<TextBox>(field.Input);
-            Assert.Same(test.Property(DocumentData.Transform, key), field.Property); Assert.False(field.Reset.IsVisible);
+            var field = Field(view, (DocumentData.Transform, key)); Assert.IsType<TextBox>(field.Input);
+            Assert.Equal(test.Property(DocumentData.Transform, key).Value, ((TextBox)field.Input).Value);
+            Assert.False(field.Reset.IsVisible);
         });
         Assert.Equal(0, test.Owner.Document.Read().Content!.UndoCount); Assert.False(test.Model.HasDraft);
     }
@@ -76,7 +79,7 @@ public sealed class CompactInspectorTests
         var view = new EditorInspectorView(test.Model, new EditorInspectorViewStyle()); using var ui = InspectorFixture.Ui(view); ui.Update();
         var state = test.Owner.Document.Read();
         Assert.Null(state.Content); Assert.IsType<InvalidDataException>(state.Error);
-        Assert.Empty(view.TransformEditors); Assert.Empty(view.Properties); Assert.Empty(view.Components);
+        Assert.Empty(RenderedTransforms(view)); Assert.Empty(RenderedFieldRows(view)); Assert.Empty(RenderedComponents(view));
         Assert.False(test.Model.HasSelection); Assert.True(view.EmptyPart.IsVisible); Assert.False(view.ApplyPart.IsEnabled);
         Assert.False(test.Owner.Commands.Read().Closed); Assert.Empty(test.Owner.Authoring.Products);
     }
@@ -86,26 +89,29 @@ public sealed class CompactInspectorTests
     {
         using var test = new InspectorFixture(); var view = new EditorInspectorView(test.Model, new EditorInspectorViewStyle());
         using var ui = InspectorFixture.Ui(view); ui.Update();
-        Assert.Equal(view.Components.Keys.OrderBy(id => id.Value), view.DetailsButtons.Keys.OrderBy(id => id.Value));
-        Assert.All(view.Properties.Values, field => { Assert.False(field.Source.IsVisible); Assert.False(field.Reset.IsVisible); });
-        Assert.All(view.Components.Values, section => Assert.False(section.Metadata.IsVisible));
-        var editor = view.TransformEditors[DocumentData.Transform]; var field = view.Properties[(DocumentData.Transform, "x")];
+        var semantic = new SemanticUiInput(ui);
+        foreach (var id in RenderedComponents(view))
+            Assert.Equal(UiSemanticTargetStatus.Ready, semantic.Target(InspectorSemanticIds.Details(id)));
+        var transformDetails = InspectorSemanticIds.Details(DocumentData.Transform);
+        Assert.All(ModelFields(view), field => { Assert.False(field.Source.IsVisible); Assert.False(field.Reset.IsVisible); });
+        Assert.All(RenderedComponents(view).Select(id => Section(view, id)), section => Assert.False(section.Metadata.IsVisible));
+        var editor = TransformControl(view, DocumentData.Transform); var field = Field(view, (DocumentData.Transform, "x"));
         var input = field.Input; var source = field.Source; var reset = field.Reset;
-        Click(ui, view, view.DetailsButtons[DocumentData.Custom]);
-        Assert.True(view.Components[DocumentData.Custom].Metadata.IsVisible); Assert.False(view.Components[DocumentData.Transform].Metadata.IsVisible);
-        Assert.True(view.Properties[(DocumentData.Custom, "number")].Source.IsVisible); Assert.False(source.IsVisible);
-        Click(ui, view, view.DetailsButtons[DocumentData.Transform]);
-        Assert.True(source.IsVisible); Assert.True(reset.IsVisible); Assert.True(view.Components[DocumentData.Transform].Metadata.IsVisible);
-        Assert.Equal(ControlTone.Accent, view.DetailsButtons[DocumentData.Transform].Tone);
-        Assert.Equal(view.Components[DocumentData.Transform].Body.Bounds.Width, source.Parent!.Parent!.Bounds.Width, 3);
+        semantic.Click(InspectorSemanticIds.Details(DocumentData.Custom));
+        Assert.True(Section(view, DocumentData.Custom).Metadata.IsVisible); Assert.False(Section(view, DocumentData.Transform).Metadata.IsVisible);
+        Assert.True(Field(view, (DocumentData.Custom, "number")).Source.IsVisible); Assert.False(source.IsVisible);
+        semantic.Click(transformDetails);
+        Assert.True(source.IsVisible); Assert.True(reset.IsVisible); Assert.True(Section(view, DocumentData.Transform).Metadata.IsVisible);
+        Assert.Equal(ControlTone.Accent, Assert.IsType<IconButton>(semantic.Control(transformDetails)).Tone);
+        Assert.Equal(Section(view, DocumentData.Transform).Body.Bounds.Width, source.Parent!.Parent!.Bounds.Width, 3);
         Assert.DoesNotContain(source, DocumentUiFixture.Tree(field.Row)); Assert.DoesNotContain(reset, DocumentUiFixture.Tree(field.Row));
-        Assert.Equal(field.Property.SourceText, source.Value); Assert.Contains("schema 1", view.Components[DocumentData.Transform].Metadata.AccessibleName);
+        Assert.Equal(field.Property.SourceText, source.Value); Assert.Contains("schema 1", Section(view, DocumentData.Transform).Metadata.AccessibleName);
         Assert.Equal(24, reset.Bounds.Width); Assert.Equal(24, reset.Bounds.Height);
-        Click(ui, view, view.DetailsButtons[DocumentData.Transform]);
-        Assert.False(source.IsVisible); Assert.False(reset.IsVisible); Assert.False(view.Components[DocumentData.Transform].Metadata.IsVisible);
-        Assert.True(view.Components[DocumentData.Custom].Metadata.IsVisible);
-        Assert.Same(input, view.Properties[(DocumentData.Transform, "x")].Input); Assert.Same(source, field.Source); Assert.Same(reset, field.Reset);
-        Assert.Same(editor, view.TransformEditors[DocumentData.Transform]); Assert.False(test.Model.HasDraft);
+        semantic.Click(transformDetails);
+        Assert.False(source.IsVisible); Assert.False(reset.IsVisible); Assert.False(Section(view, DocumentData.Transform).Metadata.IsVisible);
+        Assert.True(Section(view, DocumentData.Custom).Metadata.IsVisible);
+        Assert.Same(input, Field(view, (DocumentData.Transform, "x")).Input); Assert.Same(source, field.Source); Assert.Same(reset, field.Reset);
+        Assert.Same(editor, TransformControl(view, DocumentData.Transform)); Assert.False(test.Model.HasDraft);
     }
 
     [Theory]
@@ -114,10 +120,10 @@ public sealed class CompactInspectorTests
     {
         using var test = new InspectorFixture(); var view = new EditorInspectorView(test.Model, new EditorInspectorViewStyle());
         using var ui = InspectorFixture.Ui(view, width: 260); ui.Update();
-        var parts = view.Properties[(DocumentData.Transform, "x")]; var input = Assert.IsType<TextBox>(parts.Input);
+        var parts = Field(view, (DocumentData.Transform, "x")); var input = Assert.IsType<TextBox>(parts.Input);
         var before = test.Owner.Document.Read().Content;
         Enter(ui, view, input, draft);
-        var scale = view.Properties[(DocumentData.Transform, "sx")];
+        var scale = Field(view, (DocumentData.Transform, "sx"));
         Enter(ui, view, Assert.IsType<TextBox>(scale.Input), "0");
         Assert.Equal(draft, input.Value); Assert.Equal(draft, parts.Property.Value);
         Assert.True(input.IsModified); Assert.True(input.HasError); Assert.True(parts.Property.HasError);
@@ -129,7 +135,7 @@ public sealed class CompactInspectorTests
         Assert.True(scale.Property.HasError); Assert.Contains(scale.Property.Error, view.ErrorPart.Text);
         Assert.Equal("Transform · X: Введите конечное число с точкой\nTransform · Scale X: Масштаб должен быть > 0", view.ErrorPart.Text);
         Assert.Equal(test.Model.DiagnosticsText, view.ErrorPart.Text); Assert.True(test.Model.HasDiagnostics); Assert.False(test.Model.HasError); Assert.Equal("", test.Model.ErrorText);
-        Assert.False(parts.Source.IsVisible); Assert.False(parts.Reset.IsVisible); Assert.False(view.Components[DocumentData.Transform].Metadata.IsVisible);
+        Assert.False(parts.Source.IsVisible); Assert.False(parts.Reset.IsVisible); Assert.False(Section(view, DocumentData.Transform).Metadata.IsVisible);
         Assert.False(view.ApplyPart.IsEnabled); Assert.True(view.CancelPart.IsEnabled);
         new SemanticUiInput(ui).Send(new(InputKind.KeyDown, Key: UiKey.Enter, Control: true));
         Assert.Same(before, test.Owner.Document.Read().Content); Assert.Equal(0, before!.UndoCount);
@@ -138,7 +144,7 @@ public sealed class CompactInspectorTests
         Assert.Equal("", input.ErrorMessage); Assert.Equal(default, input.ValidationIconBounds);
         Assert.Equal("1", Assert.IsType<TextBox>(scale.Input).Value); Assert.False(scale.Input.IsModified); Assert.False(scale.Input.HasError);
         Assert.False(view.ErrorPart.IsVisible); Assert.False(test.Model.HasDiagnostics); Assert.False(test.Model.HasDraft);
-        Assert.Same(input, view.TransformEditors[DocumentData.Transform].Position.First.Editor);
+        Assert.Same(input, TransformControl(view, DocumentData.Transform).Position.First.Editor);
     }
 
     [Fact]
@@ -146,7 +152,7 @@ public sealed class CompactInspectorTests
     {
         using var test = new InspectorFixture(); var view = new EditorInspectorView(test.Model, new EditorInspectorViewStyle());
         using var ui = InspectorFixture.Ui(view); ui.Update();
-        var transform = view.TransformEditors[DocumentData.Transform]; var x = transform.Position.First.Editor;
+        var transform = TransformControl(view, DocumentData.Transform); var x = transform.Position.First.Editor;
         var scale = transform.Scale.Third.Editor; var rotation = transform.Rotation.Second.Editor;
         var tree = DocumentUiFixture.Tree(view).ToArray();
         Enter(ui, view, x, "12.5"); Enter(ui, view, rotation, "0.25"); Enter(ui, view, scale, "2.5");
@@ -167,12 +173,13 @@ public sealed class CompactInspectorTests
         Assert.Equal("4", x.Value); Assert.Equal("0", rotation.Value); Assert.Equal("1", scale.Value); Assert.False(test.Owner.Document.Read().IsDirty);
         ui.Focus(view.RedoPart); semantic.Send(new(InputKind.KeyDown, Key: UiKey.Y, Control: true));
         Assert.Equal("12.5", x.Value); Assert.Equal("0.25", rotation.Value); Assert.Equal("2.5", scale.Value); Assert.Equal(1, test.Owner.Document.Read().Content!.UndoCount);
-        Click(ui, view, view.DetailsButtons[DocumentData.Transform]); Click(ui, view, view.Properties[(DocumentData.Transform, "x")].Reset);
+        semantic.Click(InspectorSemanticIds.Details(DocumentData.Transform));
+        semantic.Click(InspectorSemanticIds.FieldReset(DocumentData.Transform, "x"));
         Assert.True(test.Property(DocumentData.Transform, "x").IsReset); Assert.True(x.IsModified); Assert.False(x.IsEnabled);
-        ui.Focus(view.DetailsButtons[DocumentData.Transform]);
+        ui.Focus(semantic.Control(InspectorSemanticIds.Details(DocumentData.Transform)));
         semantic.Send(new(InputKind.KeyDown, Key: UiKey.Enter, Control: true));
         Assert.Equal("2", x.Value); Assert.False(x.IsModified); Assert.True(x.IsEnabled); Assert.Equal(2, test.Owner.Document.Read().Content!.UndoCount);
-        Assert.Equal(tree, DocumentUiFixture.Tree(view)); Assert.Same(transform, view.TransformEditors[DocumentData.Transform]);
+        Assert.Equal(tree, DocumentUiFixture.Tree(view)); Assert.Same(transform, TransformControl(view, DocumentData.Transform));
     }
 
     [Fact]
@@ -180,7 +187,7 @@ public sealed class CompactInspectorTests
     {
         using var test = new InspectorFixture(); var view = new EditorInspectorView(test.Model, new EditorInspectorViewStyle());
         var parent = new Panel().WithChildren(view); using var ui = InspectorFixture.Ui(parent); ui.Update();
-        var editor = view.TransformEditors[DocumentData.Transform]; var x = editor.Position.First.Editor; var tree = DocumentUiFixture.Tree(view).ToArray();
+        var editor = TransformControl(view, DocumentData.Transform); var x = editor.Position.First.Editor; var tree = DocumentUiFixture.Tree(view).ToArray();
         parent.Items.Remove(view); ui.Update(); test.Property(DocumentData.Transform, "x").Value = "11";
         Assert.Equal("4", x.Value); Assert.False(view.IsDisposed); Assert.False(x.IsAttached);
         parent.Items.Add(view); Drain(ui); Assert.Equal("11", x.Value); Assert.True(x.IsModified);

@@ -1,3 +1,4 @@
+using static AetherGuiConsumer.InspectorUiProbe;
 using TrueMoon.Argentis.Editors;
 using TrueMoon.Argentis.Input;
 using TrueMoon.Argentis.Styling;
@@ -201,7 +202,7 @@ public sealed class InspectorAngleUnitTests
         Assert.Equal("-180", transform.Rotation.Second.Editor.Value); Assert.Equal("720", transform.Rotation.Third.Editor.Value);
         Assert.Equal(1, transform.Rotation.First.Step); Assert.Equal(.1, transform.Position.First.Step); Assert.Equal(.01, transform.Scale.First.Step);
         Assert.Contains("°", transform.Rotation.First.Editor.AccessibleName); Assert.Contains("°", transform.Rotation.First.AccessibleName);
-        Assert.Contains("°", test.View.Properties[(DocumentData.Transform, "pitch")].Reset.AccessibleName);
+        Assert.Contains("°", Field(test.View, (DocumentData.Transform, "pitch")).Reset.AccessibleName);
         var input = transform.Rotation.First.Editor; test.Enter(input, "9.000e1"); test.Ui.Focus(input);
         test.Ui.SetTheme(Theme.Light); test.View.WithViewStyle(new EditorInspectorViewStyle()); test.Ui.Resize(new(width + 80, 800)); test.Drain();
         Assert.True(input.IsFocused); Assert.Equal("9.000e1", input.Value); Assert.Equal(tree, DocumentUiFixture.Tree(test.View));
@@ -281,7 +282,7 @@ public sealed class InspectorAngleUnitTests
         public InspectorFixture Owner { get; }
         public EditorInspectorView View { get; }
         public TrueMoon.Alloy.Runtime.UiSession Ui { get; }
-        public TransformEditor Transform => View.TransformEditors[DocumentData.Transform];
+        public TransformEditor Transform => TransformControl(View, DocumentData.Transform);
         public UiFixture(SceneDocument? scene = null, int width = 330)
         { Owner = new(scene ?? Scene()); View = new(Owner.Model, new EditorInspectorViewStyle()); Ui = InspectorFixture.Ui(View, width: width); Drain(); }
         public void Drain() { Ui.Update(); Ui.Update(); }

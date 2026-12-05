@@ -1,4 +1,5 @@
 using AetherGuiConsumer;
+using static AetherGuiConsumer.InspectorUiProbe;
 using TrueMoon.Argentis.Editors;
 using TrueMoon.Argentis.Input;
 using TrueMoon.Argentis.Layout;
@@ -1444,7 +1445,7 @@ internal static class EditorModelBuildSmoke
                         ExpectDocument(false, matchingMask, matchingMask);
                         var disabled = await BuildFrame("mesh-disabled", visible: false);
 
-                        await ClickInspector(() => inspector.Properties[(renderer, "enabled")].Input);
+                        await ClickInspector(() => Field(inspector, (renderer, "enabled")).Input);
                         await ExpectRenderer(true, matchingMask, draft: true);
                         await Apply();
                         await ExpectRenderer(true, matchingMask, draft: false);
@@ -1472,7 +1473,7 @@ internal static class EditorModelBuildSmoke
                     ExpectDocument(true, uint.MaxValue, matchingMask);
                     var initial = await BuildFrame("mesh-visible", visible: true);
                     var unedited = document.Read().Content!;
-                    await ClickInspector(() => inspector.Properties[(renderer, "enabled")].Input);
+                    await ClickInspector(() => Field(inspector, (renderer, "enabled")).Input);
                     await ExpectRenderer(false, uint.MaxValue, draft: true);
                     Check(ReferenceEquals(unedited, document.Read().Content), "Toggling visibility committed before Apply.");
                     await Apply();
@@ -1484,7 +1485,7 @@ internal static class EditorModelBuildSmoke
                     foreach (var invalid in new[] { "-1", "4294967296" })
                     {
                         await EnterLayer(renderer, invalid);
-                        await EditorHeaderSmoke.UntilAsync(ui, () => inspector.Properties[(renderer, "layers")].Input is TextBox box &&
+                        await EditorHeaderSmoke.UntilAsync(ui, () => Field(inspector, (renderer, "layers")).Input is TextBox box &&
                             box.Value == invalid && box.HasError && !inspector.ApplyPart.IsEnabled, token);
                         Check(ReferenceEquals(visibilityApplied, document.Read().Content), "An invalid layer mask changed the document.");
                     }
@@ -1519,18 +1520,18 @@ internal static class EditorModelBuildSmoke
                     Task Apply() => ClickInspector(() => inspector.ApplyPart);
                     Task ExpectRenderer(bool enabled, long mask, bool draft) => EditorHeaderSmoke.UntilAsync(ui, () =>
                         inspector.DataContext?.HasDraft == draft &&
-                        inspector.Properties.TryGetValue((renderer, "enabled"), out var field) &&
+                        FindField(inspector, (renderer, "enabled")) is { } field &&
                         field.Property.Label == "Видимость" && field.Input is CheckBox box && box.IsChecked == enabled &&
                         LayerText(renderer, mask), token);
 
                     bool LayerText(ComponentId component, long mask) =>
-                        inspector.Properties.TryGetValue((component, "layers"), out var field) &&
+                        FindField(inspector, (component, "layers")) is { } field &&
                         field.Property.Label == "Маска слоёв" && field.Input is TextBox box &&
                         box.Value == mask.ToString(CultureInfo.InvariantCulture) && !box.HasError;
 
                     async Task EnterLayer(ComponentId component, string text)
                     {
-                        await ClickInspector(() => inspector.Properties[(component, "layers")].Input);
+                        await ClickInspector(() => Field(inspector, (component, "layers")).Input);
                         await ui.InvokeAsync(() =>
                         {
                             ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.A, Control: true));
@@ -1619,7 +1620,7 @@ internal static class EditorModelBuildSmoke
                     await Enter("far", "30");
                     await Expect("fov", "80", "40", "30", draft: true);
                     await EditorHeaderSmoke.UntilAsync(ui, () => !inspector.ApplyPart.IsEnabled &&
-                        inspector.Properties[(component, "far")].Property.HasError, token);
+                        Field(inspector, (component, "far")).Property.HasError, token);
                     Check(ReferenceEquals(document.Read().Content, unedited), "Projection input modified the committed document.");
 
                     await Enter("near", "0.25");
@@ -1651,7 +1652,7 @@ internal static class EditorModelBuildSmoke
                     await EditorHeaderSmoke.UntilAsync(ui, () => inspector.ApplyPart.IsEnabled, token);
                     await Enter("verticalSize", "0");
                     await EditorHeaderSmoke.UntilAsync(ui, () => !inspector.ApplyPart.IsEnabled &&
-                        inspector.Properties[(component, "verticalSize")].Property.HasError, token);
+                        Field(inspector, (component, "verticalSize")).Property.HasError, token);
                     Check(ReferenceEquals(document.Read().Content, redone), "The invalid orthographic draft changed committed content.");
                     await Enter("verticalSize", "5");
                     await ClickInspector(() => inspector.ApplyPart);
@@ -1701,7 +1702,7 @@ internal static class EditorModelBuildSmoke
 
                     async Task Enter(string key, string value)
                     {
-                        await ClickInspector(() => inspector.Properties[(component, key)].Input);
+                        await ClickInspector(() => Field(inspector, (component, key)).Input);
                         await ui.InvokeAsync(() =>
                         {
                             ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.A, Control: true));
@@ -1711,10 +1712,10 @@ internal static class EditorModelBuildSmoke
 
                     Task Expect(string lens, string value, string near, string far, bool draft) =>
                         EditorHeaderSmoke.UntilAsync(ui, () => inspector.DataContext?.HasDraft == draft &&
-                            Shows(lens, value) && !inspector.Properties.ContainsKey((component, lens == "fov" ? "verticalSize" : "fov")) &&
+                            Shows(lens, value) && FindField(inspector, (component, lens == "fov" ? "verticalSize" : "fov")) == null &&
                             Shows("near", near) && Shows("far", far), token);
 
-                    bool Shows(string key, string text) => inspector.Properties.TryGetValue((component, key), out var editor) &&
+                    bool Shows(string key, string text) => FindField(inspector, (component, key)) is { } editor &&
                         editor.Input is TextBox input && input.Value == text;
 
                     CameraProjectionValues ReadValues()
@@ -1801,7 +1802,7 @@ internal static class EditorModelBuildSmoke
                         selection.MeshesWithMaterialTransfer.SequenceEqual([destination.AssetId]), token);
 
                     var original = document.Read().Content!;
-                    var meshField = inspector.Properties[(component, "mesh")];
+                    var meshField = Field(inspector, (component, "mesh"));
                     await ChooseMesh(destination.AssetId, transfer: false);
                     await Expect(destination, destination.Slots[0].MaterialId, destination.Slots[1].MaterialId, draft: true);
                     Check(ReferenceEquals(document.Read().Content, original), "The ordinary mesh choice committed its draft.");
@@ -1856,7 +1857,7 @@ internal static class EditorModelBuildSmoke
                     static string SlotLabel(InspectorRenderAssetSelection selection, int index, Guid material) =>
                         selection.Slots[index].Name + " · " + selection.Materials.Single(item => item.Id == material).Name;
 
-                    Button? SlotButton(string name) => Descendants(inspector.Properties[(component, "bindings")].Row)
+                    Button? SlotButton(string name) => Descendants(Field(inspector, (component, "bindings")).Row)
                         .OfType<Button>().SingleOrDefault(item => item.AccessibleName == "Материал слота " + name);
 
                     async Task ChooseSlot(string name, Guid material)
@@ -1864,7 +1865,7 @@ internal static class EditorModelBuildSmoke
                         string option = "";
                         await ui.InvokeAsync(() => option = Selection()!.Materials.Single(item => item.Id == material).Name).WaitAsync(token);
                         await ClickInspector(() => SlotButton(name));
-                        await ClickInspector(() => VisibleChoice(inspector.Properties[(component, "bindings")].Row,
+                        await ClickInspector(() => VisibleChoice(Field(inspector, (component, "bindings")).Row,
                             $"Материал слота {name} · {option}"));
                         await EditorHeaderSmoke.UntilAsync(ui, () => inspector.DataContext!.CanApply &&
                             Selection()!.Slots.Single(item => item.Name == name).Material == material, token);
@@ -2001,7 +2002,7 @@ internal static class EditorModelBuildSmoke
                         selection.Slots[index].Id == mesh.Slots[index].SlotId && selection.Slots[index].Material == material && selection.Slots[index].CanSelect &&
                         SlotButton(name)?.Value == name + " · " + selection.Materials.Single(item => item.Id == material).Name;
 
-                    Button? SlotButton(string name) => inspector.Properties.TryGetValue((component, "bindings"), out var field)
+                    Button? SlotButton(string name) => FindField(inspector, (component, "bindings")) is { } field
                         ? Descendants(field.Row).OfType<Button>().SingleOrDefault(button => button.AccessibleName == "Материал слота " + name) : null;
                 }
 
@@ -2148,7 +2149,7 @@ internal static class EditorModelBuildSmoke
                 if (resetMaterial)
                 {
                     var original = ProveMaterial(changed, binding, redMesh.MaterialId);
-                    var resetButton = inspector.Properties[(renderer.Id, "bindings")].Reset;
+                    var resetButton = Field(inspector, (renderer.Id, "bindings")).Reset;
                     await StageRestore();
                     await ClickInspector(() => inspector.CancelPart);
                     await EditorHeaderSmoke.UntilAsync(ui, () => inspector.DataContext is { HasDraft: false, RenderAssets.Material: { } material }
@@ -2345,7 +2346,7 @@ internal static class EditorModelBuildSmoke
                         EditedSlot = left.SlotId, PreservedSlot = right.SlotId, PreservedMaterial = AssetProof.From(editedSet.Bindings[1].Material)
                     }), token);
 
-                    Button? FindSlotButton(string name) => inspector.Properties.TryGetValue((renderer.Id, "bindings"), out var field)
+                    Button? FindSlotButton(string name) => FindField(inspector, (renderer.Id, "bindings")) is { } field
                         ? Descendants(field.Row).OfType<Button>().SingleOrDefault(button => button.AccessibleName == name) : null;
 
                     MaterialBindingSetDefinition ProveBinding(GameBuildArtifact artifact, Guid id, Guid material)
@@ -2392,7 +2393,7 @@ internal static class EditorModelBuildSmoke
                         Shows("mesh", selection.Meshes.Single(choice => choice.Id == mesh).Name) &&
                         Shows("bindings", selection.Materials.Single(choice => choice.Id == material).Name), token);
 
-                    bool Shows(string key, string name) => inspector.Properties.TryGetValue((component, key), out var field) &&
+                    bool Shows(string key, string name) => FindField(inspector, (component, key)) is { } field &&
                         field.Input is Button button && button.Value == name;
                 }
 
@@ -2426,8 +2427,8 @@ internal static class EditorModelBuildSmoke
                         var selection = inspector.DataContext!.RenderAssets!;
                         option = label + " · " + (key == "mesh" ? selection.Meshes : selection.Materials).Single(item => item.Id == assetId).Name;
                     }).WaitAsync(token);
-                    await ClickInspector(() => inspector.Properties[(renderer.Id, key)].Input);
-                    await ClickInspector(() => Descendants(inspector.Properties[(renderer.Id, key)].Row)
+                    await ClickInspector(() => Field(inspector, (renderer.Id, key)).Input);
+                    await ClickInspector(() => Descendants(Field(inspector, (renderer.Id, key)).Row)
                         .OfType<Button>().SingleOrDefault(button => button.AccessibleName == option));
                 }
 

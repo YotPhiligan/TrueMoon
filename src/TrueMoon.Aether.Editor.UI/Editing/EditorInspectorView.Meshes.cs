@@ -22,51 +22,51 @@ public sealed partial class EditorInspectorView
         _meshContext.DataContext is { IsAvailable: true } model && ReferenceEquals(DataContext?.Meshes, model) ? model : null;
 
     private Element BuildMeshes(IUiBuildContext<IEditorInspectorViewModel> ui) => ui.Border(ui.VStack(
-        ui.Create<ComponentHeader>().Named("MeshesHeader").WithRole(HeaderRole).SemanticId(MeshPrefix)
+        ui.Create<ComponentHeader>().Named("MeshesHeader").WithRole(EditorInspectorViewStyle.InspectorHeader).SemanticId(MeshPrefix)
             .Value("Меши").OnClick(() => { if (CurrentMeshes is { } model) model.IsOpen = !model.IsOpen; }),
         ui.RichTextEditor(TextureReadOnly).Named("MeshesStatus").SemanticId(MeshPrefix + ".status")
             .WithRole(MaterialStatusRole).Configure(ConfigureTextureText),
-        ui.Text("Есть несохранённая правка меша").WithRole(MetadataRole).SemanticId(MeshPrefix + ".draft")
+        ui.Text("Есть несохранённая правка меша").WithRole(EditorInspectorViewRoles.Metadata).SemanticId(MeshPrefix + ".draft")
             .Bind(UiProperties.Visible, _meshContext, model => model.HasDraft),
         ui.VStack(
             ui.HStack(
                 MeshCommand(ui, "Новый меш", "new", model => model.CanCreateDraft, model => model.New()).Fill(),
                 MeshCommand(ui, "Обновить меши", "reload", model => model.CanReload, model => model.Reload()).Fill())
-                .WithRole(RowRole),
-            ui.Text("Нет авторских мешей").Named("MeshesEmpty").WithRole(MetadataRole),
-            ui.ScrollViewer(ui.VStack().Named("MeshesItems").WithRole(StackRole)
+                .WithRole(EditorInspectorViewRoles.Row),
+            ui.Text("Нет авторских мешей").Named("MeshesEmpty").WithRole(EditorInspectorViewRoles.Metadata),
+            ui.ScrollViewer(ui.VStack().Named("MeshesItems").WithRole(EditorInspectorViewRoles.Stack)
                 .WithFocusRecovery(() => this.MeshesHeader))
                 .Named("MeshesList").WithRole(MaterialListRole).Configure(ConfigureMaterialList),
             ui.VStack(
                 ui.RichTextEditor(TextureReadOnly).Named("MeshMetadata").SemanticId(MeshPrefix + ".metadata")
                     .WithRole(TextureMetadataRole).Configure(ConfigureTextureText),
-                ui.Text("Имя").WithRole(MetadataRole),
+                ui.Text("Имя").WithRole(EditorInspectorViewRoles.Metadata),
                 ui.RichTextEditor(TextureReadOnly).Named("MeshName").WithRole(MaterialNameRole).SemanticId(MeshPrefix + ".name")
                     .Configure(input => { ConfigureTextureText(input); input.AccessibleName = "Имя меша"; input.ColorRole = EditorColorRole.Text; })
                     .BindTwoWay(RichTextEditor.TextProperty, _meshContext, model => model.Name),
                 ui.VStack(
-                    ui.Text("Зарегистрированные модели").WithRole(MetadataRole),
-                    ui.Text("Добавьте модель через «Импортировать модель»").Named("MeshSourcesEmpty").WithRole(MetadataRole),
-                    ui.ScrollViewer(ui.VStack().Named("MeshSources").WithRole(StackRole))
+                    ui.Text("Зарегистрированные модели").WithRole(EditorInspectorViewRoles.Metadata),
+                    ui.Text("Добавьте модель через «Импортировать модель»").Named("MeshSourcesEmpty").WithRole(EditorInspectorViewRoles.Metadata),
+                    ui.ScrollViewer(ui.VStack().Named("MeshSources").WithRole(EditorInspectorViewRoles.Stack))
                         .Named("MeshSourcesList").WithRole(MaterialListRole).Configure(ConfigureMaterialList),
-                    ui.Text("Геометрия модели").WithRole(MetadataRole),
-                    ui.Text("Выберите модель и затем геометрию").Named("MeshGeometriesEmpty").WithRole(MetadataRole),
-                    ui.ScrollViewer(ui.VStack().Named("MeshGeometries").WithRole(StackRole))
+                    ui.Text("Геометрия модели").WithRole(EditorInspectorViewRoles.Metadata),
+                    ui.Text("Выберите модель и затем геометрию").Named("MeshGeometriesEmpty").WithRole(EditorInspectorViewRoles.Metadata),
+                    ui.ScrollViewer(ui.VStack().Named("MeshGeometries").WithRole(EditorInspectorViewRoles.Stack))
                         .Named("MeshGeometriesList").WithRole(MaterialListRole).Configure(ConfigureMaterialList))
-                    .Named("MeshGeometryEditor").WithRole(StackRole),
+                    .Named("MeshGeometryEditor").WithRole(EditorInspectorViewRoles.Stack),
                 MeshCommand(ui, "Создать меш", "create", model => model.CanCreate, model => model.Create()),
                 MeshCommand(ui, "Переименовать меш", "rename", model => model.CanRename, model => model.Rename()),
                 MeshCommand(ui, "Заменить геометрию", "replace", model => model.CanReplace, model => model.ReplaceGeometry()),
                 MeshCommand(ui, "Отменить правку меша", "cancel", model => model.CanCancel, model => model.Cancel()))
-                .WithRole(StackRole)
+                .WithRole(EditorInspectorViewRoles.Stack)
                 .WithFocusRecovery(() => this.MeshesHeader, () => _meshContext.DataContext?.Selected?.Id)
                 .Bind(UiProperties.Visible, _meshContext, model => model.HasEditor))
-            .WithRole(StackRole).Bind(UiProperties.Visible, _meshContext, model => model.IsOpen))
-        .WithRole(StackRole)).Named("MeshesPanel").WithRole(SectionRole).Configure(panel => panel.IsVisible = false);
+            .WithRole(EditorInspectorViewRoles.Stack).Bind(UiProperties.Visible, _meshContext, model => model.IsOpen))
+        .WithRole(EditorInspectorViewRoles.Stack)).Named("MeshesPanel").WithRole(EditorInspectorViewRoles.Section).Configure(panel => panel.IsVisible = false);
 
     private UiControl<Button, IEditorInspectorViewModel> MeshCommand(IUiBuildContext<IEditorInspectorViewModel> ui,
         string label, string suffix, Expression<Func<IEditorMeshesModel, bool>> enabled, Action<IEditorMeshesModel> action) =>
-        ui.Button(label).WithRole(ActionRole).SemanticId(MeshPrefix + "." + suffix)
+        ui.Button(label).WithRole(EditorInspectorViewRoles.Action).SemanticId(MeshPrefix + "." + suffix)
             .Bind(UiProperties.Enabled, _meshContext, enabled).OnClick(() => { if (CurrentMeshes is { } model) action(model); });
 
     private void PrepareMeshes()

@@ -1,3 +1,4 @@
+using static AetherGuiConsumer.InspectorUiProbe;
 using SkiaSharp;
 using TrueMoon.Aether.Editor.UI.Editing;
 using TrueMoon.Aether.Scenes;
@@ -8,6 +9,7 @@ using TrueMoon.Alloy.Runtime.Semantics;
 using TrueMoon.Argentis;
 using TrueMoon.Argentis.Editors;
 using TrueMoon.Argentis.Input;
+using TrueMoon.Argentis.Layout;
 using TrueMoon.Argentis.Styling;
 using static TrueMoon.ManualTests.AetherEditorHost.UiQaProbe;
 
@@ -45,13 +47,13 @@ internal static class EditorExtremeStatesSmoke
         string? error = null;
         string committedValue = "";
 
-        // The field subtree appears with the first layout, so every read goes through the live dictionary.
-        TextBox Field() => (TextBox)inspector.Properties[(camera, Property)].Input;
+        TextBox Field() => Target<TextBox>(inspector, fieldId);
         Rect FieldBounds() => Field().Bounds;
-        Rect LabelStrip() => new(inspector.Properties[(camera, Property)].Row.Bounds.X,
-            inspector.Properties[(camera, Property)].Row.Bounds.Y,
-            inspector.Properties[(camera, Property)].Row.Bounds.Width,
-            Math.Max(0, FieldBounds().Y - inspector.Properties[(camera, Property)].Row.Bounds.Y));
+        Rect LabelStrip()
+        {
+            var row = Target<VStack>(inspector, FieldAddress("row", camera, Property)).Bounds;
+            return new(row.X, row.Y, row.Width, Math.Max(0, FieldBounds().Y - row.Y));
+        }
         Rect FocusStrip() => new(FieldBounds().X + 6, FieldBounds().Y + 1, FieldBounds().Width / 2 - 6, 3);
         void Scroll() => inspector.ScrollPart.BringIntoView(FieldBounds());
         void Settle() { ui.Update(); ui.Update(); }

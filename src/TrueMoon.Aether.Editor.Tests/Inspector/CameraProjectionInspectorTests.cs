@@ -1,5 +1,7 @@
+using static AetherGuiConsumer.InspectorUiProbe;
 using TrueMoon.Argentis.Editors;
 using TrueMoon.Argentis.Input;
+using TrueMoon.Argentis.Layout;
 using TrueMoon.Argentis.Styling;
 using TrueMoon.Aether.Editor.Tests.Documents;
 using TrueMoon.Aether.Editor.Tests.DocumentsUi;
@@ -9,6 +11,7 @@ using TrueMoon.Aether.Runtime.Ecs.Rendering;
 using TrueMoon.Aether.Scenes;
 using TrueMoon.Aether.Tooling.Scenes;
 using TrueMoon.Alloy.Runtime;
+using TrueMoon.Alloy.Runtime.Semantics;
 using TrueMoon.Argentis;
 using Xunit;
 
@@ -28,7 +31,7 @@ public sealed class CameraProjectionInspectorTests
         var fields = fixture.Model.Components.Single(item => item.Id == Camera);
         Assert.Equal("Camera", fields.Title);
         Assert.Equal(new[] { "fov", "near", "far" }, fields.Properties.Take(3).Select(field => field.Key));
-        var angle = Assert.IsType<TextBox>(view.Properties[(Camera, "fov")].Input);
+        var angle = Assert.IsType<TextBox>(Field(view, (Camera, "fov")).Input);
         Assert.Equal("60", angle.Value);
         Assert.Contains("°", angle.AccessibleName);
 
@@ -54,11 +57,11 @@ public sealed class CameraProjectionInspectorTests
         Assert.Equal(Math.PI / 2, Read(fixture, "fov").Value.GetNumber());
         Assert.Equal(0.5, Read(fixture, "near").Value.GetNumber());
         Assert.Equal(25d, Read(fixture, "far").Value.GetNumber());
-        Assert.Same(angle, view.Properties[(Camera, "fov")].Input);
+        Assert.Same(angle, Field(view, (Camera, "fov")).Input);
 
         void Enter(string key, string value)
         {
-            var input = view.Properties[(Camera, key)].Input;
+            var input = Field(view, (Camera, key)).Input;
             view.ScrollPart.BringIntoView(input.Bounds);
             Drain();
             ui.Focus(input);
@@ -140,7 +143,7 @@ public sealed class CameraProjectionInspectorTests
         var original = fixture.Owner.Document.Read().Content!;
         var originalChild = original.Resolved.Entities[DocumentData.Child];
         var originalTransform = originalChild.Components[DocumentData.Transform];
-        var near = view.Properties[(Camera, "near")].Input;
+        var near = Field(view, (Camera, "near")).Input;
         var perspective = ProjectionButton(view, Camera, "perspective");
         var orthographic = ProjectionButton(view, Camera, "orthographic");
         Assert.False(perspective.IsEnabled);
@@ -148,16 +151,16 @@ public sealed class CameraProjectionInspectorTests
         Assert.Equal(perspective.Theme.Accent, perspective.BorderColor);
         Assert.True(orthographic.IsEnabled);
 
-        Click(ui, view, view.Components[Camera].Header);
-        Assert.False(view.Components[Camera].Body.IsVisible);
-        Click(ui, view, view.Components[Camera].Header);
-        Assert.True(view.Components[Camera].Body.IsVisible);
+        Click(ui, view, Section(view, Camera).Header);
+        Assert.False(Section(view, Camera).Body.IsVisible);
+        Click(ui, view, Section(view, Camera).Header);
+        Assert.True(Section(view, Camera).Body.IsVisible);
         Click(ui, view, orthographic);
 
-        var height = Assert.IsType<TextBox>(view.Properties[(Camera, "verticalSize")].Input);
+        var height = Assert.IsType<TextBox>(Field(view, (Camera, "verticalSize")).Input);
         Assert.Equal("10", height.Value);
-        Assert.DoesNotContain((Camera, "fov"), view.Properties.Keys);
-        Assert.Same(near, view.Properties[(Camera, "near")].Input);
+        Assert.Null(Find<VStack>(view, FieldAddress("row", Camera, "fov")));
+        Assert.Same(near, Field(view, (Camera, "near")).Input);
         Assert.Same(perspective, ProjectionButton(view, Camera, "perspective"));
         Assert.True(perspective.IsEnabled);
         Assert.False(orthographic.IsEnabled);
@@ -168,10 +171,11 @@ public sealed class CameraProjectionInspectorTests
         Assert.True(fixture.Model.HasDraft);
         Assert.True(view.ApplyPart.IsEnabled);
 
-        Click(ui, view, view.DetailsButtons[Camera]);
-        var reset = view.Properties[(Camera, "near")].Reset;
+        var semantic = new SemanticUiInput(ui);
+        semantic.Click(InspectorSemanticIds.Details(Camera));
+        var reset = Field(view, (Camera, "near")).Reset;
         Assert.True(reset.IsVisible && reset.IsEnabled);
-        Click(ui, view, reset);
+        semantic.Click(InspectorSemanticIds.FieldReset(Camera, "near"));
         Assert.True(fixture.Property(Camera, "near").IsReset);
         Enter(ui, view, height, "5");
         Click(ui, view, view.ApplyPart);
@@ -252,11 +256,11 @@ public sealed class CameraProjectionInspectorTests
         var view = new EditorInspectorView(fixture.Model, new EditorInspectorViewStyle());
         using var ui = InspectorFixture.Ui(view);
         Drain(ui);
-        var height = Assert.IsType<TextBox>(view.Properties[(Camera, "verticalSize")].Input);
+        var height = Assert.IsType<TextBox>(Field(view, (Camera, "verticalSize")).Input);
         Assert.DoesNotContain("°", height.AccessibleName);
 
         var field = fixture.Property(Camera, key);
-        var editor = Assert.IsType<TextBox>(view.Properties[(Camera, key)].Input);
+        var editor = Assert.IsType<TextBox>(Field(view, (Camera, key)).Input);
         Enter(ui, view, editor, input);
         Assert.True(field.HasError);
         Assert.True(editor.HasError);
@@ -341,7 +345,7 @@ public sealed class CameraProjectionInspectorTests
         using var ui = InspectorFixture.Ui(view);
         Drain(ui);
         Click(ui, view, ProjectionButton(view, Camera, "perspective"));
-        var angle = Assert.IsType<TextBox>(view.Properties[(Camera, "fov")].Input);
+        var angle = Assert.IsType<TextBox>(Field(view, (Camera, "fov")).Input);
         Assert.Equal("60", angle.Value);
         Assert.Contains("°", angle.AccessibleName);
         inheritedTransform.Value = "3.5";
@@ -380,19 +384,18 @@ public sealed class CameraProjectionInspectorTests
             Drain(ui);
             var original = empty.Owner.Document.Read().Content!;
             Assert.DoesNotContain(original.Document.Schemas, schema => schema.TypeId == MeshRenderingComponents.OrthographicCameraId);
-            Click(ui, addView, addView.AddComponentPart);
+            var input = new SemanticUiInput(ui);
+            input.Click(InspectorSemanticIds.AddComponent);
             Assert.True(addView.AddChoicesPart.IsVisible);
-            var addOrthographic = addView.AddButtons[(MeshRenderingComponents.OrthographicCameraId, 1)];
-            Assert.True(addOrthographic.IsEnabled);
-            Click(ui, addView, addOrthographic);
+            input.Click(InspectorSemanticIds.AddChoice(MeshRenderingComponents.OrthographicCameraId, 1));
             var added = empty.Owner.Document.Read().Content!;
             var camera = GameCamera(added.Resolved.Entities[DocumentData.Child]);
             Assert.Equal(MeshRenderingComponents.OrthographicCameraId, camera.TypeId);
             Assert.Equal(PropertyValue.From(10d), camera.Properties["verticalSize"].Value);
             Assert.Contains(added.Document.Schemas, schema => schema.TypeId == camera.TypeId && schema.Version == 1);
             Assert.Equal(original.UndoCount + 1, added.UndoCount);
-            Click(ui, addView, addView.AddComponentPart);
-            Assert.False(addView.AddButtons[(MeshRenderingComponents.CameraId, 1)].IsEnabled);
+            input.Click(InspectorSemanticIds.AddComponent);
+            input.RejectDisabledClick(InspectorSemanticIds.AddChoice(MeshRenderingComponents.CameraId, 1));
             empty.Model.AddComponent(MeshRenderingComponents.CameraId, 1);
             Assert.Same(added, empty.Owner.Document.Read().Content);
         }
@@ -408,19 +411,21 @@ public sealed class CameraProjectionInspectorTests
         var removed = Assert.Single(inherited.Model.RemovedComponents, component => component.Id == Camera);
         Assert.True(removed.LocalMask);
         Assert.False(removed.CanRestore);
-        var restore = view.RestoreButtons[Camera];
+        var semantic = new SemanticUiInput(inheritedUi);
+        var restoreId = InspectorSemanticIds.Restore(Camera);
+        var restore = semantic.Control(restoreId);
         Assert.True(restore.IsVisible);
         Assert.False(restore.IsEnabled);
-        Click(inheritedUi, view, restore);
+        semantic.RejectDisabledClick(restoreId);
         inherited.Model.RestoreComponent(Camera);
         Assert.Same(switched, inherited.Owner.Document.Read().Content);
         inherited.Model.ResetRemoval(Camera);
         Assert.Same(switched, inherited.Owner.Document.Read().Content);
 
-        Click(inheritedUi, view, view.Components[GameCamera(switched.Resolved.Entities[DocumentData.Child]).Id].Remove);
-        Assert.Same(restore, view.RestoreButtons[Camera]);
-        Assert.True(restore.IsEnabled);
-        Click(inheritedUi, view, restore);
+        semantic.Click(ComponentAddress(GameCamera(switched.Resolved.Entities[DocumentData.Child]).Id) + ".remove");
+        Assert.Same(restore, semantic.Control(restoreId));
+        Assert.Equal(UiSemanticTargetStatus.Ready, semantic.Target(restoreId));
+        semantic.Click(restoreId);
         Assert.Equal(Camera, GameCamera(inherited.Owner.Document.Read().Content!.Resolved.Entities[DocumentData.Child]).Id);
     }
 
@@ -465,8 +470,8 @@ public sealed class CameraProjectionInspectorTests
         fixture.Model.SelectCameraProjection(Camera, InspectorCameraProjection.Orthographic);
         Assert.False(fixture.Model.HasDraft);
         Assert.False(view.ApplyPart.IsEnabled);
-        Assert.Contains((Camera, "fov"), view.Properties.Keys);
-        Assert.DoesNotContain((Camera, "verticalSize"), view.Properties.Keys);
+        Assert.NotNull(Find<VStack>(view, FieldAddress("row", Camera, "fov")));
+        Assert.Null(Find<VStack>(view, FieldAddress("row", Camera, "verticalSize")));
         Assert.Same(original, fixture.Owner.Document.Read().Content);
     }
 

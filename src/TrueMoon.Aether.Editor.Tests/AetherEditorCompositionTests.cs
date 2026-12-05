@@ -1,8 +1,11 @@
 using TrueMoon.Alloy.Hosting;
 using TrueMoon.Alloy.Runtime;
 using TrueMoon.Argentis.Input;
+using TrueMoon.Argentis.Layout;
+using TrueMoon.Argentis.Menus;
 using TrueMoon.Argentis.Styling;
 using TrueMoon.Argentis.Views;
+using TrueMoon.Argentis.Windows;
 using TrueMoon.Aether.Editor.Tests.Documents;
 using TrueMoon.Aether.Editor.Tests.DocumentsUi;
 using TrueMoon.Aether.Editor.Tests.Inspector;
@@ -12,6 +15,7 @@ using TrueMoon.Aether.Editor.Tooling.Diagnostics;
 using TrueMoon.Aether.Editor.Tooling.Documents;
 using TrueMoon.Aether.Editor.Tooling.Editing;
 using TrueMoon.Aether.Editor.UI;
+using TrueMoon.Aether.Editor.UI.Diagnostics;
 using TrueMoon.Aether.Editor.UI.Documents;
 using TrueMoon.Aether.Editor.UI.Editing;
 using TrueMoon.Aether.Runtime.Frames;
@@ -446,6 +450,68 @@ public sealed class AetherEditorCompositionTests
         }
         session.Present(ui, view);
         ui.Update();
+    }
+
+    [Theory]
+    [InlineData(false)] [InlineData(true)]
+    public void Diagnostics_MenuAndToolbarToggleTheSameConsoleInBothProviders(bool microsoft)
+    {
+        using var files = new ProjectFixture(); var runtime = new NeverRuntime();
+        using var app = Builder(microsoft).Setup(context =>
+        {
+            context.UseAetherEditor(engine => Configure(engine, files, runtime));
+            InspectorFixture.ConfigureRaster(context);
+        }).Build();
+        var visibility = app.Services.Resolve<IEditorDiagnosticsVisibility>()!;
+        var diagnostics = app.Services.Resolve<IFactory<IEditorDiagnosticsView>>()!;
+        using var view = new EditorView(app.Services.Resolve<EditorViewModel>()!, new EditorViewStyle(), new()
+        {
+            Diagnostics = new(diagnostics)
+        });
+        using var toolbarUi = InspectorFixture.HostedUi(app, view, width: 1600);
+
+        var overlays = new OverlayHost(new Panel());
+        using var frame = WindowFrame.CreateDefault("Editor", overlays);
+        var title = frame.DefaultTitleBar!;
+        var header = Assert.IsType<EditorHeaderView>(app.Services.Resolve<IFactory<IEditorHeaderView, EditorHeaderArguments>>()!
+            .Create(new(title, "Editor", () => { })));
+        title.SetHeader(header);
+        using var menuUi = InspectorFixture.HostedUi(app, frame, clock: new HeaderClock());
+        var toolbarInput = new SemanticUiInput(toolbarUi);
+        var menuInput = new SemanticUiInput(menuUi);
+        const string diagnosticsButton = "editor.toolbar.diagnostics";
+        const string consoleId = "editor.diagnostics";
+        toolbarUi.Update(); menuUi.Update();
+        var console = Assert.IsType<EditorDiagnosticsView>(toolbarInput.Control(consoleId));
+
+        AssertState(open: false);
+        ToggleFromMenu();
+        AssertState(open: true);
+        toolbarInput.Click(diagnosticsButton);
+        AssertState(open: false);
+        toolbarInput.Click(diagnosticsButton);
+        AssertState(open: true);
+        ToggleFromMenu();
+        AssertState(open: false);
+
+        void ToggleFromMenu()
+        {
+            menuInput.Send(new(InputKind.KeyDown, Key: UiKey.F10));
+            DocumentUiFixture.Click(menuUi, header.Menu.Headings["view"]);
+            menuUi.Update();
+            var popup = Assert.IsAssignableFrom<Element>(overlays.Popup);
+            var item = Assert.Single(DocumentUiFixture.Tree(popup).OfType<MenuItem>(), row => row.ActionId == "view.diagnostics");
+            DocumentUiFixture.Click(menuUi, item);
+            Assert.Null(overlays.Popup);
+        }
+
+        void AssertState(bool open)
+        {
+            toolbarUi.Update();
+            Assert.Equal(open, visibility.IsOpen);
+            Assert.Equal(open, toolbarInput.Node(consoleId).IsVisible);
+            Assert.Same(console, toolbarInput.Control(consoleId));
+        }
     }
 
     // Keep all UI access on the test's owner thread, as the neighboring UI fixtures do.

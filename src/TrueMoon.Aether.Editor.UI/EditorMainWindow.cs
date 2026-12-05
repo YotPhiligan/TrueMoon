@@ -7,36 +7,36 @@ using TrueMoon.Argentis;
 namespace TrueMoon.Aether.Editor.UI;
 
 /// <summary>Contract for the editor main window.</summary>
-public interface IEditorMainWindow : IView<IEditorViewModel>
+public interface IEditorMainWindow : IView<IEditorMainWindowViewModel>
 {
     IEditorView Editor { get; }
 }
 
 
-/// <summary>Standalone Window root owning one reusable EditorView; models, style and factories are borrowed.</summary>
+/// <summary>Standalone Window root owning one reusable EditorView and a window-specific model.</summary>
 /// <remarks>Construct on the UI owner through the registered factory. This constructor performs no native/GPU work.
 /// Document exit policy remains with EditorWindow/EditorSession, rather than a second Closing handler here.</remarks>
-public sealed class EditorMainWindow : Window<IEditorViewModel>, IEditorMainWindow
+public sealed class EditorMainWindow : Window<IEditorMainWindowViewModel>, IEditorMainWindow
 {
-    private readonly IEditorDocumentViewModel _documents;
     private readonly string _baseTitle;
     /// <summary>The window-owned editor. The title-bar callback can borrow it before the window attaches.</summary>
     public IEditorView Editor { get; }
     /// <summary>Concrete editor for callers that inspect the default implementation.</summary>
     public EditorView EditorView => (EditorView)Editor;
     /// <summary>Creates the caller-owned standalone root from borrowed App services and copied initial settings.</summary>
-    /// <param name="model">App-owned main presentation model.</param><param name="documents">App-owned caption/document presentation.</param>
+    /// <param name="model">Fresh window model. Ownership passes to the window during construction.</param>
     /// <param name="views">Creates the early editor after the window settings are validated.</param>
     /// <param name="style">Borrowed scoped wrapper appearance; nested EditorView retains its own style.</param>
     /// <param name="arguments">Initial caption/client area copied after host overrides.</param>
-    public EditorMainWindow(IEditorViewModel model, IEditorDocumentViewModel documents, IFactory<IEditorView> views,
+    public EditorMainWindow(IEditorMainWindowViewModel model, IFactory<IEditorView> views,
         IViewStyle<EditorMainWindow> style, EditorMainWindowArguments arguments)
     {
-        ArgumentNullException.ThrowIfNull(model); ArgumentNullException.ThrowIfNull(documents);
-        ArgumentNullException.ThrowIfNull(views); ArgumentNullException.ThrowIfNull(style); ArgumentNullException.ThrowIfNull(arguments);
-        _documents = documents; _baseTitle = arguments.Title;
+        ArgumentNullException.ThrowIfNull(model);
         try
         {
+            Own(model);
+            ArgumentNullException.ThrowIfNull(views); ArgumentNullException.ThrowIfNull(style); ArgumentNullException.ThrowIfNull(arguments);
+            _baseTitle = arguments.Title;
             Title = arguments.Title; ClientSize = arguments.ClientSize;
             var contract = views.Create();
             if (contract == null) throw new InvalidOperationException("Editor view factory returned null.");
@@ -45,11 +45,12 @@ public sealed class EditorMainWindow : Window<IEditorViewModel>, IEditorMainWind
                 throw new InvalidOperationException("Editor view factory must return a fresh, detached view.");
             OwnDraft(view);
             Editor = contract;
-            if (!ReferenceEquals(contract.DataContext, model))
+            if (!ReferenceEquals(contract.DataContext, model.EditorModel))
                 throw new ArgumentException("Editor view belongs to another presentation model.", nameof(views));
             Content(model, ui => ui.AdoptView(Editor));
             DataContextChanged += SynchronizeEditor;
-            this.WithViewStyle(style);
+            this.WithViewStyle(style)
+                .ObservePropertyChanged(this, (_, _) => UpdateCaption(), UpdateCaption, UiSynchronization.AfterTreeChange);
             UpdateCaption();
         }
         catch (Exception error)
@@ -75,15 +76,12 @@ public sealed class EditorMainWindow : Window<IEditorViewModel>, IEditorMainWind
             _ => throw new ArgumentException("Expected an EditorMainWindow presentation root.", nameof(root))
         };
     }
-    /// <inheritdoc />
-    protected override void OnContentPrepared() =>
-        this.ObserveState(UpdateCaption, UiSynchronization.AfterTreeChange, _documents);
-
-    private void SynchronizeEditor() => Editor.DataContext = DataContext;
+    private void SynchronizeEditor() => Editor.DataContext = DataContext?.EditorModel;
 
     private void UpdateCaption()
     {
-        Title = _documents.GetWindowCaption(_baseTitle);
-        AccessibleName = _documents.GetWindowCaptionDescription(_baseTitle);
+        var model = DataContext;
+        Title = model?.Caption ?? _baseTitle;
+        AccessibleName = model?.CaptionDescription ?? "";
     }
 }

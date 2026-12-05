@@ -66,7 +66,7 @@ public sealed class EditorHeaderViewModel : ViewModel, IEditorHeaderViewModel
 
     /// <summary>Creates a window model that borrows the Editor presentation services.</summary>
     public EditorHeaderViewModel(IEditorSimulation simulation, IEditorDocuments documents,
-        IEditorDraftCommands draft, EditorHeaderModelArguments arguments, IEditorDiagnosticsViewModel? diagnostics = null)
+        IEditorDraftCommands draft, EditorHeaderModelArguments arguments, IEditorDiagnosticsVisibility? diagnostics = null)
     {
         ArgumentNullException.ThrowIfNull(simulation);
         ArgumentNullException.ThrowIfNull(documents);
@@ -214,7 +214,7 @@ public sealed class EditorHeaderViewModel : ViewModel, IEditorHeaderViewModel
         _draft.PropertyChanged -= SourceChanged;
     }
 
-    private MenuGroup[] CreateGroups(Action requestClose, IEditorDiagnosticsViewModel? diagnostics)
+    private MenuGroup[] CreateGroups(Action requestClose, IEditorDiagnosticsVisibility? diagnostics)
     {
         var themeToggle = MenuAction.ToggleTheme("view.theme", "Сменить тему");
         return

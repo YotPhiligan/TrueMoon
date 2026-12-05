@@ -140,10 +140,13 @@ internal static class GpuSurfaceProducer
     }
 }
 
-internal sealed class VulkanSurface(SessionIdentity identity, ulong generation, GpuAdapterId adapter, int width, int height, bool validation) : IGpuResource
+internal sealed class VulkanSurface(SessionIdentity identity, ulong generation, GpuAdapterId adapter, int width, int height, bool validation,
+    DdaSnapshotLightingOptions? probeLighting = null) : IGpuResource
 {
     private readonly List<VulkanSharedFrame> _slots = [];
     private readonly SemaphoreSlim _gate = new(1, 1);
+    private readonly VulkanDdaSnapshotLighting? _lighting = probeLighting == null ? null : new(probeLighting);
+    private readonly bool _measureGpu = probeLighting?.MeasureGpu == true;
     public bool IsReleased { get; private set; }
     internal int SlotCount => _slots.Count;
     internal IFactory<Rendering.Resources.IRenderResourceBackend, Rendering.Resources.RenderDeviceRequest> RenderBackends => _slots[0].RenderBackends;
@@ -162,7 +165,8 @@ internal sealed class VulkanSurface(SessionIdentity identity, ulong generation, 
             ObjectDisposedException.ThrowIf(IsReleased, this);
             for (var slot = 0; slot < 3; slot++)
             {
-                var frame = new VulkanSharedFrame(new(identity, generation, 1, slot, 2), adapter, width, height, validation, slot == 0 ? null : _slots[0]);
+                var frame = new VulkanSharedFrame(new(identity, generation, 1, slot, 2), adapter, width, height, validation,
+                    slot == 0 ? null : _slots[0], requireCompute: _lighting != null, requireTimestamps: _measureGpu);
                 _slots.Add(frame); await frame.InitializeAsync(token).ConfigureAwait(false);
             }
             Offer.Validate(identity, adapter, generation, width, height);
@@ -174,8 +178,31 @@ internal sealed class VulkanSurface(SessionIdentity identity, ulong generation, 
         CancellationToken token, ImmutableArray<RenderPrimitive> overlay)
         => ExecuteAsync(async () =>
         {
-            var use = await recording.SubmitAsync(_slots[stamp.Slot].SnapshotSubmissions(stamp, recording.Resources, overlay), token).ConfigureAwait(false);
-            await use.Completion.ConfigureAwait(false);
+            token.ThrowIfCancellationRequested();
+            var slot = _slots[stamp.Slot];
+            (VulkanProbeLightingData? Graphics, DdaSnapshotLightingFrame Frame)? lighting;
+            try
+            {
+                lighting = _lighting?.Prepare(stamp, recording, overlay.IsDefaultOrEmpty);
+                var use = await recording.SubmitAsync(slot.SnapshotSubmissions(stamp, recording.Resources, overlay, lighting?.Graphics, _measureGpu), token).ConfigureAwait(false);
+                await use.Completion.ConfigureAwait(false);
+            }
+            catch
+            {
+                _lighting?.ResetShadowHistory();
+                throw;
+            }
+            if (lighting is { } updated)
+            {
+                var timing = slot.SnapshotDrawGpuTiming;
+                _lighting!.Published(updated.Frame with
+                {
+                    DrawGpuMilliseconds = timing?.TotalMilliseconds,
+                    RenderPassGpuMilliseconds = timing?.RenderPassMilliseconds,
+                    LightListBuildGpuMilliseconds = timing?.LightListBuildMilliseconds,
+                    LightListTransitionGpuMilliseconds = timing?.LightListTransitionMilliseconds
+                });
+            }
             return new GpuFrameCompletion(stamp, true);
         }, token);
     internal Task<GpuFrameCompletion> RetireAsync(GpuFrameCompletion completion, CancellationToken token) => ExecuteAsync(() => _slots[completion.Stamp.Slot].RetireAsync(completion, token), token);

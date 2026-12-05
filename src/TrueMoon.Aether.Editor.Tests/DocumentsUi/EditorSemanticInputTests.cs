@@ -1,3 +1,4 @@
+using static AetherGuiConsumer.InspectorUiProbe;
 using TrueMoon.Argentis.Input;
 using TrueMoon.Argentis.Menus;
 using TrueMoon.Aether.Editor.Tests.Documents;
@@ -122,7 +123,7 @@ public sealed class EditorSemanticInputTests
         ui.Update();
         Assert.Equal(UiSemanticTargetStatus.StaleSnapshot, ui.HandleSemanticInput(covered, apply, At(InputKind.PointerDown, targetBounds)).Status);
         var elsewhere = new Button("Non-overlapping popup").SemanticId("test.outside-popup");
-        host.Open(view.Properties[(DocumentData.Transform, "x")].Input, elsewhere, new(750, 450, 0, 0), ui);
+        host.Open(Field(view, (DocumentData.Transform, "x")).Input, elsewhere, new(750, 450, 0, 0), ui);
         ui.Update();
         var intercepted = ui.HandleSemanticInput(ui.CaptureSemantics(), apply, At(InputKind.PointerDown, targetBounds));
         Assert.Equal(UiSemanticTargetStatus.Intercepted, intercepted.Status);
@@ -137,7 +138,7 @@ public sealed class EditorSemanticInputTests
         Assert.Equal(9, applied.Resolved.Entities[DocumentData.Child].Components[DocumentData.Transform].Properties["x"].Value.GetNumber());
 
         var beforeRecreate = ui.CaptureSemantics();
-        var replaced = view.Properties[(DocumentData.Transform, "x")].Input;
+        var replaced = Field(view, (DocumentData.Transform, "x")).Input;
         fixture.Model.Refresh(null);
         ui.Update();
         Assert.Equal(UiSemanticTargetStatus.NotFound, ui.FindSemanticTarget(ui.CaptureSemantics(), x).Status);

@@ -48,6 +48,7 @@ public sealed class VulkanRenderResourceBackend : IRenderResourceBackend, IFacto
     private readonly HashSet<VulkanMeshUpload> _uploads = [];
     private readonly HashSet<VulkanTextureUpload> _textures = [];
     private readonly RenderDeviceRequest _request;
+    private readonly QueueFlags _requiredQueue;
     internal readonly SemaphoreSlim NativeGate;
     private readonly bool _borrowed;
     private readonly uint _borrowedFamily;
@@ -57,6 +58,8 @@ public sealed class VulkanRenderResourceBackend : IRenderResourceBackend, IFacto
     internal PhysicalDevice Physical;
     internal Queue Queue;
     internal CommandPool Pool;
+    internal uint TimestampValidBits { get; private set; }
+    internal List<DdaDispatchMeasurement>? DdaMeasurements { get; init; }
     private Instance _instance;
     private ulong _messenger;
     private GCHandle _callbackRoot;
@@ -72,13 +75,14 @@ public sealed class VulkanRenderResourceBackend : IRenderResourceBackend, IFacto
     private int _textureUploads;
     private string? _lastTextureRevision;
     /// <summary>Stores arguments without loading Vulkan or creating native objects.</summary><param name="request">Explicit context/validation settings.</param>
-    public VulkanRenderResourceBackend(RenderDeviceRequest request)
-    { ArgumentNullException.ThrowIfNull(request); request.Identity.Validate(); ResourceGuard.Require(request.DeviceGeneration != 0, RenderResourceError.InvalidIdentity, "Zero device generation."); _request = request; NativeGate = new(1, 1); }
+    public VulkanRenderResourceBackend(RenderDeviceRequest request) : this(request, QueueFlags.GraphicsBit) { }
+    internal VulkanRenderResourceBackend(RenderDeviceRequest request, QueueFlags requiredQueue)
+    { ArgumentNullException.ThrowIfNull(request); request.Identity.Validate(); ResourceGuard.Require(request.DeviceGeneration != 0, RenderResourceError.InvalidIdentity, "Zero device generation."); _request = request; _requiredQueue = requiredQueue; NativeGate = new(1, 1); }
     internal VulkanRenderResourceBackend(RenderDeviceRequest request, Vk api, PhysicalDevice physical, Device device, Queue queue,
-        uint family, SemaphoreSlim gate, Action checkContext) : this(request)
+        uint family, uint timestampValidBits, SemaphoreSlim gate, Action checkContext) : this(request)
     {
         NativeGate = gate; Api = api; Physical = physical; Device = device; Queue = queue;
-        _borrowed = true; _borrowedFamily = family; _checkContext = checkContext;
+        _borrowed = true; _borrowedFamily = family; _checkContext = checkContext; TimestampValidBits = timestampValidBits;
     }
     /// <summary>Gets this CPU-only upload factory; no second DI owner is registered.</summary>
     public IFactory<IRenderMeshUpload, RenderMeshUploadRequest> MeshUploads => this;
@@ -184,14 +188,14 @@ public sealed class VulkanRenderResourceBackend : IRenderResourceBackend, IFacto
                 uint familyCount = 0; Api.GetPhysicalDeviceQueueFamilyProperties(physical, &familyCount, null);
                 if (familyCount is 0 or > 256) continue;
                 var families = new QueueFamilyProperties[familyCount]; fixed (QueueFamilyProperties* pointer = families) Api.GetPhysicalDeviceQueueFamilyProperties(physical, &familyCount, pointer);
-                var index = Array.FindIndex(families, static family => family.QueueCount > 0 && (family.QueueFlags & QueueFlags.GraphicsBit) != 0);
+                var index = Array.FindIndex(families, family => family.QueueCount > 0 && (family.QueueFlags & _requiredQueue) == _requiredQueue);
                 if (index < 0) continue;
-                Physical = physical; selectedFamily = (uint)index;
+                Physical = physical; selectedFamily = (uint)index; TimestampValidBits = families[index].TimestampValidBits;
                 Api.GetPhysicalDeviceProperties(physical, out var properties);
                 var name = new ReadOnlySpan<byte>(properties.DeviceName, 256); var end = name.IndexOf((byte)0);
                 _deviceName = System.Text.Encoding.UTF8.GetString(end < 0 ? name : name[..end]); break;
             }
-            if (selectedFamily == null) throw new NotSupportedException("No graphics resource queue.");
+            if (selectedFamily == null) throw new NotSupportedException("No resource queue with required capabilities: " + _requiredQueue);
             float priority = 1;
             var queue = new DeviceQueueCreateInfo { SType = StructureType.DeviceQueueCreateInfo, QueueFamilyIndex = selectedFamily.Value, QueueCount = 1, PQueuePriorities = &priority };
             var device = new DeviceCreateInfo { SType = StructureType.DeviceCreateInfo, QueueCreateInfoCount = 1, PQueueCreateInfos = &queue };

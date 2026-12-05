@@ -17,7 +17,7 @@ public static class PlayerConfigurationExtensions
     {
         ArgumentNullException.ThrowIfNull(context);ArgumentNullException.ThrowIfNull(fonts);
         var options=new PlayerOptions();configure?.Invoke(options);var settings=options.Snapshot();
-        context.UseAetherLocalRuntime(start);
+        context.UseAetherLocalRuntime(start, settings.ExperimentalGlobalIllumination);
         context.Services(services=>
         {
             services.Singleton<PlayerInput>(_ => new());
@@ -83,5 +83,6 @@ public static class PlayerConfigurationExtensions
     /// <param name="context">App.</param><param name="start">Captured deployment/scene.</param><param name="fonts">Fonts.</param><param name="configure">Pure explicit overrides.</param><returns>The same context.</returns>
     public static IAppConfigurationContext UseConfiguredAetherPlayer(this IAppConfigurationContext context,PlayerStart start,SkiaFontCatalog fonts,Action<PlayerOptions>? configure=null)
         =>ConfigurationModuleBinding.Configure(context,PlayerOptions.Schema,(app,value)=>app.UseAetherPlayer(start,fonts,options=>
-        {options.Width=value.Width;options.Height=value.Height;options.Title=value.Title;options.Validation=value.Validation;}),configure);
+        {options.Width=value.Width;options.Height=value.Height;options.Title=value.Title;options.Validation=value.Validation;
+            options.ExperimentalGlobalIllumination=value.ExperimentalGlobalIllumination;}),configure);
 }

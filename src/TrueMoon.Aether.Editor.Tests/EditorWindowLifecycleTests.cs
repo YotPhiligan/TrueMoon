@@ -122,7 +122,8 @@ public sealed class EditorWindowLifecycleTests
         using var files = new ProjectFixture(); var runtime = new EditorWindowNeverRuntime();
         using var app = EditorWindowTestGraph.Build(files, runtime, after: DocumentUiFixture.ConfigureHeadless);
         var engine = app.Services.Resolve<AetherHost>()!; var model = app.Services.Resolve<EditorViewModel>()!;
-        var root = new EditorMainWindow(model, app.Services.Resolve<EditorDocumentViewModel>()!, app.Services.Resolve<IFactory<IEditorView>>()!,
+        var windowModel = new EditorMainWindowViewModel(model, app.Services.Resolve<IEditorDocuments>()!, "Empty");
+        var root = new EditorMainWindow(windowModel, app.Services.Resolve<IFactory<IEditorView>>()!,
             new EditorMainWindowStyle(), new("Empty", new(1280, 800)));
         Assert.Same(model, root.EditorView.DataContext); Assert.Null(root.EditorView.Child);
         var hosted = new HostedUiWindow(new SilkUiWindowOptions(), new NoWindowSessions(), () => throw new Exception("No native root expected"));

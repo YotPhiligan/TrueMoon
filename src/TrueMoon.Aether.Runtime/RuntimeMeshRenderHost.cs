@@ -62,7 +62,9 @@ internal sealed class RuntimeMeshRenderHost(IFactory<RenderResourceHost, IFactor
                 using var content = _resources.Content.Acquire(source.Content);
                 _binding = _resources.Create(new RenderWorldBindingRequest(_device, source.World, content));
                 await _binding.InitializeAsync(token).ConfigureAwait(false);
-                _view = _resources.Create(new RenderSnapshotViewRequest(_binding, source.SceneId, source.SourceRevision));
+                _view = _resources.Create(new RenderSnapshotViewRequest(_binding, source.SceneId, source.SourceRevision,
+                    request.CaptureGiGeometry ? new RenderSnapshotOptions
+                    { CaptureGiGeometry = true, ExtendedDirectLights = request.ExtendedDirectLights } : null));
             }
             if (!ReferenceEquals(_backends, request.Backends) || _source!.World != source.World || _source.SceneId != source.SceneId ||
                 _source.SourceRevision != source.SourceRevision || _device!.Generation != request.Stamp.SurfaceGeneration)

@@ -31,6 +31,7 @@ public sealed partial class VulkanSharedFrame : IGpuResource
     private Device _device;
     private Queue _queue;
     private uint _family;
+    private uint _timestampValidBits;
     private Image _image;
     private DeviceMemory _memory, _stagingMemory;
     private Buffer _staging;
@@ -40,6 +41,7 @@ public sealed partial class VulkanSharedFrame : IGpuResource
     private CommandBuffer _command;
     private VulkanPrimitiveRenderer? _renderer;
     private VulkanPrimitiveRenderer? _meshRenderer;
+    private VulkanTimestampQuery? _drawTimestamps;
     private readonly SemaphoreSlim _nativeGate = new(1, 1);
     private SemaphoreSlim NativeGate => _deviceOwner?.NativeGate ?? _nativeGate;
     private readonly List<VulkanRenderResourceBackend> _renderBackends = [];
@@ -53,7 +55,7 @@ public sealed partial class VulkanSharedFrame : IGpuResource
         EnsureOpen();
         if (_offer == null || request.Identity.SessionId != _identity.SessionId || request.DeviceGeneration != _stamp.SurfaceGeneration)
             throw new InvalidDataException("Render resources require the active surface/session generation.");
-        var backend = new VulkanRenderResourceBackend(request, _vk!, _physical, _device, _queue, _family, NativeGate, EnsureOpen);
+        var backend = new VulkanRenderResourceBackend(request, _vk!, _physical, _device, _queue, _family, _timestampValidBits, NativeGate, EnsureOpen);
         lock (_renderOwnersGate) { EnsureOpen(); _renderBackends.Add(backend); } return backend;
     }
     private GpuNtHandle? _memoryHandle, _readyHandle, _returnHandle;
@@ -61,6 +63,8 @@ public sealed partial class VulkanSharedFrame : IGpuResource
     private bool _submitted, _produced, _retired;
     private int _closing;
     private readonly bool _validation;
+    private readonly bool _requireCompute;
+    private readonly bool _requireTimestamps;
     private GCHandle _callbackRoot;
     private ulong _messenger;
     private int _validationErrors, _validationWarnings;
@@ -77,8 +81,9 @@ public sealed partial class VulkanSharedFrame : IGpuResource
     public GpuFrameOffer Offer => _offer ?? throw new InvalidOperationException("GPU producer is not initialized.");
     internal VulkanSharedFrame(SessionIdentity identity, GpuAdapterId adapter, int width, int height, bool validation)
         : this(new(identity), adapter, width, height, validation, null) { }
-    internal VulkanSharedFrame(GpuFrameStamp stamp, GpuAdapterId adapter, int width, int height, bool validation, VulkanSharedFrame? deviceOwner)
-    { _stamp = stamp; _identity = stamp.Identity; _adapter = adapter; _width = width; _height = height; _validation = validation; _deviceOwner = deviceOwner; _reusable = stamp.Version == 2; }
+    internal VulkanSharedFrame(GpuFrameStamp stamp, GpuAdapterId adapter, int width, int height, bool validation, VulkanSharedFrame? deviceOwner,
+        bool requireCompute = false, bool requireTimestamps = false)
+    { _stamp = stamp; _identity = stamp.Identity; _adapter = adapter; _width = width; _height = height; _validation = validation; _deviceOwner = deviceOwner; _reusable = stamp.Version == 2; _requireCompute = requireCompute; _requireTimestamps = requireTimestamps; }
     internal async Task InitializeAsync(CancellationToken token)
     {
         await WaitGatesAsync(token).ConfigureAwait(false);
@@ -134,8 +139,11 @@ public sealed partial class VulkanSharedFrame : IGpuResource
         uint queues = 0; _vk.GetPhysicalDeviceQueueFamilyProperties(_physical, &queues, null);
         if (queues is 0 or > 256) throw new NotSupportedException("Graphics queue count.");
         var families = new QueueFamilyProperties[queues]; fixed (QueueFamilyProperties* pointer = families) _vk.GetPhysicalDeviceQueueFamilyProperties(_physical, &queues, pointer);
-        var family = Array.FindIndex(families, q => q.QueueCount > 0 && q.QueueFlags.HasFlag(QueueFlags.GraphicsBit));
-        if (family < 0) throw new NotSupportedException("No graphics queue."); _family = (uint)family;
+        var requiredQueue = QueueFlags.GraphicsBit | (_requireCompute ? QueueFlags.ComputeBit : 0);
+        var family = Array.FindIndex(families, q => q.QueueCount > 0 && (q.QueueFlags & requiredQueue) == requiredQueue &&
+            (!_requireTimestamps || q.TimestampValidBits != 0));
+        if (family < 0) throw new NotSupportedException($"No Vulkan queue with capabilities {requiredQueue}{(_requireTimestamps ? " and timestamp queries" : "")}.");
+        _family = (uint)family; _timestampValidBits = families[family].TimestampValidBits;
         float priority = 1;
         var queueInfo = new DeviceQueueCreateInfo { SType = StructureType.DeviceQueueCreateInfo, QueueFamilyIndex = _family, QueueCount = 1, PQueuePriorities = &priority };
         using var extensions = SilkMarshal.StringArrayToMemory(["VK_KHR_external_memory_win32", "VK_KHR_external_semaphore_win32"]);
@@ -150,6 +158,7 @@ public sealed partial class VulkanSharedFrame : IGpuResource
             _deviceOwner.EnsureOpen(); _vk = _deviceOwner._vk ?? throw new InvalidOperationException("Shared Vulkan device was not initialized."); _physical = _deviceOwner._physical;
             DeviceObservation = _deviceOwner.DeviceObservation;
             _device = _deviceOwner._device; _queue = _deviceOwner._queue; _family = _deviceOwner._family;
+            _timestampValidBits = _deviceOwner._timestampValidBits;
         }
         var externalImage = new ExternalMemoryImageCreateInfo { SType = StructureType.ExternalMemoryImageCreateInfo, HandleTypes = ExternalMemoryHandleTypeFlags.OpaqueWin32Bit };
         var imageInfo = new ImageCreateInfo { SType = StructureType.ImageCreateInfo, PNext = &externalImage, ImageType = ImageType.Type2D, Format = Format.R8G8B8A8Unorm,
@@ -252,7 +261,8 @@ public sealed partial class VulkanSharedFrame : IGpuResource
         finally { ReleaseGates(); }
     }
     private unsafe void Submit(bool returned, PrimitiveScene? scene = null, RenderSnapshotData? snapshot = null,
-        RenderSnapshotResources? resources = null, ImmutableArray<RenderPrimitive> overlay = default)
+        RenderSnapshotResources? resources = null, ImmutableArray<RenderPrimitive> overlay = default, VulkanProbeLightingData? lighting = null,
+        VulkanTimestampQuery? timestamps = null, VulkanShadowHistory? shadowHistory = null)
     {
         Check(_vk!.ResetFences(_device, 1, in _fence), "ResetFences"); Check(_vk.ResetCommandBuffer(_command, 0), "ResetCommandBuffer");
         var begin = new CommandBufferBeginInfo { SType = StructureType.CommandBufferBeginInfo, Flags = CommandBufferUsageFlags.OneTimeSubmitBit };
@@ -271,7 +281,7 @@ public sealed partial class VulkanSharedFrame : IGpuResource
                 var copy = new BufferImageCopy { ImageSubresource = new(ImageAspectFlags.ColorBit, 0, 0, 1), ImageExtent = new((uint)_width, (uint)_height, 1) };
                 _vk.CmdCopyBufferToImage(_command, _staging, _image, ImageLayout.TransferDstOptimal, 1, &copy);
             }
-            else if (snapshot != null) _meshRenderer!.DrawSnapshot(_command, snapshot, resources!, overlay);
+            else if (snapshot != null) _meshRenderer!.DrawSnapshot(_command, snapshot, resources!, overlay, lighting, timestamps, shadowHistory);
             else _renderer!.Draw(_command, scene!);
             barrier.OldLayout = drawWork ? ImageLayout.ColorAttachmentOptimal : ImageLayout.TransferDstOptimal; barrier.NewLayout = ImageLayout.General;
             barrier.SrcAccessMask = drawWork ? AccessFlags.ColorAttachmentWriteBit : AccessFlags.TransferWriteBit; barrier.DstAccessMask = 0;
@@ -327,6 +337,8 @@ public sealed partial class VulkanSharedFrame : IGpuResource
             if (_pool.Handle != 0) _vk!.DestroyCommandPool(_device, _pool, null);
             _renderer?.Dispose(); _renderer = null;
             _meshRenderer?.Dispose(); _meshRenderer = null;
+            _shadowHistory?.Dispose(); _shadowHistory = null;
+            _drawTimestamps?.Dispose(); _drawTimestamps = null;
             if (_fence.Handle != 0) _vk!.DestroyFence(_device, _fence, null);
             if (_returned.Handle != 0) _vk!.DestroySemaphore(_device, _returned, null);
             if (_ready.Handle != 0) _vk!.DestroySemaphore(_device, _ready, null);

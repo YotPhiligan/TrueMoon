@@ -21,6 +21,7 @@ public sealed class PlayerSession : IStartable,IStoppable,IAsyncDisposable,IGpuS
     private readonly IFactory<RuntimeProtocol,(SessionIdentity Identity,IGameSession Game)> _protocols;
     private readonly IFactory<GpuLocalSurfaceSession,GpuLocalSurfaceRequest> _surfaces;
     private readonly RuntimeMeshRenderHost _meshes;
+    private readonly bool _experimentalGlobalIllumination;
     private readonly SemaphoreSlim _gate=new(1,1);
     private readonly Lock _cleanupGate=new();
     private readonly CancellationTokenSource _end=new();
@@ -35,9 +36,11 @@ public sealed class PlayerSession : IStartable,IStoppable,IAsyncDisposable,IGpuS
     private Task? _cleanup;
     private PlayerStatus _status=new(PlayerState.Created,0,false);
     internal PlayerSession(PlayerStart start,IFactory<GameBuildLoader,GameBuildReference> games,
-        IFactory<RuntimeProtocol,(SessionIdentity,IGameSession)> protocols,IFactory<GpuLocalSurfaceSession,GpuLocalSurfaceRequest> surfaces,RuntimeMeshRenderHost meshes)
+        IFactory<RuntimeProtocol,(SessionIdentity,IGameSession)> protocols,IFactory<GpuLocalSurfaceSession,GpuLocalSurfaceRequest> surfaces,
+        RuntimeMeshRenderHost meshes, bool experimentalGlobalIllumination = false)
     {
         _start=start;_games=games;_protocols=protocols;_surfaces=surfaces;_meshes=meshes;
+        _experimentalGlobalIllumination = experimentalGlobalIllumination;
         Identity=new(Guid.NewGuid(),1,start.Artifact.HostContractId,start.Artifact.BuildId,Convert.ToHexString(RandomNumberGenerator.GetBytes(32)));
     }
     /// <summary>Local identity; never an environment bootstrap or a fake owned-process lease.</summary>
@@ -85,14 +88,20 @@ public sealed class PlayerSession : IStartable,IStoppable,IAsyncDisposable,IGpuS
     /// <summary>Creates the sole owned surface before native work, using a borrowed live GL context.</summary>
     /// <param name="adapter">Matching GL/Vulkan device.</param><param name="context">Borrowed owner context.</param><param name="validation">Core/synchronization validation.</param>
     /// <param name="token">Cancellation.</param><returns>Unconfigured surface owner.</returns>
-    public async Task<GpuLocalSurfaceSession> AttachSurfaceAsync(GpuAdapterId adapter,GpuOpenGlContext context,bool validation=false,CancellationToken token=default)
+    public Task<GpuLocalSurfaceSession> AttachSurfaceAsync(GpuAdapterId adapter,GpuOpenGlContext context,bool validation=false,CancellationToken token=default)
+        => AttachSurfaceAsync(adapter,context,validation,null,token);
+
+    internal async Task<GpuLocalSurfaceSession> AttachSurfaceAsync(GpuAdapterId adapter,GpuOpenGlContext context,bool validation,
+        Gpu.Vulkan.DdaSnapshotLightingOptions? probeLighting,CancellationToken token)
     {
         await _gate.WaitAsync(token).ConfigureAwait(false);
         try
         {
             Ready();if(!SupportsRendering)throw new NotSupportedException("Selected game supplies no render capability.");
             if(_surface!=null)throw new InvalidOperationException("Player owns one local surface.");
-            return _surface=_surfaces.Create(new(Identity,this,adapter,context,validation));
+            if (probeLighting == null && _experimentalGlobalIllumination && _game!.Session is Rendering.Snapshots.IRenderSnapshotGameSession)
+                probeLighting = Gpu.Vulkan.DdaSnapshotLightingOptions.PlayerDefaults;
+            return _surface=_surfaces.Create(new(Identity,this,adapter,context,validation){ProbeLighting=probeLighting});
         }
         finally{_gate.Release();}
     }

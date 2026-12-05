@@ -107,7 +107,8 @@ internal static class EditorHierarchySmoke
             var before = initial.Document.Entities.Single(entity => entity.Id == child);
             (TreeView Tree, Element Inspector) retained = default;
             await ui.InvokeAsync(() => retained = (panel.Tree,
-                view.FindInspector()!.Properties.Values.Single(p => p.Property.Key == "x").Input)).WaitAsync(token);
+                AetherGuiConsumer.InspectorUiProbe.SelectedTransformInput(view.FindInspector()!, "x") ??
+                    throw new InvalidOperationException("The selected Transform has no X editor."))).WaitAsync(token);
             var tree = retained.Tree!;
             await ui.InvokeAsync(() =>
             {
@@ -149,7 +150,7 @@ internal static class EditorHierarchySmoke
             await ui.InvokeAsync(() => ui.SetTheme(Theme.Light with { FontFamily = panel.Theme.FontFamily })).WaitAsync(token);
             await Until(() => !ui.NeedsUpdate);
             await ui.InvokeAsync(() => Require(ReferenceEquals(tree, panel.Tree) &&
-                ReferenceEquals(retained.Inspector, view.FindInspector()!.Properties.Values.Single(p => p.Property.Key == "x").Input) &&
+                ReferenceEquals(retained.Inspector, AetherGuiConsumer.InspectorUiProbe.SelectedTransformInput(view.FindInspector()!, "x")) &&
                 tree.SelectedId == childKey && tree.Items.Single(item => item.Id == parentKey).Detail == new TreeRowDetail(1),
                 "Theme/history rebuilt hierarchy or inspector, or Redo lost the child count.")).WaitAsync(token);
             await Capture("hierarchy-redo-light.png");

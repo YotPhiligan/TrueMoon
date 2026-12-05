@@ -26,6 +26,7 @@ public sealed class EditorMainWindowTests
     {
         using var original = new EditorMainWindowFixture();
         using var replacement = new HeaderFixture();
+        using var replacementWindow = new EditorMainWindowViewModel(replacement.Model, replacement.Documents.Service, "Replacement");
         original.Model.Select("switch");
         replacement.Model.Select("green-cube");
         var oldSubscribers = DocumentUiFixture.Subscribers(original.Model);
@@ -33,18 +34,20 @@ public sealed class EditorMainWindowTests
         var window = original.Create();
         using var ui = DocumentUiFixture.Ui(window);
         var input = new SemanticUiInput(ui);
-        const string redTarget = "editor.scene.entity.red-cube";
+        var redTarget = UiSemanticId.Create("editor.scene.entity", "red-cube");
         var editor = window.EditorView;
         var red = Assert.IsType<Button>(input.Control(redTarget));
         Assert.True(DocumentUiFixture.Subscribers(original.Model) > oldSubscribers);
 
-        window.DataContext = replacement.Model;
+        window.DataContext = replacementWindow;
         ui.Update();
         Assert.Same(editor, window.EditorView);
         Assert.Same(replacement.Model, editor.DataContext);
+        Assert.Equal(replacementWindow.Caption, window.Title);
+        Assert.Equal(replacementWindow.CaptionDescription, window.AccessibleName);
         Assert.Equal(oldSubscribers, DocumentUiFixture.Subscribers(original.Model));
         Assert.Equal(replacement.Model.StatusText, input.Node("editor.status.summary").AccessibleName);
-        Assert.Equal(ControlTone.Accent, Assert.IsType<Button>(input.Control("editor.scene.entity.green-cube")).Tone);
+        Assert.Equal(ControlTone.Accent, Assert.IsType<Button>(input.Control(UiSemanticId.Create("editor.scene.entity", "green-cube"))).Tone);
         Assert.Same(red, input.Control(redTarget));
         input.Click(redTarget);
         Assert.Equal("red-cube", replacement.Model.SelectedId);
@@ -63,7 +66,7 @@ public sealed class EditorMainWindowTests
         var firstOwned = new EditorWindowResource(); var secondOwned = new EditorWindowResource();
         first.EditorView.Own(firstOwned); second.EditorView.Own(secondOwned);
         Assert.Equal(2, h.ViewCreations); Assert.Equal(0, h.RootStyle.Configurations); Assert.Equal(0, h.ViewStyle.Configurations);
-        Assert.Same(h.Model, first.DataContext); Assert.Same(h.Model, first.EditorView.DataContext);
+        Assert.Same(h.Model, first.DataContext!.EditorModel); Assert.Same(h.Model, first.EditorView.DataContext);
         Assert.Null(first.Child); Assert.Null(first.EditorView.Parent);
         Assert.Null(second.Child); Assert.Null(second.EditorView.Parent);
         Assert.NotSame(first.EditorView, second.EditorView); Assert.NotSame(first.EditorView.Canvas, second.EditorView.Canvas);
@@ -90,8 +93,9 @@ public sealed class EditorMainWindowTests
     public void Constructor_RejectsMissingDependencyBeforeRequestingAnyFactoryProduct(string missing)
     {
         using var h = new EditorMainWindowFixture();
-        Assert.Throws<ArgumentNullException>(() => new EditorMainWindow(missing == "model" ? null! : h.Model,
-            missing == "documents" ? null! : h.Documents, missing == "factory" ? null! : h.Views,
+        Assert.Throws<ArgumentNullException>(() => new EditorMainWindow(missing == "model" ? null! :
+            new EditorMainWindowViewModel(h.Model, missing == "documents" ? null! : h.Documents.Service, "Editor"),
+            missing == "factory" ? null! : h.Views,
             missing == "style" ? null! : h.RootStyle, missing == "arguments" ? null! : new("Editor", new(1280, 800))));
         Assert.Equal(0, h.ViewCreations); Assert.Equal(0, h.RootStyle.Configurations);
         h.Model.Select("green-cube"); Assert.Equal("green-cube", h.Model.SelectedId); Assert.False(h.Owner.Commands.Read().Closed);
@@ -322,7 +326,8 @@ public sealed class EditorMainWindowTests
                         new EditorStatusPopupView(h.Status, new EditorStatusPopupViewStyle(), popup)))))
             });
         });
-        var root = new EditorMainWindow(h.Model, h.Documents, views, new EditorMainWindowStyle(), new("Source Editor", new(1280, 800)));
+        var root = new EditorMainWindow(new EditorMainWindowViewModel(h.Model, h.Documents.Service, "Source Editor"),
+            views, new EditorMainWindowStyle(), new("Source Editor", new(1280, 800)));
         using var ui = InspectorFixture.Ui(root); ui.Update();
         var editor = root.EditorView; var path = editor.FindDocuments()!.PathInput; var canvas = editor.Canvas;
         path.Value = "uncommitted path draft"; ui.Focus(path); ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.A, Control: true));
@@ -374,7 +379,8 @@ internal sealed class EditorMainWindowFixture : IDisposable
         Model = new(Workspace, commands, Documents.Service, Simulation, State);
         Views = new Factory<EditorView>(() => { ViewCreations++; return ViewFactory == null ? new(Model, ViewStyle) : ViewFactory()!; });
     }
-    internal EditorMainWindow Create(string title = "Editor", Size? size = null) => new(Model, Documents, Views, RootStyle, new(title, size ?? new(1280, 800)));
+    internal EditorMainWindow Create(string title = "Editor", Size? size = null) =>
+        new(new EditorMainWindowViewModel(Model, Documents.Service, title), Views, RootStyle, new(title, size ?? new(1280, 800)));
     public void Dispose() { Model.Dispose(); Documents.Dispose(); Owner.Dispose(); }
 }
 internal sealed class EditorWindowStyleCounter : IViewStyle<EditorMainWindow>, IDisposable

@@ -8,7 +8,10 @@ namespace TrueMoon.Aether.Runtime.Gpu.Surfaces;
 
 /// <summary>Explicit local surface creation arguments. Source/context remain borrowed until safe cleanup.</summary>
 public sealed record GpuLocalSurfaceRequest(SessionIdentity Identity, IGpuSurfaceFrameSource Source,
-    GpuAdapterId Adapter, GpuOpenGlContext Context, bool Validation = false);
+    GpuAdapterId Adapter, GpuOpenGlContext Context, bool Validation = false)
+{
+    internal DdaSnapshotLightingOptions? ProbeLighting { get; init; }
+}
 
 /// <summary>Caller-owned, App-retained local Vulkan/GL surface. Uses no child process, bootstrap, pipe or remote lease.</summary>
 public sealed class GpuLocalSurfaceSession : IGpuResource
@@ -16,6 +19,7 @@ public sealed class GpuLocalSurfaceSession : IGpuResource
     private readonly GpuResourceHost _host;
     private readonly GpuLocalSurfaceRequest _request;
     private readonly SemaphoreSlim _gate = new(1,1);
+    private readonly Lock _closeGate = new();
     private readonly CancellationTokenSource _end = new();
     private VulkanSurface? _surface;
     private GpuSurfaceImports? _imports;
@@ -53,9 +57,9 @@ public sealed class GpuLocalSurfaceSession : IGpuResource
         await _gate.WaitAsync(linked.Token).ConfigureAwait(false);
         try
         {
-            Guard(); await DestroyAsync().ConfigureAwait(false); _generation=checked(_generation+1);
+            Guard(linked.Token); await DestroyAsync().ConfigureAwait(false); _generation=checked(_generation+1);
             if(width==0)return;
-            _surface=new(_request.Identity,_generation,_request.Adapter,width,height,_request.Validation); _created++;
+            _surface=new(_request.Identity,_generation,_request.Adapter,width,height,_request.Validation,_request.ProbeLighting); _created++;
             try{await _surface.InitializeAsync(linked.Token).ConfigureAwait(false); _host.ObserveDevice(_surface.DeviceObservation);}
             finally{_slotsCreated+=_surface.SlotCount;}
             _imports=new(_surface.Offer,_request.Context);
@@ -76,11 +80,13 @@ public sealed class GpuLocalSurfaceSession : IGpuResource
         using var linked=CancellationTokenSource.CreateLinkedTokenSource(token,_end.Token); await _gate.WaitAsync(linked.Token).ConfigureAwait(false);
         try
         {
-            Guard(); var ledger=_ledger??throw new InvalidOperationException("Local surface is suspended/not configured.");
+            Guard(linked.Token); var ledger=_ledger??throw new InvalidOperationException("Local surface is suspended/not configured.");
             if(presentation.Surface.Identity!=_request.Identity||presentation.Surface.Generation!=_generation||presentation.Surface.Transport!=ViewportTransportKind.Gpu)
                 throw new InvalidDataException("Presentation belongs to another local surface.");
             var stamp=ledger.Begin(slot); var offer=_surface!.Offer.Slots[slot];
-            var data=await _request.Source.CaptureAsync(new(stamp,offer.Width,offer.Height,_surface.RenderBackends),linked.Token).ConfigureAwait(false);
+            var data=await _request.Source.CaptureAsync(new(stamp,offer.Width,offer.Height,_surface.RenderBackends)
+                {CaptureGiGeometry=_request.ProbeLighting!=null, ExtendedDirectLights=_request.ProbeLighting?.DirectLightBenchmark!=null},
+                linked.Token).ConfigureAwait(false);
             GpuFrameCompletion ready;
             try
             {
@@ -99,7 +105,7 @@ public sealed class GpuLocalSurfaceSession : IGpuResource
             await _request.Context.Invoke(()=>_imports!.Use(ready,texture=>
             {
                 if(presentation.TryIssue(data.Metadata) is {} ticket){frame=ticket;consume(new(texture,ticket));}
-            },Guard)).ConfigureAwait(false);
+            },()=>Guard(linked.Token))).ConfigureAwait(false);
             GpuFrameCompletion? completed=null; var clock=Stopwatch.StartNew();
             while(completed==null)
             {
@@ -113,8 +119,25 @@ public sealed class GpuLocalSurfaceSession : IGpuResource
         catch{Fence();throw;}
         finally{_gate.Release();}
     }
-    private void Guard()=>ObjectDisposedException.ThrowIf(Volatile.Read(ref _closed)!=0,this);
-    private void Fence(){if(Interlocked.Exchange(ref _closed,1)==0){_ledger?.Fault();_end.Cancel();}}
+    private void Guard(CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        if (Volatile.Read(ref _closed) != 0) throw new OperationCanceledException(token);
+    }
+
+    private void CloseAdmission()
+    {
+        lock (_closeGate)
+        {
+            if (Interlocked.Exchange(ref _closed, 1) == 0) _end.Cancel();
+        }
+    }
+
+    private void Fence()
+    {
+        CloseAdmission();
+        _ledger?.Fault();
+    }
     private async Task DestroyAsync()
     {
         await _request.Source.DetachAsync().ConfigureAwait(false);
@@ -129,8 +152,9 @@ public sealed class GpuLocalSurfaceSession : IGpuResource
     /// <summary>Closes admission and releases local use before exporter/context; errors retain ownership for retry.</summary>
     public async ValueTask DisposeAsync()
     {
-        Fence();await _gate.WaitAsync().ConfigureAwait(false);
-        try{if(IsReleased)return;await DestroyAsync().ConfigureAwait(false);IsReleased=true;_host.LastSurfaceProducer=Diagnostics;_end.Dispose();}
+        CloseAdmission();await _gate.WaitAsync().ConfigureAwait(false);
+        // An admitted frame owns its ledger transitions until it leaves the gate.
+        try{if(IsReleased)return;_ledger?.Fault();await DestroyAsync().ConfigureAwait(false);IsReleased=true;_host.LastSurfaceProducer=Diagnostics;_end.Dispose();}
         finally{_gate.Release();}
     }
 }

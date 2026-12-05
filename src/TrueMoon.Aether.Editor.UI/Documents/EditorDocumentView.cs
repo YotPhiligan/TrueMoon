@@ -9,11 +9,7 @@ using TrueMoon.Argentis;
 namespace TrueMoon.Aether.Editor.UI.Documents;
 
 /// <summary>Contract for the editor document view.</summary>
-public interface IEditorDocumentView : IView<IEditorDocumentViewModel>
-{
-    [Obsolete("Dialog focus is managed by Argentis.")]
-    void SynchronizeFocus(IInputContext context) { }
-}
+public interface IEditorDocumentView : IView<IEditorDocumentViewModel> { }
 
 
 /// <summary>Retained document path/actions and an inline Save/Discard/Cancel decision, borrowing model/style.</summary>
@@ -123,8 +119,4 @@ public sealed class EditorDocumentView : View<IEditorDocumentViewModel>, IEditor
         if (CompactHeader) IsVisible = DataContext?.IsToolsVisible == true;
     }
 
-
-    /// <summary>Retained for previously compiled hosts. The session now applies dialog focus automatically.</summary>
-    [Obsolete("Dialog focus is managed by Argentis.")]
-    public void SynchronizeFocus(IInputContext context) { }
 }

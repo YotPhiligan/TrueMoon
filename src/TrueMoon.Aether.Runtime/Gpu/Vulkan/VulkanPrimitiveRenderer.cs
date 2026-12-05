@@ -16,12 +16,20 @@ internal sealed unsafe class VulkanPrimitiveRenderer(Vk vk, PhysicalDevice physi
     private ImageView _colorView, _depthView;
     private RenderPass _pass;
     private Framebuffer _framebuffer;
+    private RenderPass _shadowPass;
+    private readonly Framebuffer[] _shadowFramebuffers = new Framebuffer[2];
+    private Pipeline _shadowPipeline, _shadowTexturedPipeline;
     private PipelineLayout _layout;
     private Pipeline _pipeline;
     private Pipeline _overlayPipeline;
     private DescriptorSetLayout _texturedSetLayout;
     private PipelineLayout _texturedLayout;
     private Pipeline _texturedPipeline;
+    private VulkanProbeBuffer? _probeBuffer;
+    private PipelineLayout _probeLayout, _probeTexturedLayout;
+    private Pipeline _probePipeline, _probeTexturedPipeline, _lightListPipeline;
+    private Pipeline _compactProbePipeline, _compactTexturedPipeline, _lightCompactionPipeline;
+    private Pipeline[]? _lightListDiagnosticPipelines;
     internal bool MeshProfile { get; init; }
 
     internal void Initialize()
@@ -44,32 +52,52 @@ internal sealed unsafe class VulkanPrimitiveRenderer(Vk vk, PhysicalDevice physi
         Check(vk.BindImageMemory(device, _depth, _depthMemory, 0), "BindDepth");
         _colorView = View(color, Format.R8G8B8A8Unorm, ImageAspectFlags.ColorBit);
         _depthView = View(_depth, Format.D32Sfloat, ImageAspectFlags.DepthBit);
-        var attachments = stackalloc AttachmentDescription[2];
+        CreatePass(false, out _pass);
+        CreateFramebuffer(_pass, default, default, out _framebuffer);
+        CreateLayout(default, out _layout);
+        CreatePipeline(MeshProfile ? "mesh" : "cube", MeshProfile, false, _layout, ref _pipeline);
+    }
+
+    private void CreatePass(bool history, out RenderPass renderPass)
+    {
+        var attachments = stackalloc AttachmentDescription[4];
         attachments[0] = new() { Format = Format.R8G8B8A8Unorm, Samples = SampleCountFlags.Count1Bit, LoadOp = AttachmentLoadOp.Clear,
             StoreOp = AttachmentStoreOp.Store, StencilLoadOp = AttachmentLoadOp.DontCare, StencilStoreOp = AttachmentStoreOp.DontCare,
             InitialLayout = ImageLayout.ColorAttachmentOptimal, FinalLayout = ImageLayout.ColorAttachmentOptimal };
         attachments[1] = new() { Format = Format.D32Sfloat, Samples = SampleCountFlags.Count1Bit, LoadOp = AttachmentLoadOp.Clear,
             StoreOp = AttachmentStoreOp.DontCare, StencilLoadOp = AttachmentLoadOp.DontCare, StencilStoreOp = AttachmentStoreOp.DontCare,
             InitialLayout = ImageLayout.Undefined, FinalLayout = ImageLayout.DepthStencilAttachmentOptimal };
-        var colorRef = new AttachmentReference(0, ImageLayout.ColorAttachmentOptimal);
+        attachments[2] = new() { Format = VulkanShadowHistory.ImageFormat, Samples = SampleCountFlags.Count1Bit,
+            LoadOp = AttachmentLoadOp.Clear, StoreOp = AttachmentStoreOp.Store, StencilLoadOp = AttachmentLoadOp.DontCare,
+            StencilStoreOp = AttachmentStoreOp.DontCare, InitialLayout = ImageLayout.ColorAttachmentOptimal,
+            FinalLayout = ImageLayout.ShaderReadOnlyOptimal };
+        attachments[3] = attachments[2];
+        var colorRefs = stackalloc AttachmentReference[3] { new(0, ImageLayout.ColorAttachmentOptimal),
+            new(2, ImageLayout.ColorAttachmentOptimal), new(3, ImageLayout.ColorAttachmentOptimal) };
         var depthRef = new AttachmentReference(1, ImageLayout.DepthStencilAttachmentOptimal);
-        var subpass = new SubpassDescription { PipelineBindPoint = PipelineBindPoint.Graphics, ColorAttachmentCount = 1,
-            PColorAttachments = &colorRef, PDepthStencilAttachment = &depthRef };
+        var subpass = new SubpassDescription { PipelineBindPoint = PipelineBindPoint.Graphics, ColorAttachmentCount = history ? 3u : 1u,
+            PColorAttachments = colorRefs, PDepthStencilAttachment = &depthRef };
         // Also serializes reuse of the slot-local depth attachment after its preceding draw.
-        var dependency = new SubpassDependency { SrcSubpass = Vk.SubpassExternal, DstSubpass = 0,
+        var dependencies = stackalloc SubpassDependency[2];
+        dependencies[0] = new() { SrcSubpass = Vk.SubpassExternal, DstSubpass = 0,
             SrcStageMask = PipelineStageFlags.ColorAttachmentOutputBit | PipelineStageFlags.LateFragmentTestsBit,
             DstStageMask = PipelineStageFlags.ColorAttachmentOutputBit | PipelineStageFlags.EarlyFragmentTestsBit,
             SrcAccessMask = AccessFlags.ColorAttachmentWriteBit | AccessFlags.DepthStencilAttachmentWriteBit,
             DstAccessMask = AccessFlags.ColorAttachmentWriteBit | AccessFlags.DepthStencilAttachmentWriteBit };
-        var pass = new RenderPassCreateInfo { SType = StructureType.RenderPassCreateInfo, AttachmentCount = 2, PAttachments = attachments,
-            SubpassCount = 1, PSubpasses = &subpass, DependencyCount = 1, PDependencies = &dependency };
-        Check(vk.CreateRenderPass(device, in pass, null, out _pass), "CreatePrimitivePass");
-        var views = stackalloc ImageView[2] { _colorView, _depthView };
-        var framebuffer = new FramebufferCreateInfo { SType = StructureType.FramebufferCreateInfo, RenderPass = _pass,
-            AttachmentCount = 2, PAttachments = views, Width = (uint)width, Height = (uint)height, Layers = 1 };
-        Check(vk.CreateFramebuffer(device, in framebuffer, null, out _framebuffer), "CreatePrimitiveFramebuffer");
-        CreateLayout(default, out _layout);
-        CreatePipeline(MeshProfile ? "mesh" : "cube", MeshProfile, false, _layout, ref _pipeline);
+        dependencies[1] = new() { SrcSubpass = 0, DstSubpass = Vk.SubpassExternal,
+            SrcStageMask = PipelineStageFlags.ColorAttachmentOutputBit, DstStageMask = PipelineStageFlags.FragmentShaderBit,
+            SrcAccessMask = AccessFlags.ColorAttachmentWriteBit, DstAccessMask = AccessFlags.ShaderReadBit };
+        var pass = new RenderPassCreateInfo { SType = StructureType.RenderPassCreateInfo, AttachmentCount = history ? 4u : 2u, PAttachments = attachments,
+            SubpassCount = 1, PSubpasses = &subpass, DependencyCount = history ? 2u : 1u, PDependencies = dependencies };
+        Check(vk.CreateRenderPass(device, in pass, null, out renderPass), "CreatePrimitivePass");
+    }
+
+    private void CreateFramebuffer(RenderPass pass, ImageView history, ImageView receiver, out Framebuffer result)
+    {
+        var views = stackalloc ImageView[4] { _colorView, _depthView, history, receiver };
+        var framebuffer = new FramebufferCreateInfo { SType = StructureType.FramebufferCreateInfo, RenderPass = pass,
+            AttachmentCount = history.Handle != 0 ? 4u : 2u, PAttachments = views, Width = (uint)width, Height = (uint)height, Layers = 1 };
+        Check(vk.CreateFramebuffer(device, in framebuffer, null, out result), "CreatePrimitiveFramebuffer");
     }
 
     private void EnsureTexturedPipeline()
@@ -88,20 +116,24 @@ internal sealed unsafe class VulkanPrimitiveRenderer(Vk vk, PhysicalDevice physi
         }
     }
 
-    private void CreateLayout(DescriptorSetLayout setLayout, out PipelineLayout target)
+    private void CreateLayout(DescriptorSetLayout setLayout, out PipelineLayout target, DescriptorSetLayout second = default)
     {
         var push = new PushConstantRange(ShaderStageFlags.VertexBit | ShaderStageFlags.FragmentBit, 0, 80);
+        var sets = stackalloc DescriptorSetLayout[2] { setLayout, second };
         var layout = new PipelineLayoutCreateInfo { SType = StructureType.PipelineLayoutCreateInfo, PushConstantRangeCount = 1, PPushConstantRanges = &push,
-            SetLayoutCount = setLayout.Handle == 0 ? 0u : 1u, PSetLayouts = &setLayout };
+            SetLayoutCount = setLayout.Handle == 0 ? 0u : second.Handle == 0 ? 1u : 2u, PSetLayouts = sets };
         Check(vk.CreatePipelineLayout(device, in layout, null, out target), "CreatePrimitiveLayout");
     }
 
-    private void CreatePipeline(string shader, bool vertexInput, bool textured, PipelineLayout layout, ref Pipeline target)
+    private void CreatePipeline(string shader, bool vertexInput, bool textured, PipelineLayout layout, ref Pipeline target,
+        RenderPass historyPass = default, string fragmentVariant = "")
     {
         ShaderModule vertex = default, fragment = default;
         try
         {
-            vertex = Shader(shader + ".vert.spv"); fragment = Shader(shader + ".frag.spv");
+            var history = historyPass.Handle != 0;
+            vertex = Shader(shader + ".vert.spv");
+            fragment = Shader(shader + (history ? "-history" : fragmentVariant) + ".frag.spv");
             var name = stackalloc byte[5] { (byte)'m', (byte)'a', (byte)'i', (byte)'n', 0 };
             var stages = stackalloc PipelineShaderStageCreateInfo[2];
             stages[0] = new() { SType = StructureType.PipelineShaderStageCreateInfo, Stage = ShaderStageFlags.VertexBit, Module = vertex, PName = name };
@@ -126,10 +158,13 @@ internal sealed unsafe class VulkanPrimitiveRenderer(Vk vk, PhysicalDevice physi
             var depth = new PipelineDepthStencilStateCreateInfo { SType = StructureType.PipelineDepthStencilStateCreateInfo,
                 DepthTestEnable = true, DepthWriteEnable = true, DepthCompareOp = CompareOp.Less };
             var colorBlend = new PipelineColorBlendAttachmentState { ColorWriteMask = ColorComponentFlags.RBit | ColorComponentFlags.GBit | ColorComponentFlags.BBit | ColorComponentFlags.ABit };
-            var blend = new PipelineColorBlendStateCreateInfo { SType = StructureType.PipelineColorBlendStateCreateInfo, AttachmentCount = 1, PAttachments = &colorBlend };
+            var colorBlends = stackalloc PipelineColorBlendAttachmentState[3] { colorBlend, colorBlend, colorBlend };
+            var blend = new PipelineColorBlendStateCreateInfo { SType = StructureType.PipelineColorBlendStateCreateInfo,
+                AttachmentCount = history ? 3u : 1u, PAttachments = colorBlends };
             var pipeline = new GraphicsPipelineCreateInfo { SType = StructureType.GraphicsPipelineCreateInfo, StageCount = 2, PStages = stages,
                 PVertexInputState = &input, PInputAssemblyState = &assembly, PViewportState = &viewportState, PRasterizationState = &raster,
-                PMultisampleState = &multisample, PDepthStencilState = &depth, PColorBlendState = &blend, Layout = layout, RenderPass = _pass, BasePipelineIndex = -1 };
+                PMultisampleState = &multisample, PDepthStencilState = &depth, PColorBlendState = &blend, Layout = layout,
+                RenderPass = history ? historyPass : _pass, BasePipelineIndex = -1 };
             // Even a failed create may return a handle; retain it for owner cleanup.
             fixed (Pipeline* output = &target) Check(vk.CreateGraphicsPipelines(device, default, 1, &pipeline, null, output), "CreatePrimitivePipeline");
         }
@@ -177,7 +212,8 @@ internal sealed unsafe class VulkanPrimitiveRenderer(Vk vk, PhysicalDevice physi
     }
 
     internal void DrawSnapshot(CommandBuffer command, RenderSnapshotData snapshot, RenderSnapshotResources resources,
-        ImmutableArray<RenderPrimitive> overlay)
+        ImmutableArray<RenderPrimitive> overlay, VulkanProbeLightingData? lighting, VulkanTimestampQuery? timestamps = null,
+        VulkanShadowHistory? shadowHistory = null)
     {
         var owner = resources.Device;
         if (!MeshProfile || snapshot.DeviceGeneration != owner.Generation || snapshot.Identity != owner.Identity ||
@@ -193,37 +229,111 @@ internal sealed unsafe class VulkanPrimitiveRenderer(Vk vk, PhysicalDevice physi
         }
         // Resolve every non-owning handle before recording; the accepted snapshot
         // submission owns the retained uploads until its actual GPU fence completes.
-        foreach (var draw in snapshot.Draws)
+        var pixelWords = lighting?.PixelWords;
+        var pixelMask = lighting?.PixelDraws;
+        var fullScanMask = lighting?.FullScanPixelDraws;
+        var probeColors = lighting?.MeshColors;
+        var compact = lighting is { CompactLightGroups: > 0 };
+        ref var probePipeline = ref (compact ? ref _compactProbePipeline : ref _probePipeline);
+        ref var probeTextured = ref (compact ? ref _compactTexturedPipeline : ref _probeTexturedPipeline);
+        var fragmentVariant = compact ? "-compact" : "";
+        var diagnostic = lighting?.LightListDiagnostic ?? DdaLightListDiagnostic.None;
+        var reuseWord = lighting?.ReuseCompactLightWord == true;
+        if (reuseWord || diagnostic != DdaLightListDiagnostic.None)
         {
+            _lightListDiagnosticPipelines ??= new Pipeline[12];
+            var read = diagnostic == DdaLightListDiagnostic.Read;
+            var index = reuseWord ? (read ? 8 : 10) : (read ? 0 : 4) + (compact ? 2 : 0);
+            probePipeline = ref _lightListDiagnosticPipelines[index];
+            probeTextured = ref _lightListDiagnosticPipelines[index + 1];
+            fragmentVariant = reuseWord ? (read ? "-compact-word-read" : "-compact-word")
+                : (compact ? "-compact" : "-mask") + (read ? "-read" : "-no-dda");
+        }
+        var temporal = shadowHistory != null;
+        if (temporal && (pixelWords == null || pixelMask != null || !overlay.IsDefaultOrEmpty))
+            throw new InvalidDataException("Shadow history requires the pixel lighting pass for every receiver.");
+        if (pixelWords != null)
+        {
+            if (_probeBuffer == null)
+            {
+                _probeBuffer = new(vk, physical, device);
+                _probeBuffer.Initialize();
+                CreateLayout(_probeBuffer.Layout, out _probeLayout);
+            }
+            if (probePipeline.Handle == 0)
+                CreatePipeline("mesh-gi", true, false, _probeLayout, ref probePipeline, fragmentVariant: fragmentVariant);
+            _probeBuffer.Upload(pixelWords);
+            if (shadowHistory != null)
+            {
+                if (_shadowPass.Handle == 0) CreatePass(true, out _shadowPass);
+                for (var index = 0; index < _shadowFramebuffers.Length; index++)
+                    if (_shadowFramebuffers[index].Handle == 0)
+                        CreateFramebuffer(_shadowPass, shadowHistory.View(index), shadowHistory.ReceiverView(index), out _shadowFramebuffers[index]);
+                if (_shadowPipeline.Handle == 0)
+                    CreatePipeline("mesh-gi", true, false, _probeLayout, ref _shadowPipeline, _shadowPass);
+                _probeBuffer.BindHistory(shadowHistory.Previous, shadowHistory.PreviousReceiver);
+            }
+        }
+        for (var index = 0; index < snapshot.Draws.Length; index++)
+        {
+            var draw = snapshot.Draws[index];
             var mesh = ResolveMesh(draw);
             if (ResolveTexture(draw).Handle != 0)
             {
                 if (mesh.IndexOffset == mesh.Uv0Offset)
                     throw new InvalidDataException("Textured mesh has no UV0 stream.");
                 EnsureTexturedPipeline();
+                if (UsesPixelGi(index) && probeTextured.Handle == 0)
+                {
+                    if (_probeTexturedLayout.Handle == 0)
+                        CreateLayout(_probeBuffer!.Layout, out _probeTexturedLayout, _texturedSetLayout);
+                    CreatePipeline("mesh-gi-textured", true, true, _probeTexturedLayout, ref probeTextured, fragmentVariant: fragmentVariant);
+                }
+                if (temporal && _shadowTexturedPipeline.Handle == 0)
+                    CreatePipeline("mesh-gi-textured", true, true, _probeTexturedLayout, ref _shadowTexturedPipeline, _shadowPass);
             }
         }
-        var clears = stackalloc ClearValue[2];
+        var clears = stackalloc ClearValue[4];
         clears[0].Color = new ClearColorValue(snapshot.ClearColorSrgb.X, snapshot.ClearColorSrgb.Y, snapshot.ClearColorSrgb.Z, 1);
         clears[1].DepthStencil = new ClearDepthStencilValue(1, 0);
-        var begin = new RenderPassBeginInfo { SType = StructureType.RenderPassBeginInfo, RenderPass = _pass, Framebuffer = _framebuffer,
-            RenderArea = new(default, new((uint)width, (uint)height)), ClearValueCount = 2, PClearValues = clears };
+        clears[2] = default;
+        clears[3] = default;
+        var begin = new RenderPassBeginInfo { SType = StructureType.RenderPassBeginInfo, RenderPass = temporal ? _shadowPass : _pass,
+            Framebuffer = shadowHistory != null ? _shadowFramebuffers[shadowHistory.WriteIndex] : _framebuffer,
+            RenderArea = new(default, new((uint)width, (uint)height)), ClearValueCount = temporal ? 4u : 2u, PClearValues = clears };
+        timestamps?.Begin(command);
+        var splitTiming = lighting?.SplitGpuTiming == true ? timestamps : null;
+        if (lighting is { GpuLightGroups: > 0 })
+            BuildLightLists(command, (uint)lighting.GpuLightGroups, (uint)lighting.CompactLightGroups, splitTiming);
+        else
+            splitTiming?.Write(command, VulkanTimestampQuery.LightListEnd, PipelineStageFlags.TopOfPipeBit);
+        shadowHistory?.Prepare(command);
+        // Use the same render-pass boundary in both benchmark modes without changing the shader barrier.
+        splitTiming?.Write(command, VulkanTimestampQuery.RenderPassStart, PipelineStageFlags.BottomOfPipeBit);
         vk.CmdBeginRenderPass(command, in begin, SubpassContents.Inline);
         if (!cubes.IsEmpty) DrawCubes(command, _overlayPipeline, cubes);
         Pipeline boundPipeline = default;
         var buffers = stackalloc Silk.NET.Vulkan.Buffer[2];
         var offsets = stackalloc ulong[2];
         offsets[0] = 0;
+        var drawIndex = 0;
         foreach (var draw in snapshot.Draws)
         {
             var upload = ResolveMesh(draw);
             var texture = ResolveTexture(draw);
             var textured = texture.Handle != 0;
-            var pipeline = textured ? _texturedPipeline : _pipeline;
-            var layout = textured ? _texturedLayout : _layout;
+            var pixel = UsesPixelGi(drawIndex);
+            var pipeline = temporal ? (textured ? _shadowTexturedPipeline : _shadowPipeline) :
+                pixel ? (textured ? probeTextured : probePipeline) : (textured ? _texturedPipeline : _pipeline);
+            var layout = pixel ? (textured ? _probeTexturedLayout : _probeLayout) : (textured ? _texturedLayout : _layout);
             if (pipeline.Handle != boundPipeline.Handle)
             {
                 vk.CmdBindPipeline(command, PipelineBindPoint.Graphics, pipeline);
+                if (pixel)
+                {
+                    var probes = _probeBuffer!.Set;
+                    vk.CmdBindDescriptorSets(command, PipelineBindPoint.Graphics, layout, 0, 1, &probes, 0, null);
+                }
                 boundPipeline = pipeline;
             }
             buffers[0] = upload.Geometry;
@@ -232,16 +342,26 @@ internal sealed unsafe class VulkanPrimitiveRenderer(Vk vk, PhysicalDevice physi
                 buffers[1] = upload.Geometry;
                 offsets[1] = upload.Uv0Offset;
                 var descriptor = texture;
-                vk.CmdBindDescriptorSets(command, PipelineBindPoint.Graphics, layout, 0, 1, &descriptor, 0, null);
+                vk.CmdBindDescriptorSets(command, PipelineBindPoint.Graphics, layout, pixel ? 1u : 0u, 1, &descriptor, 0, null);
             }
             vk.CmdBindVertexBuffers(command, 0, textured ? 2u : 1u, buffers, offsets);
             vk.CmdBindIndexBuffer(command, upload.Geometry, upload.IndexOffset, IndexType.Uint32);
-            var constants = new Constants(draw.World * snapshot.ViewProjection, new(draw.ColorLinear, 1));
+            var color = probeColors != null && drawIndex < probeColors.Length ? probeColors[drawIndex] : draw.ColorLinear;
+            // The opaque GI shader uses the spare color component as a draw-uniform lookup selector.
+            var colorW = pixel && fullScanMask?[drawIndex] == true ? 0f : 1f;
+            drawIndex++;
+            var constants = new Constants(pixel ? draw.World : draw.World * snapshot.ViewProjection, new(color, colorW));
             RenderPrimitive.ValidateMatrix(constants.Transform);
             vk.CmdPushConstants(command, layout, ShaderStageFlags.VertexBit | ShaderStageFlags.FragmentBit, 0, 80, &constants);
             vk.CmdDrawIndexed(command, checked((uint)draw.Slot.IndexCount), 1, checked((uint)draw.Slot.FirstIndex), 0, 0);
         }
         vk.CmdEndRenderPass(command);
+        if (splitTiming != null)
+            splitTiming.Write(command, VulkanTimestampQuery.RenderPassEnd, PipelineStageFlags.ColorAttachmentOutputBit);
+        else
+            timestamps?.End(command, PipelineStageFlags.ColorAttachmentOutputBit);
+
+        bool UsesPixelGi(int index) => pixelWords != null && (pixelMask == null || pixelMask[index]);
 
         VulkanMeshUpload ResolveMesh(RenderDrawRange draw)
         {
@@ -270,6 +390,50 @@ internal sealed unsafe class VulkanPrimitiveRenderer(Vk vk, PhysicalDevice physi
             Format = format, SubresourceRange = new(aspect, 0, 1, 0, 1) };
         Check(vk.CreateImageView(device, in info, null, out var view), "CreatePrimitiveView"); return view;
     }
+    private void BuildLightLists(CommandBuffer command, uint groups, uint compactGroups, VulkanTimestampQuery? splitTiming)
+    {
+        EnsureLightListPipeline("dda-light-lists.comp.spv", ref _lightListPipeline);
+        if (compactGroups != 0)
+            EnsureLightListPipeline("dda-light-compact.comp.spv", ref _lightCompactionPipeline);
+        var set = _probeBuffer!.Set;
+        vk.CmdBindPipeline(command, PipelineBindPoint.Compute, _lightListPipeline);
+        vk.CmdBindDescriptorSets(command, PipelineBindPoint.Compute, _probeLayout, 0, 1, &set, 0, null);
+        vk.CmdDispatch(command, groups, 1, 1);
+        if (compactGroups != 0)
+        {
+            var masks = new MemoryBarrier { SType = StructureType.MemoryBarrier, SrcAccessMask = AccessFlags.ShaderWriteBit,
+                DstAccessMask = AccessFlags.ShaderReadBit | AccessFlags.ShaderWriteBit };
+            vk.CmdPipelineBarrier(command, PipelineStageFlags.ComputeShaderBit, PipelineStageFlags.ComputeShaderBit,
+                0, 1, &masks, 0, null, 0, null);
+            vk.CmdBindPipeline(command, PipelineBindPoint.Compute, _lightCompactionPipeline);
+            vk.CmdDispatch(command, compactGroups, 1, 1);
+        }
+        splitTiming?.Write(command, VulkanTimestampQuery.LightListEnd, PipelineStageFlags.ComputeShaderBit);
+        var visibility = new MemoryBarrier { SType = StructureType.MemoryBarrier,
+            SrcAccessMask = AccessFlags.ShaderWriteBit, DstAccessMask = AccessFlags.ShaderReadBit };
+        vk.CmdPipelineBarrier(command, PipelineStageFlags.ComputeShaderBit, PipelineStageFlags.FragmentShaderBit,
+            0, 1, &visibility, 0, null, 0, null);
+    }
+
+    private void EnsureLightListPipeline(string shaderName, ref Pipeline pipeline)
+    {
+        if (pipeline.Handle != 0) return;
+        var shader = Shader(shaderName);
+        try
+        {
+            var name = stackalloc byte[5] { (byte)'m', (byte)'a', (byte)'i', (byte)'n', 0 };
+            var info = new ComputePipelineCreateInfo
+            {
+                SType = StructureType.ComputePipelineCreateInfo, Layout = _probeLayout, BasePipelineIndex = -1,
+                Stage = new() { SType = StructureType.PipelineShaderStageCreateInfo, Stage = ShaderStageFlags.ComputeBit,
+                    Module = shader, PName = name }
+            };
+            fixed (Pipeline* output = &pipeline)
+                Check(vk.CreateComputePipelines(device, default, 1, &info, null, output), "CreateDdaLightListPipeline");
+        }
+        finally { vk.DestroyShaderModule(device, shader, null); }
+    }
+
     private ShaderModule Shader(string name)
     {
         using var stream = typeof(VulkanPrimitiveRenderer).Assembly.GetManifestResourceStream("TrueMoon.Aether.Runtime.Gpu.Vulkan.Shaders." + name)
@@ -283,6 +447,29 @@ internal sealed unsafe class VulkanPrimitiveRenderer(Vk vk, PhysicalDevice physi
     }
     public void Dispose()
     {
+        if (_shadowPipeline.Handle != 0) vk.DestroyPipeline(device, _shadowPipeline, null); _shadowPipeline = default;
+        if (_shadowTexturedPipeline.Handle != 0) vk.DestroyPipeline(device, _shadowTexturedPipeline, null); _shadowTexturedPipeline = default;
+        for (var index = 0; index < _shadowFramebuffers.Length; index++)
+        {
+            if (_shadowFramebuffers[index].Handle != 0) vk.DestroyFramebuffer(device, _shadowFramebuffers[index], null);
+            _shadowFramebuffers[index] = default;
+        }
+        if (_shadowPass.Handle != 0) vk.DestroyRenderPass(device, _shadowPass, null); _shadowPass = default;
+        if (_probeTexturedPipeline.Handle != 0) vk.DestroyPipeline(device, _probeTexturedPipeline, null); _probeTexturedPipeline = default;
+        if (_compactTexturedPipeline.Handle != 0) vk.DestroyPipeline(device, _compactTexturedPipeline, null); _compactTexturedPipeline = default;
+        if (_compactProbePipeline.Handle != 0) vk.DestroyPipeline(device, _compactProbePipeline, null); _compactProbePipeline = default;
+        if (_lightListDiagnosticPipelines != null)
+        {
+            foreach (var pipeline in _lightListDiagnosticPipelines)
+                if (pipeline.Handle != 0) vk.DestroyPipeline(device, pipeline, null);
+            _lightListDiagnosticPipelines = null;
+        }
+        if (_lightListPipeline.Handle != 0) vk.DestroyPipeline(device, _lightListPipeline, null); _lightListPipeline = default;
+        if (_lightCompactionPipeline.Handle != 0) vk.DestroyPipeline(device, _lightCompactionPipeline, null); _lightCompactionPipeline = default;
+        if (_probePipeline.Handle != 0) vk.DestroyPipeline(device, _probePipeline, null); _probePipeline = default;
+        if (_probeTexturedLayout.Handle != 0) vk.DestroyPipelineLayout(device, _probeTexturedLayout, null); _probeTexturedLayout = default;
+        if (_probeLayout.Handle != 0) vk.DestroyPipelineLayout(device, _probeLayout, null); _probeLayout = default;
+        _probeBuffer?.Dispose(); _probeBuffer = null;
         ReleaseTexturedPipeline();
         if (_overlayPipeline.Handle != 0) vk.DestroyPipeline(device, _overlayPipeline, null); _overlayPipeline = default;
         if (_pipeline.Handle != 0) vk.DestroyPipeline(device, _pipeline, null); _pipeline = default;

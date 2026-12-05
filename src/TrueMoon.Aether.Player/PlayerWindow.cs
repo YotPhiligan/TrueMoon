@@ -1,5 +1,6 @@
 
 using System.Collections.Immutable;
+using System.Diagnostics;
 using System.Threading.Channels;
 using SkiaSharp;
 using TrueMoon.Aether.Input;
@@ -68,7 +69,7 @@ public sealed class PlayerWindow:IStartable,IStoppable,IAsyncDisposable
                 catch(Exception error){initialized.TrySetException(error);}
             });
             await initialized.Task.WaitAsync(cancellationToken).ConfigureAwait(false);
-            var surface=await _session.AttachSurfaceAsync(adapter,_context!,_options.Validation,cancellationToken).ConfigureAwait(false);
+            var surface=await _session.AttachSurfaceAsync(adapter,_context!,_options.Validation,_options.ProbeLighting,cancellationToken).ConfigureAwait(false);
             _loop=_scenario is {} scenario ? RunScenarioAsync(surface,scenario,_end.Token) : RunAsync(surface,_end.Token);
             await _first.Task.WaitAsync(cancellationToken).ConfigureAwait(false);
             await _session.SetPlayingAsync(true,cancellationToken).ConfigureAwait(false);_ready.TrySetResult();
@@ -161,9 +162,9 @@ public sealed class PlayerWindow:IStartable,IStoppable,IAsyncDisposable
                 token.ThrowIfCancellationRequested();
                 var step = await PlayerScenarioTick.AdvanceAsync(_session, request.Input, request.Observe, paused: false, token)
                     .ConfigureAwait(false);
-                if (request.Capture)
+                if (request.Capture || (_options.ProfileFrames != null && step.Status.Tick % (ulong)_options.ProfileFrameStride == 0))
                 {
-                    var frame = await CaptureScenarioFrameAsync(surface, presentation, slot, step.Status.Tick, token).ConfigureAwait(false);
+                    var frame = await PresentScenarioFrameAsync(surface, presentation, slot, step.Status.Tick, request.Capture, token).ConfigureAwait(false);
                     step = step with { Frame = frame };
                     slot = (slot + 1) % 3;
                 }
@@ -190,14 +191,15 @@ public sealed class PlayerWindow:IStartable,IStoppable,IAsyncDisposable
         }
     }
 
-    private async Task<PlayerScenarioFrame> CaptureScenarioFrameAsync(GpuLocalSurfaceSession surface,
-        ViewportPresentation presentation, int slot, ulong tick, CancellationToken token)
+    private async Task<PlayerScenarioFrame?> PresentScenarioFrameAsync(GpuLocalSurfaceSession surface,
+        ViewportPresentation presentation, int slot, ulong tick, bool capturePng, CancellationToken token)
     {
-        var presented = new TaskCompletionSource<PlayerScenarioFrame>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var presented = new TaskCompletionSource<(PlayerScenarioFrame? Capture, long Timestamp)>(TaskCreationOptions.RunContinuationsAsynchronously);
         ViewportFrame? expected = null;
         _window.FramePresented += OnScenarioPresented;
         try
         {
+            var begin = Stopwatch.GetTimestamp();
             var frame = await surface.ProduceAsync(slot, presentation, source =>
             {
                 expected = source.Frame;
@@ -205,9 +207,13 @@ public sealed class PlayerWindow:IStartable,IStoppable,IAsyncDisposable
             }, token).ConfigureAwait(false);
             if (frame == null || frame.Metadata.Tick != tick)
                 throw new InvalidDataException($"Player did not produce a frame for tick {tick}.");
-            var capture = await presented.Task.WaitAsync(token).ConfigureAwait(false);
+            var produced = Stopwatch.GetTimestamp();
+            var (capture, timestamp) = await presented.Task.WaitAsync(token).ConfigureAwait(false);
             if (!await AcknowledgeAsync(frame).ConfigureAwait(false))
                 throw new InvalidDataException($"Player rejected presentation of frame {frame.Metadata.FrameId} at tick {tick}.");
+            _options.ProfileFrames?.Invoke(new(frame.Metadata.FrameId, tick, timestamp,
+                Stopwatch.GetElapsedTime(begin, produced).TotalMilliseconds, Stopwatch.GetElapsedTime(begin, timestamp).TotalMilliseconds,
+                capturePng, presentation.Surface.Width, presentation.Surface.Height));
             return capture;
         }
         finally { _window.FramePresented -= OnScenarioPresented; }
@@ -220,10 +226,16 @@ public sealed class PlayerWindow:IStartable,IStoppable,IAsyncDisposable
             {
                 if (!ReferenceEquals(drawn.Presentation, _session.Presentation) || drawn.Metadata.Tick != tick)
                     throw new InvalidDataException($"Player presented a stale frame while capturing tick {tick}.");
+                var timestamp = Stopwatch.GetTimestamp();
+                if (!capturePng)
+                {
+                    presented.TrySetResult((null, timestamp));
+                    return;
+                }
                 using var image = ((SkiaOpenGLSurface)ui.Rendering).ReadbackImage();
                 using var png = image.Encode(SKEncodedImageFormat.Png, 100) ?? throw new IOException("Could not encode Player frame.");
-                presented.TrySetResult(new(tick, drawn.Metadata.FrameId, presentation.Surface.Generation,
-                    image.Width, image.Height, ui.Viewport.Scale, ImmutableArray.Create(png.ToArray())));
+                presented.TrySetResult((new(tick, drawn.Metadata.FrameId, presentation.Surface.Generation,
+                    image.Width, image.Height, ui.Viewport.Scale, ImmutableArray.Create(png.ToArray())), timestamp));
             }
             catch (Exception error) { presented.TrySetException(error); }
         }

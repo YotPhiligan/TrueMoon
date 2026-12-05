@@ -1,6 +1,6 @@
 using TrueMoon.Argentis.Styling;
-using TrueMoon.Aether.Editor.Tooling.Documents;
 using TrueMoon.Aether.Editor.UI;
+using TrueMoon.Aether.Editor.UI.Documents;
 using TrueMoon.Aether.Tooling.Hosting;
 using TrueMoon.Alloy.Hosting;
 using TrueMoon.Alloy.Rendering.Skia;
@@ -36,9 +36,14 @@ public static class EditorWindowConfigurationExtensions
             if (!services.Exist<IFactory<IEditorMainWindow, EditorMainWindowArguments>>())
                 services.Singleton<IFactory<IEditorMainWindow, EditorMainWindowArguments>>(resolver =>
                 {
-                    var model = resolver.Resolve<EditorViewModel>(); var documents = resolver.Resolve<EditorDocumentViewModel>();
+                    var editorModel = resolver.Resolve<EditorViewModel>(); var documents = resolver.Resolve<IEditorDocuments>();
                     var views = resolver.Resolve<IFactory<IEditorView>>(); var style = resolver.Resolve<IViewStyle<EditorMainWindow>>();
-                    return new Factory<IEditorMainWindow, EditorMainWindowArguments>(arguments => new EditorMainWindow(model, documents, views, style, arguments));
+                    return new Factory<IEditorMainWindow, EditorMainWindowArguments>(arguments =>
+                    {
+                        ArgumentNullException.ThrowIfNull(arguments);
+                        var model = new EditorMainWindowViewModel(editorModel, documents, arguments.Title);
+                        return new EditorMainWindow(model, views, style, arguments);
+                    });
                 });
             services.Singleton<EditorWindow>(r => new(r.Resolve<HostedUiWindow>(), r.Resolve<EditorSession>(),
                     r.Resolve<EditorWorkspace>(), r.Resolve<RuntimeViewportBinding>(), r.Resolve<AetherHost>()))

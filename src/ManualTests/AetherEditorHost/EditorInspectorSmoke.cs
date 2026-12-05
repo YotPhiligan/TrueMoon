@@ -1,4 +1,5 @@
 using AetherGuiConsumer;
+using static AetherGuiConsumer.InspectorUiProbe;
 using TrueMoon.Argentis.Editors;
 using TrueMoon.Argentis.Input;
 using TrueMoon.Argentis.Layout;
@@ -56,7 +57,7 @@ internal static class EditorInspectorSmoke
                 UiQaProbe.Target(current, inspectorIslandId).Status == UiSemanticTargetStatus.Hidden, token);
             await Capture("inspector-hidden-empty.png");
             await Doc(DocumentCommand.Open, "Inspector.aetherscene");
-            await UiQaProbe.AfterLayoutAsync(window, current => model.HasSelection && panel.Components.Count == 3 &&
+            await UiQaProbe.AfterLayoutAsync(window, current => model.HasSelection && RenderedComponents(panel).Length == 3 &&
                 UiQaProbe.Target(current, inspectorIslandId).Node is { IsVisible: true }, token);
             await ui.InvokeAsync(() => Require(view.FindTransform() == null && view.FindPropertiesPanel() == null,
                 "Fixed duplicate inspector was composed.")).WaitAsync(token);
@@ -93,42 +94,43 @@ internal static class EditorInspectorSmoke
             });
             await Capture("inspector-hidden-selection.png");
             await EditorHierarchySmoke.ClickItemAsync(ui, view, cube.Value.ToString("D"), token);
-            await UiQaProbe.AfterLayoutAsync(window, current => panel.Components.Count == 3 &&
+            await UiQaProbe.AfterLayoutAsync(window, current => RenderedComponents(panel).Length == 3 &&
                 UiQaProbe.Target(current, inspectorIslandId).Node is { IsVisible: true }, token);
             var transform = model.Components.Single(c => c.TypeId == BuiltInComponents.TransformId).Id;
             var appearance = model.Components.Single(c => c.TypeId == BuiltInComponents.AppearanceId).Id;
             await ui.InvokeAsync(() =>
             {
-                Require(panel.TransformEditors.TryGetValue(transform, out var compact) && compact.Children.SelectMany(child => child.Children).OfType<Vector3Editor>().Count() == 3 &&
+                var compact = TransformControl(panel, transform);
+                Require(compact.Children.SelectMany(child => child.Children).OfType<Vector3Editor>().Count() == 3 &&
                     compact.Children.Contains(compact.LinkScale) &&
-                    ReferenceEquals(compact.Position.First.Editor, panel.Properties[(transform, "x")].Input) &&
-                    ReferenceEquals(compact.Rotation.First.Editor, panel.Properties[(transform, "pitch")].Input) &&
-                    ReferenceEquals(compact.Scale.Third.Editor, panel.Properties[(transform, "sz")].Input),
+                    ReferenceEquals(compact.Position.First.Editor, Field(panel, (transform, "x")).Input) &&
+                    ReferenceEquals(compact.Rotation.First.Editor, Field(panel, (transform, "pitch")).Input) &&
+                    ReferenceEquals(compact.Scale.Third.Editor, Field(panel, (transform, "sz")).Input),
                     "Transform did not use the retained three-row numeric editor.");
-                Require(!panel.Components[transform].Metadata.IsVisible && !panel.Properties[(transform, "x")].Source.IsVisible,
+                Require(!Section(panel, transform).Metadata.IsVisible && !Field(panel, (transform, "x")).Source.IsVisible,
                     "Inspector metadata is not collapsed by default.");
             }).WaitAsync(token);
             await CheckTransformReplacement(transform);
             Element text = null!;
             await ui.InvokeAsync(() =>
             {
-                text = panel.Properties[(custom, "text")].Input;
-                Require(text is RichTextEditor && panel.Properties[(custom, "flag")].Input is CheckBox &&
-                    panel.Properties[(custom, "count")].Input is TextBox, "Schema kinds did not choose actual editor controls.");
+                text = Field(panel, (custom, "text")).Input;
+                Require(text is RichTextEditor && Field(panel, (custom, "flag")).Input is CheckBox &&
+                    Field(panel, (custom, "count")).Input is TextBox, "Schema kinds did not choose actual editor controls.");
             }).WaitAsync(token);
             await Capture("inspector-components-dark.png");
-            await ClickLazy(() => panel.Components[transform].Header);
-            await ClickLazy(() => panel.Components[appearance].Header);
-            await SetLazy(() => panel.Properties[(custom, "count")].Input, long.MaxValue.ToString(System.Globalization.CultureInfo.InvariantCulture));
-            await SetLazy(() => panel.Properties[(custom, "measure")].Input, "2.5");
-            await ClickLazy(() => panel.Properties[(custom, "flag")].Input);
-            await ClickLazy(() => panel.Properties[(custom, "maybe")].Null!);
-            await SetLazy(() => panel.Properties[(custom, "maybe")].Input, "");
+            await ClickSemantic(ComponentAddress(transform));
+            await ClickSemantic(ComponentAddress(appearance));
+            await SetSemantic(FieldAddress("field", custom, "count"), long.MaxValue.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            await SetSemantic(FieldAddress("field", custom, "measure"), "2.5");
+            await ClickSemantic(FieldAddress("field", custom, "flag"));
+            await ClickSemantic(FieldAddress("null", custom, "maybe"));
+            await SetSemantic(FieldAddress("field", custom, "maybe"), "");
             await Set(text, "Edited line\nUnicode: Привет 🙂");
             await ui.InvokeAsync(() => ui.SetTheme(Theme.Light with { FontFamily = panel.Theme.FontFamily })).WaitAsync(token);
             await Until(() => !ui.NeedsUpdate);
             await ui.InvokeAsync(() => Require(
-                ReferenceEquals(text, panel.Properties[(custom, "text")].Input) && model.HasDraft && ((RichTextEditor)text).Text.Contains("Привет"),
+                ReferenceEquals(text, Field(panel, (custom, "text")).Input) && model.HasDraft && ((RichTextEditor)text).Text.Contains("Привет"),
                 "Theme recreated an editor or lost its multiline draft.")).WaitAsync(token);
             await Capture("inspector-draft-light.png");
             await ui.InvokeAsync(() => ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.Enter, Control: true))).WaitAsync(token);
@@ -139,35 +141,36 @@ internal static class EditorInspectorSmoke
                 properties["text"].Value.GetString() == "Edited line\nUnicode: Привет 🙂", "Typed Apply lost scalar kind, Int64, null distinction or multiline text.");
             await ClickLazy(() => panel.UndoPart); await Until(() => !document.Read().IsDirty);
             await ClickLazy(() => panel.RedoPart); await Until(() => document.Read().IsDirty);
-            await ClickLazy(() => panel.DetailsButtons[custom]);
-            await ClickLazy(() => panel.Properties[(custom, "count")].Reset);
+            await ClickSemantic($"editor.inspector.component.{custom.Value:N}.details");
+            await ClickSemantic($"editor.inspector.reset.{custom.Value:N}.count");
             await ClickLazy(() => panel.ApplyPart); await Until(() => !model.HasDraft);
             Require(document.Read().Content!.Resolved.Entities[cube].Components[custom].Properties["count"].Value.GetInteger() == 7,
                 "Reset did not restore the schema default of a local occurrence.");
             var unchanged = document.Read().Content;
-            await ClickLazy(() => panel.Components[transform].Remove);
+            await ClickSemantic(ComponentAddress(transform) + ".remove");
             await Until(() => model.ErrorText.Length != 0);
             Require(ReferenceEquals(unchanged, document.Read().Content), "Dependency rejection mutated the scene/history.");
             await Capture("inspector-dependency-error.png");
-            await ClickLazy(() => panel.Components[appearance].Remove);
-            await Until(() => !panel.Components.ContainsKey(appearance) && panel.RestoreButtons.ContainsKey(appearance));
-            await ui.InvokeAsync(() => Require(ReferenceEquals(text, panel.Properties[(custom, "text")].Input),
+            await ClickSemantic(ComponentAddress(appearance) + ".remove");
+            var restore = $"editor.inspector.component.{appearance.Value:N}.restore";
+            await AfterLayout(() => !RenderedComponents(panel).Contains(appearance) && UiQaProbe.Target(ui, restore).Status == UiSemanticTargetStatus.Ready);
+            await ui.InvokeAsync(() => Require(ReferenceEquals(text, Field(panel, (custom, "text")).Input),
                 "Removing a different component rebuilt scalar controls.")).WaitAsync(token);
-            await ClickLazy(() => panel.RestoreButtons[appearance]);
-            await Until(() => panel.Components.ContainsKey(appearance) && !panel.RestoreButtons.ContainsKey(appearance));
+            await ClickSemantic(restore);
+            await AfterLayout(() => RenderedComponents(panel).Contains(appearance) && UiQaProbe.Target(ui, restore).Status == UiSemanticTargetStatus.NotFound);
             await EditorHierarchySmoke.ClickItemAsync(ui, view, empty, token);
-            await Until(() => model.HasSelection && panel.Components.Count == 0 && panel.Properties.Count == 0);
-            await ClickLazy(() => panel.AddComponentPart); await Until(() => panel.AddChoicesPart.IsVisible);
-            await ClickLazy(() => panel.AddButtons[(customType, 1)]);
-            await Until(() => panel.Components.Count == 1 && panel.Properties.Count == 5);
+            await Until(() => model.HasSelection && RenderedComponents(panel).Length == 0 && RenderedFieldRows(panel).Count() == 0);
+            await ClickSemantic("editor.inspector.add-component"); await Until(() => panel.AddChoicesPart.IsVisible);
+            await ClickSemantic($"editor.inspector.add-component.{customType.Value:N}.1");
+            await Until(() => RenderedComponents(panel).Length == 1 && RenderedFieldRows(panel).Count() == 5);
             Require(model.Components.Single().TypeId == customType && model.CanEditProperties && !model.CanEdit,
                 "An entity without Transform did not expose only its actual custom component.");
             var added = model.Components.Single().Id;
-            await ClickLazy(() => panel.UndoPart); await Until(() => panel.Components.Count == 0);
-            await ClickLazy(() => panel.RedoPart); await Until(() => panel.Components.ContainsKey(added));
+            await ClickLazy(() => panel.UndoPart); await Until(() => RenderedComponents(panel).Length == 0);
+            await ClickLazy(() => panel.RedoPart); await Until(() => RenderedComponents(panel).Contains(added));
             await Capture("inspector-empty-entity-component.png");
             await EditorHierarchySmoke.ClickItemAsync(ui, view, cube.Value.ToString("D"), token);
-            await Until(() => panel.Components.Count == 3);
+            await Until(() => RenderedComponents(panel).Length == 3);
             await Doc(DocumentCommand.SaveAs, "Inspector-edited.aetherscene");
             var saved = await store.ReadAsync(document.Read().Path!, token);
             await Doc(DocumentCommand.Close);
@@ -191,7 +194,7 @@ internal static class EditorInspectorSmoke
             (Rect Frame, Rect Canvas) viewport = default;
             await CheckViewportAfterLayout(current => viewport = ViewportBounds(current));
             Element retainedText = null!;
-            await ui.InvokeAsync(() => retainedText = panel.Properties[(custom, "text")].Input).WaitAsync(token);
+            await ui.InvokeAsync(() => retainedText = Field(panel, (custom, "text")).Input).WaitAsync(token);
             foreach (var (theme, name) in new[]
             {
                 (Theme.Dark, "islands-preview-dark.png"),
@@ -220,7 +223,7 @@ internal static class EditorInspectorSmoke
                     Require(tree.Backdrop == theme.PanelBackdrop && inspector.Backdrop == theme.PanelBackdrop &&
                         tree.Background == (theme.PanelBackdrop == null ? theme.Surface : Color.Transparent) &&
                         inspector.Background == (theme.PanelBackdrop == null ? theme.Surface : Color.Transparent) &&
-                        ReferenceEquals(retainedText, panel.Properties[(custom, "text")].Input),
+                        ReferenceEquals(retainedText, Field(panel, (custom, "text")).Input),
                         "Panel material/fallback or retained property controls changed across themes.");
                 });
                 await Capture(name, true);
@@ -267,7 +270,7 @@ internal static class EditorInspectorSmoke
             File.WriteAllText(Path.Combine(directory, "inspector.json"), JsonSerializer.Serialize(new
             {
                 Passed = true, Captures = captures, TypedProperties = true, ActualComponentsOnly = true, ComponentActions = true,
-                ResetProvenance = true, SharedHistory = true, DependencyRejection = true, SaveReopen = true, ThemeRetention = true,
+                ResetProvenance = true, SemanticComponentActions = true, SharedHistory = true, DependencyRejection = true, SaveReopen = true, ThemeRetention = true,
                 FocusedTransformRebound = true, RemovedTransformFocusedAddComponent = true,
                 IconActions = true, Tooltips = true, ContextVisibility = true,
                 FloatingIslands = true, StableViewport = true, PanelThemesAndOpaqueFallback = true,
@@ -278,41 +281,50 @@ internal static class EditorInspectorSmoke
         finally { model.PropertyChanged -= Changed; }
         async Task CheckTransformReplacement(ComponentId transform)
         {
-            var address = (transform, "x");
-            InspectorPropertyControls original = null!;
-            await ui.InvokeAsync(() => original = panel.Properties[address]).WaitAsync(token);
-            var input = (TextBox)original.Input;
-            var previousField = original.Property;
-            await Set(input, "14");
+            var id = FieldAddress("transform", transform, "x");
+            TextBox input = null!;
+            InspectorProperty previousField = null!;
+            await AfterLayout(() =>
+            {
+                input = Target<TextBox>(panel, id);
+                previousField = FieldModel(model, transform, "x");
+                return true;
+            });
+            await SetSemantic(id, "14");
             EditorInspectorViewModel? replacement = null;
             try
             {
-                await ui.InvokeAsync(() =>
+                await AfterLayout(() =>
                 {
-                    Require(ReferenceEquals(ui.FocusedElement, input) && previousField.Value == "14", "Original X draft did not receive focus and input.");
+                    Require(UiQaProbe.Focused(ui) == id && previousField.Value == "14", "Original X draft did not receive focus and input.");
                     replacement = new EditorInspectorViewModel(commands, preview);
                     replacement.Refresh(workspace.SelectedId);
                     var next = replacement.Fields.Single(field => field.Key == "x");
                     next.Value = "27";
                     panel.DataContext = replacement;
                     previousField.Value = "101";
-                }).WaitAsync(token);
+                    return true;
+                });
                 await Until(() => !panel.ComponentListPart.IsInputBlocked && !ui.NeedsUpdate);
-                await ui.InvokeAsync(() =>
+                await AfterLayout(() =>
                 {
                     var next = replacement!.Fields.Single(field => field.Key == "x");
-                    var row = panel.Properties[address];
-                    Require(ReferenceEquals(next, row.Property) && ReferenceEquals(input, row.Input) &&
-                        ReferenceEquals(input, ui.FocusedElement) && input.Value == "27", "Replacing the inspector lost the X editor, focus or replacement draft.");
-                    ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.A, Control: true));
-                    Require(ui.HandleInput(new(InputKind.Text, Text: "53")).Handled && input.Value == "53" &&
+                    Require(ReferenceEquals(input, Target<TextBox>(panel, id)) && UiQaProbe.Focused(ui) == id &&
+                        input.Value == "27", "Replacing the inspector lost the X editor, focus or replacement draft.");
+                    UiQaProbe.Type(ui, id, "53");
+                    Require(input.Value == "53" &&
                         next.Value == "53" && previousField.Value == "101", "Focused input did not edit only the replacement X field.");
-                }).WaitAsync(token);
+                    return true;
+                });
                 await Capture("inspector-transform-rebound.png");
                 await ui.InvokeAsync(() => replacement!.Refresh(empty)).WaitAsync(token);
-                await Until(() => !panel.TransformEditors.ContainsKey(transform) && !ui.NeedsUpdate);
-                await ui.InvokeAsync(() => Require(input.IsDisposed && ReferenceEquals(ui.FocusedElement, panel.AddComponentPart),
-                    "Removing the focused Transform did not return focus to Add Component.")).WaitAsync(token);
+                await AfterLayout(() => UiQaProbe.Target(ui, id).Status == UiSemanticTargetStatus.NotFound);
+                await AfterLayout(() =>
+                {
+                    Require(input.IsDisposed && UiQaProbe.Focused(ui) == "editor.inspector.add-component",
+                        "Removing the focused Transform did not return focus to Add Component.");
+                    return true;
+                });
                 await Capture("inspector-transform-removed.png");
             }
             finally
@@ -343,11 +355,22 @@ internal static class EditorInspectorSmoke
             await ui.InvokeAsync(() => element = resolve()).WaitAsync(token);
             await Click(element);
         }
-        async Task SetLazy(Func<Element> resolve, string value)
+        async Task ClickSemantic(string id)
         {
-            Element element = null!;
-            await ui.InvokeAsync(() => element = resolve()).WaitAsync(token);
-            await Set(element, value);
+            Trace("Click " + id);
+            await UiQaProbe.ClickAfterLayoutAsync(window, () => panel.ScrollPart, id, token);
+        }
+        Task AfterLayout(Func<bool> operation) => UiQaProbe.AfterLayoutAsync(window, _ => operation(), token);
+        async Task SetSemantic(string id, string value)
+        {
+            await ClickSemantic(id);
+            await AfterLayout(() =>
+            {
+                UiQaProbe.SelectAll(ui, id);
+                UiQaProbe.Route(ui, id, value.Length == 0
+                    ? new(InputKind.KeyDown, Key: UiKey.Backspace) : new(InputKind.Text, Text: value));
+                return true;
+            });
         }
         async Task Click(Element element)
         {

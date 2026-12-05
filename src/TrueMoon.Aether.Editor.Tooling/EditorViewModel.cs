@@ -3,6 +3,7 @@ using TrueMoon.Aether.Editor.Tooling.Documents;
 using TrueMoon.Aether.Editor.Tooling.Editing;
 using TrueMoon.Aether.Editor.Tooling.Hierarchy;
 using TrueMoon.Aether.Editor.UI;
+using TrueMoon.Aether.Editor.UI.Diagnostics;
 using TrueMoon.Aether.Editor.UI.Documents;
 using TrueMoon.Aether.Editor.UI.Editing;
 using TrueMoon.Aether.Runtime.Sessions;
@@ -58,7 +59,8 @@ public sealed class EditorViewModel : ViewModel, IDisposable, IEditorViewModel
             draft: editing) { }
 
     internal EditorViewModel(EditorWorkspace workspace, EditorCommands commands, EditorDocumentService? documents,
-        IEditorSimulation simulation, EditorSession.StatePublisher state, IEditorDraftCommands? draft = null)
+        IEditorSimulation simulation, EditorSession.StatePublisher state, IEditorDiagnosticsVisibility? diagnostics = null,
+        IEditorDraftCommands? draft = null)
     {
         ArgumentNullException.ThrowIfNull(workspace);
         ArgumentNullException.ThrowIfNull(commands);
@@ -68,6 +70,7 @@ public sealed class EditorViewModel : ViewModel, IDisposable, IEditorViewModel
         _toolbar = new(command => !_disposed && _simulation.IsAvailable(command), Execute);
         _documents = documents;
         _state = state;
+        if (diagnostics != null) ToggleDiagnosticsCommand = new DelegateUiCommand(diagnostics.Toggle, () => !_disposed);
         if (draft != null)
         {
             SceneUndoCommand = new DelegateUiCommand(draft.Undo, () => !_disposed);
@@ -119,6 +122,8 @@ public sealed class EditorViewModel : ViewModel, IDisposable, IEditorViewModel
     public bool CanReplace => _canReplace;
     public bool CanCancel => _canCancel;
 
+    /// <inheritdoc />
+    public IUiCommand? ToggleDiagnosticsCommand { get; }
     /// <inheritdoc />
     public IUiCommand? SceneUndoCommand { get; }
     /// <inheritdoc />

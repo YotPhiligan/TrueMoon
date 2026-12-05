@@ -41,6 +41,7 @@ public sealed class RenderDeviceOwner : IAsyncDisposable, IFactory<RenderPrepara
     public RenderAllocationBudget AllocationBudget { get; }
     /// <summary>Whether all operations, resources and backend released.</summary>
     public bool IsReleased { get; private set; }
+    internal IRenderResourceBackend? PreparedBackend => Volatile.Read(ref _backend);
     /// <summary>Gets counters without invoking the driver.</summary>
     public RenderDeviceCounts Counts { get { lock (_gate) return new(_entries.Count, _active, _queue.Count, _operations.Count, _entries.Values.Count(static e => e.References == 0), _closed); } }
     /// <summary>Creates a caller-owned preparation with default cancellation.</summary><param name="arguments">Live CPU scope.</param><returns>Tracked operation owner.</returns>

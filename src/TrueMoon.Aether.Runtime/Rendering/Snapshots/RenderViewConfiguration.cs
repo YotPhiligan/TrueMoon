@@ -49,13 +49,16 @@ public sealed class RenderSnapshotOptions
     public int MaximumSnapshots { get; set; } = 7;
     /// <summary>Accepted backend uses, including completed uses not yet collected.</summary>
     public int MaximumSubmissions { get; set; } = 3;
+    internal bool CaptureGiGeometry { get; set; }
+    internal bool ExtendedDirectLights { get; set; }
     internal RenderSnapshotOptions Snapshot()
     {
         if (MaximumDrawRanges is < 0 or > 4096 || MaximumPayloadBytes is < 0 or > 2 * 1024 * 1024 ||
             MaximumRetainedBytes is < 0 or > 16 * 1024 * 1024 || MaximumSnapshots is < 1 or > 7 || MaximumSubmissions is < 1 or > 3)
             throw new ArgumentOutOfRangeException(nameof(RenderSnapshotOptions));
         return new() { MaximumDrawRanges = MaximumDrawRanges, MaximumPayloadBytes = MaximumPayloadBytes,
-            MaximumRetainedBytes = MaximumRetainedBytes, MaximumSnapshots = MaximumSnapshots, MaximumSubmissions = MaximumSubmissions };
+            MaximumRetainedBytes = MaximumRetainedBytes, MaximumSnapshots = MaximumSnapshots, MaximumSubmissions = MaximumSubmissions,
+            CaptureGiGeometry = CaptureGiGeometry, ExtendedDirectLights = ExtendedDirectLights };
     }
 }
 

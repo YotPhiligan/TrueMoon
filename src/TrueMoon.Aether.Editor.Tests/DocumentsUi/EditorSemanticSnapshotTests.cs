@@ -1,3 +1,4 @@
+using static AetherGuiConsumer.InspectorUiProbe;
 using TrueMoon.Argentis.Layout;
 using TrueMoon.Argentis.Input;
 using TrueMoon.Argentis.Menus;
@@ -106,7 +107,7 @@ public sealed class EditorSemanticSnapshotTests(ITestOutputHelper output)
         ui.Update();
         Assert.False(Node(ui.CaptureSemantics(), redoId).IsEnabled);
 
-        var oldField = inspector.Properties[(DocumentData.Transform, "x")].Input;
+        var oldField = Field(inspector, (DocumentData.Transform, "x")).Input;
         inspectorModel.Model.Refresh(null);
         ui.Update();
         var empty = ui.CaptureSemantics();
@@ -115,7 +116,7 @@ public sealed class EditorSemanticSnapshotTests(ITestOutputHelper output)
         inspectorModel.Refresh();
         ui.Update();
         var recreated = ui.CaptureSemantics();
-        Assert.NotSame(oldField, inspector.Properties[(DocumentData.Transform, "x")].Input);
+        Assert.NotSame(oldField, Field(inspector, (DocumentData.Transform, "x")).Input);
         Assert.Equal(xId, Node(recreated, xId).Id);
         output.WriteLine("uiqa-snapshot=" + JsonSerializer.Serialize(editing));
     }

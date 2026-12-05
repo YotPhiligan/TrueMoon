@@ -195,7 +195,7 @@ public sealed class EditorSceneScenarioTests(ITestOutputHelper output)
             Hierarchy = EditorPanelSource<IEditorHierarchyView>.Registered,
             Inspector = new(new Factory<EditorInspectorView>(() => new(inspector, new EditorInspectorViewStyle())))
         }));
-        var window = new EditorMainWindow(model, documents, views, new EditorMainWindowStyle(),
+        var window = new EditorMainWindow(new EditorMainWindowViewModel(model, documents.Service, "Scene round trip"), views, new EditorMainWindowStyle(),
             new("Scene round trip", new(scenario.Width, scenario.Height)));
         var view = window.EditorView;
         using var frame = WindowFrame.CreateDefault(window.Title, window);
@@ -280,7 +280,8 @@ public sealed class EditorSceneScenarioTests(ITestOutputHelper output)
                         Assert.Equal(tree.SelectedId, model.SelectedId);
                     }
                     if (checkpoint.EditorX is { } editorX)
-                        Assert.Equal(editorX, Assert.IsType<TextBox>(view.FindInspector()!.Properties[(transform.Value, "x")].Input).Value);
+                        Assert.Equal(editorX, AetherGuiConsumer.InspectorUiProbe.Target<TextBox>(
+                            view.FindInspector()!, $"editor.inspector.transform.{transform.Value.Value:N}.x").Value);
                 }
             }
 
@@ -334,8 +335,8 @@ public sealed class EditorSceneScenarioTests(ITestOutputHelper output)
             if (capture)
             {
                 Assert.Equal(view.FindInspectorIsland().IsOpen ? 1f : 0f, view.FindInspectorIsland().Reveal);
-                var inspectorX = transform is { } componentId && view.FindInspector()!.Properties.TryGetValue((componentId, "x"), out var row)
-                    ? Assert.IsType<TextBox>(row.Input).Value : null;
+                var inspectorX = transform is { } componentId
+                    ? AetherGuiConsumer.InspectorUiProbe.Find<TextBox>(view.FindInspector()!, $"editor.inspector.transform.{componentId.Value:N}.x")?.Value : null;
                 var selected = entity.HasValue && model.SelectedId == entity.Value.Value.ToString("D");
                 var document = new EditorScenarioComparison.Document(actualScene.ToString(), content?.Document.Revision,
                     content?.Document.Entities.Length ?? 0, x, inspectorX, content?.UndoCount ?? 0, content?.RedoCount ?? 0,

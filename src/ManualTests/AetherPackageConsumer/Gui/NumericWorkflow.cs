@@ -1,3 +1,4 @@
+using static AetherGuiConsumer.InspectorUiProbe;
 using TrueMoon.Argentis.Editors;
 using TrueMoon.Argentis.Input;
 using TrueMoon.Argentis.Windows;
@@ -47,8 +48,9 @@ internal static class NumericWorkflow
         Program.Check(documents.Read().Error == null, "Open failed: " + documents.Read().Error);
         await Until(() => !documents.Read().Busy && workspace.EntityIds.Contains(Program.CubeId.ToString("D")));
         await OnUi(() => { owner = Environment.CurrentManagedThreadId; workspace.Select(Program.CubeId.ToString("D")); });
-        await Until(() => panel.TransformEditors.Count == 1 && !ui.NeedsUpdate);
-        var transform = panel.TransformEditors.Values.Single();
+        await Until(() => RenderedTransforms(panel).Count() == 1 && !ui.NeedsUpdate);
+        TransformEditor transform = null!;
+        await OnUi(() => transform = RenderedTransforms(panel).Single());
         var position = transform.Position.First;
         var scale = transform.Scale.First;
         Element form = null!;
@@ -149,7 +151,7 @@ internal static class NumericWorkflow
                 Program.Check(document.Read().Content!.UndoCount == 1 && Number("sx") == changedScale, "Windows Apply history/value mismatch."));
             await Stage("08-undo-button", () => !document.Read().IsDirty && document.Read().Content!.UndoCount == 0, () => Scales(2, 3, 5));
         }
-        await OnUi(() => Program.Check(ReferenceEquals(form, panel.FormPart) && ReferenceEquals(transform, panel.TransformEditors.Values.Single()) &&
+        await OnUi(() => Program.Check(ReferenceEquals(form, panel.FormPart) && ReferenceEquals(transform, RenderedTransforms(panel).Single()) &&
             ReferenceEquals(position, transform.Position.First), "Numeric input rebuilt retained controls."));
         await Capture("restored.png");
         await OnUi(() => Program.Check(!model.HasDraft && !document.Read().IsDirty, "Acceptance left dirty state."));
@@ -158,7 +160,8 @@ internal static class NumericWorkflow
         return new { Profile = "NumericNative", OwnerThread = owner, WindowsInput = windowsInput, WindowsArrows = windowsArrows, Proofs = proofs, Captures = captures,
             Frames = window.PresentedFrames, StableControls = true, NoRuntimeRequested = true };
 
-        InspectorProperty Field(string key) => panel.Properties.Values.Single(property => property.Property.Key == key).Property;
+        InspectorProperty Field(string key) => model.Components.SelectMany(component => component.Properties)
+            .Single(property => property is TransformField && property.Key == key);
         double Number(string key) => double.Parse(Field(key).Value, CultureInfo.InvariantCulture);
         void Scales(double x, double y, double z)
         {

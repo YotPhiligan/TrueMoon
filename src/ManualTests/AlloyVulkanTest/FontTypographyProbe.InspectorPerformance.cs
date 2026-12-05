@@ -79,7 +79,7 @@ internal static partial class FontTypographyProbe
 
     private static TextBox GetInspectorPerformanceField(EditorInspectorView view)
     {
-        if (view.Properties.TryGetValue((InspectorTransform, "x"), out var property) && property.Input is TextBox input)
+        if (AetherGuiConsumer.InspectorUiProbe.Find<TextBox>(view, $"editor.inspector.transform.{InspectorTransform.Value:N}.x") is { } input)
             return input;
         throw new InvalidOperationException("The inspector did not expose the Transform X editor.");
     }

@@ -7,9 +7,12 @@ public sealed record AetherLaunchOptions(AetherLaunchRole Role, bool Help, strin
     bool LegacyScene, string? ProjectPath, string? RuntimeHostPath, string? FontPath, string? ReportPath,
     int Width, int Height, string Title, bool Validation, bool ConsoleDiagnostics)
 {
+    /// <summary>Explicitly enables the experimental GI renderer for the standalone Player role.</summary>
+    public bool ExperimentalGlobalIllumination { get; init; }
+
     private sealed class Data
     {
-        public bool Editor, Player, Runtime, Help, Validation, ConsoleDiagnostics;
+        public bool Editor, Player, Runtime, Help, Validation, ConsoleDiagnostics, ExperimentalGlobalIllumination;
         public string? Artifact, Scene, Project, RuntimeHost, Font, Report;
         public string SceneFormat = "world", Title = "Aether Player";
         public int Width = 960, Height = 540;
@@ -32,6 +35,8 @@ public sealed record AetherLaunchOptions(AetherLaunchRole Role, bool Help, strin
         fields.Field("Height", x => x.Height, (x,v) => x.Height=v, new(Aliases:["--height"]));
         fields.Field("Title", x => x.Title, (x,v) => x.Title=v, new(Aliases:["--title"]));
         fields.Field("Validation", x => x.Validation, (x,v) => x.Validation=v, new(Aliases:["--validation"],Argument:ConfigurationArgumentKind.Flag));
+        fields.Field("ExperimentalGlobalIllumination", x => x.ExperimentalGlobalIllumination,
+            (x,v) => x.ExperimentalGlobalIllumination=v, new(Aliases:["--experimental-gi"],Argument:ConfigurationArgumentKind.Flag));
         fields.Field("ConsoleDiagnostics", x => x.ConsoleDiagnostics, (x,v) => x.ConsoleDiagnostics=v, new(Aliases:["--console-diagnostics"],Argument:ConfigurationArgumentKind.Flag));
     });
 
@@ -82,7 +87,8 @@ public sealed record AetherLaunchOptions(AetherLaunchRole Role, bool Help, strin
         if (role == AetherLaunchRole.RuntimeChild && parsed.Entries.Any(entry => entry.Path is not ("AetherLaunch:Runtime" or "AetherLaunch:Help" or "AetherLaunch:ConsoleDiagnostics")))
             throw new ArgumentException("Runtime child accepts only protected bootstrap and diagnostic flags.", nameof(arguments));
         if (role != AetherLaunchRole.RuntimeChild && data.ConsoleDiagnostics) throw new ArgumentException("Console diagnostics is a runtime-child flag.", nameof(arguments));
-        if (role == AetherLaunchRole.Editor && new[] { "Artifact", "Scene", "SceneFormat", "Width", "Height", "Title", "Validation" }.Any(Has))
+        if (role == AetherLaunchRole.Editor && new[] { "Artifact", "Scene", "SceneFormat", "Width", "Height", "Title", "Validation",
+            "ExperimentalGlobalIllumination" }.Any(Has))
             throw new ArgumentException("Player inputs cannot configure the Editor role.", nameof(arguments));
         if (role == AetherLaunchRole.Player && (data.Project != null || data.RuntimeHost != null)) throw new ArgumentException("Player does not accept Editor/project/runtime-child inputs.", nameof(arguments));
         if (role == AetherLaunchRole.Player && !data.Help && (string.IsNullOrWhiteSpace(data.Artifact) || string.IsNullOrWhiteSpace(data.Scene)))
@@ -92,6 +98,7 @@ public sealed record AetherLaunchOptions(AetherLaunchRole Role, bool Help, strin
             throw new ArgumentException("Invalid Player window dimensions/title.", nameof(arguments));
         string? PathValue(string? value) => value == null ? null : !string.IsNullOrWhiteSpace(value) && !value.Contains('\0') ? Path.GetFullPath(value) : throw new ArgumentException("Invalid launch path.");
         return new(role, data.Help, PathValue(data.Artifact), PathValue(data.Scene), data.SceneFormat == "snapshot", PathValue(data.Project), PathValue(data.RuntimeHost),
-            PathValue(data.Font), PathValue(data.Report), data.Width, data.Height, data.Title, data.Validation, data.ConsoleDiagnostics);
+            PathValue(data.Font), PathValue(data.Report), data.Width, data.Height, data.Title, data.Validation, data.ConsoleDiagnostics)
+            { ExperimentalGlobalIllumination = data.ExperimentalGlobalIllumination };
     }
 }

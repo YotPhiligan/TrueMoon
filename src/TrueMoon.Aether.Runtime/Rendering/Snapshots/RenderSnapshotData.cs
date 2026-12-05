@@ -14,15 +14,28 @@ namespace TrueMoon.Aether.Runtime.Rendering.Snapshots;
 public readonly record struct RenderDrawRange(EntityHandle Entity, Matrix4x4 World, RenderBounds Bounds, RenderAssetKey Mesh,
     RenderAssetKey Bindings, RenderAssetKey Material, RenderResourceHandle Handle, MeshSlot Slot, Vector3 ColorLinear);
 
+// CPU geometry only. The snapshot's retained manifest resolves the mesh revision.
+internal readonly record struct RenderGiRange(EntityHandle Entity, Matrix4x4 World, RenderBounds Bounds, RenderAssetKey Mesh,
+    MeshSlot Slot, Vector3 ColorLinear);
+
+internal readonly record struct RenderPointLight(EntityHandle Entity, Vector3 Position, Vector3 LinearIntensity,
+    float ShadowRadius = 0, float InfluenceRadius = 0)
+{
+    internal const int MaximumActiveLights = 8;
+    internal const int MaximumBenchmarkLights = 128;
+}
+
 /// <summary>Detached immutable inspection data, independent of World and native lifetime. Rendering requires a live recording/use owner.</summary>
 public sealed class RenderSnapshotData
 {
     internal RenderSnapshotData(Guid viewId, RenderResourceIdentity identity, SceneId scene, long sourceRevision, ulong tick,
         ulong sequence, ulong bindingRevision, ulong deviceGeneration, RenderContentHash manifest, RenderViewConfiguration configuration,
-        Matrix4x4 cameraWorld, Matrix4x4 viewProjection, Vector3 clear, ImmutableArray<RenderDrawRange> draws, long payloadBytes)
+        Matrix4x4 cameraWorld, Matrix4x4 viewProjection, Vector3 clear, ImmutableArray<RenderDrawRange> draws, long payloadBytes,
+        ImmutableArray<RenderGiRange> giGeometry = default, ImmutableArray<RenderPointLight> giLights = default)
     { ViewId = viewId; Identity = identity; SceneId = scene; SourceRevision = sourceRevision; Tick = tick; Sequence = sequence;
         BindingRevision = bindingRevision; DeviceGeneration = deviceGeneration; ManifestDigest = manifest; Configuration = configuration;
-        CameraWorld = cameraWorld; ViewProjection = viewProjection; ClearColorSrgb = clear; Draws = draws; PayloadBytes = payloadBytes; }
+        CameraWorld = cameraWorld; ViewProjection = viewProjection; ClearColorSrgb = clear; Draws = draws; PayloadBytes = payloadBytes;
+        GiGeometry = giGeometry.IsDefault ? [] : giGeometry; GiLights = giLights.IsDefault ? [] : giLights; }
     /// <summary>Unique process-local view identity.</summary>
     public Guid ViewId { get; }
     /// <summary>Exact session/World/project/build/catalog identity.</summary>
@@ -51,6 +64,8 @@ public sealed class RenderSnapshotData
     public Vector3 ClearColorSrgb { get; }
     /// <summary>Copied draw values ordered by entity index then first index.</summary>
     public ImmutableArray<RenderDrawRange> Draws { get; }
+    internal ImmutableArray<RenderGiRange> GiGeometry { get; }
+    internal ImmutableArray<RenderPointLight> GiLights { get; }
     /// <summary>Accounted header plus draw array element bytes. Caller-retained inspection copies do not grant live leases.</summary>
     public long PayloadBytes { get; }
 }

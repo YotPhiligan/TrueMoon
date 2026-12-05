@@ -7,12 +7,25 @@ namespace TrueMoon.Aether.Runtime.Gpu.Vulkan;
 
 public sealed partial class VulkanSharedFrame
 {
+    internal VulkanDrawGpuTiming? SnapshotDrawGpuTiming { get; private set; }
+    private VulkanShadowHistory? _shadowHistory;
+
+    private VulkanShadowHistory GetShadowHistory()
+    {
+        if (_deviceOwner != null) return _deviceOwner.GetShadowHistory();
+        if (_shadowHistory != null) return _shadowHistory;
+        var history = new VulkanShadowHistory(_vk!, _physical, _device, _width, _height);
+        try { history.Initialize(); }
+        catch { history.Dispose(); throw; }
+        return _shadowHistory = history;
+    }
+
     internal IFactory<IRenderSnapshotSubmission, RenderSnapshotData> SnapshotSubmissions(GpuFrameStamp stamp, RenderSnapshotResources resources,
-        ImmutableArray<RenderPrimitive> overlay)
-        => new Factory<IRenderSnapshotSubmission, RenderSnapshotData>(data => new SnapshotUse(this, stamp, resources, data, overlay));
+        ImmutableArray<RenderPrimitive> overlay, VulkanProbeLightingData? lighting = null, bool measureGpu = false)
+        => new Factory<IRenderSnapshotSubmission, RenderSnapshotData>(data => new SnapshotUse(this, stamp, resources, data, overlay, lighting, measureGpu));
 
     private async Task ProduceSnapshotAsync(GpuFrameStamp stamp, RenderSnapshotData snapshot, RenderSnapshotResources resources,
-        ImmutableArray<RenderPrimitive> overlay, CancellationToken token)
+        ImmutableArray<RenderPrimitive> overlay, VulkanProbeLightingData? lighting, bool measureGpu, CancellationToken token)
     {
         await WaitGatesAsync(token).ConfigureAwait(false);
         try
@@ -29,8 +42,22 @@ public sealed partial class VulkanSharedFrame
                 _meshRenderer.Initialize();
             }
             _stamp = stamp;
-            Submit(false, snapshot: snapshot, resources: resources, overlay: overlay);
+            if (measureGpu && _drawTimestamps == null)
+            {
+                _vk!.GetPhysicalDeviceProperties(_physical, out var properties);
+                _drawTimestamps = new(_vk, _device, _timestampValidBits, properties.Limits.TimestampPeriod,
+                    VulkanTimestampQuery.SplitDrawCapacity);
+            }
+            SnapshotDrawGpuTiming = null;
+            var timestamps = measureGpu ? _drawTimestamps : null;
+            var shadowHistory = lighting?.TemporalShadows == true ? GetShadowHistory() : null;
+            Submit(false, snapshot: snapshot, resources: resources, overlay: overlay, lighting: lighting, timestamps: timestamps, shadowHistory: shadowHistory);
             await FenceAsync(token).ConfigureAwait(false);
+            shadowHistory?.Published();
+            if (timestamps != null)
+                SnapshotDrawGpuTiming = lighting?.SplitGpuTiming == true
+                    ? timestamps.ReadSplitDrawTiming(lighting.GpuLightGroups > 0)
+                    : new(timestamps.ReadMilliseconds());
             _produced = true; _retired = false;
         }
         finally { ReleaseGates(); }
@@ -44,7 +71,7 @@ public sealed partial class VulkanSharedFrame
     }
 
     private sealed class SnapshotUse(VulkanSharedFrame frame, GpuFrameStamp stamp, RenderSnapshotResources resources, RenderSnapshotData data,
-        ImmutableArray<RenderPrimitive> overlay)
+        ImmutableArray<RenderPrimitive> overlay, VulkanProbeLightingData? lighting, bool measureGpu)
         : IRenderSnapshotSubmission
     {
         private Task? _work;
@@ -60,7 +87,7 @@ public sealed partial class VulkanSharedFrame
             }
         }
         private async Task ExecuteCoreAsync(CancellationToken token)
-        { await frame.ProduceSnapshotAsync(stamp, data, resources, overlay, token).ConfigureAwait(false); IsComplete = true; }
+        { await frame.ProduceSnapshotAsync(stamp, data, resources, overlay, lighting, measureGpu, token).ConfigureAwait(false); IsComplete = true; }
         public async ValueTask DisposeAsync()
         {
             Task? work; lock (_workGate) work = _work;

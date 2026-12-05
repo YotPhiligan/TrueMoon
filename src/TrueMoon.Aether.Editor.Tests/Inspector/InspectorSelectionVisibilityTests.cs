@@ -1,3 +1,4 @@
+using static AetherGuiConsumer.InspectorUiProbe;
 using TrueMoon.Argentis.Editors;
 using TrueMoon.Argentis.Input;
 using TrueMoon.Argentis.Layout;
@@ -99,7 +100,7 @@ public sealed class InspectorSelectionVisibilityTests
         Assert.False(view.FindInspectorIsland().NeedsFrame);
         Drain();
         var inspector = view.FindInspector()!; var form = inspector.FormPart; var scroll = inspector.ScrollPart; var apply = inspector.ApplyPart;
-        var input = inspector.Properties[(DocumentData.Custom, "text")].Input;
+        var input = Field(inspector, (DocumentData.Custom, "text")).Input;
         ui.Focus(input); test.Property(DocumentData.Custom, "text").Value = "uncommitted draft"; Drain();
         var document = test.Owner.Document.Read().Content;
         var viewport = ViewportBounds();
@@ -121,8 +122,8 @@ public sealed class InspectorSelectionVisibilityTests
         Assert.Equal(viewport, ViewportBounds());
         Assert.Same(inspector, view.FindInspector()); Assert.Same(form, inspector.FormPart); Assert.Same(scroll, inspector.ScrollPart); Assert.Same(apply, inspector.ApplyPart);
         Assert.False(inspector.IsDisposed); Assert.False(apply.IsDisposed);
-        Assert.Equal(DocumentData.Text, Assert.IsType<RichTextEditor>(inspector.Properties[(DocumentData.Custom, "text")].Input).Text);
-        Assert.False(inspector.Properties[(DocumentData.Custom, "text")].Input.IsFocused);
+        Assert.Equal(DocumentData.Text, Assert.IsType<RichTextEditor>(Field(inspector, (DocumentData.Custom, "text")).Input).Text);
+        Assert.False(Field(inspector, (DocumentData.Custom, "text")).Input.IsFocused);
         Assert.Equal(26f, apply.Width); Assert.Equal(0, test.Owner.Document.Read().Content!.UndoCount);
 
         (Rect Frame, Rect Canvas) ViewportBounds()
@@ -154,7 +155,7 @@ public sealed class InspectorSelectionVisibilityTests
         Assert.Equal(UiSemanticTargetStatus.Hidden, semantic.Target(InspectorIslandId));
         Assert.False(view.FindInspectorIsland().IsOpen); Assert.Equal(0f, view.FindInspectorIsland().Reveal);
         Assert.False(view.FindInspectorIsland().NeedsFrame);
-        Assert.Equal(0f, semantic.Node(InspectorIslandId).Bounds.Width); Assert.Empty(view.FindInspector()!.Components);
+        Assert.Equal(0f, semantic.Node(InspectorIslandId).Bounds.Width); Assert.Empty(RenderedComponents(view.FindInspector()!));
         var viewport = semantic.Node("editor.viewport.frame").Bounds;
         Assert.Equal(view.Bounds.X + view.Bounds.Width, viewport.X + viewport.Width, 3);
         Assert.False(test.Model.HasSelection); Assert.False(test.Model.CanChangeComponents); Assert.Equal(0, model.EntityCount);

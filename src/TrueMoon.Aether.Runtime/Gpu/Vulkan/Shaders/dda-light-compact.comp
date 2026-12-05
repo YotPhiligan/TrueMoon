@@ -1,0 +1,44 @@
+#version 450
+
+layout(local_size_x = 64) in;
+layout(std430, set=0, binding=0) buffer TraceBuffer { uint words[]; } data;
+
+void main() {
+    uint tile = gl_GlobalInvocationID.x;
+    uint config = data.words[11];
+    uint table = data.words[config + 28u];
+    uint tileCount = data.words[table] * data.words[table + 1u];
+    if (tile >= tileCount) return;
+
+    uint maskWords = data.words[table + 5u];
+    uint inputOffset = table + 6u + maskWords * tile;
+    uint cursor = table + 6u + maskWords * tileCount;
+    uint range = cursor + 1u + tile * 2u;
+    uint count = 0u;
+    for (uint word = 0u; word < maskWords; ++word)
+        count += uint(bitCount(data.words[inputOffset + word]));
+
+    data.words[range + 1u] = count;
+    if (count == 0u) return;
+    // Reserve whole words so that adjacent tile lists never share a writable word.
+    uint start = atomicAdd(data.words[cursor], (count + 3u) >> 2u);
+    data.words[range] = start;
+    uint outputOffset = cursor + 1u + tileCount * 2u + start;
+    uint packed = 0u;
+    uint filled = 0u;
+    for (uint word = 0u; word < maskWords; ++word) {
+        uint bits = data.words[inputOffset + word];
+        while (bits != 0u) {
+            uint light = (word << 5u) + uint(findLSB(bits));
+            packed |= light << (filled * 8u);
+            bits &= bits - 1u;
+            ++filled;
+            if (filled == 4u) {
+                data.words[outputOffset++] = packed;
+                filled = 0u;
+                packed = 0u;
+            }
+        }
+    }
+    if (filled != 0u) data.words[outputOffset] = packed;
+}

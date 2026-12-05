@@ -20,41 +20,41 @@ public sealed partial class EditorInspectorView
     internal static ViewStyleRole<RichTextEditor> TextureMetadataRole { get; } = new("InspectorTextureMetadata");
 
     private Element BuildTextures(IUiBuildContext<IEditorInspectorViewModel> ui) => ui.Border(ui.VStack(
-        ui.Create<ComponentHeader>().Named("TexturesHeader").WithRole(HeaderRole).SemanticId(TexturePrefix)
+        ui.Create<ComponentHeader>().Named("TexturesHeader").WithRole(EditorInspectorViewStyle.InspectorHeader).SemanticId(TexturePrefix)
             .Value("Текстуры").OnClick(() => { if (CurrentTextures is { } model) model.IsOpen = !model.IsOpen; }),
         ui.RichTextEditor(TextureReadOnly).Named("TexturesStatus").SemanticId(TexturePrefix + ".status")
             .WithRole(MaterialStatusRole).Configure(ConfigureTextureText),
-        ui.Text("Есть несохранённая правка текстуры").WithRole(MetadataRole).SemanticId(TexturePrefix + ".draft")
+        ui.Text("Есть несохранённая правка текстуры").WithRole(EditorInspectorViewRoles.Metadata).SemanticId(TexturePrefix + ".draft")
             .Bind(UiProperties.Visible, _textureContext, model => model.HasDraft),
         ui.VStack(
             ui.HStack(
                 TextureCommand(ui, "Новая текстура", "new", model => model.CanCreate, model => model.New()).Fill(),
                 TextureCommand(ui, "Обновить текстуры", "reload", model => model.CanReload, model => model.Reload()).Fill())
-                .WithRole(RowRole),
-            ui.Text("Нет авторских текстур").Named("TexturesEmpty").WithRole(MetadataRole),
-            ui.ScrollViewer(ui.VStack().Named("TexturesItems").WithRole(StackRole)
+                .WithRole(EditorInspectorViewRoles.Row),
+            ui.Text("Нет авторских текстур").Named("TexturesEmpty").WithRole(EditorInspectorViewRoles.Metadata),
+            ui.ScrollViewer(ui.VStack().Named("TexturesItems").WithRole(EditorInspectorViewRoles.Stack)
                 .WithFocusRecovery(() => this.TexturesHeader))
                 .Named("TexturesList").WithRole(MaterialListRole).Configure(ConfigureMaterialList),
             ui.VStack(
                 ui.RichTextEditor(TextureReadOnly).Named("TextureMetadata").SemanticId(TexturePrefix + ".metadata")
                     .WithRole(TextureMetadataRole).Configure(ConfigureTextureText),
-                ui.Text("Имя").WithRole(MetadataRole),
+                ui.Text("Имя").WithRole(EditorInspectorViewRoles.Metadata),
                 TextureInput(ui, "name", "Имя текстуры", model => model.Name).Named("TextureNamePart"),
-                ui.Text("Путь к PNG от корня проекта").WithRole(MetadataRole),
+                ui.Text("Путь к PNG от корня проекта").WithRole(EditorInspectorViewRoles.Metadata),
                 TextureInput(ui, "path", "Путь к исходному PNG", model => model.SourcePath).Named("TexturePathPart"),
                 TextureCommand(ui, "Импортировать PNG", "import", model => model.CanImport, model => model.Import()),
                 TextureCommand(ui, "Переименовать текстуру", "rename", model => model.CanRename, model => model.Rename()),
                 TextureCommand(ui, "Заменить источник PNG", "replace", model => model.CanReplace, model => model.ReplaceSource()),
                 TextureCommand(ui, "Отменить правку текстуры", "cancel", model => model.CanCancel, model => model.Cancel()))
-                .WithRole(StackRole)
+                .WithRole(EditorInspectorViewRoles.Stack)
                 .WithFocusRecovery(() => this.TexturesHeader, () => _textureContext.DataContext?.Selected?.Id)
                 .Bind(UiProperties.Visible, _textureContext, model => model.HasEditor))
-            .WithRole(StackRole).Bind(UiProperties.Visible, _textureContext, model => model.IsOpen))
-        .WithRole(StackRole)).Named("TexturesPanel").WithRole(SectionRole).Configure(panel => panel.IsVisible = false);
+            .WithRole(EditorInspectorViewRoles.Stack).Bind(UiProperties.Visible, _textureContext, model => model.IsOpen))
+        .WithRole(EditorInspectorViewRoles.Stack)).Named("TexturesPanel").WithRole(EditorInspectorViewRoles.Section).Configure(panel => panel.IsVisible = false);
 
     private UiControl<Button, IEditorInspectorViewModel> TextureCommand(IUiBuildContext<IEditorInspectorViewModel> ui,
         string label, string suffix, Expression<Func<IEditorTexturesModel, bool>> enabled, Action<IEditorTexturesModel> action) =>
-        ui.Button(label).WithRole(ActionRole).SemanticId(TexturePrefix + "." + suffix)
+        ui.Button(label).WithRole(EditorInspectorViewRoles.Action).SemanticId(TexturePrefix + "." + suffix)
             .Bind(UiProperties.Enabled, _textureContext, enabled)
             .OnClick(() => { if (CurrentTextures is { } model) action(model); });
 

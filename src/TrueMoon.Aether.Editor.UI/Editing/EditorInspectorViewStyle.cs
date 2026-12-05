@@ -6,7 +6,20 @@ using TrueMoon.Argentis;
 namespace TrueMoon.Aether.Editor.UI.Editing;
 
 /// <summary>Scoped compact inspector appearance; applies to current and future component sections.</summary>
-public sealed class EditorInspectorViewStyle : IViewStyle<EditorInspectorView>
+[ViewRole<Button>("InspectorHeader")]
+[ViewRole<IconButton>("InspectorIcon")]
+[ViewRole<Text>("InspectorLabel")]
+[ViewRole<TextBox>("InspectorInput")]
+[ViewRole<Vector3Editor>("InspectorVector")]
+[ViewRole<Text>("InspectorVectorLabel")]
+[ViewRole<PropertyEditorRow>("InspectorField")]
+[ViewRole<Text>("InspectorEmptyValue")]
+[ViewRole<NumberBox>("InspectorNumber")]
+[ViewRole<CheckBox>("InspectorBoolean")]
+[ViewRole<CheckBox>("InspectorNull")]
+[ViewRole<RichTextEditor>("InspectorString")]
+[ViewRole<Button>("InspectorReset")]
+public sealed partial class EditorInspectorViewStyle : IViewStyle<EditorInspectorView>
 {
     private const float ActionFontSize = 12;
     private const float ActionHeight = 26;
@@ -18,28 +31,27 @@ public sealed class EditorInspectorViewStyle : IViewStyle<EditorInspectorView>
     public void Configure(IViewStyleBuilder<EditorInspectorView> styles)
     {
         styles.Root().FontSize(12);
-        styles.Role(EditorInspectorView.SectionRole).Background(Color.Transparent).Set(UiProperties.BorderColor, t => t.Border).BorderWidth(1).Padding(new Thickness(6));
-        styles.Role(EditorInspectorView.StackRole).Spacing(4);
+        styles.Role(EditorInspectorViewRoles.Section).Background(Color.Transparent).Set(UiProperties.BorderColor, t => t.Border).BorderWidth(1).Padding(new Thickness(6));
+        styles.Role(EditorInspectorViewRoles.Stack).Spacing(4);
         styles.Role(EditorInspectorView.RenderChoicesRole).Padding(new Thickness(0, 2, 0, 2));
-        styles.Role(EditorInspectorView.RowRole).Spacing(3);
+        styles.Role(EditorInspectorViewRoles.Row).Spacing(3);
         styles.Role(EditorInspectorView.TransformGroupRole).Spacing(4);
-        styles.Role(EditorInspectorView.HeaderRole).FontSize(13).Height(26).Padding(new Thickness(20, 2, 4, 2));
-        styles.Role(EditorInspectorView.ActionRole).FontSize(ActionFontSize).Height(ActionHeight).Padding(ActionPadding);
-        styles.Role(EditorInspectorView.IconRole).Height(26).Set(UiProperties.Width, 26f).Padding(new Thickness(0));
-        styles.Role(EditorInspectorView.LabelRole).FontSize(11).Set(UiProperties.Width, 58f);
-        styles.Role(EditorInspectorView.InputRole).FontSize(12).Height(26).Padding(new Thickness(4, 2, 4, 2));
-        styles.Role(EditorInspectorView.NumberRole).Set(NumberBox.AdjustmentEnabledProperty, true).Set(NumberBox.StepProperty, .1d);
-        styles.Role(EditorInspectorView.VectorRole).Spacing(4).Set(Vector3Editor.LabelWidthProperty, 88f).Set(Vector3Editor.ColumnWidthProperty, 60f);
-        styles.Role(EditorInspectorView.VectorLabelRole).FontSize(11);
-        styles.Role(EditorInspectorView.FieldRole).Spacing(4).Set(PropertyEditorRow.LabelWidthProperty, 88f).Set(PropertyEditorRow.MinimumValueWidthProperty, 80f);
-        styles.Role(EditorInspectorView.EmptyValueRole).FontSize(11).Height(26).Foreground(t => t.Disabled);
-        styles.Role(EditorInspectorView.BooleanRole).FontSize(12).Height(26).Padding(new Thickness(28, 2, 4, 2));
-        styles.Role(EditorInspectorView.NullRole).FontSize(10).Height(26).Set(UiProperties.Width, 58f).Padding(new Thickness(28, 2, 2, 2));
-        styles.Role(EditorInspectorView.StringRole).FontSize(12).Padding(new Thickness(4))
+        styles.Role(InspectorHeader).FontSize(13).Height(26).Padding(new Thickness(20, 2, 4, 2));
+        styles.Role(EditorInspectorViewRoles.Action).FontSize(ActionFontSize).Height(ActionHeight).Padding(ActionPadding);
+        styles.Role(InspectorIcon).Height(26).Set(UiProperties.Width, 26f).Padding(new Thickness(0));
+        styles.Role(InspectorLabel).FontSize(11).Set(UiProperties.Width, 58f);
+        styles.Role(InspectorInput).FontSize(12).Height(26).Padding(new Thickness(4, 2, 4, 2));
+        styles.Role(InspectorNumber).Set(NumberBox.AdjustmentEnabledProperty, true).Set(NumberBox.StepProperty, .1d);
+        styles.Role(InspectorVector).Spacing(4).Set(Vector3Editor.LabelWidthProperty, 88f).Set(Vector3Editor.ColumnWidthProperty, 60f);
+        styles.Role(InspectorVectorLabel).FontSize(11);
+        styles.Role(InspectorField).Spacing(4).Set(PropertyEditorRow.LabelWidthProperty, 88f).Set(PropertyEditorRow.MinimumValueWidthProperty, 80f);
+        styles.Role(InspectorEmptyValue).FontSize(11).Height(26).Foreground(t => t.Disabled);
+        styles.Role(InspectorBoolean).FontSize(12).Height(26).Padding(new Thickness(28, 2, 4, 2));
+        styles.Role(InspectorNull).FontSize(10).Height(26).Set(UiProperties.Width, 58f).Padding(new Thickness(28, 2, 2, 2));
+        styles.Role(InspectorString).FontSize(12).Padding(new Thickness(4))
             .Set(RichTextEditor.MinimumContentHeightProperty, 18f).Set(RichTextEditor.MaximumContentHeightProperty, 70f);
-        styles.Role(EditorInspectorView.ResetRole).Height(24).Set(UiProperties.Width, 24f).Padding(new Thickness(0));
-        styles.Role(EditorInspectorView.MetadataRole).FontSize(10).Foreground(t => t.Disabled);
-        styles.Role(EditorInspectorView.ErrorRole).FontSize(11).Foreground(t => t.Error);
+        styles.Role(InspectorReset).Height(24).Set(UiProperties.Width, 24f).Padding(new Thickness(0));
+        styles.Role(EditorInspectorViewRoles.Metadata).FontSize(10).Foreground(t => t.Disabled);
         styles.Role(EditorInspectorView.MaterialListRole).Padding(new Thickness(0, 2, 0, 2));
         styles.Role(EditorInspectorView.MaterialStatusRole).FontSize(11).Padding(new Thickness(3))
             .Set(RichTextEditor.MinimumContentHeightProperty, 16f).Set(RichTextEditor.MaximumContentHeightProperty, 64f);

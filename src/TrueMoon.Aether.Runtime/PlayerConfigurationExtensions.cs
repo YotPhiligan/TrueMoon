@@ -15,6 +15,15 @@ public static class PlayerConfigurationExtensions
     /// <summary>Registers one lazy App-owned local game session and factories. Register before its window lifecycle.</summary>
     /// <param name="context">Player App.</param><param name="start">Pre-App validated, captured artifact/scene.</param><returns>The same context.</returns>
     public static IAppConfigurationContext UseAetherLocalRuntime(this IAppConfigurationContext context,PlayerStart start)
+        => UseAetherLocalRuntime(context, start, experimentalGlobalIllumination: false);
+
+    /// <summary>Registers a local runtime with an explicit choice of scene-driven experimental GI for mesh surfaces.</summary>
+    /// <param name="context">Player App.</param>
+    /// <param name="start">Pre-App validated, captured artifact/scene.</param>
+    /// <param name="experimentalGlobalIllumination">Enables the bounded Vulkan probe renderer on mesh scenes.</param>
+    /// <returns>The same configuration context.</returns>
+    public static IAppConfigurationContext UseAetherLocalRuntime(this IAppConfigurationContext context, PlayerStart start,
+        bool experimentalGlobalIllumination)
     {
         ArgumentNullException.ThrowIfNull(context);ArgumentNullException.ThrowIfNull(start);
         context.UseAetherSurfaceRendering();
@@ -35,7 +44,8 @@ public static class PlayerConfigurationExtensions
                 new(arguments.Item1,arguments.Item2,Environment.ProcessId,requireRestore:start.Checkpoint!=null,
                     sceneWorldCodec:EcsSceneLoadingConfigurationExtensions.CreateNeutralCodec(resolver))));
             services.Singleton<PlayerSession>(resolver=>new(start,resolver.Resolve<IFactory<GameBuildLoader,GameBuildReference>>(),
-                resolver.Resolve<IFactory<RuntimeProtocol,(SessionIdentity,IGameSession)>>(),resolver.Resolve<IFactory<GpuLocalSurfaceSession,GpuLocalSurfaceRequest>>(),resolver.Resolve<RuntimeMeshRenderHost>()));
+                resolver.Resolve<IFactory<RuntimeProtocol,(SessionIdentity,IGameSession)>>(),resolver.Resolve<IFactory<GpuLocalSurfaceSession,GpuLocalSurfaceRequest>>(),
+                resolver.Resolve<RuntimeMeshRenderHost>(), experimentalGlobalIllumination));
             services.Singleton<IStartable>(resolver=>new AppServiceLifecycle(startable:resolver.Resolve<PlayerSession>()));
             services.Singleton<IStoppable>(resolver=>new AppServiceLifecycle(stoppable:resolver.Resolve<PlayerSession>()));
         });

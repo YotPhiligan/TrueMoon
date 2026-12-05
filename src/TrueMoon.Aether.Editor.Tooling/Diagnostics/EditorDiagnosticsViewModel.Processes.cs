@@ -25,10 +25,18 @@ public sealed partial class EditorDiagnosticsViewModel
     /// <summary>Creates a presentation model borrowing an optional source-navigation hook.</summary>
     public EditorDiagnosticsViewModel(IDiagnosticRecordReader? reader, EditorDiagnosticsOptions options, EditorDiagnosticReportWriter reports,
         IDiagnosticHealthReader? healthReader, IProcessDiagnosticsSource? processSource, ISourceFileNavigator? navigator)
+        : this(reader, options, reports, healthReader, processSource, navigator, new EditorDiagnosticsVisibility()) { }
+
+    /// <summary>Creates console presentation over the shared visibility and borrowed diagnostic sources.</summary>
+    public EditorDiagnosticsViewModel(IDiagnosticRecordReader? reader, EditorDiagnosticsOptions options, EditorDiagnosticReportWriter reports,
+        IDiagnosticHealthReader? healthReader, IProcessDiagnosticsSource? processSource, ISourceFileNavigator? navigator, IEditorDiagnosticsVisibility visibility)
     {
         ArgumentNullException.ThrowIfNull(options); ArgumentNullException.ThrowIfNull(reports);
+        ArgumentNullException.ThrowIfNull(visibility);
         _reader = reader; _options = options.Snapshot(); _reports = reports; _healthReader = healthReader; _processSource = processSource; _navigator = navigator;
+        _visibility = visibility;
         UpdateDetails();
+        _visibility.PropertyChanged += VisibilityChanged;
     }
 
     public IReadOnlyList<EditorDiagnosticRow> Rows => _rows;

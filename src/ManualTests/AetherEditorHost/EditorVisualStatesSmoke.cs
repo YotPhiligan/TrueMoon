@@ -1,4 +1,5 @@
 using AetherGuiConsumer;
+using static AetherGuiConsumer.InspectorUiProbe;
 using SkiaSharp;
 using TrueMoon.Aether.Editor.UI;
 using TrueMoon.Aether.Editor.UI.Editing;
@@ -35,7 +36,7 @@ internal static class EditorVisualStatesSmoke
         var initialUndo = 0;
         await NextFrame(_ =>
         {
-            if (inspector.TransformEditors.Count != 1) return false;
+            if (RenderedTransforms(inspector).Count() != 1) return false;
             initialUndo = undoCount();
             return true;
         });
@@ -98,15 +99,15 @@ internal static class EditorVisualStatesSmoke
         var component = default(TrueMoon.Aether.Scenes.ComponentId);
         var x = "";
         var y = "";
-        TextBox X() => (TextBox)inspector.Properties[(component, "x")].Input;
-        TextBox Y() => (TextBox)inspector.Properties[(component, "y")].Input;
+        TextBox X() => (TextBox)Field(inspector, (component, "x")).Input;
+        TextBox Y() => (TextBox)Field(inspector, (component, "y")).Input;
         SKBitmap? shortText = null;
         string? error = null;
         try
         {
             await Step("ready", () => ui.SetTheme(theme), _ =>
             {
-                component = inspector.TransformEditors.Keys.Single();
+                component = inspector.DataContext!.Components.Single(item => item.Properties.Any(property => property is TransformField)).Id;
                 x = $"editor.inspector.transform.{component.Value:N}.x";
                 y = $"editor.inspector.transform.{component.Value:N}.y";
                 RejectApply(ui, Apply);

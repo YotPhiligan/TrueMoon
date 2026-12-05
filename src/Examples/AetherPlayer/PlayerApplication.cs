@@ -11,7 +11,7 @@ namespace TrueMoon.Examples.AetherPlayer;
 /// <summary>Reusable example composition, also called by the combined executable after role selection.</summary>
 public static class PlayerApplication
 {
-    public const string Usage = "AetherPlayer [--player] --artifact <delivered-build-directory> --scene <scene.aetherscene> [--scene-format world|snapshot] [--width 960] [--height 540] [--title name] [--font font.ttf] [--report directory] [--validation]";
+    public const string Usage = "AetherPlayer [--player] --artifact <delivered-build-directory> --scene <scene.aetherscene> [--scene-format world|snapshot] [--width 960] [--height 540] [--title name] [--font font.ttf] [--report directory] [--validation] [--experimental-gi]";
 
     public static async Task RunAsync(AetherLaunchOptions options, CancellationToken token = default)
     {
@@ -27,7 +27,10 @@ public static class PlayerApplication
         {
             context.UseDiagnostics(new DiagnosticPipelineOptions { JsonDirectory = Path.Combine(report, "diagnostics"), JsonUseRunDirectories = true });
             context.UseAetherPlayer(start, fonts, player =>
-            { player.Width = options.Width; player.Height = options.Height; player.Title = options.Title; player.Validation = options.Validation; });
+            {
+                player.Width = options.Width; player.Height = options.Height; player.Title = options.Title; player.Validation = options.Validation;
+                player.ExperimentalGlobalIllumination = options.ExperimentalGlobalIllumination;
+            });
         });
         try
         {
@@ -37,6 +40,12 @@ public static class PlayerApplication
             var completed = await Task.WhenAny(window.Completion, player.Completion).WaitAsync(token);
             await completed;
         }
-        finally { await app.StopAsync(); }
+        finally
+        {
+            // The rendering loop can complete while the window's owner is still closing it.
+            await Task.CompletedTask.ConfigureAwait(ConfigureAwaitOptions.ForceYielding);
+            try { await app.StopAsync().ConfigureAwait(false); }
+            finally { await Task.CompletedTask.ConfigureAwait(ConfigureAwaitOptions.ForceYielding); }
+        }
     }
 }

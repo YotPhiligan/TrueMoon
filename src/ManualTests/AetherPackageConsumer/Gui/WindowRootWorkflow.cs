@@ -45,7 +45,8 @@ internal static class WindowRootWorkflow
             {
                 root = EditorMainWindow.FromRoot(ui.Root);
                 Program.Check(root.IsHosted && ReferenceEquals(root.EditorView, view) && ReferenceEquals(root.Child, view) &&
-                    ReferenceEquals(root.DataContext, view.DataContext), "Standalone Window/content/model identity changed.");
+                    root.DataContext is { } windowModel && ReferenceEquals(windowModel.EditorModel, view.DataContext),
+                    "Standalone Window/content/model identity changed.");
                 var titleBar = (ui.Root as WindowFrame)?.DefaultTitleBar;
                 headerFoundInTitleBar = Workflow.FindHeader(ui) is { } header && ReferenceEquals(header.Parent, titleBar);
                 Program.Check(root.ClientSize == WindowRootProbe.Client && probe.Styles == 1 && probe.HeaderCalls == 1 &&

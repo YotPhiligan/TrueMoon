@@ -1,0 +1,80 @@
+#version 450
+
+layout(local_size_x = 64) in;
+layout(std430, set=0, binding=0) buffer TraceBuffer { uint words[]; } data;
+
+const uint headerWords = 6u;
+shared ivec3 firstCell;
+shared ivec3 cellExtent;
+
+vec4 readColumn(uint offset) {
+    return uintBitsToFloat(uvec4(data.words[offset], data.words[offset + 1u],
+        data.words[offset + 2u], data.words[offset + 3u]));
+}
+
+void projectLight(uint config, uint light, ivec3 gridSize, vec2 extent) {
+    uint offset = data.words[config + 23u] + light * 8u;
+    vec3 center = readColumn(offset).xyz;
+    float radius = sqrt(uintBitsToFloat(data.words[offset + 7u]));
+    firstCell = ivec3(0);
+    cellExtent = gridSize;
+    if (radius == 0.0) return;
+
+    mat4 projection = mat4(readColumn(config), readColumn(config + 4u),
+        readColumn(config + 8u), readColumn(config + 12u));
+    vec3 lower = vec3(3.402823e38);
+    vec3 upper = -lower;
+    for (uint corner = 0u; corner < 8u; ++corner) {
+        vec3 sign = vec3((corner & 1u) == 0u ? -1.0 : 1.0,
+            (corner & 2u) == 0u ? -1.0 : 1.0, (corner & 4u) == 0u ? -1.0 : 1.0);
+        vec4 clip = projection * vec4(center + sign * radius, 1.0);
+        // A volume crossing the projection plane stays in the candidate lists.
+        if (clip.w <= 1e-5) return;
+        vec3 ndc = clip.xyz / clip.w;
+        if (any(isinf(ndc)) || any(isnan(ndc))) return;
+        lower = min(lower, ndc);
+        upper = max(upper, ndc);
+    }
+
+    vec2 fromPixel = (lower.xy * 0.5 + 0.5) * extent - 1.0;
+    vec2 toPixel = (upper.xy * 0.5 + 0.5) * extent + 1.0;
+    if (any(lessThan(toPixel, vec2(0))) || any(greaterThanEqual(fromPixel, extent))) {
+        cellExtent = ivec3(0);
+        return;
+    }
+    ivec2 firstTile = ivec2(clamp(floor(fromPixel / 16.0), vec2(0), vec2(gridSize.xy - 1)));
+    ivec2 lastTile = ivec2(clamp(floor(toPixel / 16.0), vec2(0), vec2(gridSize.xy - 1)));
+    int fromZ = 0;
+    int toZ = gridSize.z - 1;
+    if (gridSize.z > 1) {
+        const float pad = 0.00001;
+        if (lower.z - pad > 1.0 || upper.z + pad < 0.0) {
+            cellExtent = ivec3(0);
+            return;
+        }
+        fromZ = int(clamp(floor((lower.z - pad) * gridSize.z), 0.0, float(toZ)));
+        toZ = int(clamp(floor((upper.z + pad) * gridSize.z), 0.0, float(toZ)));
+    }
+    firstCell = ivec3(firstTile, fromZ);
+    cellExtent = ivec3(lastTile - firstTile + 1, toZ - fromZ + 1);
+}
+
+void main() {
+    uint light = gl_WorkGroupID.x;
+    uint config = data.words[11];
+    uint table = data.words[config + 28u];
+    ivec3 size = ivec3(data.words[table], data.words[table + 1u], data.words[table + 2u]);
+    vec2 extent = vec2(data.words[table + 3u], data.words[table + 4u]);
+    uint masksPerCell = data.words[table + 5u];
+    if (gl_LocalInvocationIndex == 0u) projectLight(config, light, size, extent);
+    barrier();
+
+    int layer = cellExtent.x * cellExtent.y;
+    int count = layer * cellExtent.z;
+    for (int index = int(gl_LocalInvocationIndex); index < count; index += int(gl_WorkGroupSize.x)) {
+        ivec3 cell = firstCell + ivec3(index % cellExtent.x, index / cellExtent.x % cellExtent.y, index / layer);
+        uint cellIndex = uint((cell.z * size.y + cell.y) * size.x + cell.x);
+        uint word = table + headerWords + masksPerCell * cellIndex + (light >> 5u);
+        atomicOr(data.words[word], 1u << (light & 31u));
+    }
+}

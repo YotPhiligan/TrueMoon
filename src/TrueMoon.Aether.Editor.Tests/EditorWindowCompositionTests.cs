@@ -35,7 +35,7 @@ public sealed class EditorWindowCompositionTests
         using var app = EditorWindowTestGraph.Build(files, runtime, microsoft, context =>
         {
             context.Services(services => services.Singleton<EditorViewModel>(_ => h.Model)
-                .Singleton<EditorDocumentViewModel>(_ => h.Documents).ViewFactory<IEditorView>(_ => h.Views)
+                .Singleton<IEditorDocuments>(_ => new EditorDocuments(h.Documents.Service)).ViewFactory<IEditorView>(_ => h.Views)
                 .Singleton<IViewStyle<EditorMainWindow>>(_ => h.RootStyle));
         }, context => context.UseAetherEditorWindow(EditorWindowTestGraph.Fonts));
         Assert.Equal(0, h.ViewCreations); Assert.Equal(0, h.RootStyle.Configurations); Assert.Equal(0, runtime.Launches);
@@ -44,7 +44,7 @@ public sealed class EditorWindowCompositionTests
         Assert.Same(h.RootStyle, app.Services.Resolve<IViewStyle<EditorMainWindow>>());
         var first = (EditorMainWindow)factory.Create(new("First", new(1280, 800)))!;
         var second = (EditorMainWindow)factory.Create(new("Second", new(1500, 900)))!;
-        Assert.Same(h.Model, first.DataContext); Assert.Same(h.Model, second.EditorView.DataContext);
+        Assert.Same(h.Model, first.DataContext!.EditorModel); Assert.Same(h.Model, second.EditorView.DataContext);
         Assert.NotSame(first.EditorView, second.EditorView); Assert.Equal(2, h.ViewCreations); Assert.Equal(0, h.RootStyle.Configurations);
         Assert.Equal(0, h.ViewStyle.Configurations);
         var engine = app.Services.Resolve<AetherHost>()!;
@@ -54,6 +54,50 @@ public sealed class EditorWindowCompositionTests
         app.Dispose(); Assert.False(second.IsDisposed); Assert.Equal(1, h.RootStyle.Disposals);
         second.Dispose(); Assert.True(second.EditorView.IsDisposed); Assert.Equal(1, h.RootStyle.Disposals);
         Assert.Equal(0, h.ViewStyle.Configurations);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void BothProviders_WindowCaptionAndAccessiblePathFollowTheCurrentDocumentWithoutPanelModel(bool microsoft)
+    {
+        using var files = new ProjectFixture(); var runtime = new EditorWindowNeverRuntime();
+        using var app = EditorWindowTestGraph.Build(files, runtime, microsoft, before: context => context.Services(services => services
+            .Singleton<EditorDocumentViewModel>(_ => throw new InvalidOperationException("The window must not resolve the document panel model."))
+            .ViewFactory<IEditorView>(r => new Factory<IEditorView>(() => new EditorView(r.Resolve<EditorViewModel>()!, new EditorViewStyle())))),
+            after: context => context.UseAetherEditorWindow(EditorWindowTestGraph.Fonts));
+        var projects = app.Services.Resolve<EditorProjects>()!;
+        var documents = app.Services.Resolve<EditorDocumentService>()!;
+        var initialSubscribers = DocumentUiFixture.Subscribers(documents);
+        var factory = app.Services.Resolve<IFactory<IEditorMainWindow, EditorMainWindowArguments>>()!;
+        using var root = Assert.IsType<EditorMainWindow>(factory.Create(new("Editor", new(1280, 800))));
+        var editor = root.Editor;
+        Assert.Equal(initialSubscribers + 1, DocumentUiFixture.Subscribers(documents));
+        using var ui = DocumentUiFixture.Ui(root);
+        ui.Update();
+
+        DocumentUiFixture.Wait(projects.OpenAsync(files.Manifest));
+        var project = projects.Active!;
+        var scene = project.Documents!;
+        var firstPath = Path.Combine(project.Project.ScenesDirectory, "first.aetherscene");
+        var secondPath = Path.Combine(project.Project.ScenesDirectory, "second.aetherscene");
+        var captionPrefix = "Editor · " + project.Project.Description.Name;
+        DocumentUiFixture.Wait(scene.LoadAsync(firstPath));
+        documents.Refresh(); ui.Update();
+        var firstTitle = captionPrefix + " · first.aetherscene";
+        Assert.Equal(firstTitle, root.Title);
+        Assert.Equal(firstTitle + "\n" + firstPath, root.AccessibleName);
+
+        DocumentUiFixture.Wait(scene.LoadAsync(secondPath));
+        documents.Refresh(); ui.Update();
+        var secondTitle = captionPrefix + " · second.aetherscene";
+        Assert.Equal(secondTitle, root.Title);
+        Assert.Equal(secondTitle + "\n" + secondPath, root.AccessibleName);
+        Assert.Same(editor, root.Editor);
+
+        ui.Dispose();
+        Assert.Equal(initialSubscribers, DocumentUiFixture.Subscribers(documents));
+        Assert.False(project.IsClosed);
     }
 
     [Theory]
@@ -140,8 +184,9 @@ public sealed class EditorWindowCompositionTests
             startup = Record.Exception(() => DocumentUiFixture.Wait(hosted.StartAsync())); Assert.IsType<InvalidOperationException>(startup);
             var projects = app.Services.Resolve<EditorProjects>()!; DocumentUiFixture.Wait(projects.OpenAsync(files.Manifest));
             DocumentUiFixture.Wait(projects.Active!.Documents!.NewAsync(DocumentData.Scene()));
-            var documents = app.Services.Resolve<EditorDocumentViewModel>()!; documents.Refresh();
-            var root = new EditorMainWindow(app.Services.Resolve<EditorViewModel>()!, documents, app.Services.Resolve<IFactory<IEditorView>>()!,
+            app.Services.Resolve<EditorDocumentService>()!.Refresh();
+            var model = new EditorMainWindowViewModel(app.Services.Resolve<EditorViewModel>()!, app.Services.Resolve<IEditorDocuments>()!, "Custom Editor");
+            var root = new EditorMainWindow(model, app.Services.Resolve<IFactory<IEditorView>>()!,
                 app.Services.Resolve<IViewStyle<EditorMainWindow>>()!, new("Custom Editor", new(1280, 800)));
             var close = 0; var frame = WindowFrame.CreateDefault(root.Title, root);
             Assert.Null(root.Child); Assert.Null(root.EditorView.Parent);

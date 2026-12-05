@@ -1,3 +1,4 @@
+using static AetherGuiConsumer.InspectorUiProbe;
 using TrueMoon.Argentis.Editors;
 using TrueMoon.Argentis.Input;
 using TrueMoon.Argentis.Styling;
@@ -202,7 +203,7 @@ public sealed class InspectorTransformGroupResetTests
     {
         using var test = new InspectorFixture(Scene()); var view = new EditorInspectorView(test.Model, new EditorInspectorViewStyle());
         using var ui = InspectorFixture.Ui(view, width: width); ui.Update(); ui.Update();
-        var transform = view.TransformEditors[DocumentData.Transform]; var tree = DocumentUiFixture.Tree(view).ToArray();
+        var transform = TransformControl(view, DocumentData.Transform); var tree = DocumentUiFixture.Tree(view).ToArray();
         foreach (var pair in new[] { (transform.Position, transform.ResetPosition), (transform.Rotation, transform.ResetRotation), (transform.Scale, transform.ResetScale) })
         {
             var (vector, button) = pair;
@@ -225,8 +226,7 @@ public sealed class InspectorTransformGroupResetTests
         ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.Space)); ui.HandleInput(new(InputKind.KeyUp, Key: UiKey.Space)); ui.Update();
         Assert.All(test.Model.Fields.Skip(3).Take(3), field => Assert.True(field.IsReset));
         test.Model.Cancel(); ui.Update(); ui.Update();
-        view.ScrollPart.BringIntoView(transform.ResetScale.Bounds); ui.Update();
-        DocumentUiFixture.Click(ui, transform.ResetScale); ui.Update(); ui.Update();
+        new SemanticUiInput(ui).Click(InspectorSemanticIds.GroupReset(DocumentData.Transform, "scale"));
         Assert.All(test.Model.Fields.Skip(6), field => Assert.True(field.IsReset));
     }
 

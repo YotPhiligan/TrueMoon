@@ -1,3 +1,4 @@
+using static AetherGuiConsumer.InspectorUiProbe;
 using TrueMoon.Aether.Editor.Tests.Documents;
 using TrueMoon.Aether.Editor.Tooling.Editing;
 using TrueMoon.Aether.Editor.UI.Editing;
@@ -5,6 +6,7 @@ using TrueMoon.Argentis.Editors;
 using TrueMoon.Aether.Scenes;
 using TrueMoon.Argentis;
 using TrueMoon.Argentis.Input;
+using TrueMoon.Argentis.Layout;
 using Xunit;
 using Xunit.Abstractions;
 
@@ -23,31 +25,32 @@ public sealed class InspectorReorderTests(ITestOutputHelper output)
         model.Present([component]);
         var view = EditorInspectorView.Create(model, new EditorInspectorViewStyle());
         using var ui = InspectorFixture.Ui(view);
-        ui.Update();
-        var field = view.Properties[address];
-        var editor = Assert.IsType<RichTextEditor>(field.Input);
-        ui.Focus(editor);
-        ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.A, Control: true));
-        Assert.True(ui.HandleInput(new(InputKind.Text, Text: "unsaved")).Handled);
-        ui.Update();
+        var input = new SemanticUiInput(ui);
+        input.Drain();
+        var textId = $"editor.inspector.field.{component.Id.Value:N}.text";
+        var field = Field(view, address);
+        var editor = Assert.IsType<RichTextEditor>(input.Control(textId));
+        input.Click(textId);
+        input.Send(textId, new(InputKind.KeyDown, Key: UiKey.A, Control: true));
+        input.Send(textId, new(InputKind.Text, Text: "unsaved"));
         Assert.Equal("unsaved", field.Property.Value);
 
-        var rows = view.Components[component.Id].Body.Children;
+        var rows = Section(view, component.Id).Body.Children;
         Assert.NotSame(field.Row, rows[0]);
         const string title = "Renamed component";
         model.Present([component with { Title = title }]);
         ui.Update();
-        Assert.Equal(title, view.Components[component.Id].Header.Value);
+        Assert.Equal(title, Section(view, component.Id).Header.Value);
         Assert.Equal($"{title} {field.Property.Label}", editor.AccessibleName);
-        var renamed = view.Properties[address];
+        var renamed = Field(view, address);
         Assert.Equal($"Сбросить {title} · {field.Property.Label} к наследуемому значению или умолчанию", renamed.Reset.AccessibleName);
         Assert.Equal(renamed.Reset.AccessibleName, renamed.Reset.Tooltip);
         Assert.Equal(renamed.Reset.AccessibleName + " · сейчас недоступно", renamed.Reset.DisabledTooltip);
         Assert.Same(editor, renamed.Input);
-        var nullable = view.Properties[(component.Id, "nullable")];
+        var nullable = Field(view, (component.Id, "nullable"));
         Assert.Equal($"Нет значения · {title} nullable", nullable.Null!.AccessibleName);
-        Assert.Equal($"{title} nullable: null", view.GenericEditors[(component.Id, "nullable")].Empty.AccessibleName);
-        Assert.True(editor.IsFocused);
+        Assert.Equal($"{title} nullable: null", InspectorFixture.FieldRow(input, component.Id, "nullable").Empty.AccessibleName);
+        Assert.True(input.IsFocused(textId));
         Assert.Equal("unsaved", field.Property.Value);
 
         model.Present([component with
@@ -58,13 +61,12 @@ public sealed class InspectorReorderTests(ITestOutputHelper output)
         ui.Update();
 
         Assert.Same(field.Row, rows[0]);
-        Assert.Same(editor, view.Properties[address].Input);
-        Assert.True(editor.IsFocused);
+        Assert.Same(editor, input.Control(textId));
+        Assert.True(input.IsFocused(textId));
         Assert.Equal("unsaved", editor.Text);
         Assert.True(field.Property.HasDraft);
-        Assert.True(ui.HandleInput(new(InputKind.Text, Text: "!")).Handled);
-        ui.Update();
-        Assert.Equal("unsaved!", view.Properties[address].Property.Value);
+        input.Send(textId, new(InputKind.Text, Text: "!"));
+        Assert.Equal("unsaved!", Field(view, address).Property.Value);
         var document = fixture.Owner.Document.Read().Content!;
         Assert.Equal(DocumentData.Text, document.Resolved.Entities[DocumentData.Child].Components[component.Id].Properties["text"].Value.GetString());
         Assert.Equal(0, document.UndoCount);
@@ -84,21 +86,21 @@ public sealed class InspectorReorderTests(ITestOutputHelper output)
         using var ui = InspectorFixture.Ui(view, width: 336, height: 600);
         ui.Update();
         var address = (transform.Id, "x");
-        var input = Assert.IsType<TextBox>(view.Properties[address].Input);
+        var input = Assert.IsType<TextBox>(Field(view, address).Input);
         ui.Focus(input);
         ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.A, Control: true));
         ui.HandleInput(new(InputKind.Text, Text: "42"));
         ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.Left, Shift: true));
         ui.Update();
-        Assert.Equal("42", view.Properties[address].Property.Value);
+        Assert.Equal("42", Field(view, address).Property.Value);
         Assert.True(input.IsFocused);
         Assert.Equal((1, 1), (input.SelectionStart, input.SelectionLength));
 
         var attachmentChanges = 0;
         input.AttachmentChanged += () => attachmentChanges++;
         model.Present(second); ui.Update();
-        var neighborSection = view.Components[neighbor.Id].Section;
-        var originalRows = view.Properties.ToDictionary(p => p.Key, p => p.Value.Row);
+        var neighborSection = Section(view, neighbor.Id).Section;
+        var originalRows = RenderedFieldRows(view).ToDictionary(row => row.SemanticId!);
         var diagnostics = ui.EnableDiagnostics();
         // The normal regression takes one round trip. The optional profile repeats the exact same
         // model notification on a real CPU surface; no timing or allocation threshold is an assertion.
@@ -122,10 +124,10 @@ public sealed class InspectorReorderTests(ITestOutputHelper output)
                 draw[i] = frame.Render.Last.TotalMicroseconds;
                 bytes[i] = allocatedInFrame;
             }
-            Assert.Same(view.Components[order[0].Id].Section, view.ComponentListPart.Children[0]);
-            Assert.Same(view.Components[order[1].Id].Section, view.ComponentListPart.Children[1]);
-            Assert.Equal(originalRows.Count, view.Properties.Count);
-            foreach (var (key, row) in originalRows) Assert.Same(row, view.Properties[key].Row);
+            Assert.Same(Section(view, order[0].Id).Section, view.ComponentListPart.Children[0]);
+            Assert.Same(Section(view, order[1].Id).Section, view.ComponentListPart.Children[1]);
+            Assert.Equal(originalRows.Count, RenderedFieldRows(view).Count());
+            foreach (var (id, row) in originalRows) Assert.Same(row, Target<VStack>(view, id));
         }
         if (profile)
         {
@@ -134,17 +136,17 @@ public sealed class InspectorReorderTests(ITestOutputHelper output)
         }
 
         model.Present([neighbor with { Title = "Updated neighbor" }, transform]); ui.Update();
-        Assert.Equal("Updated neighbor", view.Components[neighbor.Id].Header.Value);
-        Assert.Same(neighborSection, view.Components[neighbor.Id].Section);
+        Assert.Equal("Updated neighbor", Section(view, neighbor.Id).Header.Value);
+        Assert.Same(neighborSection, Section(view, neighbor.Id).Section);
         model.Present(alone); ui.Update();
         Assert.True(neighborSection.IsDisposed);
-        Assert.Same(input, view.Properties[address].Input);
+        Assert.Same(input, Field(view, address).Input);
         Assert.Equal(0, attachmentChanges);
         var focused = Assert.Single(ui.CaptureSemantics().Nodes, n => n.IsFocused);
         Assert.Equal($"editor.inspector.transform.{transform.Id.Value:N}.x", focused.Id);
         Assert.Equal((1, 1), (input.SelectionStart, input.SelectionLength));
         Assert.True(ui.HandleInput(new(InputKind.Text, Text: "3")).Handled);
-        Assert.Equal("43", view.Properties[address].Property.Value);
+        Assert.Equal("43", Field(view, address).Property.Value);
         Assert.True(model.HasDraft);
         Assert.Equal(0, fixture.Owner.Document.Read().Content!.UndoCount);
     }
@@ -165,8 +167,8 @@ public sealed class InspectorReorderTests(ITestOutputHelper output)
         var view = EditorInspectorView.Create(model, new EditorInspectorViewStyle());
         using var ui = InspectorFixture.Ui(view);
         ui.Update();
-        var previous = view.Properties[address];
-        var neighbor = view.Properties[neighborAddress];
+        var previous = Field(view, address);
+        var neighbor = Field(view, neighborAddress);
         var neighborInput = Assert.IsType<TextBox>(neighbor.Input);
         ui.Focus(neighborInput);
         ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.A, Control: true));
@@ -186,12 +188,12 @@ public sealed class InspectorReorderTests(ITestOutputHelper output)
         }]);
         ui.Update();
 
-        var current = view.Properties[address];
+        var current = Field(view, address);
         Assert.Same(replacement, current.Property);
         Assert.Equal(changesEditorType, previous.Row.IsDisposed);
         Assert.Equal(changesEditorType, previous.Input.IsDisposed);
         if (!changesEditorType) Assert.Same(previous.Input, current.Input);
-        Assert.Same(neighbor.Row, view.Properties[neighborAddress].Row);
+        Assert.Same(neighbor.Row, Field(view, neighborAddress).Row);
         Assert.True(neighborInput.IsFocused);
         Assert.Equal((1, 1), (neighborInput.SelectionStart, neighborInput.SelectionLength));
         Assert.Equal("42", neighborInput.Value);

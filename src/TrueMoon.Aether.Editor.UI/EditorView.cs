@@ -1,5 +1,4 @@
 using System.Globalization;
-using TrueMoon.Aether.Editor.UI.Diagnostics;
 using TrueMoon.Aether.Editor.UI.Documents;
 using TrueMoon.Argentis;
 using TrueMoon.Argentis.Bindings;
@@ -59,8 +58,11 @@ public sealed class EditorView : View<IEditorViewModel>, IEditorView
                     Command(EditorCommand.Cancel, "Отмена", "cancel"),
                     ui.Button("Тема").SemanticId("editor.toolbar.theme").WithThemeToggle())
                     .SemanticId("editor.toolbar").WithRole(EditorViewRoles.RuntimeToolbar);
-                if (console is { } diagnosticPanel && options.Diagnostics == EditorPanelSource<IEditorDiagnosticsView>.Registered)
-                    toolbar.WithChildren(ui.Button("Диагностика").OnClick(() => diagnosticPanel.Contract.DataContext?.Toggle()));
+                if (console != null)
+                    toolbar.WithChildren(ui.Button("Диагностика")
+                        .SemanticId("editor.toolbar.diagnostics")
+                        .Bind(UiProperties.Visible, static data => data.ToggleDiagnosticsCommand, static command => command != null)
+                        .WithCommand(static data => data.ToggleDiagnosticsCommand));
                 tools = document is { } documentsView ? ui.VStack(toolbar, documentsView.Element).Element : toolbar.Element;
                 UiControl<Button, IEditorViewModel> Command(EditorCommand command, string label, string id) =>
                     ui.Button(label).SemanticId("editor.toolbar." + id).WithCommand(data => data.GetToolbarCommand(command));

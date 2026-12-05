@@ -1,7 +1,9 @@
 using TrueMoon.Aether.Ecs;
 using TrueMoon.Aether.Ecs.Loading;
+using TrueMoon.Aether.Ecs.Rendering;
 using TrueMoon.Aether.Runtime.Ecs;
 using TrueMoon.Aether.Runtime.Ecs.Loading;
+using TrueMoon.Aether.Runtime.Ecs.Rendering;
 using TrueMoon.Aether.Runtime.Scenes;
 using TrueMoon.Aether.Scenes;
 using Xunit;
@@ -11,6 +13,52 @@ namespace TrueMoon.Aether.Tests.Ecs.Loading;
 
 public sealed class SceneWorldLoaderTests
 {
+    [Theory]
+    [InlineData(1, null, 0f)]
+    [InlineData(2, null, 0f)]
+    [InlineData(2, 0.75, .75f)]
+    public void PointLightSchemasLoadHardDefaultAndAuthoredShadowRadius(int version, double? radius, float expected)
+    {
+        var transform = BuiltInComponents.Schemas.Single(schema => schema.TypeId == BuiltInComponents.TransformId);
+        var light = version == 1 ? LightingComponents.PointLightSchema : LightingComponents.PointLightSchemaV2;
+        var properties = radius.HasValue
+            ? new[] { KeyValuePair.Create("shadowRadius", PropertyValue.From(radius.Value)) }
+            : [];
+        var document = new SceneDocument(LoadFixture.SceneId, 19, [new(LoadFixture.First, LoadFixture.Definition)],
+            [new(LoadFixture.Definition, new([
+                new(new(Guid.Parse("a1000000-0000-0000-0000-000000000650")), transform.TypeId, transform.Version),
+                new(LoadFixture.Component, light.TypeId, light.Version, properties)]))], [transform, light]);
+        var registry = LightingComponents.Register(PrimitiveEcsComponents.Register(new())).Build();
+
+        using var loaded = Loader(registry).Load(document);
+
+        var value = loaded.World.GetComponent<PointLight>(loaded.Entities[LoadFixture.First]);
+        Assert.Equal(expected, value.ShadowRadius);
+        Assert.Equal(0f, value.InfluenceRadius);
+        Assert.Equal(1, value.Intensity);
+    }
+
+    [Theory]
+    [InlineData(null, 0f)]
+    [InlineData(4d, 4f)]
+    public void PointLightSchemaV3LoadsOptionalInfluenceRadius(double? radius, float expected)
+    {
+        var transform = BuiltInComponents.Schemas.Single(schema => schema.TypeId == BuiltInComponents.TransformId);
+        var light = LightingComponents.PointLightSchemaV3;
+        var properties = new List<KeyValuePair<string, PropertyValue>> { new("shadowRadius", PropertyValue.From(.5d)) };
+        if (radius is { } authoredRadius) properties.Add(new("influenceRadius", PropertyValue.From(authoredRadius)));
+        var document = new SceneDocument(LoadFixture.SceneId, 19, [new(LoadFixture.First, LoadFixture.Definition)],
+            [new(LoadFixture.Definition, new([
+                new(new(Guid.Parse("a1000000-0000-0000-0000-000000000650")), transform.TypeId, transform.Version),
+                new(LoadFixture.Component, light.TypeId, light.Version, properties)]))], [transform, light]);
+        var registry = LightingComponents.Register(PrimitiveEcsComponents.Register(new())).Build();
+
+        using var loaded = Loader(registry).Load(document);
+        var value = loaded.World.GetComponent<PointLight>(loaded.Entities[LoadFixture.First]);
+        Assert.Equal(.5f, value.ShadowRadius);
+        Assert.Equal(expected, value.InfluenceRadius);
+    }
+
     [Fact]
     public void Load_ResolvesInheritanceForwardReferencesHierarchyAndIndependentWorlds()
     {

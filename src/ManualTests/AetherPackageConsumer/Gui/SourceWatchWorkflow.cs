@@ -1,3 +1,4 @@
+using static AetherGuiConsumer.InspectorUiProbe;
 using TrueMoon.Argentis.Editors;
 using TrueMoon.Argentis.Input;
 using TrueMoon.Argentis.Styling;
@@ -57,17 +58,20 @@ internal static class SourceWatchWorkflow
             Program.Check(watch.Read() is { State: EditorSourceState.NoBuild, WatcherCount: 0 }, "Project open activated filesystem tracking.");
             await Doc(DocumentCommand.Open, "Original.aetherscene");
             await ui.InvokeAsync(() => workspace.Select(Program.CubeId.ToString("D"))).WaitAsync(token);
-            await Until(() => view.FindInspector()!.Properties.Values.Any(property => property.Property.Key == "x"));
+            await Until(() => view.FindInspector()?.DataContext is { } currentInspector && currentInspector.Components.Any(
+                component => component.Properties.Any(property => property is TransformField { Key: "x" })));
             var inspector = view.FindInspector()!; var transform = (EditorInspectorViewModel)inspector.DataContext!;
+            var component = transform.Components.Single(item => item.Properties.Any(property => property is TransformField { Key: "x" }));
+            var fieldId = FieldAddress("transform", component.Id, "x");
             var originalFile = Path.Combine(Path.GetDirectoryName(project.Project.GameProjectPath)!, "Game.cs");
             var original = await File.ReadAllTextAsync(originalFile, token);
             await File.WriteAllTextAsync(originalFile, original + "\n// SourceWatch.A\n", token);
 
             Progress("Initial Build");
             await Build(); await State(EditorSourceState.ObservedUnchanged); samples.Add(watch.Read());
-            await Until(() => inspector.Properties.Values.Any(property => property.Property.Key == "x" &&
-                property.Input is TextBox input && input.IsAttached && input.IsEffectivelyEnabled && input.Value == "-1.5"));
-            var field = (TextBox)inspector.Properties.Values.Single(property => property.Property.Key == "x").Input;
+            await Until(() => Find<TextBox>(inspector, fieldId) is { IsAttached: true, IsEffectivelyEnabled: true, Value: "-1.5" });
+            TextBox field = null!;
+            await ui.InvokeAsync(() => field = Target<TextBox>(inspector, fieldId)).WaitAsync(token);
             Element form = null!;
             await ui.InvokeAsync(() => form = inspector.FormPart).WaitAsync(token);
             var document = project.Documents!.Read();
@@ -107,7 +111,7 @@ internal static class SourceWatchWorkflow
             await Capture("source-changed.png");
             await ui.InvokeAsync(() =>
                 Program.Check(watch.Read().State == EditorSourceState.Changed && field.Value == "NaN" &&
-                    ReferenceEquals(field, inspector.Properties.Values.Single(property => property.Property.Key == "x").Input) &&
+                    ReferenceEquals(field, Find<TextBox>(inspector, fieldId)) &&
                     ReferenceEquals(form, inspector.FormPart) && ReferenceEquals(badge, footer.SourceButton) &&
                     ReferenceEquals(document.Content, project.Documents.Read().Content) && project.Documents.Read().IsDirty == document.IsDirty,
                     "Source/theme update lost retained draft, controls or document state, or reset Changed after revert.")).WaitAsync(token);

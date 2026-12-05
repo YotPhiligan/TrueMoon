@@ -6,6 +6,7 @@ using TrueMoon.Alloy.Runtime;
 using TrueMoon.Alloy.Runtime.Semantics;
 using TrueMoon.Argentis;
 using TrueMoon.Argentis.Input;
+using TrueMoon.Argentis.Layout;
 using TrueMoon.Argentis.Menus;
 
 namespace TrueMoon.ManualTests.AetherEditorHost;
@@ -48,6 +49,25 @@ internal static class UiQaProbe
         window.RequestFrame();
         try { await completed.Task.WaitAsync(token); }
         finally { window.FramePresented -= Presented; }
+    }
+
+    internal static async Task ClickAfterLayoutAsync(HostedUiWindow window, Func<ScrollViewer> scroll, string id, CancellationToken token)
+    {
+        await AfterLayoutAsync(window, ui =>
+        {
+            var target = Target(ui, id);
+            if (target.Status != UiSemanticTargetStatus.Ready) return false;
+            scroll().BringIntoView(target.Node!.Bounds);
+            return true;
+        }, token);
+        await AfterLayoutAsync(window, ui =>
+        {
+            var target = Target(ui, id);
+            if (target.Status != UiSemanticTargetStatus.Ready || target.Node is not { VisibleBounds: { Width: > 0, Height: > 0 } })
+                return false;
+            Click(ui, id);
+            return true;
+        }, token);
     }
 
     internal static void Click(IUiSession ui, string id)

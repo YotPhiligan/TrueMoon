@@ -16,11 +16,19 @@ header callback still receive their existing arguments. Before attachment, use
 its overlay host. The window adopts that same editor at attachment; wrapper
 style failures now surface during attachment instead of factory creation.
 
+From `1.2612.3.16-alpha`, the standalone window owns an
+`IEditorMainWindowViewModel`. The standard window factory resolves
+`IEditorDocuments` and uses it to create the model for the window caption and
+accessible description. Direct window constructors take this model, and the
+retained `EditorView` still uses the model's `EditorModel`.
+
 Concrete project/document/inspector/hierarchy/status/diagnostic ViewModels implement
-UI-owned presentation ports without exposing Tooling types to Views. App owns models
-and command/session services once; Views borrow them and own their subscriptions,
-child controls and factory-created viewport controllers. Embedded hosts own View/UI,
-call `EditorSession.Present` after presentation and drain before context release.
+UI-owned presentation ports without exposing Tooling types to Views. The App owns
+models and command/session services. Views borrow them and own their subscriptions
+and child controls. Embedded hosts own View/UI, call `EditorSession.Present` after
+presentation and drain before context release. On first presentation,
+`EditorSession` creates the viewport controller through DI and transfers ownership
+to that viewport. Disposing the viewport releases its controller.
 Selection/camera/draft/history ownership and stale-generation fences remain in adapters.
 
 From `1.2612.3.5-alpha`, `UseAetherEditor` supplies one `EditorDocumentService`
@@ -67,6 +75,13 @@ from its standard registration.
 overrideable `IFactory<IEditorDiagnosticsView>`. The factory hands the model
 and registered style to a parent-owned console without a second DI lifetime
 registration for the presentation interface.
+
+From `1.2612.3.14-alpha`, this registration also provides the shared
+`IEditorDiagnosticsVisibility` service. The header model takes this service
+for its diagnostics menu item. The editor toolbar binds to
+`IEditorViewModel.ToggleDiagnosticsCommand`. When constructing an `EditorView`
+with a diagnostics console, pass its view factory. The console model observes
+the same visibility service and uses it to close the panel.
 
 For imported models, register `UseAetherModelSourceCapture()` before Editor. Attach
 the selected generations and their exact frozen render payload to the open document

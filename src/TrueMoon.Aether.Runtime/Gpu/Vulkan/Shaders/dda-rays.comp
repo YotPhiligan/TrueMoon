@@ -1,0 +1,136 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+
+layout(local_size_x = 64) in;
+layout(std430, set = 0, binding = 0) buffer TraceBuffer { uint words[]; } data;
+
+#include "dda-grid.glsl"
+
+const uint rayWords = 8;
+const uint hitWords = 6;
+const uint probeResultWords = 19;
+const uint lightWords = 7;
+const uint probeWords = 4;
+const float probeBias = 0.001;
+
+#ifdef AETHER_PROBE_WORKGROUP
+shared vec3 partialIrradiance[6][gl_WorkGroupSize.x];
+#endif
+
+void writeVector(uint offset, vec3 value) {
+    data.words[offset] = floatBitsToUint(value.x);
+    data.words[offset + 1] = floatBitsToUint(value.y);
+    data.words[offset + 2] = floatBitsToUint(value.z);
+}
+
+vec3 sphereDirection(uint index, uint count) {
+    float y = 1.0 - 2.0 * ((float(index) + 0.5) / float(count));
+    float radius = sqrt(max(0.0, 1.0 - y * y));
+    float angle = 2.39996323 * float(index);
+    return normalize(vec3(radius * cos(angle), y, radius * sin(angle)));
+}
+
+vec3 evaluateLight(vec3 point, vec3 normal, vec3 albedo, vec3 lamp, vec3 intensity, float rangeSquared) {
+    if (!any(greaterThan(intensity, vec3(0)))) return vec3(0);
+    vec3 toLamp = lamp - point;
+    float distanceSquared = dot(toLamp, toLamp);
+    if (distanceSquared <= probeBias * probeBias || (rangeSquared > 0.0 && distanceSquared > rangeSquared)) return vec3(0);
+    float incidence = dot(normal, toLamp) * inversesqrt(distanceSquared);
+    if (incidence <= 0.0) return vec3(0);
+
+    vec3 shadowOrigin = point + normal * probeBias;
+    vec3 shadowVector = lamp - shadowOrigin;
+    float shadowDistance = length(shadowVector);
+    if (shadowDistance <= 0.0 || traceRay(shadowOrigin, shadowVector / shadowDistance, 0.0, shadowDistance, false).index != noTriangle)
+        return vec3(0);
+
+    // The Lambert 1/pi factor is folded into the probe's final 4/N weight.
+    return albedo * intensity * (incidence / distanceSquared);
+}
+
+vec3 evaluateBounce(vec3 probe, vec3 direction, float rayDistance, uint materials, uint lightMask, uint lights) {
+    RayHit surface = traceRay(probe, direction, probeBias, rayDistance, false);
+    if (surface.index == noTriangle || dot(surface.normal, direction) >= 0.0) return vec3(0);
+    vec3 point = probe + direction * surface.distance;
+    vec3 albedo = readVector(materials + surface.material * 3);
+    vec3 result = vec3(0);
+    while (lightMask != 0u) {
+        uint light = uint(findLSB(lightMask));
+        lightMask &= lightMask - 1u;
+        uint offset = lights + light * lightWords;
+        result += evaluateLight(point, surface.normal, albedo, readVector(offset), readVector(offset + 3),
+            uintBitsToFloat(data.words[offset + 6]));
+    }
+    return result;
+}
+
+void sampleProbe(uint index, uint config) {
+    uint lights = data.words[config];
+    uint samples = data.words[config + 1];
+    float rayDistance = uintBitsToFloat(data.words[config + 2]);
+    uint materials = data.words[config + 3];
+    uint probeOffset = data.words[config + 4] + index * probeWords;
+    vec3 probe = readVector(probeOffset);
+    uint lightMask = data.words[probeOffset + 3];
+    uint outputOffset = data.words[config + 5] + index * probeResultWords;
+#ifdef AETHER_PROBE_WORKGROUP
+    uint lane = gl_LocalInvocationID.x;
+    const uint stride = gl_WorkGroupSize.x;
+#else
+    const uint lane = 0;
+    const uint stride = 1;
+#endif
+    vec3 irradiance[6];
+    for (int face = 0; face < 6; ++face) irradiance[face] = vec3(0);
+    if (lightMask != 0u) {
+        for (uint sampleIndex = lane; sampleIndex < samples; sampleIndex += stride) {
+            vec3 direction = sphereDirection(sampleIndex, samples);
+            vec3 bounce = evaluateBounce(probe, direction, rayDistance, materials, lightMask, lights);
+            for (int axis = 0; axis < 3; ++axis) {
+                int face = 2 * axis + (direction[axis] < 0.0 ? 1 : 0);
+                irradiance[face] += bounce * abs(direction[axis]);
+            }
+        }
+    }
+    float weight = 4.0 / float(samples);
+#ifdef AETHER_PROBE_WORKGROUP
+    // Lanes without a direction still contribute zero and reach every barrier.
+    for (uint face = 0; face < 6; ++face) partialIrradiance[face][lane] = irradiance[face];
+    barrier();
+    for (uint step = gl_WorkGroupSize.x / 2; step > 0; step /= 2) {
+        if (lane < step) {
+            for (uint face = 0; face < 6; ++face)
+                partialIrradiance[face][lane] += partialIrradiance[face][lane + step];
+        }
+        barrier();
+    }
+    if (lane != 0) return;
+    for (uint face = 0; face < 6; ++face) writeVector(outputOffset + 1 + face * 3, partialIrradiance[face][0] * weight);
+#else
+    for (uint face = 0; face < 6; ++face) writeVector(outputOffset + 1 + face * 3, irradiance[face] * weight);
+#endif
+    data.words[outputOffset] = 0;
+}
+
+void main() {
+#ifdef AETHER_PROBE_WORKGROUP
+    sampleProbe(gl_WorkGroupID.x, data.words[11]);
+#else
+    uint index = gl_GlobalInvocationID.x;
+    if (index >= data.words[10]) return;
+    uint config = data.words[11];
+    if (config != 0) {
+        sampleProbe(index, config);
+        return;
+    }
+
+    uint ray = data.words[8] + index * rayWords;
+    uint outputOffset = data.words[9] + index * hitWords;
+    RayHit hit = traceRay(readVector(ray), readVector(ray + 3), uintBitsToFloat(data.words[ray + 6]), uintBitsToFloat(data.words[ray + 7]), false);
+    data.words[outputOffset] = hit.index == noTriangle ? 0 : hit.index + 1;
+    if (hit.index == noTriangle) return;
+    data.words[outputOffset + 1] = floatBitsToUint(hit.distance);
+    writeVector(outputOffset + 2, hit.normal);
+    data.words[outputOffset + 5] = hit.material;
+#endif
+}

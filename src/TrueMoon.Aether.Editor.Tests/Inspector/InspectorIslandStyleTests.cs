@@ -1,3 +1,4 @@
+using static AetherGuiConsumer.InspectorUiProbe;
 using TrueMoon.Argentis.Layout;
 using TrueMoon.Argentis.Styling;
 using TrueMoon.Aether.Editor.Tests.Documents;
@@ -35,8 +36,8 @@ public sealed class InspectorIslandStyleTests
         var inspector = view.FindInspector()!;
         var surface = Assert.IsType<Border>(view.FindInspectorIsland().Child);
         var explorer = Assert.IsType<EditorHierarchyView>(view.FindHierarchy()); var tree = explorer.Tree;
-        var field = inspector.Properties[(DocumentData.Transform, "x")];
-        var input = field.Input; var section = inspector.Components[DocumentData.Transform].Section;
+        var field = Field(inspector, (DocumentData.Transform, "x"));
+        var input = field.Input; var section = Section(inspector, DocumentData.Transform).Section;
         Assert.Equal(new Thickness(8), view.FindHierarchyIsland().Padding);
         Assert.Equal(new Thickness(8), view.FindInspectorIsland().Padding);
         Assert.Equal(theme.PanelBackdrop, surface.Backdrop); Assert.Equal(theme.PanelBackdrop, explorer.Backdrop);
@@ -56,8 +57,8 @@ public sealed class InspectorIslandStyleTests
         Assert.Same(fallback.PanelShadow, surface.Shadow); Assert.Same(fallback.PanelShadow, explorer.Shadow);
         surface.Shadow = null; Assert.Null(surface.Shadow); surface.Clear(UiProperties.Shadow); Assert.Same(fallback.PanelShadow, surface.Shadow);
         Assert.Same(inspector, view.FindInspector()); Assert.Same(explorer, view.FindHierarchy()); Assert.Same(tree, explorer.Tree);
-        Assert.Same(input, inspector.Properties[(DocumentData.Transform, "x")].Input);
-        Assert.Same(section, inspector.Components[DocumentData.Transform].Section);
+        Assert.Same(input, Field(inspector, (DocumentData.Transform, "x")).Input);
+        Assert.Same(section, Section(inspector, DocumentData.Transform).Section);
         Assert.True(input.IsFocused); Assert.Equal("15", field.Property.Value); Assert.True(test.Model.HasDraft);
         Assert.Equal(offset, inspector.ScrollPart.Offset);
         Assert.Equal(viewport, SemanticUiInput.Node(ui.CaptureSemantics(), "editor.viewport.frame").Bounds);
