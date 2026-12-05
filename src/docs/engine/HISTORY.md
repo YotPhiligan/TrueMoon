@@ -22149,3 +22149,51 @@ Transform продолжают переподключаться по ключа�
 [Целевой TRX](../../TestResults/DiagnosticsTreeBinding-20261205-113847/final-results/editor-diagnostics-hierarchy.trx) ·
 [Редактор TRX](../../TestResults/DiagnosticsTreeBinding-20261205-113847/final-results/editor-release.trx) ·
 [TreeView TRX](../../TestResults/DiagnosticsTreeBinding-20261205-113847/final-results/alloy-tree-view.trx).
+
+<a id="editor-hierarchy-inline-edit-2026-12-05"></a>
+## 2026-12-05 UTC — жизненный цикл переименования в Argentis
+
+`EditorHierarchyView` задаёт `WithInlineEdit` на поле имени, а F2 и меню
+запускают команду через `TryBeginInlineEdit`. Argentis выделяет текст после
+раскладки, сохраняет фокус при отклонённом Enter и возвращает его в дерево
+после подтверждения или Escape. Модель продолжает хранить черновик и
+проверять имя. Уход фокуса и освобождение поля отменяют активную правку.
+
+Проверены выделение имени при обоих способах запуска, невалидный ввод, отмена
+отложенного фокуса при смене ключа, модели, отсоединении или ручном переводе
+фокуса. Escape во время захвата указателя первым обрабатывает `TreeView`.
+На `1.2612.5.12-alpha` прошли 114 тестов иерархии, 1813 Release-тестов редактора
+и 72 теста маршрутизации ввода Alloy.
+[Иерархия TRX](../../TestResults/InlineRenameLifecycle-20261205-133600/results/editor-hierarchy.trx) ·
+[Редактор TRX](../../TestResults/InlineRenameLifecycle-20261205-133600/results/editor-release.trx) ·
+[Alloy TRX](../../TestResults/InlineRenameLifecycle-20261205-133600/results/alloy-control-interaction.trx).
+
+<a id="editor-hierarchy-fluent-shortcuts-2026-12-05"></a>
+## 2026-12-05 UTC — Fluent-сочетания поиска и дерева иерархии
+
+`EditorHierarchyView` объявляет поиск, смену фокуса, F2 и Escape через `OnInput`
+на соответствующем контроле. Создание, дублирование и удаление выполняются
+через `WithFocusShortcutAfterInput` при фокусе в дереве.
+
+Проверены обычные сочетания и варианты с Shift, недоступная команда удаления,
+сохранение ввода и оконных сочетаний при переименовании. Первый Escape при
+перетаскивании освобождает захват и сохраняет выбор, следующий очищает выбор.
+На `1.2612.5.13-alpha` прошли 115 тестов иерархии и 1814 Release-тестов редактора.
+[Иерархия TRX](../../TestResults/HierarchyFluentShortcuts-20261205-134632/results/editor-hierarchy.trx) ·
+[Полный TRX](../../TestResults/HierarchyFluentShortcuts-20261205-134632/results/editor-release.trx).
+
+<a id="editor-hierarchy-move-revision-2026-12-05"></a>
+## 2026-12-05 UTC — отмена перетаскивания по ревизии дерева
+
+`EditorHierarchyView` передаёт `SnapshotVersion` через `WithMoveRevision`.
+`TreeView` запоминает ревизию при захвате и отменяет устаревший жест как по
+уведомлению модели, так и при отпуске указателя до обработки уведомления.
+
+В иерархии изменение Transform повышает ревизию при том же списке элементов.
+Тест проверяет снятие захвата, сохранение выбора и фокуса. В Alloy проверены
+отпуск указателя в обоих порядках и перенос в следующем жесте.
+На `1.2612.5.14-alpha` прошли 115 тестов иерархии, 1814 Release-тестов редактора
+и 54 теста `TreeView`.
+[Иерархия TRX](../../TestResults/HierarchyMoveRevision-20261205-163531/results/editor-hierarchy.trx) ·
+[Редактор TRX](../../TestResults/HierarchyMoveRevision-20261205-163531/results/editor-release.trx) ·
+[TreeView TRX](../../TestResults/HierarchyMoveRevision-20261205-163531/results/alloy-tree-view.trx).

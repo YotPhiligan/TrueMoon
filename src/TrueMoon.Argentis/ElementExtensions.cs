@@ -1,4 +1,5 @@
 using TrueMoon.Argentis.Bindings;
+using TrueMoon.Argentis.Editors;
 using TrueMoon.Argentis.Input;
 using TrueMoon.Argentis.Layout;
 using TrueMoon.Argentis.Menus;
@@ -13,6 +14,15 @@ namespace TrueMoon.Argentis;
 /// <summary>Fluent composition and configuration helpers.</summary>
 public static partial class ElementExtensions
 {
+    /// <summary>Executes an admitted inline-edit command and requests focus for the configured editor after layout.</summary>
+    public static bool TryBeginInlineEdit(this TextBox editor, IUiCommand command)
+    {
+        ArgumentNullException.ThrowIfNull(editor);
+        ArgumentNullException.ThrowIfNull(command);
+        editor.VerifyAccess();
+        return editor.Get(InputHandlers.BeginInlineEdit)?.Invoke(command) == true;
+    }
+
     /// <summary>Handles input for this element's attached window, including when it has no focused element.</summary>
     /// <remarks>The session handles modal Tab and Escape first. A higher priority runs before the default window preview.
     /// Focus loss and pointer leave always complete their cleanup. A subsequent declaration replaces the handler.</remarks>

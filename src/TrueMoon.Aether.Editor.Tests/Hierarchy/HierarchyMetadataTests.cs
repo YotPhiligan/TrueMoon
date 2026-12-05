@@ -112,9 +112,15 @@ public sealed class HierarchyMetadataTests
         using var test = new HierarchyFixture();
         var view = new EditorHierarchyView(test.Model, new EditorHierarchyViewStyle());
         using var ui = UiSession.Create(view, new SkiaRasterRenderBackend(), new RasterUiTarget(), new(1280, 800)); ui.Update();
-        Assert.True(test.Model.BeginRename()); test.Model.RenameText = new string('x', 129);
-        Assert.False(test.Model.CommitRename()); Assert.True(test.Model.IsRenaming); Assert.Contains("InvalidName", test.Model.ErrorText);
+        ui.Focus(view.Tree);
+        Assert.True(ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.F2)).Handled);
+        ui.Update();
+        Assert.Same(view.NameEditor, ui.FocusedElement);
+        Assert.True(ui.HandleInput(new(InputKind.Text, Text: new string('x', 129))).Handled);
+        Assert.True(ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.Enter)).Handled);
+        Assert.True(test.Model.IsRenaming); Assert.Contains("InvalidName", test.Model.ErrorText);
         ui.Update(); Assert.True(test.Model.HasRenameError); Assert.True(view.NameEditor.HasError);
+        Assert.Same(view.NameEditor, ui.FocusedElement);
         Assert.Equal(test.Model.ErrorText, view.NameEditor.ErrorMessage); Assert.Equal(new string('x', 129), view.NameEditor.Value);
         Assert.Equal(view.NameEditor.Bounds.Height, view.NameEditor.ValidationIconBounds.Width);
         Assert.Equal(7, test.Owner.Document.Read().Content!.Document.Revision);

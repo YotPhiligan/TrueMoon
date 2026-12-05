@@ -82,13 +82,17 @@ public sealed class EditorHierarchyShellTests
         input.Send(name, new(InputKind.Text, Text: "Draft"));
         foreach (var (key, shift) in new[]
         {
-            (UiKey.S, false), (UiKey.S, true), (UiKey.W, false), (UiKey.W, true), (UiKey.Z, false), (UiKey.Y, false)
+            (UiKey.S, false), (UiKey.S, true), (UiKey.W, false), (UiKey.W, true), (UiKey.Z, false), (UiKey.Y, false),
+            (UiKey.D, false), (UiKey.F, false), (UiKey.Insert, false)
         })
         {
             input.Send(name, new(InputKind.KeyDown, Key: key, Control: true, Shift: shift));
             ui.HandleInput(new(InputKind.KeyUp, Key: key, Control: true, Shift: shift));
             Assert.True(input.IsFocused(name));
         }
+        ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.Insert));
+        ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.Delete));
+        Assert.True(input.IsFocused(name));
         Assert.Null(documents.PathRequest);
         Assert.Empty(test.Owner.Store.Writes); Assert.NotNull(test.Owner.Document.Read().Content);
         Assert.Equal(7, test.Owner.Document.Read().Content!.Document.Revision); Assert.Equal("Draft", test.Model.RenameText);

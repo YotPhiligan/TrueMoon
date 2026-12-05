@@ -28,11 +28,13 @@ public sealed partial class TreeView : Element, ITreeView
     private readonly List<Row> _rows = [];
     private string? _selected, _hover, _pressed, _dropParent;
     private string? _dropAnchor;
+    private long? _pressedMoveRevision;
     private TreeDropPosition _dropPosition;
     private float _downX, _downY;
     private bool _dragging, _dropValid, _reveal;
     private IInputContext? _capture;
     private ITextLayoutService? _text;
+    internal Func<long?>? MoveRevision { get; set; }
     /// <summary>Creates an empty tree. No services, models or caller items are owned.</summary>
     public TreeView()
     {
@@ -282,7 +284,10 @@ public sealed partial class TreeView : Element, ITreeView
             { SetExpanded(row.Item.Id, !_expanded.Contains(row.Item.Id)); return true; }
             Select(row.Item.Id);
             if (MoveEnabled)
-            { _pressed = row.Item.Id; _downX = input.X; _downY = input.Y; _capture = context; context.Capture(this); }
+            {
+                _pressedMoveRevision = MoveRevision?.Invoke();
+                _pressed = row.Item.Id; _downX = input.X; _downY = input.Y; _capture = context; context.Capture(this);
+            }
             return true;
         }
         if (input.Kind == InputKind.PointerMove)
@@ -290,12 +295,14 @@ public sealed partial class TreeView : Element, ITreeView
             var index = HitRow(input.X, input.Y); var hover = index < 0 ? null : _rows[index].Item.Id;
             if (_hover != hover) { _hover = hover; Invalidate(); }
             if (_pressed == null) return false;
+            if (CancelOutdatedMove()) return true;
             if (!_dragging && MathF.Pow(input.X - _downX, 2) + MathF.Pow(input.Y - _downY, 2) >= 16) _dragging = true;
             if (_dragging) { UpdateDrop(input.X, input.Y); Invalidate(); }
             return true;
         }
         if (input.Kind == InputKind.PointerUp && _pressed != null)
         {
+            if (CancelOutdatedMove()) return true;
             if (_dragging) UpdateDrop(input.X, input.Y);
             var move = _dragging && _dropValid && MoveEnabled ? new TreeMove(_pressed, _dropParent) : (TreeMove?)null;
             var placement = move != null && _dropPosition != TreeDropPosition.Into && _dropAnchor != null ? new TreePlacement(_pressed, _dropParent, _dropAnchor, _dropPosition) : (TreePlacement?)null;
@@ -386,6 +393,13 @@ public sealed partial class TreeView : Element, ITreeView
         if (context != null) context.ReleaseCapture(this);
         if (changed) Invalidate();
     }
+
+    internal bool CancelOutdatedMove()
+    {
+        if (_pressed == null || _pressedMoveRevision == MoveRevision?.Invoke()) return false;
+        CancelMove();
+        return true;
+    }
     private void Changed(Element sender, object property)
     {
         if (ReferenceEquals(property, MoveEnabledProperty) && !MoveEnabled ||
@@ -401,7 +415,7 @@ public sealed partial class TreeView : Element, ITreeView
         finally
         {
             if (IsDisposed)
-            { _capture = null; _pressed = null; SelectionChanged = null; ExpansionChanged = null; MoveRequested = null; PlacementRequested = null; _text = null; ContextMenu = null; }
+            { _capture = null; _pressed = null; SelectionChanged = null; ExpansionChanged = null; MoveRequested = null; PlacementRequested = null; _text = null; ContextMenu = null; MoveRevision = null; }
         }
     }
     internal record struct Row(TreeItem Item, int Depth)

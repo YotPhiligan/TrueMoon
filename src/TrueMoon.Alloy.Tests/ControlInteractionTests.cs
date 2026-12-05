@@ -799,6 +799,43 @@ public sealed class ControlInteractionTests
         Assert.Equal(1, clicks);
     }
 
+    [Fact]
+    public void InlineEditDiscardsFocusRequestWhenEditKeyChangesBeforeLayout()
+    {
+        var model = new InlineEditData();
+        using var view = new InlineEditContext();
+        const string originName = "Invoker";
+        const string editorName = "Editor";
+        var cancels = 0;
+        view.Content(model, ui => ui.VStack(ui.Button("Edit").Named(originName),
+            ui.TextBox().SetValue(TextBox.ValueProperty, "draft").Named(editorName)
+                .WithInlineEdit(static data => data.Key, static _ => false,
+                    data => { cancels++; data.Key = null; }, () => view.GetRequiredPart<Button>(originName))));
+        using var session = Create(view);
+        session.Update();
+        var invoker = view.GetRequiredPart<Button>(originName);
+        var editor = view.GetRequiredPart<TextBox>(editorName);
+        session.Focus(invoker);
+
+        Assert.True(editor.TryBeginInlineEdit(new DelegateUiCommand(() => model.Key = "first")));
+        model.Key = "second";
+        session.Update();
+        Assert.Same(invoker, session.FocusedElement);
+        Assert.Equal(0, editor.SelectionLength);
+
+        Assert.True(editor.TryBeginInlineEdit(new DelegateUiCommand(() => model.Key = "second")));
+        session.Update();
+        Assert.Same(editor, session.FocusedElement);
+        Assert.Equal(editor.Value.Length, editor.SelectionLength);
+        Assert.True(session.HandleInput(new(InputKind.KeyDown, Key: UiKey.Escape)).Handled);
+        Assert.Same(invoker, session.FocusedElement);
+        Assert.Null(model.Key);
+        Assert.Equal(1, cancels);
+    }
+
+    private sealed class InlineEditData { public string? Key { get; set; } }
+    private sealed class InlineEditContext : View<InlineEditData>;
+
     private sealed record CommandData(IUiCommand Command);
     private sealed class CommandContext : View<CommandData>
     {

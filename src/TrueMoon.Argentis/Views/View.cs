@@ -58,20 +58,8 @@ public abstract class View : Element, IView
     /// <param name="when">Optional condition checked before transferring focus.</param>
     /// <param name="onFocused">Optional action, such as selecting text, after focus succeeds.</param>
     protected void RequestFocusAfterLayout<TControl>(TControl target, Func<bool>? when = null,
-        Action<TControl>? onFocused = null) where TControl : Element
-    {
-        VerifyAccess();
-        ArgumentNullException.ThrowIfNull(target);
-        if (!IsAttached) return;
-        for (Element? node = target; node != this; node = node.Parent)
-            if (node == null) throw new ArgumentException("Focus target must belong to this view.", nameof(target));
-
-        var root = TreeRoot;
-        var request = new DeferredFocusRequest(this, target, when, onFocused == null ? null : () => onFocused(target));
-        root.PendingFocus = request;
-        try { Dispatch(request.AfterBindings); }
-        catch { if (ReferenceEquals(root.PendingFocus, request)) root.PendingFocus = null; throw; }
-    }
+        Action<TControl>? onFocused = null) where TControl : Element =>
+        DeferredFocusRequest.Request(this, target, when, onFocused == null ? null : () => onFocused(target));
 
     /// <summary>Initializes behavior after factory-built content and its named parts are installed.</summary>
     protected virtual void OnContentPrepared() { }

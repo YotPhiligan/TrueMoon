@@ -14,6 +14,25 @@ namespace TrueMoon.Argentis.Views;
 /// <summary>Fluent composition and contextual bindings for deferred view content.</summary>
 public static class UiBuildExtensions
 {
+    /// <summary>Declares a text editor with deferred focus and selection, Enter to commit and Escape to cancel.</summary>
+    /// <remarks>A null edit key means idle. A rejected commit keeps focus. Focus loss and disposal cancel an active edit.
+    /// Start the editor from a command with <see cref="ElementExtensions.TryBeginInlineEdit"/>.</remarks>
+    public static UiControl<TextBox, TData> WithInlineEdit<TData>(this UiControl<TextBox, TData> control,
+        Func<TData, object?> editKey, Func<TData, bool> commit, Action<TData> cancel, Func<Element?> returnFocus)
+        where TData : class
+    {
+        ArgumentNullException.ThrowIfNull(editKey);
+        ArgumentNullException.ThrowIfNull(commit);
+        ArgumentNullException.ThrowIfNull(cancel);
+        ArgumentNullException.ThrowIfNull(returnFocus);
+        var editor = control.Element;
+        var context = control.Context;
+        if (context is not Element owner) throw new InvalidOperationException("Inline editing requires a view or window context.");
+        editor.OwnBinding(InputHandlers.BeginInlineEdit,
+            () => new InlineEdit<TData>(editor, owner, context, editKey, commit, cancel, returnFocus).Connect());
+        return control;
+    }
+
     private static readonly object TreeItemsBindingKey = new();
 
     /// <summary>Binds a tree to immutable item snapshots and optionally to its selected ID.</summary>
@@ -47,6 +66,20 @@ public static class UiBuildExtensions
         var context = control.Context;
         tree.OwnBinding(TreeItemsBindingKey, () => new TreeItemsBinding<TData, TItem>(
             tree, context, items, project, selectedId, select, revealRetainedSelection, refreshItemsWhen));
+        return control;
+    }
+
+    /// <summary>Cancels a tree's pending move when the revision of the current data context changes.</summary>
+    /// <remarks>The revision can change independently of the item snapshot. A move begun at an old revision
+    /// cannot complete, including before queued property notifications are applied.</remarks>
+    public static UiControl<TreeView, TData> WithMoveRevision<TData>(this UiControl<TreeView, TData> control,
+        Func<TData, long> revision) where TData : class, INotifyPropertyChanged
+    {
+        ArgumentNullException.ThrowIfNull(revision);
+        var tree = control.Element;
+        var context = control.Context;
+        tree.MoveRevision = () => context.DataContext is { } data ? revision(data) : null;
+        tree.ObservePropertyChanged(context, (_, _) => tree.CancelOutdatedMove(), tree.CancelMove);
         return control;
     }
 

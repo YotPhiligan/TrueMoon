@@ -63,7 +63,8 @@ public sealed partial class EditorHierarchyView : View<IEditorHierarchyViewModel
                         .BindValueTwoWay(data => data.SearchText)
                         .SemanticId("editor.hierarchy.search")
                         .AccessibleName("Поиск по имени или ID · Enter следующее совпадение")
-                        .MinWidth(0),
+                        .MinWidth(0)
+                        .OnInput(HandleSearchInput),
                     ui.Button("Найти").Named("FindButton").SemanticId("editor.hierarchy.find").WithCommand(data => data.EntityCommands["find"]))
                     .Named("SearchRow"),
                 ui.Text().Named("Hint").BindText(data => data.Hint),
@@ -71,7 +72,7 @@ public sealed partial class EditorHierarchyView : View<IEditorHierarchyViewModel
                     .Bind(RichTextEditor.TextProperty, data => data.ErrorText)
                     .Bind(UiProperties.Visible, data => data.HasError, fallback: false),
                 ui.ScrollViewer().Named("Scroll").Fill().Content(RenameOverlay(
-                    ui.TreeView()
+                    WithTreeShortcuts(ui.TreeView()
                         .Named("Tree")
                         .SemanticId("editor.hierarchy.tree")
                         .AccessibleName("Обозреватель сущностей")
@@ -79,17 +80,15 @@ public sealed partial class EditorHierarchyView : View<IEditorHierarchyViewModel
                         .Bind(TreeView.MoveEnabledProperty, data => data.CanMove, fallback: false)
                         .BindItems(static data => data.Items, ProjectTreeItems,
                             selectedId: static data => data.SelectedId, select: static (data, id) => data.Select(id))
-                        .Configure(tree => tree.ObservePropertyChanged(this, (_, change) =>
-                        {
-                            if (string.IsNullOrEmpty(change.PropertyName) || change.PropertyName == nameof(IEditorHierarchyViewModel.SnapshotVersion))
-                                tree.CancelMove();
-                        }))
+                        .WithMoveRevision(static data => data.SnapshotVersion)
                         .WithContextMenu(MenuActions, data => (data.SelectedId, data.SnapshotVersion, data.CanMove))
                         .OnMoveRequested(Move)
-                        .OnPlacementRequested(Place).Element,
+                        .OnPlacementRequested(Place)
+                        .OnInput(HandleTreeInput)).Element,
                     ui.TextBox()
                         .Named("NameEditor")
-                        .PreferFocusedInput()
+                        .WithInlineEdit(static data => data.RenameId, static data => data.CommitRename(),
+                            static data => data.CancelRename(), () => this.Tree)
                         .BindValueTwoWay(data => data.RenameText)
                         .SemanticId("editor.hierarchy.name")
                         .AccessibleName("Имя сущности")
@@ -112,48 +111,9 @@ public sealed partial class EditorHierarchyView : View<IEditorHierarchyViewModel
         });
     }
 
-    /// <inheritdoc />
-    protected override void OnContentPrepared()
-    {
-        var nameEditor = this.NameEditor;
-        Own(new DisposableAction(() =>
-        {
-            nameEditor.FocusChanged -= NameFocusChanged;
-            if (DataContext is { IsRenaming: true } model) model.CancelRename();
-        }));
-        nameEditor.FocusChanged += NameFocusChanged;
-    }
-
-    /// <summary>Clears selection with Esc after the tree has had a chance to cancel a drag.</summary>
-    public override bool HandleInput(UiInput input, IInputContext context)
-    {
-        if (input.Kind == InputKind.KeyDown && this.NameEditor.IsFocused && DataContext is { IsRenaming: true } model)
-        {
-            if (input.Key == UiKey.Enter) { if (model.CommitRename()) context.Focus(this.Tree); return true; }
-            if (input.Key == UiKey.Escape) { model.CancelRename(); context.Focus(this.Tree); return true; }
-            // TextBox already handled clipboard and caret keys. Do not apply global scene shortcuts to a name draft.
-            return input.Control;
-        }
-        if (input.Kind == InputKind.KeyDown && input.Key == UiKey.F2 && this.Tree.IsFocused)
-        {
-            if (DataContext is { } current && current.EntityCommands["rename"].CanExecute)
-            {
-                current.EntityCommands["rename"].Execute();
-                RequestRenameFocus(current);
-            }
-            return true;
-        }
-        if (HandleEntityInput(input, context)) return true;
-        if (input.Kind != InputKind.KeyDown || input.Key != UiKey.Escape || !this.Tree.IsFocused) return false;
-        DataContext?.Select(null); return true;
-    }
     private void Move(TreeMove move) => DataContext?.Move(move.Id, move.ParentId);
     private void Place(TreePlacement move) => DataContext?.Place(move.Id, move.ParentId, move.AnchorId,
         move.Position == TreeDropPosition.Before ? EditorEntityPlacement.Before : EditorEntityPlacement.After);
-    private void NameFocusChanged(Element element)
-    {
-        if (!element.IsFocused && DataContext is { IsRenaming: true } model) model.CancelRename();
-    }
     private static IEnumerable<TreeItem> ProjectTreeItems(IReadOnlyList<HierarchyItem> items)
     {
         var childCounts = new Dictionary<string, int>(StringComparer.Ordinal);

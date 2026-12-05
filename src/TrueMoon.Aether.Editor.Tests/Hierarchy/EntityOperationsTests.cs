@@ -1,5 +1,6 @@
 using TrueMoon.Argentis.Input;
 using TrueMoon.Argentis.Menus;
+using TrueMoon.Argentis.Painting;
 using TrueMoon.Argentis.Styling;
 using TrueMoon.Aether.Editor.Tests.Documents;
 using TrueMoon.Aether.Editor.Tests.DocumentsUi;
@@ -119,25 +120,34 @@ public sealed class EntityOperationsTests
         Assert.Same(items, test.Model.Items); Assert.Same(before, test.Owner.Document.Read().Content);
     }
 
-    [Fact]
-    public void View_ButtonsAndKeyboardShareCreateDuplicateDeleteCommandsAndRetainedSearch()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void View_ButtonsAndKeyboardShareCreateDuplicateDeleteCommandsAndRetainedSearch(bool shift)
     {
         using var test = new HierarchyFixture(); DocumentUiFixture.Wait(test.Owner.Document.NewAsync(DocumentData.Empty())); test.Synchronize();
         var view = new EditorHierarchyView(test.Model, new EditorHierarchyViewStyle()); using var ui = DocumentUiFixture.Ui(view); ui.Update();
         Assert.True(view.CreateButton.IsEnabled); Assert.False(view.DeleteButton.IsEnabled); Assert.Equal(26, view.CreateButton.Width);
+        ui.Focus(view.Tree);
+        Assert.True(ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.Delete, Control: shift, Shift: shift)).Handled);
+        Assert.Empty(view.Tree.Items);
         DocumentUiFixture.Click(ui, view.CubeButton); ui.Update(); var root = test.Model.SelectedId!;
         Assert.Equal("Куб", Assert.Single(view.Tree.Items).Text);
-        ui.Focus(view.Tree); ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.Insert, Control: true)); ui.Update();
+        ui.Focus(view.Tree); ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.Insert, Control: true, Shift: shift)); ui.Update();
         var child = test.Model.SelectedId!; Assert.Equal(root, view.Tree.Items.Single(item => item.Id == child).ParentId);
-        ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.D, Control: true)); ui.Update(); Assert.Equal(3, view.Tree.Items.Count);
-        ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.Delete)); ui.Update(); Assert.Equal(2, view.Tree.Items.Count); Assert.Equal(root, view.Tree.SelectedId);
-        ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.F, Control: true)); Assert.True(view.Search.IsFocused);
-        ui.HandleInput(new(InputKind.Text, Text: child)); ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.Enter)); ui.Update();
+        ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.D, Control: true, Shift: shift)); ui.Update(); Assert.Equal(3, view.Tree.Items.Count);
+        ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.Delete, Control: shift, Shift: shift)); ui.Update(); Assert.Equal(2, view.Tree.Items.Count); Assert.Equal(root, view.Tree.SelectedId);
+        ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.F, Control: true, Shift: shift)); Assert.True(view.Search.IsFocused);
+        ui.HandleInput(new(InputKind.Text, Text: child)); ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.Enter, Shift: shift)); ui.Update();
         Assert.Equal(child, view.Tree.SelectedId); Assert.True(view.Tree.IsExpanded(root)); Assert.True(view.Search.IsFocused);
         var tree = view.Tree; var search = view.Search; ui.SetTheme(Theme.Light); view.WithViewStyle(new EditorHierarchyViewStyle()); ui.Update();
         Assert.Same(tree, view.Tree); Assert.Same(search, view.Search); Assert.Equal(child, view.Search.Value); Assert.True(view.Search.IsFocused);
         ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.Escape)); ui.Update(); Assert.Equal("", view.Search.Value); Assert.True(view.Tree.IsFocused);
-        Assert.Equal(4, test.Owner.Document.Read().Content!.UndoCount);
+        Assert.True(ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.Insert, Shift: shift)).Handled);
+        ui.Update();
+        Assert.Equal(3, view.Tree.Items.Count);
+        Assert.Null(view.Tree.Items.Single(item => item.Id == test.Model.SelectedId).ParentId);
+        Assert.Equal(5, test.Owner.Document.Read().Content!.UndoCount);
     }
 
     [Fact]
@@ -256,8 +266,15 @@ public sealed class EntityOperationsTests
         using var test = new HierarchyFixture(); var view = new EditorHierarchyView(test.Model, new EditorHierarchyViewStyle());
         var ui = DocumentUiFixture.Ui(view); ui.Update(); ui.Focus(view.Tree); ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.F10, Shift: true)); ui.Update();
         var popup = Assert.IsType<MenuPopup>(view.Overlays.Popup);
-        DocumentUiFixture.Click(ui, popup.Children.OfType<MenuItem>().Single(item => item.ActionId == "rename")); ui.Update();
-        Assert.True(view.NameEditor.IsFocused); Assert.True(test.Model.IsRenaming); ui.Dispose();
+        Rect? focusedBounds = null;
+        view.NameEditor.FocusChanged += editor => { if (editor.IsFocused) focusedBounds = editor.Bounds; };
+        DocumentUiFixture.Click(ui, popup.Children.OfType<MenuItem>().Single(item => item.ActionId == "rename"));
+        Assert.Same(view.Tree, ui.FocusedElement);
+        ui.Update();
+        Assert.Equal(view.NameEditor.Bounds, focusedBounds);
+        Assert.True(view.NameEditor.IsFocused); Assert.True(test.Model.IsRenaming);
+        Assert.Equal(view.NameEditor.Value.Length, view.NameEditor.SelectionLength);
+        ui.Dispose();
         Assert.False(test.Model.IsRenaming); Assert.True(view.IsDisposed); Assert.True(popup.IsDisposed);
         Assert.True(test.Model.CreateEntity(EditorEntityKind.Empty)); Assert.False(test.Owner.Commands.Read().Closed);
     }

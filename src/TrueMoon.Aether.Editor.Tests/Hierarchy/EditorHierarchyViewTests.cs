@@ -342,13 +342,24 @@ public sealed class EditorHierarchyViewTests
     {
         using var test = new HierarchyFixture();
         var view = new EditorHierarchyView(test.Model, new EditorHierarchyViewStyle()); using var ui = DocumentUiFixture.Ui(view); ui.Update();
-        var row = view.Tree.GetItemBounds(HierarchyFixture.Child)!.Value;
+        var tree = view.Tree;
+        var items = tree.Items;
+        var modelItems = test.Model.Items;
+        var snapshotVersion = test.Model.SnapshotVersion;
+        var row = tree.GetItemBounds(HierarchyFixture.Child)!.Value;
         var blankY = view.Scroll.ChildClipBounds.Y + view.Scroll.ChildClipBounds.Height - 4;
-        var x = row.X + 80; var requests = 0; view.Tree.MoveRequested += _ => requests++;
+        var x = row.X + 80; var requests = 0; tree.MoveRequested += _ => requests++;
         ui.HandleInput(new(InputKind.PointerDown, x, row.Y + row.Height / 2));
         Assert.True(ui.HandleInput(new(InputKind.PointerMove, x, blankY)).PointerCaptured);
         test.Transform.Fields[0].Value = "18"; test.Transform.Apply(); test.Synchronize(); ui.Update();
+        Assert.True(test.Model.SnapshotVersion > snapshotVersion);
+        Assert.Same(modelItems, test.Model.Items);
+        Assert.Same(items, tree.Items);
+        Assert.False(ui.HandleInput(new(InputKind.PointerMove, x, blankY)).PointerCaptured);
         Assert.False(ui.HandleInput(new(InputKind.PointerUp, x, blankY)).PointerCaptured);
+        Assert.Same(tree, ui.FocusedElement);
+        Assert.Equal(HierarchyFixture.Child, tree.SelectedId);
+        Assert.Equal(HierarchyFixture.Child, test.Model.SelectedId);
         Assert.Equal(0, requests); Assert.Equal(8, test.Owner.Document.Read().Content!.Document.Revision);
         Assert.Equal(18, DocumentData.X(test.Owner.Document.Read().Content!));
         Assert.Equal(DocumentData.Parent, test.Owner.Document.Read().Content!.Resolved.Entities[DocumentData.Child].ParentId);

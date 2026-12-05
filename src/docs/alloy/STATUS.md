@@ -3,6 +3,10 @@
 <a id="current-ui-baseline"></a>
 ## Текущее состояние
 
+05.12.2026 UTC — `WithMoveRevision` привязывает перетаскивание `TreeView` к ревизии данных. Проверена отмена при прежнем списке и отпуск указателя до обработки уведомления. На `1.2612.5.14-alpha` прошли 54 теста `TreeView` и 1814 Release-тестов редактора. [Результаты](../engine/HISTORY.md#editor-hierarchy-move-revision-2026-12-05).
+
+05.12.2026 UTC — `WithInlineEdit` и `TryBeginInlineEdit` используют отложенный фокус для встроенного текстового редактора и ведут подтверждение, отмену и возврат фокуса. На `1.2612.5.12-alpha` прошли 72 теста маршрутизации ввода Alloy и 1813 Release-тестов редактора. [Результаты](../engine/HISTORY.md#editor-hierarchy-inline-edit-2026-12-05).
+
 05.12.2026 UTC — `ui.TreeView().BindItems(...)` позволяет сохранять позицию прокрутки для прежнего выбранного ID и откладывать применение снимка по свойству модели. На `1.2612.5.11-alpha` прошли 52 теста `TreeView` и 1813 Release-тестов редактора. [Результаты](../engine/HISTORY.md#editor-diagnostics-tree-binding-2026-12-05).
 
 05.12.2026 UTC — Fluent `ui.TreeView().BindItems(...)` применяет снимок и выбранный ID, а обратную запись выполняет при выборе в контроле. На `1.2612.5.10-alpha` прошли 52 Release-теста `TreeView` и 1813 тестов редактора. [Результаты](../engine/HISTORY.md#editor-hierarchy-tree-binding-2026-12-05).

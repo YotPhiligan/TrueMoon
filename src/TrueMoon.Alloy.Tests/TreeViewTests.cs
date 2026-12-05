@@ -51,15 +51,56 @@ public sealed class TreeViewTests
         Assert.Empty(tree.Items);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void MoveRevisionCancelsCapturedMoveWithUnchangedItems(bool flushBeforeRelease)
+    {
+        var model = new TreeBindingModel(Graph(), "sibling");
+        using var view = new BoundTreeView();
+        view.Content(model, ui => ui.TreeView().MoveEnabled(true)
+            .BindItems(static data => data.Items, static items => items, selectedId: static data => data.SelectedId)
+            .WithMoveRevision(static data => data.MoveRevision));
+        using var ui = Create(view);
+        ui.Update();
+        var tree = Assert.IsType<TreeView>(view.Child);
+        var items = tree.Items;
+        var moves = new List<TreeMove>();
+        tree.MoveRequested += moves.Add;
+        var source = Row(tree, "sibling");
+        var target = Row(tree, "other");
+        var move = new UiInput(InputKind.PointerMove, target.X + 80, target.Y + 12);
+        ui.HandleInput(new(InputKind.PointerDown, source.X + 80, source.Y + 12));
+        Assert.True(ui.HandleInput(move).PointerCaptured);
+
+        model.MoveRevision++;
+        if (flushBeforeRelease)
+        {
+            ui.Update();
+            Assert.False(ui.HandleInput(move).PointerCaptured);
+        }
+        Assert.False(ui.HandleInput(move with { Kind = InputKind.PointerUp }).PointerCaptured);
+        Assert.Empty(moves);
+        Assert.Same(items, tree.Items);
+        Assert.Equal("sibling", tree.SelectedId);
+        Assert.Same(tree, ui.FocusedElement);
+
+        ui.Update();
+        Drag(ui, tree, "sibling", target);
+        Assert.Equal(new TreeMove("sibling", "other"), Assert.Single(moves));
+    }
+
     private sealed class BoundTreeView : View<TreeBindingModel>;
 
     private sealed class TreeBindingModel(IReadOnlyList<TreeItem> items, string? selected) : ViewModel
     {
         private IReadOnlyList<TreeItem> _items = items;
         private string? _selected = selected;
+        private long _moveRevision;
 
         public IReadOnlyList<TreeItem> Items => _items;
         public string? SelectedId => _selected;
+        public long MoveRevision { get => _moveRevision; set => SetProperty(ref _moveRevision, value); }
         internal List<string?> SelectionRequests { get; } = [];
 
         internal void Publish(IReadOnlyList<TreeItem> items, string? selected)

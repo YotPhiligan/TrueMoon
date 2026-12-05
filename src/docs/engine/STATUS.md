@@ -1,5 +1,11 @@
 # Aether / Editor: состояние и точка продолжения
 
+05.12.2026 UTC — `EditorHierarchyView` объявляет `WithMoveRevision` для `SnapshotVersion`. Перетаскивание отменяется при прежнем списке элементов, выбор и фокус сохраняются. На `1.2612.5.14-alpha` прошли 1814 Release-тестов редактора. [Результаты](HISTORY.md#editor-hierarchy-move-revision-2026-12-05).
+
+05.12.2026 UTC — горячие клавиши поиска и дерева в `EditorHierarchyView` объявлены через `OnInput` и `WithFocusShortcutAfterInput`. Проверены сочетания с Shift, ввод при переименовании и приоритет Escape при перетаскивании. На `1.2612.5.13-alpha` прошли 1814 Release-тестов редактора. [Результаты](HISTORY.md#editor-hierarchy-fluent-shortcuts-2026-12-05).
+
+05.12.2026 UTC — `EditorHierarchyView` объявляет фокус, подтверждение и отмену переименования через `WithInlineEdit`. Проверены выделение имени после F2 и меню, удержание фокуса при ошибке, отмена запроса при смене модели или отсоединении и приоритет Escape при перетаскивании. На `1.2612.5.12-alpha` прошли 1813 Release-тестов редактора. [Результаты](HISTORY.md#editor-hierarchy-inline-edit-2026-12-05).
+
 05.12.2026 UTC — `EditorDiagnosticsView` привязывает строки и выбранный ID через `TreeView` во Fluent. При обновлении сохраняются фокус, выбор и прокрутка на паузе. Ctrl+C в списке копирует детали события. На `1.2612.5.11-alpha` прошли 1813 Release-тестов редактора. [Результаты](HISTORY.md#editor-diagnostics-tree-binding-2026-12-05).
 
 05.12.2026 UTC — `EditorHierarchyView` привязывает снимок `TreeView` и выбранный ID через Fluent. При смене модели сохраняется фокус, а Escape сначала отменяет захват при перетаскивании. На `1.2612.5.10-alpha` прошли 1813 Release-тестов редактора. [Результаты](HISTORY.md#editor-hierarchy-tree-binding-2026-12-05).
