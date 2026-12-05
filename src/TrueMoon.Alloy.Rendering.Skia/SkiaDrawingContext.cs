@@ -85,7 +85,8 @@ internal sealed class SkiaDrawingContext(SKCanvas canvas, SkiaDrawingResources r
         {
             canvas.Translate(bounds.X + (bounds.Width - side) / 2, bounds.Y + (bounds.Height - side) / 2);
             canvas.Scale(side / VectorIcon.ViewBoxSize);
-            canvas.DrawPath(path, paint);
+            if (!icon.UseRasterCoverage || !resources.TryDrawIconCoverage(canvas, icon, path, paint))
+                canvas.DrawPath(path, paint);
         }
         finally { canvas.Restore(); }
     }
@@ -208,6 +209,7 @@ internal sealed class SkiaDrawingResources(SkiaFontCatalog? fonts = null, object
     private readonly SKPaint _paint = new() { IsAntialias = true };
     private Dictionary<VectorIcon, SKPath>? _icons;
     private SKPaint? _iconPaint;
+    private SkiaIconCoverage? _iconCoverage;
     private readonly Dictionary<FontKey, FontEntry> _fonts = new(FontCapacity);
     private readonly FontKey[] _order = new FontKey[FontCapacity];
     private int _next;
@@ -269,6 +271,12 @@ internal sealed class SkiaDrawingResources(SkiaFontCatalog? fonts = null, object
         return (path, paint);
     }
 
+    internal bool TryDrawIconCoverage(SKCanvas canvas, VectorIcon icon, SKPath path, SKPaint paint)
+    {
+        VerifyAvailable();
+        return (_iconCoverage ??= new()).TryDraw(canvas, icon, path, paint);
+    }
+
     internal FontEntry Font(string family, float size, int weight = 400, bool italic = false)
         => GetFont(family, size, weight, italic, SubpixelPositioning);
 
@@ -308,7 +316,7 @@ internal sealed class SkiaDrawingResources(SkiaFontCatalog? fonts = null, object
         VerifyAvailable(); _disposed = true;
         var paths = _icons?.Values.Select(path => (Action)path.Dispose) ?? [];
         var cleanup = _fonts.Values.Select(entry => (Action)entry.Font.Dispose).Concat(paths).Append(_paint.Dispose)
-            .Append(() => _iconPaint?.Dispose()).Append(() => _richFonts?.Dispose()).ToArray();
+            .Append(() => _iconPaint?.Dispose()).Append(() => _iconCoverage?.Dispose()).Append(() => _richFonts?.Dispose()).ToArray();
         _fonts.Clear();
         _icons?.Clear();
         UiCleanup.Complete(null, cleanup);

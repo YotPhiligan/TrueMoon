@@ -6,6 +6,12 @@ Native UI acceptance is bounded to Windows x64; other OS/RID, AOT/trimming,
 performance and release gates require separate evidence. Dated net10 results
 below remain historical and do not define the current package target.
 
+On `1.2612.2.21-alpha`, use `WithDismissal(dismiss)` on a visible inline
+panel to handle Escape and pointer presses outside the panel. A modal dialog
+handles Escape first. An outside press is consumed while the panel is active.
+A contained modal keeps the panel open. Use the optional `isActive` and
+`canDismiss` predicates when eligibility depends on the current model.
+
 On `1.2612.2.20-alpha`, declare tree actions with
 `.WithContextMenu((data, selectedId) => data.MenuActions(selectedId))`.
 Right-click selects the visible row under the pointer before asking for

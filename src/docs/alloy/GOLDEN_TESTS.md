@@ -89,6 +89,16 @@ Normal run:90 golden comparisons +60 GPU/current-raster +30 Vulkan/current-OpenG
 без утверждения, что freshly recorded кадры уже прошли regression против эталона.
 30 reference PNG и manifest SHA256 доставляются в build/publish output.
 
+### Проверка SkiaSharp.Testing
+
+`SKImageComparison` с premultiplied RGBA и допуском 2 по каждому каналу
+воспроизвёл строгий `PixelDifference` на 90 парах SettingsSquare. Его изображения
+различий и исходные метрики подходят для разбора отказов. Для Raster/GPU
+сохраняем симметричное сравнение соседств. Проверенная маска по краям эталона
+отклонила все пары Raster/GPU, но пропустила контрольное изменение цвета рамки.
+`IgnoreMask` исключает пиксели и из сравнения, и из метрик.
+[Кадры, контрольные изменения и результаты](HISTORY.md#skiasharp-testing-settings-square).
+
 ## Запуск и диагностика
 
 Из `src`, Windows x64, .NET10:

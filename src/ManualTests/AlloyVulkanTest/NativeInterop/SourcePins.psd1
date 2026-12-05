@@ -48,4 +48,11 @@
         VulkanGeneralHostStage = $true
         DefaultMsvcToolset = $true
     }
+    '4.159.0' = @{
+        Version = '4.159.0'
+        SkiaSharpRevision = 'ba5e49b756852a9038d9cec881b4f02f90a954f9'
+        SkiaRevision = 'b2cfee470d3dd16c94fdc84e68184795aead852e'
+        VulkanGeneralHostStage = $true
+        DefaultMsvcToolset = $true
+    }
 }

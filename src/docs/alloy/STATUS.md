@@ -3,11 +3,17 @@
 <a id="current-ui-baseline"></a>
 ## Текущее состояние
 
+05.12.2026 UTC — на `1.2612.5.5-alpha` проверены SkiaSharp `4.159.0`, Windows x64 DLL и общее сглаживание галочек. Прошли 1438 Release-тестов Alloy, 1807 тестов Editor, Vulkan interop и 90 сравнений текущих Raster, OpenGL и Vulkan. Штатный golden manifest закрепляет SHA прежней DLL. [Результаты](HISTORY.md#skia-41590-check-coverage-delivery-2026-12-05).
+
 05.12.2026 UTC — для `main` обновления RichTextKit, адаптера xUnit и FakeTimeProvider проверены на `1.2612.5.4-alpha` со SkiaSharp `4.158.0`. Прошли 1807 Release-тестов Editor, 1438 тестов Alloy и пакетная форма напрямую и через Hosting. [Результаты](HISTORY.md#ui-dependency-refresh-2026-12-05).
 
 05.12.2026 UTC — на `1.2612.5.1-alpha` обновлены RichTextKit, адаптер xUnit и FakeTimeProvider независимой формы. Прошли 1438 Release-тестов Alloy, пакетная форма напрямую и через Hosting. [Результаты](HISTORY.md#ui-dependency-refresh-2026-12-05).
 
 04.12.2026 UTC — общий `UiSemanticId.Create` сохраняет формат адресов для обычных, длинных и кириллических ключей. На `1.2612.4.47-alpha` прошли 1438 Release-тестов Alloy и 1805 Release-тестов редактора. [Результаты](HISTORY.md#uia6-semantic-id-from-key-2026-12-04).
+
+04.12.2026 UTC — Aether Editor проверяет диагностическую консоль по семантическому снимку и ViewModel. Сохранены проверки экземпляра консоли и выделенного текста. Прошли 1804 Release-теста редактора и штатный оконный smoke. [Результаты Aether](../engine/HISTORY.md#editor-diagnostics-semantic-root-2026-12-04).
+
+04.12.2026 UTC — Aether Editor создаёт контроллер через `EditorSession` и привязывает его время жизни к viewport. При закрытии окна активный жест отменяется и захват освобождается. Прошли 1804 Release-теста редактора и штатный оконный smoke. [Результаты Aether](../engine/HISTORY.md#editor-viewport-controller-lifetime-2026-12-04).
 
 04.12.2026 UTC — в запасном обозревателе Aether Editor привязка `WithCommand` выбирает команду новой модели при сохранении строки и фокуса. На изолированном снимке `1.2612.4.41-alpha` прошли 159 целевых Release-тестов Alloy и 1796 Release-тестов редактора. [Результаты](../engine/HISTORY.md#editor-fallback-selection-command-2026-12-04).
 
@@ -44,6 +50,16 @@
 03.12.2026 UTC — проекты могут включить генерацию внутренних Fluent-сеттеров для своих контролов. На `1.2612.3.25-alpha` в изолированной копии коммита прошли 64 теста генератора и 6 сценариев независимого пакетного потребителя. [Результаты](HISTORY.md#uia1f4a-local-fluent-setters).
 
 03.12.2026 UTC — при сборке Argentis Fluent-сеттеры генерируются автоматически из CLR-обёрток `UiProperty<T>`. На `1.2612.3.21-alpha` прошли 62 теста генератора, 85 тестов заголовка Aether и 6 сценариев независимого пакетного потребителя. [Результаты](HISTORY.md#uia1f4a-automatic-fluent-setters).
+
+02.12.2026 UTC — на `1.2612.2.23-alpha` Raster, OpenGL и Vulkan рисуют векторные галочки с общим покрытием пикселей. Межбэкендовый SettingsSquare прошёл 90/90, растровые кадры побайтно совпали с кадрами до правки. Сравнение с историческими PNG остаётся открытым. [Результаты](HISTORY.md#settings-square-checkmark-coverage).
+
+02.12.2026 — все 90 кадров SettingsSquare на SkiaSharp `4.158.0` и `4.159.0` побайтно совпали. Причина 18 отказов Raster/GPU при масштабе 1.0 — разное покрытие сглаженного штриха векторной галочки. [Диагностические прогоны](HISTORY.md#settings-square-checkmark-aa).
+
+02.12.2026 — на SettingsSquare строгий режим `SkiaSharp.Testing 4.159.0` совпал с `PixelDifference` на всех 90 парах. Маска краёв пропустила изменение цвета рамки. Штатный golden-прогон зафиксировал 18 расхождений Raster/GPU при масштабе 1.0. [Проверка и артефакты](HISTORY.md#skiasharp-testing-settings-square).
+
+02.12.2026 — на `1.2612.2.22-alpha` SkiaSharp и Windows x64 DLL обновлены до `4.159.0`. Проверены Vulkan ABI, передача изображений, внешняя композиция и сравнение Raster/OpenGL/Vulkan. [Результаты](HISTORY.md#skiasharp-41590-2026-12-02).
+
+02.12.2026 — `WithDismissal` переносит Escape и клик снаружи встроенной панели в маршрутизацию Argentis. Компактная панель документов Aether использует декларацию и сохраняет приоритет модального диалога. [Проверки](HISTORY.md#uia6-inline-dismissal).
 
 02.12.2026 — `TreeView.WithContextMenu` открывает контекстное меню по правому клику или Shift+F10. Смена выбора закрывает меню, Escape возвращает фокус в дерево. Иерархия Aether объявляет команды и ключ актуальности. [Проверки](HISTORY.md#uia6-tree-context-menu).
 

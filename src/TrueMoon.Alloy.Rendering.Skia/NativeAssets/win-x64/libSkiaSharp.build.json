@@ -1,10 +1,10 @@
 {
-  "skiaSharpVersion": "4.158.0",
-  "skiaSharpRevision": "c332e46b6d5e127cc78a03807bd96300c3b6344e",
-  "skiaRevision": "b4574ecb9b4292951c64ddce5619628fdaf0451d",
+  "skiaSharpVersion": "4.159.0",
+  "skiaSharpRevision": "ba5e49b756852a9038d9cec881b4f02f90a954f9",
+  "skiaRevision": "b2cfee470d3dd16c94fdc84e68184795aead852e",
   "interopAbi": 1,
   "runtimeIdentifier": "win-x64",
-  "sha256": "7314B70A78FC532BC99416CF3A881CACFBA3856A90463A49FD50D044ACC487A3",
+  "sha256": "9D6463E71AB7B3ABEF860EB5F79F6594EA07FB50B8D1ECBFA739703FCD276C23",
   "msvcVersion": "14.52.37025",
   "windowsSdkVersion": "10.0.26100.0",
   "sourcePatches": [

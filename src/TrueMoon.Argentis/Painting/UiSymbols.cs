@@ -9,7 +9,7 @@ public static class UiSymbols
         [UiSymbol.Maximize] = new("M 5 5 H 19 V 19 H 5 Z", 2),
         [UiSymbol.Restore] = new("M 5 8 H 16 V 19 H 5 Z M 8 8 V 5 H 19 V 16 H 16", 2),
         [UiSymbol.Close] = new("M 5 5 L 19 19 M 19 5 L 5 19", 2),
-        [UiSymbol.Check] = new("M 4 12 L 9.5 17.5 L 20 6.5", 2.8f),
+        [UiSymbol.Check] = new("M 4 12 L 9.5 17.5 L 20 6.5", 2.8f, useRasterCoverage: true),
         [UiSymbol.ResizeGrip] = new("M 6 19 L 19 6 M 12 19 L 19 12 M 18 19 L 19 18", 1.7f),
         [UiSymbol.More] = new("M 4 12 H 4.15 M 12 12 H 12.15 M 20 12 H 20.15", 3.6f),
         [UiSymbol.Play] = new("M 6 4.5 Q 6 3.6 7 4 L 20 11 Q 21.6 12 20 13 L 7 20 Q 6 20.4 6 19.5 Z"),

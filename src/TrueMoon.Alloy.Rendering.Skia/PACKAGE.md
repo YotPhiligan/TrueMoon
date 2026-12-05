@@ -6,6 +6,16 @@ Native UI acceptance is bounded to Windows x64; other OS/RID, AOT/trimming,
 performance and release gates require separate evidence. Dated net10 results
 below remain historical and do not define the current package target.
 
+On `1.2612.2.22-alpha`, the renderer uses SkiaSharp 4.159.0 with the matching
+Windows x64 extension, SkiaSharp.HarfBuzz and Linux Skia assets. HarfBuzzSharp
+15.0.0.100 supplies the matching native assets for rich text.
+[Upgrade verification](../docs/alloy/HISTORY.md#skiasharp-41590-2026-12-02).
+
+On `1.2612.2.22-alpha`, the renderer uses SkiaSharp 4.159.0 with the matching
+Windows x64 extension, SkiaSharp.HarfBuzz and Linux Skia assets. HarfBuzzSharp
+15.0.0.100 supplies the matching native assets for rich text.
+[Upgrade verification](../docs/alloy/HISTORY.md#skiasharp-41590-2026-12-02).
+
 RichTextEditor uses Topten.RichTextKit transitively through this renderer, with
 the same shaping/layout adapter on raster/OpenGL/Vulkan. Argentis public rich-text
 contracts remain independent of SkiaSharp. For explicit rich font variants use
