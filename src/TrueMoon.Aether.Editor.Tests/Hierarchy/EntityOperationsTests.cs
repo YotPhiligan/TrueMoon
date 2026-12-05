@@ -198,6 +198,45 @@ public sealed class EntityOperationsTests
     }
 
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ContextMenuButton_UsesSelectedRowAndEscapeReturnsFocusToTree(bool useKeyboard)
+    {
+        using var test = new HierarchyFixture();
+        var selected = useKeyboard ? HierarchyFixture.Parent : HierarchyFixture.Child;
+        test.Model.Select(selected);
+        var view = new EditorHierarchyView(test.Model, new EditorHierarchyViewStyle());
+        using var windowLayer = new OverlayHost(view);
+        using var ui = DocumentUiFixture.Ui(windowLayer);
+        var input = new SemanticUiInput(ui);
+        const string buttonId = "editor.hierarchy.context";
+        const string treeId = "editor.hierarchy.tree";
+
+        if (useKeyboard)
+        {
+            ui.Focus(input.Control(buttonId));
+            input.Send(buttonId, new(InputKind.KeyDown, Key: UiKey.Enter));
+            input.Send(buttonId, new(InputKind.KeyUp, Key: UiKey.Enter));
+        }
+        else input.Click(buttonId);
+
+        var popup = Assert.IsType<MenuPopup>(windowLayer.Popup);
+        Assert.Same(input.Control(treeId), windowLayer.PopupOwner);
+        Assert.IsType<MenuItem>(ui.FocusedElement);
+        Assert.Equal(selected, view.Tree.SelectedId);
+        Assert.Equal(selected, test.Model.SelectedId);
+        var moveToRoot = Assert.Single(popup.Children.OfType<MenuItem>(), item => item.ActionId == "root");
+        Assert.Equal(selected == HierarchyFixture.Child, moveToRoot.Command.CanExecute);
+
+        input.Send(new(InputKind.KeyDown, Key: UiKey.Escape));
+        Assert.Null(windowLayer.Popup);
+        Assert.True(popup.IsDisposed);
+        Assert.True(input.IsFocused(treeId));
+        Assert.Equal(selected, view.Tree.SelectedId);
+        Assert.Equal(selected, test.Model.SelectedId);
+    }
+
+    [Theory]
     [InlineData(true)]
     [InlineData(false)]
     public void ContextMenu_SelectionChangeDisposesPopupAndDisablesPreviousCommands(bool fromModel)

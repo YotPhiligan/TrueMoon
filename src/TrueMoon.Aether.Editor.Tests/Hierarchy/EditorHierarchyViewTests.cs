@@ -10,6 +10,7 @@ using TrueMoon.Aether.Editor.UI.Documents;
 using TrueMoon.Aether.Editor.UI.Hierarchy;
 using TrueMoon.Aether.Scenes;
 using TrueMoon.Alloy.Runtime;
+using TrueMoon.Alloy.Runtime.Semantics;
 using TrueMoon.Alloy.Rendering.Skia;
 using TrueMoon.Argentis;
 using Xunit;
@@ -182,13 +183,48 @@ public sealed class EditorHierarchyViewTests
         if (rename)
         {
             Assert.Equal("queued draft", previous.Model.RenameText);
-            Assert.NotNull(view.Tree.GetItemBounds(HierarchyFixture.Parent));
-            Assert.Equal(view.Tree.GetItemBounds(HierarchyFixture.Parent)!.Value.Y, editor.Bounds.Y);
+            Assert.Equal(view.Tree.GetItemLabelBounds(HierarchyFixture.Parent)!.Value, editor.Bounds);
             ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.Enter));
             Assert.Equal(1, next.Owner.Document.Read().Content!.UndoCount);
             Assert.Equal(0, previous.Owner.Document.Read().Content!.UndoCount);
             Assert.True(view.Tree.IsFocused);
         }
+    }
+
+    [Fact]
+    public void RenameOverlay_FollowsLabelWhenScrolledAndDisappearsWhenBranchCollapses()
+    {
+        var scene = DocumentData.Scene();
+        var siblings = Enumerable.Range(1, 16)
+            .Select(index => new EntityInstance(new(DocumentData.Id(100 + index)), DocumentData.Hidden));
+        using var test = new HierarchyFixture(new SceneDocument(scene.Id, scene.Revision, [.. scene.Entities, .. siblings],
+            scene.Definitions, scene.Schemas));
+        var view = new EditorHierarchyView(test.Model, new EditorHierarchyViewStyle());
+        using var ui = UiSession.Create(view, new SkiaRasterRenderBackend(), new RasterUiTarget(), new(250, 210));
+        ui.Update();
+        ui.Focus(view.Tree);
+        var input = new SemanticUiInput(ui);
+        const string editorId = "editor.hierarchy.name";
+        input.Send(new(InputKind.KeyDown, Key: UiKey.F2));
+        var initial = input.Node(editorId);
+        Assert.True(initial.IsFocused);
+        Assert.Equal(view.Tree.GetItemLabelBounds(HierarchyFixture.Child)!.Value, initial.Bounds);
+
+        var scroll = view.Scroll;
+        var initialOffset = scroll.Offset;
+        var clip = scroll.ChildClipBounds;
+        input.Send(new(InputKind.Wheel, clip.X + clip.Width / 2, clip.Y + clip.Height / 2, WheelDelta: -1));
+        var scrolled = input.Node(editorId);
+        Assert.True(scroll.Offset > initialOffset);
+        Assert.Equal(initial.Bounds.Y - (scroll.Offset - initialOffset), scrolled.Bounds.Y);
+        Assert.Equal(view.Tree.GetItemLabelBounds(HierarchyFixture.Child)!.Value, scrolled.Bounds);
+        Assert.True(scrolled.IsFocused);
+
+        view.Tree.SetExpanded(HierarchyFixture.Parent, false);
+        Assert.Equal(UiSemanticTargetStatus.Hidden, input.Target(editorId));
+        Assert.False(input.IsFocused(editorId));
+        Assert.Null(view.Tree.GetItemLabelBounds(HierarchyFixture.Child));
+        Assert.Null(test.Model.RenameId);
     }
 
     [Fact]

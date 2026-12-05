@@ -1,6 +1,7 @@
 ﻿using TrueMoon.Argentis.Editors;
 using TrueMoon.Argentis.Input;
 using TrueMoon.Argentis.Layout;
+using TrueMoon.Argentis.Menus;
 using TrueMoon.Argentis.Painting;
 using TrueMoon.Argentis.Styling;
 using TrueMoon.Argentis.Bindings;
@@ -49,6 +50,83 @@ public sealed class TreeViewTests
         Assert.Single(second.SelectionRequests);
         view.DataContext = null;
         Assert.Empty(tree.Items);
+    }
+
+    [Fact]
+    public void ContextMenuTrigger_ResolvesOnlyTreesInTheButtonsSession()
+    {
+        var model = new TreeBindingModel(Graph(), "leaf");
+        var foreign = new BoundTreeView();
+        foreign.Content(model, MenuTree);
+        using var foreignLayer = new OverlayHost(foreign);
+        using var foreignSession = Create(foreignLayer);
+        foreignSession.Update();
+        var target = Assert.IsType<TreeView>(foreign.Child);
+
+        var local = new BoundTreeView();
+        Button button = null!;
+        TreeView localTree = null!;
+        local.Content(model, ui =>
+        {
+            button = ui.Button("Actions").WithContextMenuTrigger(() => target);
+            localTree = MenuTree(ui);
+            return ui.VStack(button, localTree);
+        });
+        using var localLayer = new OverlayHost(local);
+        using var localSession = Create(localLayer);
+        localSession.Update();
+
+        Click(localSession, button.Bounds.X + 5, button.Bounds.Y + 5);
+        Assert.Null(localLayer.Popup);
+        Assert.Null(foreignLayer.Popup);
+
+        target = localTree;
+        Click(localSession, button.Bounds.X + 5, button.Bounds.Y + 5);
+        Assert.IsType<MenuPopup>(localLayer.Popup);
+        Assert.Same(localTree, localLayer.PopupOwner);
+        Key(localSession, UiKey.Escape);
+        Assert.Null(localLayer.Popup);
+        Assert.Same(localTree, localSession.FocusedElement);
+
+        static TreeView MenuTree(IUiBuildContext<TreeBindingModel> ui) => ui.TreeView()
+            .BindItems(static data => data.Items, static items => items, selectedId: static data => data.SelectedId)
+            .WithContextMenu(static (_, _) => [new MenuAction("action", "Action", new DelegateUiCommand(static () => { }))]);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void LabelOverlay_LosesBoundsAndInputWhenItsItemIsRemovedOrCollapsed(bool collapse)
+    {
+        var model = new TreeBindingModel(Graph(), "leaf");
+        using var view = new BoundTreeView();
+        TreeView tree = null!;
+        TextBox editor = null!;
+        view.Content(model, ui =>
+        {
+            tree = ui.TreeView().BindItems(static data => data.Items, static items => items);
+            editor = ui.TextBox().Configure(static field => field.Value = "draft");
+            return ui.TreeLabelOverlay(tree, editor, static data => data.SelectedId);
+        });
+        using var ui = Create(view);
+        ui.Update();
+        tree.SetExpanded("root", true);
+        tree.SetExpanded("branch", true);
+        ui.Update();
+        Assert.Equal(Assert.IsType<Rect>(tree.GetItemLabelBounds("leaf")), editor.Bounds);
+        Assert.True(ui.TryFocus(editor));
+
+        if (collapse) tree.SetExpanded("root", false);
+        else model.Publish(Graph().Where(item => item.Id != "leaf").ToArray(), "leaf");
+        ui.Update();
+
+        Assert.Equal("leaf", model.SelectedId);
+        Assert.Null(tree.GetItemLabelBounds("leaf"));
+        Assert.Equal(default, editor.Bounds);
+        Assert.False(editor.IsFocused);
+        Assert.False(ui.TryFocus(editor));
+        Assert.False(ui.HandleInput(new(InputKind.Text, Text: "stale")).Handled);
+        Assert.Equal("draft", editor.Value);
     }
 
     [Theory]

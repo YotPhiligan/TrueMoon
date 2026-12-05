@@ -95,6 +95,43 @@ public sealed class EditorDiagnosticsViewTests
     }
 
     [Fact]
+    public void PausedScroll_SurvivesSameModeModelReplacementAndNewRows()
+    {
+        using var previousSource = new DiagnosticConsoleFixture();
+        using var nextSource = new DiagnosticConsoleFixture();
+        previousSource.Add(Enumerable.Range(1, 40).Select(i => DiagnosticConsoleFixture.Record(i, $"Old event {i}")).ToArray());
+        nextSource.Add(Enumerable.Range(101, 40).Select(i => DiagnosticConsoleFixture.Record(i, $"New event {i}")).ToArray());
+        using var previous = previousSource.Model();
+        using var next = nextSource.Model();
+        previous.IsOpen = next.IsOpen = true;
+        previous.FollowTail = next.FollowTail = false;
+        previous.Refresh();
+        next.Refresh();
+        var view = new EditorDiagnosticsView(previous, new EditorDiagnosticsViewStyle());
+        using var ui = new UiSession(view, new Surface(), new(1280, 360));
+        ui.Update();
+        var scroll = view.Scroll;
+        Assert.True(scroll.Extent - scroll.ViewportHeight > 100);
+        scroll.Offset = 100;
+        ui.Update();
+
+        previous.Mode = EditorDiagnosticMode.Health;
+        view.DataContext = next;
+        ui.Update();
+        Assert.Same(scroll, view.Scroll);
+        Assert.Equal("Structured", view.Mode.Value);
+        Assert.Equal(100, scroll.Offset);
+        Assert.Contains(view.Events.Items, item => item.Id == "101");
+
+        nextSource.Add(DiagnosticConsoleFixture.Record(141, "New row while paused"));
+        next.Refresh();
+        ui.Update();
+        Assert.Contains(view.Events.Items, item => item.Id == "141");
+        Assert.Equal(100, scroll.Offset);
+        Assert.False(ui.Update());
+    }
+
+    [Fact]
     public void CopyFollowAndReopen_UseRetainedModelAndDisposeOnlyOwnedControls()
     {
         using var source = new DiagnosticConsoleFixture(); source.Add(Enumerable.Range(1, 100).Select(i => DiagnosticConsoleFixture.Record(i, "event " + i)).ToArray());

@@ -1,3 +1,4 @@
+using TrueMoon.Argentis.Bindings;
 using TrueMoon.Argentis.Layout;
 using TrueMoon.Argentis.Painting;
 using TrueMoon.Argentis.Views;
@@ -222,6 +223,43 @@ public sealed class LayoutTests
         ui.Update();
         Assert.Equal(232, scroll.Offset);
     }
+
+    [Fact]
+    public void ScrollResetOnChange_ResetsOnlyForADifferentCurrentKey()
+    {
+        var previous = new ScrollModel { Key = 1 };
+        var next = new ScrollModel { Key = 1 };
+        var view = new ScrollTestView();
+        view.Content(previous, ui => ui.ScrollViewer()
+            .WithScrollResetOnChange(static data => data.Key)
+            .Content(ui.VStack().Height(250)).Element);
+        using var session = new UiSession(view, new LayoutSurface(), new(100, 80));
+        session.Update();
+        var scroll = Assert.IsType<ScrollViewer>(view.Child);
+        Assert.True(scroll.Extent - scroll.ViewportHeight > 40);
+        scroll.Offset = 40;
+        session.Update();
+
+        previous.Key = 2;
+        view.DataContext = next;
+        session.Update();
+        Assert.Equal(40, scroll.Offset);
+        Assert.False(session.NeedsUpdate);
+
+        next.Key = 2;
+        Assert.True(session.Update());
+        Assert.Equal(0, scroll.Offset);
+        Assert.Equal(250, scroll.Extent);
+        Assert.False(session.Update());
+    }
+
+    private sealed class ScrollModel : Bindable
+    {
+        private int _key;
+        public int Key { get => _key; set => SetProperty(ref _key, value); }
+    }
+
+    private sealed class ScrollTestView : View<ScrollModel>;
 
     [Theory]
     [InlineData(false)]

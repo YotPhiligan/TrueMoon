@@ -7,6 +7,8 @@ namespace TrueMoon.Argentis.Layout;
 /// <summary>A vertically scrolling, clipped content container.</summary>
 public class ScrollViewer : ContentControl
 {
+    internal static readonly UiProperty<object?> ScrollResetKeyProperty = new("ScrollResetKey", null, Invalidation.Layout);
+
     private float _offset;
     private bool _scrollToEnd;
     private bool _scrollDragging;
@@ -78,6 +80,14 @@ public class ScrollViewer : ContentControl
         VerifyAccess();
         _scrollToEnd = false;
     }
+
+    /// <inheritdoc />
+    protected override void OnPropertyChanged(object property)
+    {
+        base.OnPropertyChanged(property);
+        if (ReferenceEquals(property, ScrollResetKeyProperty)) Offset = 0;
+    }
+
     /// <summary>Scrolls enough to expose a root-coordinate rectangle, clamping to the current extent.</summary>
     /// <param name="rectangle">The arranged bounds of content to reveal; oversized content aligns at the top.</param>
     public void BringIntoView(Rect rectangle)

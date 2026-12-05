@@ -1,5 +1,11 @@
 # Aether / Editor: состояние и точка продолжения
 
+05.12.2026 UTC — кнопка «Действия объекта» в `EditorHierarchyView` открывает меню выбранной строки через `WithContextMenuTrigger`. Проверены клик и Enter, сохранение выбора и возврат фокуса дереву после Escape. На `1.2612.5.17-alpha` прошли 1818 Release-тестов редактора. [Результаты](HISTORY.md#editor-hierarchy-context-trigger-2026-12-05).
+
+05.12.2026 UTC — `EditorHierarchyView` привязывает якорь переименования к `RenameId` через `TreeLabelOverlay`. Проверены положение при прокрутке, исчезновение строки и сохранение редактора и фокуса при смене модели с активным переименованием. На `1.2612.5.16-alpha` прошли 1816 Release-тестов редактора. [Результаты](HISTORY.md#editor-hierarchy-rename-anchor-2026-12-05).
+
+05.12.2026 UTC — `EditorDiagnosticsView` объявляет сброс прокрутки по `Mode` и привязывает видимость, подписи и автопрокрутку без `OnContentPrepared`. На паузе обновление строк и замена модели с тем же режимом сохраняют позицию. На `1.2612.5.15-alpha` прошли 1815 Release-тестов редактора. [Результаты](HISTORY.md#editor-diagnostics-scroll-reset-2026-12-05).
+
 05.12.2026 UTC — `EditorHierarchyView` объявляет `WithMoveRevision` для `SnapshotVersion`. Перетаскивание отменяется при прежнем списке элементов, выбор и фокус сохраняются. На `1.2612.5.14-alpha` прошли 1814 Release-тестов редактора. [Результаты](HISTORY.md#editor-hierarchy-move-revision-2026-12-05).
 
 05.12.2026 UTC — горячие клавиши поиска и дерева в `EditorHierarchyView` объявлены через `OnInput` и `WithFocusShortcutAfterInput`. Проверены сочетания с Shift, ввод при переименовании и приоритет Escape при перетаскивании. На `1.2612.5.13-alpha` прошли 1814 Release-тестов редактора. [Результаты](HISTORY.md#editor-hierarchy-fluent-shortcuts-2026-12-05).

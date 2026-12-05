@@ -22197,3 +22197,63 @@ Transform продолжают переподключаться по ключа�
 [Иерархия TRX](../../TestResults/HierarchyMoveRevision-20261205-163531/results/editor-hierarchy.trx) ·
 [Редактор TRX](../../TestResults/HierarchyMoveRevision-20261205-163531/results/editor-release.trx) ·
 [TreeView TRX](../../TestResults/HierarchyMoveRevision-20261205-163531/results/alloy-tree-view.trx).
+
+<a id="editor-diagnostics-scroll-reset-2026-12-05"></a>
+## 2026-12-05 UTC — сброс прокрутки консоли при смене режима
+
+`EditorDiagnosticsView` объявляет `WithScrollResetOnChange(data => data.Mode)`
+на `ScrollViewer`. Привязки обновляют подписи, видимость и режим автопрокрутки.
+Ручная синхронизация в `OnContentPrepared` удалена.
+
+В консоли на паузе замена модели с тем же режимом и добавление строки
+сохраняют смещение. Штатное следование за краем учитывает новые строки и высоту
+панели, а в покое отрисовок нет. В Alloy контрол сбрасывает смещение при смене
+ключа даже при прежней высоте содержимого. Уведомление заменённой модели
+не сбрасывает позицию.
+
+На `1.2612.5.15-alpha` прошли 13 целевых тестов View диагностики,
+72 теста раскладки, прокрутки и привязок Alloy и все 1815 тестов редактора
+в Release. Во всех трёх прогонах 0 сбоев и 0 пропусков.
+[Консоль TRX](../../TestResults/DiagnosticsScrollReset-20261205-223547/editor-diagnostics.trx) ·
+[Alloy TRX](../../TestResults/DiagnosticsScrollReset-20261205-223547/alloy-scroll-bindings.trx) ·
+[Редактор TRX](../../TestResults/DiagnosticsScrollReset-20261205-223547/editor-release.trx).
+
+<a id="editor-hierarchy-rename-anchor-2026-12-05"></a>
+## 2026-12-05 UTC — Fluent-якорь переименования в иерархии
+
+`EditorHierarchyView` объявляет `TreeLabelOverlay` с ключом `RenameId`.
+Argentis размещает поле в области подписи после раскладки дерева. Когда строка
+удалена или скрыта свёрнутой веткой, поле теряет область раскладки и доступ к вводу.
+
+Растровый тест иерархии проверяет границы поля до и после прокрутки, сохранение
+фокуса и исчезновение поля при сворачивании ветки. При замене модели с активным
+переименованием тот же редактор с тем же фокусом переходит к подписи новой строки,
+показывает новый черновик и пишет в новую модель. Тесты `TreeView` проверяют
+отключение ввода и потерю фокуса после удаления или сворачивания, когда ключ
+в модели ещё задан.
+
+На `1.2612.5.16-alpha` прошли 119 целевых тестов иерархии и семантического ввода,
+128 тестов `TreeView` и маршрутизации ввода Alloy и все 1816 тестов редактора
+в Release. Во всех трёх прогонах 0 сбоев и 0 пропусков.
+[Иерархия TRX](../../TestResults/HierarchyRenameAnchor-20261205-235736/editor-hierarchy.trx) ·
+[Alloy TRX](../../TestResults/HierarchyRenameAnchor-20261205-235736/alloy-tree-input.trx) ·
+[Редактор TRX](../../TestResults/HierarchyRenameAnchor-20261205-235736/editor-release.trx).
+
+<a id="editor-hierarchy-context-trigger-2026-12-05"></a>
+## 2026-12-05 UTC — Fluent-открытие контекстного меню с кнопки иерархии
+
+Кнопка «Действия объекта» объявляет `WithContextMenuTrigger(() => this.Tree)`.
+Argentis открывает меню у кнопки, передаёт ему текущий выбор `TreeView` и
+возвращает фокус дереву по Escape.
+
+Клик и Enter проверены на дочерней и корневой строках. Доступность «Перенести
+в корень» соответствует выбранной строке. Escape закрывает меню, сохраняет
+выбор в дереве и модели и возвращает фокус дереву. Alloy проверяет, что кнопка
+открывает меню дерева только в своей сессии.
+
+На `1.2612.5.17-alpha` прошли 121 целевой тест иерархии и семантического ввода,
+129 тестов `TreeView` и маршрутизации ввода Alloy и все 1818 тестов редактора
+в Release. Во всех трёх прогонах 0 сбоев и 0 пропусков.
+[Иерархия TRX](../../TestResults/HierarchyContextTrigger-20261206-002057/editor-hierarchy.trx) ·
+[Alloy TRX](../../TestResults/HierarchyContextTrigger-20261206-002057/alloy-tree-input.trx) ·
+[Редактор TRX](../../TestResults/HierarchyContextTrigger-20261206-002057/editor-release.trx).

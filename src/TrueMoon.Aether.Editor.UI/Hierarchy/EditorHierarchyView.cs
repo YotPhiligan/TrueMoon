@@ -12,7 +12,6 @@ namespace TrueMoon.Aether.Editor.UI.Hierarchy;
 /// <summary>Parent-owned hierarchy UI over borrowed App presentation and style.</summary>
 public sealed partial class EditorHierarchyView : View<IEditorHierarchyViewModel>, IEditorHierarchyView
 {
-    private static readonly UiProperty<string?> RenameIdProperty = new("RenameId", null, Invalidation.Layout);
     /// <summary>Current scene caption.</summary>
     public Text Caption => this.CaptionPart;
     /// <summary>Gets the popup host owned by the prepared hierarchy.</summary>
@@ -55,7 +54,7 @@ public sealed partial class EditorHierarchyView : View<IEditorHierarchyViewModel
                     CreateActionIcon(ui, UiSymbol.Delete, "Удалить ветвь с потомками · Delete", "delete")
                         .Named("DeleteButton").WithCommand(data => data.EntityCommands["delete"]),
                     CreateActionIcon(ui, UiSymbol.More, "Действия объекта · Shift+F10", "context")
-                        .Named("ContextButton").OnActivated((button, input) => this.Tree.OpenContextMenu(input, button.Bounds)))
+                        .Named("ContextButton").WithContextMenuTrigger(() => this.Tree))
                     .Named("Actions"),
                 ui.HStack(
                     ui.TextBox()
@@ -71,7 +70,7 @@ public sealed partial class EditorHierarchyView : View<IEditorHierarchyViewModel
                 ui.RichTextEditor(new() { IsReadOnly = true, WordWrap = true }).Named("Error")
                     .Bind(RichTextEditor.TextProperty, data => data.ErrorText)
                     .Bind(UiProperties.Visible, data => data.HasError, fallback: false),
-                ui.ScrollViewer().Named("Scroll").Fill().Content(RenameOverlay(
+                ui.ScrollViewer().Named("Scroll").Fill().Content(ui.TreeLabelOverlay(
                     WithTreeShortcuts(ui.TreeView()
                         .Named("Tree")
                         .SemanticId("editor.hierarchy.tree")
@@ -95,19 +94,10 @@ public sealed partial class EditorHierarchyView : View<IEditorHierarchyViewModel
                         .MinWidth(0)
                         .Bind(UiProperties.Visible, data => data.IsRenaming, fallback: false)
                         .Bind(UiProperties.HasError, data => data.HasRenameError)
-                        .Bind(UiProperties.ErrorMessage, data => data.RenameError)
-                        .Bind(RenameIdProperty, data => data.RenameId).Element)));
+                        .Bind(UiProperties.ErrorMessage, data => data.RenameError).Element,
+                    static data => data.RenameId)));
 
             return overlays;
-
-            UiControl<AnchoredOverlay, IEditorHierarchyViewModel> RenameOverlay(TreeView tree, TextBox editor)
-            {
-                Rect? Anchor() => editor.Get(RenameIdProperty) is { } id ? tree.GetItemLabelBounds(id) : null;
-                return ui.Create<AnchoredOverlay>(
-                    UiArgument.Named("content", tree),
-                    UiArgument.Named("overlay", editor),
-                    UiArgument.Named("anchor", (Func<Rect?>)Anchor));
-            }
         });
     }
 

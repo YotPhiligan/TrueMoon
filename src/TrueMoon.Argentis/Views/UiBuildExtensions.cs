@@ -14,6 +14,13 @@ namespace TrueMoon.Argentis.Views;
 /// <summary>Fluent composition and contextual bindings for deferred view content.</summary>
 public static class UiBuildExtensions
 {
+    /// <summary>Resets the scroll offset when the current model presents a different content key.</summary>
+    /// <remarks>Select a direct notifying property. Equal keys preserve the offset across model replacement.
+    /// A missing model retains the last key. The regular <see cref="Layout.ScrollViewer.Follow"/> policy still applies during layout.</remarks>
+    public static UiControl<ScrollViewer, TData> WithScrollResetOnChange<TData, TKey>(this UiControl<ScrollViewer, TData> control,
+        Expression<Func<TData, TKey>> key) where TData : class, INotifyPropertyChanged =>
+        control.Bind(Layout.ScrollViewer.ScrollResetKeyProperty, key, static value => value);
+
     /// <summary>Declares a text editor with deferred focus and selection, Enter to commit and Escape to cancel.</summary>
     /// <remarks>A null edit key means idle. A rejected commit keeps focus. Focus loss and disposal cancel an active edit.
     /// Start the editor from a command with <see cref="ElementExtensions.TryBeginInlineEdit"/>.</remarks>
@@ -103,6 +110,21 @@ public static class UiBuildExtensions
         return control;
     }
 
+    /// <summary>Opens a tree's declared context menu for its current selection at this button.</summary>
+    /// <remarks>The target is resolved on activation and must belong to the same attached tree.
+    /// The tree owns the menu and receives focus when the menu is dismissed with Escape.</remarks>
+    public static UiControl<TControl, TData> WithContextMenuTrigger<TControl, TData>(this UiControl<TControl, TData> control,
+        Func<TreeView?> target) where TControl : Button
+    {
+        ArgumentNullException.ThrowIfNull(target);
+        control.Element.Activated += (button, input) =>
+        {
+            if (button.IsAttached && target() is { IsAttached: true } tree && ReferenceEquals(button.TreeRoot, tree.TreeRoot))
+                tree.OpenContextMenu(input, button.Bounds);
+        };
+        return control;
+    }
+
     /// <summary>Toggles fresh modeless content at this button in the current window's overlay host.</summary>
     /// <remarks>Escape restores the trigger. Tab closes the popup and continues navigation.
     /// An unavailable trigger can return focus to the fallback. A popup implementing the same
@@ -130,6 +152,21 @@ public static class UiBuildExtensions
         {
             if (popup is IDataContext<TData> context) context.DataContext = source.DataContext;
         }
+    }
+
+    /// <summary>Places an overlay over a tree item's label using a key from the current data context.</summary>
+    /// <remarks>Select a direct notifying property. The tree and overlay become children of the layout.
+    /// A null, missing or collapsed item key leaves the overlay unarranged and unavailable for input.</remarks>
+    public static UiControl<AnchoredOverlay, TData> TreeLabelOverlay<TData>(this IUiBuildContext<TData> ui,
+        TreeView tree, Element overlay, Expression<Func<TData, string?>> itemId) where TData : class, INotifyPropertyChanged
+    {
+        ArgumentNullException.ThrowIfNull(tree);
+        ArgumentNullException.ThrowIfNull(overlay);
+        var anchor = ui.Adopt(new TreeLabelAnchor(tree))
+            .Bind(TreeLabelAnchor.ItemIdProperty, itemId, fallback: null)
+            .Content(overlay).Element;
+        return ui.Create<AnchoredOverlay>(UiArgument.Named("content", tree), UiArgument.Named("overlay", anchor),
+            UiArgument.Named("anchor", (Func<Rect?>)anchor.LabelBounds));
     }
 
     /// <summary>Shows an owned branch when the arranged width of its container reaches the minimum.
