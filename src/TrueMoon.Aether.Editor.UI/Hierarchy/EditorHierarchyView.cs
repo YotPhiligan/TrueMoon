@@ -5,7 +5,6 @@ using TrueMoon.Argentis.Menus;
 using TrueMoon.Argentis.Painting;
 using TrueMoon.Argentis.Styling;
 using TrueMoon.Argentis.Views;
-using System.ComponentModel;
 using TrueMoon.Argentis;
 
 namespace TrueMoon.Aether.Editor.UI.Hierarchy;
@@ -14,10 +13,6 @@ namespace TrueMoon.Aether.Editor.UI.Hierarchy;
 public sealed partial class EditorHierarchyView : View<IEditorHierarchyViewModel>, IEditorHierarchyView
 {
     private static readonly UiProperty<string?> RenameIdProperty = new("RenameId", null, Invalidation.Layout);
-    private long _contextVersion;
-    private bool _synchronizingItems;
-    private bool _treeSyncPending;
-    private IReadOnlyList<HierarchyItem>? _observedItems;
     /// <summary>Current scene caption.</summary>
     public Text Caption => this.CaptionPart;
     /// <summary>Gets the popup host owned by the prepared hierarchy.</summary>
@@ -74,15 +69,21 @@ public sealed partial class EditorHierarchyView : View<IEditorHierarchyViewModel
                 ui.Text().Named("Hint").BindText(data => data.Hint),
                 ui.RichTextEditor(new() { IsReadOnly = true, WordWrap = true }).Named("Error")
                     .Bind(RichTextEditor.TextProperty, data => data.ErrorText)
-                    .Bind(UiProperties.Visible, data => data.HasError),
+                    .Bind(UiProperties.Visible, data => data.HasError, fallback: false),
                 ui.ScrollViewer().Named("Scroll").Fill().Content(RenameOverlay(
                     ui.TreeView()
                         .Named("Tree")
                         .SemanticId("editor.hierarchy.tree")
                         .AccessibleName("Обозреватель сущностей")
                         .ReorderEnabled(true)
-                        .Bind(TreeView.MoveEnabledProperty, data => data.CanMove)
-                        .OnSelectionChanged(Select)
+                        .Bind(TreeView.MoveEnabledProperty, data => data.CanMove, fallback: false)
+                        .BindItems(static data => data.Items, ProjectTreeItems,
+                            selectedId: static data => data.SelectedId, select: static (data, id) => data.Select(id))
+                        .Configure(tree => tree.ObservePropertyChanged(this, (_, change) =>
+                        {
+                            if (string.IsNullOrEmpty(change.PropertyName) || change.PropertyName == nameof(IEditorHierarchyViewModel.SnapshotVersion))
+                                tree.CancelMove();
+                        }))
                         .WithContextMenu(MenuActions, data => (data.SelectedId, data.SnapshotVersion, data.CanMove))
                         .OnMoveRequested(Move)
                         .OnPlacementRequested(Place).Element,
@@ -93,7 +94,7 @@ public sealed partial class EditorHierarchyView : View<IEditorHierarchyViewModel
                         .SemanticId("editor.hierarchy.name")
                         .AccessibleName("Имя сущности")
                         .MinWidth(0)
-                        .Bind(UiProperties.Visible, data => data.IsRenaming)
+                        .Bind(UiProperties.Visible, data => data.IsRenaming, fallback: false)
                         .Bind(UiProperties.HasError, data => data.HasRenameError)
                         .Bind(UiProperties.ErrorMessage, data => data.RenameError)
                         .Bind(RenameIdProperty, data => data.RenameId).Element)));
@@ -117,29 +118,12 @@ public sealed partial class EditorHierarchyView : View<IEditorHierarchyViewModel
         var nameEditor = this.NameEditor;
         Own(new DisposableAction(() =>
         {
-            _contextVersion++;
             nameEditor.FocusChanged -= NameFocusChanged;
             if (DataContext is { IsRenaming: true } model) model.CancelRename();
         }));
         nameEditor.FocusChanged += NameFocusChanged;
-        SynchronizeContext();
-        this.ObservePropertyChanged(this, (_, change) => Changed(change), SynchronizeContext);
     }
 
-    private void SynchronizeContext()
-    {
-        _contextVersion++;
-        _treeSyncPending = false;
-        this.Tree.CancelMove();
-        SynchronizeItems();
-        if (DataContext == null)
-        {
-            this.NameEditor.IsVisible = this.Error.IsVisible = false;
-            this.Tree.Set(TreeView.MoveEnabledProperty, false);
-        }
-    }
-
-    private void Select(string? id) { if (!_synchronizingItems) DataContext?.Select(id); }
     /// <summary>Clears selection with Esc after the tree has had a chance to cancel a drag.</summary>
     public override bool HandleInput(UiInput input, IInputContext context)
     {
@@ -170,49 +154,17 @@ public sealed partial class EditorHierarchyView : View<IEditorHierarchyViewModel
     {
         if (!element.IsFocused && DataContext is { IsRenaming: true } model) model.CancelRename();
     }
-    private void Changed(PropertyChangedEventArgs args)
+    private static IEnumerable<TreeItem> ProjectTreeItems(IReadOnlyList<HierarchyItem> items)
     {
-        var all = string.IsNullOrEmpty(args.PropertyName);
-        if (all || args.PropertyName == nameof(IEditorHierarchyViewModel.SnapshotVersion))
+        var childCounts = new Dictionary<string, int>(StringComparer.Ordinal);
+        foreach (var item in items)
+            if (item.ParentId is { } parent) childCounts[parent] = childCounts.GetValueOrDefault(parent) + 1;
+        return items.Select(item => new TreeItem(item.Id, item.ParentId, item.Name, item.Kind switch
         {
-            var version = _contextVersion;
-            Dispatch(() => { if (version == _contextVersion) this.Tree.CancelMove(); });
-        }
-        if (all || args.PropertyName is nameof(IEditorHierarchyViewModel.Items) or nameof(IEditorHierarchyViewModel.SelectedId)) ScheduleTreeSync();
-    }
-    private void ScheduleTreeSync()
-    {
-        if (_treeSyncPending) return; _treeSyncPending = true;
-        var version = _contextVersion;
-        Dispatch(() =>
-        {
-            if (version != _contextVersion) return;
-            _treeSyncPending = false;
-            SynchronizeItems();
-        });
-    }
-    private void SynchronizeItems()
-    {
-        var model = DataContext;
-        var items = model?.Items ?? []; var selection = model?.SelectedId;
-        var tree = this.Tree;
-        _synchronizingItems = true;
-        try
-        {
-            if (!ReferenceEquals(_observedItems, items))
-            {
-                var childCounts = new Dictionary<string, int>(StringComparer.Ordinal);
-                foreach (var item in items)
-                    if (item.ParentId is { } parent) childCounts[parent] = childCounts.GetValueOrDefault(parent) + 1;
-                tree.SetItems(items, item => new TreeItem(item.Id, item.ParentId, item.Name, item.Kind switch
-                {
-                    HierarchyItemKind.Renderable => UiSymbol.Cube, HierarchyItemKind.Interactive => UiSymbol.Interaction, _ => UiSymbol.Entity
-                }) { Detail = childCounts.TryGetValue(item.Id, out var count) ? new TreeRowDetail(count) : null });
-                _observedItems = items;
-            }
-            tree.Select(selection);
-        }
-        finally { _synchronizingItems = false; }
+            HierarchyItemKind.Renderable => UiSymbol.Cube,
+            HierarchyItemKind.Interactive => UiSymbol.Interaction,
+            _ => UiSymbol.Entity
+        }) { Detail = childCounts.TryGetValue(item.Id, out var count) ? new TreeRowDetail(count) : null });
     }
 
     private sealed class HierarchyLayout : VStack

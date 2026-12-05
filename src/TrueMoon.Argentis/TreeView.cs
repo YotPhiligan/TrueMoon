@@ -45,6 +45,7 @@ public sealed partial class TreeView : Element, ITreeView
     public IReadOnlyList<TreeItem> VisibleItems => _visible;
     /// <inheritdoc />
     public string? SelectedId => _selected;
+    internal bool ContainsItem(string id) => _byId.ContainsKey(id);
     /// <summary>Gets or sets parent-move admission.</summary>
     public bool MoveEnabled { get => Get(MoveEnabledProperty); set => Set(MoveEnabledProperty, value); }
     /// <summary>Gets or sets optional sibling placement input.</summary>

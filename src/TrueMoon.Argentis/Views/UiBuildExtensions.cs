@@ -14,6 +14,42 @@ namespace TrueMoon.Argentis.Views;
 /// <summary>Fluent composition and contextual bindings for deferred view content.</summary>
 public static class UiBuildExtensions
 {
+    private static readonly object TreeItemsBindingKey = new();
+
+    /// <summary>Binds a tree to immutable item snapshots and optionally to its selected ID.</summary>
+    /// <remarks>Select direct notifying model properties. Publish a new list for item changes.
+    /// Items are applied before selection. An ID absent from the current snapshot displays no selection.
+    /// If supplied, <paramref name="select"/> receives user and explicit control selections while attached.</remarks>
+    public static UiControl<TreeView, TData> BindItems<TData, TItem>(this UiControl<TreeView, TData> control,
+        Expression<Func<TData, IReadOnlyList<TItem>?>> items, Func<IReadOnlyList<TItem>, IEnumerable<TreeItem>> project,
+        Expression<Func<TData, string?>>? selectedId = null, Action<TData, string?>? select = null)
+        where TData : class, INotifyPropertyChanged =>
+        control.BindItems(items, project, revealRetainedSelection: true, selectedId, select);
+
+    /// <summary>Binds items and selection with control over revealing an already selected row after an update.</summary>
+    /// <param name="control">The tree being configured.</param>
+    /// <param name="items">A direct model property providing immutable snapshots.</param>
+    /// <param name="project">Projects each snapshot to tree items.</param>
+    /// <param name="revealRetainedSelection">Whether to reveal the same selected row after refresh or context replacement.</param>
+    /// <param name="selectedId">An optional direct model property for the selected ID.</param>
+    /// <param name="select">An optional callback for selections made in the tree.</param>
+    /// <param name="refreshItemsWhen">An optional model property controlling snapshot updates within the current context.</param>
+    public static UiControl<TreeView, TData> BindItems<TData, TItem>(this UiControl<TreeView, TData> control,
+        Expression<Func<TData, IReadOnlyList<TItem>?>> items, Func<IReadOnlyList<TItem>, IEnumerable<TreeItem>> project,
+        bool revealRetainedSelection, Expression<Func<TData, string?>>? selectedId = null, Action<TData, string?>? select = null,
+        Expression<Func<TData, bool>>? refreshItemsWhen = null)
+        where TData : class, INotifyPropertyChanged
+    {
+        ArgumentNullException.ThrowIfNull(items);
+        ArgumentNullException.ThrowIfNull(project);
+        if (select != null) ArgumentNullException.ThrowIfNull(selectedId);
+        var tree = control.Element;
+        var context = control.Context;
+        tree.OwnBinding(TreeItemsBindingKey, () => new TreeItemsBinding<TData, TItem>(
+            tree, context, items, project, selectedId, select, revealRetainedSelection, refreshItemsWhen));
+        return control;
+    }
+
     /// <summary>Declares a tree menu for right-click and Shift+F10 using the current data context.</summary>
     /// <remarks>The menu closes when the selection, model or optional context key changes.</remarks>
     public static UiControl<TreeView, TData> WithContextMenu<TData>(this UiControl<TreeView, TData> control,

@@ -3,6 +3,10 @@
 <a id="current-ui-baseline"></a>
 ## Текущее состояние
 
+05.12.2026 UTC — `ui.TreeView().BindItems(...)` позволяет сохранять позицию прокрутки для прежнего выбранного ID и откладывать применение снимка по свойству модели. На `1.2612.5.11-alpha` прошли 52 теста `TreeView` и 1813 Release-тестов редактора. [Результаты](../engine/HISTORY.md#editor-diagnostics-tree-binding-2026-12-05).
+
+05.12.2026 UTC — Fluent `ui.TreeView().BindItems(...)` применяет снимок и выбранный ID, а обратную запись выполняет при выборе в контроле. На `1.2612.5.10-alpha` прошли 52 Release-теста `TreeView` и 1813 тестов редактора. [Результаты](../engine/HISTORY.md#editor-hierarchy-tree-binding-2026-12-05).
+
 05.12.2026 UTC — `BindComputed` задаёт вычисляемое UI-свойство по текущему контексту и указанным уведомлениям. На `1.2612.5.7-alpha` прошли 42 Release-теста привязок и 1810 тестов редактора. [Результаты](../engine/HISTORY.md#editor-presentation-bindings-2026-12-05).
 
 05.12.2026 UTC — на `1.2612.5.5-alpha` проверены SkiaSharp `4.159.0`, Windows x64 DLL и общее сглаживание галочек. Прошли 1438 Release-тестов Alloy, 1807 тестов Editor, Vulkan interop и 90 сравнений текущих Raster, OpenGL и Vulkan. Штатный golden manifest закрепляет SHA прежней DLL. [Результаты](HISTORY.md#skia-41590-check-coverage-delivery-2026-12-05).

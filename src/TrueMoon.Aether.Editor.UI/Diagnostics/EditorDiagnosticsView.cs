@@ -25,7 +25,6 @@ public sealed class EditorDiagnosticsView : View<IEditorDiagnosticsViewModel>, I
     public static ViewStyleRole<CheckBox> ExportChoiceRole { get; } = new("DiagnosticExportChoice");
 
 
-    private bool _synchronizing;
     private EditorDiagnosticMode _appliedMode;
 
     /// <summary>Gets the Clear View button through its retained part.</summary>
@@ -71,7 +70,14 @@ public sealed class EditorDiagnosticsView : View<IEditorDiagnosticsViewModel>, I
                 ui.Text().Named("Summary").BindText(data => data.Summary).Configure(AddFooterSpace),
             ui.HStack(
                 ui.ScrollViewer().Named("Scroll").Fill().Content(
-                    ui.TreeView().Named("Events").AccessibleName("Диагностические события").OnSelectionChanged(Selected)),
+                    ui.TreeView().Named("Events").AccessibleName("Диагностические события")
+                        .BindItems(static data => data.Rows,
+                            static rows => rows.Select(entry => new TreeItem(entry.Id, null, entry.Label,
+                                entry.Warning ? UiSymbol.Warning : UiSymbol.Info)),
+                            revealRetainedSelection: false,
+                            selectedId: static data => data.SelectedId, select: static (data, id) => data.Select(id),
+                            refreshItemsWhen: static data => data.IsOpen)
+                        .OnInput(CopyEventDetails)),
                 ui.RichTextEditor(new() { IsReadOnly = true, WordWrap = true })
                     .Named("Details")
                     .AccessibleName("Детали события · выделение и Ctrl+C")
@@ -149,11 +155,6 @@ public sealed class EditorDiagnosticsView : View<IEditorDiagnosticsViewModel>, I
             };
     }
 
-    private void Selected(string? id)
-    {
-        if (!_synchronizing) DataContext?.Select(id);
-    }
-
     private void Changed(object? sender, PropertyChangedEventArgs change)
     {
         if (string.IsNullOrEmpty(change.PropertyName))
@@ -163,11 +164,8 @@ public sealed class EditorDiagnosticsView : View<IEditorDiagnosticsViewModel>, I
         }
 
         if (DataContext is not { } model) return;
-        if ((change.PropertyName is nameof(IEditorDiagnosticsViewModel.Rows) or nameof(IEditorDiagnosticsViewModel.IsOpen)) && model.IsOpen)
-            Synchronize(model);
         if (change.PropertyName is nameof(IEditorDiagnosticsViewModel.FollowTail) or nameof(IEditorDiagnosticsViewModel.GroupRepeats) or nameof(IEditorDiagnosticsViewModel.MinimumLevel) or nameof(IEditorDiagnosticsViewModel.Mode) or nameof(IEditorDiagnosticsViewModel.ExportIncludesText))
             RefreshActions(model, change.PropertyName == nameof(IEditorDiagnosticsViewModel.Mode));
-        if (change.PropertyName == nameof(IEditorDiagnosticsViewModel.SelectedId)) SelectVisible(model);
     }
 
     private void SynchronizeFromModel()
@@ -176,12 +174,10 @@ public sealed class EditorDiagnosticsView : View<IEditorDiagnosticsViewModel>, I
         {
             this.Scroll.Follow = ScrollFollow.None;
             IsVisible = false;
-            this.Events.SetItems([]);
             return;
         }
 
         RefreshActions(model, _appliedMode != model.Mode);
-        Synchronize(model);
     }
 
     private void RefreshActions(IEditorDiagnosticsViewModel model, bool resetScroll)
@@ -210,38 +206,12 @@ public sealed class EditorDiagnosticsView : View<IEditorDiagnosticsViewModel>, I
         };
     }
 
-    private void Synchronize(IEditorDiagnosticsViewModel model)
+    private bool CopyEventDetails(UiInput input, IInputContext context, IEditorDiagnosticsViewModel? model)
     {
-        _synchronizing = true;
-        try
-        {
-            this.Events.SetItems(model.Rows.Select(entry => new TreeItem(entry.Id, null, entry.Label, entry.Warning ? UiSymbol.Warning : UiSymbol.Info)));
-            SelectVisible(model);
-        }
-        finally { _synchronizing = false; }
-    }
-
-    private void SelectVisible(IEditorDiagnosticsViewModel model)
-    {
-        var previous = _synchronizing;
-        _synchronizing = true;
-        try
-        {
-            var events = this.Events;
-            var target = model.SelectedId is { } id && events.Items.Any(item => item.Id == id) ? id : null;
-            if (events.SelectedId != target) events.Select(target);
-        }
-        finally { _synchronizing = previous; }
-    }
-
-    public override bool HandleInput(UiInput input, IInputContext context)
-    {
-        if (input.Kind == InputKind.KeyDown && input.Control && input.Key == UiKey.C && this.Events.IsFocused && DataContext is { } model)
-        {
-            context.SetClipboardText(model.Details);
-            return true;
-        }
-        return false;
+        if (model == null || !ReferenceEquals(context.FocusedElement, this.Events) ||
+            input is not { Kind: InputKind.KeyDown, Control: true, Key: UiKey.C }) return false;
+        context.SetClipboardText(model.Details);
+        return true;
     }
 
     private static void AddFooterSpace(Element element) => element.Padding = new Thickness(0, 0, 0, 4);

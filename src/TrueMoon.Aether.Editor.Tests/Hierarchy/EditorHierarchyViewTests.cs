@@ -356,6 +356,51 @@ public sealed class EditorHierarchyViewTests
     }
 
     [Fact]
+    public void BoundTreeKeepsFocusAcrossModelsAndEscapeCancelsMoveBeforeClearingSelection()
+    {
+        using var previous = new HierarchyFixture();
+        using var current = new HierarchyFixture();
+        previous.Model.Select(HierarchyFixture.Parent);
+        using var view = EditorHierarchyView.Create(previous.Model, new EditorHierarchyViewStyle());
+        using var ui = DocumentUiFixture.Ui(view);
+        ui.Update();
+        var tree = view.Tree;
+        ui.Focus(tree);
+        Assert.Equal(HierarchyFixture.Parent, tree.SelectedId);
+
+        view.DataContext = current.Model;
+        ui.Update();
+        Assert.Same(tree, view.Tree);
+        Assert.Same(tree, ui.FocusedElement);
+        Assert.Equal(HierarchyFixture.Child, tree.SelectedId);
+        Assert.Equal(HierarchyFixture.Child, current.Workspace.SelectedId);
+        Assert.Equal(HierarchyFixture.Parent, previous.Workspace.SelectedId);
+
+        var row = tree.GetItemBounds(HierarchyFixture.Child)!.Value;
+        var x = row.X + 80;
+        var y = view.Scroll.ChildClipBounds.Y + view.Scroll.ChildClipBounds.Height - 4;
+        var moves = 0;
+        tree.MoveRequested += _ => moves++;
+        tree.PlacementRequested += _ => moves++;
+        ui.HandleInput(new(InputKind.PointerDown, x, row.Y + row.Height / 2));
+        Assert.True(ui.HandleInput(new(InputKind.PointerMove, x, y)).PointerCaptured);
+        var cancel = ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.Escape));
+        Assert.True(cancel.Handled);
+        Assert.False(cancel.PointerCaptured);
+        Assert.Equal(HierarchyFixture.Child, current.Workspace.SelectedId);
+        Assert.Same(tree, ui.FocusedElement);
+        ui.HandleInput(new(InputKind.PointerUp, x, y));
+        Assert.Equal(0, moves);
+
+        Assert.True(ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.Escape)).Handled);
+        ui.Update();
+        Assert.Null(current.Workspace.SelectedId);
+        Assert.Null(tree.SelectedId);
+        Assert.Equal(HierarchyFixture.Parent, previous.Workspace.SelectedId);
+        Assert.Same(tree, ui.FocusedElement);
+    }
+
+    [Fact]
     public void ViewDisposal_UnsubscribesUiAndPreservesBorrowedModelTransformAndDocument()
     {
         using var test = new HierarchyFixture();

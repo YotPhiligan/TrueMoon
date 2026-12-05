@@ -3,6 +3,8 @@ using TrueMoon.Argentis.Input;
 using TrueMoon.Argentis.Layout;
 using TrueMoon.Argentis.Painting;
 using TrueMoon.Argentis.Styling;
+using TrueMoon.Argentis.Bindings;
+using TrueMoon.Argentis.Views;
 using TrueMoon.Alloy.Runtime;
 using TrueMoon.Argentis;
 using Xunit;
@@ -11,6 +13,68 @@ namespace TrueMoon.Alloy.Tests;
 
 public sealed class TreeViewTests
 {
+    [Fact]
+    public void FluentTreeBindingReconcilesItemsBeforeSelectionWithoutWritingBack()
+    {
+        var first = new TreeBindingModel(Graph(), "leaf");
+        var second = new TreeBindingModel([new("new", null, "New")], "new");
+        using var view = new BoundTreeView();
+        view.Content(first, ui => ui.TreeView().BindItems(static model => model.Items, static items => items,
+            selectedId: static model => model.SelectedId, select: static (model, id) => model.Select(id)));
+        using var ui = Create(view);
+        ui.Update();
+        var tree = Assert.IsType<TreeView>(view.Child);
+        Assert.Equal("leaf", tree.SelectedId);
+        Assert.True(tree.IsExpanded("root"));
+        ui.Focus(tree);
+
+        first.Publish([new("new", null, "New")], "new");
+        ui.Update();
+        Assert.Equal("new", tree.SelectedId);
+        Assert.Empty(first.SelectionRequests);
+        first.Publish([new("old", null, "Old")], "old");
+        view.DataContext = second;
+        ui.Update();
+        Assert.Equal("new", tree.SelectedId);
+        Assert.Same(tree, ui.FocusedElement);
+        Assert.Empty(first.SelectionRequests);
+        Assert.Empty(second.SelectionRequests);
+
+        tree.Select(null);
+        Assert.Equal(new string?[] { null }, second.SelectionRequests);
+        second.Publish([], "missing");
+        ui.Update();
+        Assert.Null(tree.SelectedId);
+        Assert.Equal("missing", second.SelectedId);
+        Assert.Single(second.SelectionRequests);
+        view.DataContext = null;
+        Assert.Empty(tree.Items);
+    }
+
+    private sealed class BoundTreeView : View<TreeBindingModel>;
+
+    private sealed class TreeBindingModel(IReadOnlyList<TreeItem> items, string? selected) : ViewModel
+    {
+        private IReadOnlyList<TreeItem> _items = items;
+        private string? _selected = selected;
+
+        public IReadOnlyList<TreeItem> Items => _items;
+        public string? SelectedId => _selected;
+        internal List<string?> SelectionRequests { get; } = [];
+
+        internal void Publish(IReadOnlyList<TreeItem> items, string? selected)
+        {
+            SetProperty(ref _items, items, nameof(Items));
+            SetProperty(ref _selected, selected, nameof(SelectedId));
+        }
+
+        internal void Select(string? id)
+        {
+            SelectionRequests.Add(id);
+            SetProperty(ref _selected, id, nameof(SelectedId));
+        }
+    }
+
     private static TreeItem[] Graph() =>
     [
         new("leaf", "branch", "Leaf", UiSymbol.Interaction),

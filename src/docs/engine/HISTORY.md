@@ -22114,3 +22114,38 @@ Transform продолжают переподключаться по ключа�
 На `1.2612.5.9-alpha` прошли 304 теста инспектора и 1812 Release-тестов редактора.
 [Инспектор TRX](../../TestResults/EditorInspectorBindItems-20261205-101152/results/editor-inspector.trx) ·
 [Полный TRX](../../TestResults/EditorInspectorBindItems-20261205-101152/results/editor-release.trx).
+
+<a id="editor-hierarchy-tree-binding-2026-12-05"></a>
+## 2026-12-05 UTC — Fluent-привязка дерева и выбора иерархии
+
+`ui.TreeView().BindItems(...)` проецирует снимок элементов из текущей модели и применяет
+выбранный ID после списка. Вызов `select` следует за выбором в контроле.
+Удаление строки при обновлении снимка, отсутствующий ID и замена модели не
+записывают промежуточный пустой выбор обратно в модель. `EditorHierarchyView`
+объявляет обе привязки в `Content` и сохраняет отмену захвата при смене версии
+сцены даже при том же списке элементов.
+
+Проверены выбор и фокус после замены `DataContext`, отмена перетаскивания
+первым Escape с сохранением выбора и очистка выбора следующим Escape.
+На `1.2612.5.10-alpha` прошли 114 тестов иерархии, 1813 Release-тестов
+редактора и 52 теста `TreeView`. [Иерархия TRX](../../TestResults/HierarchyTreeBinding-20261205-111946/results/editor-hierarchy.trx) ·
+[Редактор TRX](../../TestResults/HierarchyTreeBinding-20261205-111946/results/editor-release.trx) ·
+[TreeView TRX](../../TestResults/HierarchyTreeBinding-20261205-111946/results/alloy-tree-view.trx).
+
+<a id="editor-diagnostics-tree-binding-2026-12-05"></a>
+## 2026-12-05 UTC — Fluent-привязка дерева диагностики
+
+`EditorDiagnosticsView` объявляет `Rows` и `SelectedId` через `BindItems`.
+Список сохраняет фокус, выбранный ID и позицию на паузе при добавлении строк.
+В закрытой консоли показанный снимок сохраняется до открытия, когда применяется
+накопившийся список. Скрытие строки фильтром сохраняет выбор в модели.
+
+Обработчик Ctrl+C объявлен на списке. Тест проверяет копирование деталей события
+при фокусе в списке, неизменный буфер при фокусе в пустом поиске и копирование
+выделенного текста в панели деталей.
+
+На `1.2612.5.11-alpha` прошли 210 целевых тестов диагностики и иерархии,
+1813 Release-тестов редактора и 52 теста `TreeView`.
+[Целевой TRX](../../TestResults/DiagnosticsTreeBinding-20261205-113847/final-results/editor-diagnostics-hierarchy.trx) ·
+[Редактор TRX](../../TestResults/DiagnosticsTreeBinding-20261205-113847/final-results/editor-release.trx) ·
+[TreeView TRX](../../TestResults/DiagnosticsTreeBinding-20261205-113847/final-results/alloy-tree-view.trx).

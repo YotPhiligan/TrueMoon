@@ -104,21 +104,54 @@ public sealed class EditorDiagnosticsViewTests
         using (var ui = new UiSession(first, new Surface(), new(1280, 360), clipboard))
         {
             firstEvents = first.Events;
+            var copy = new UiInput(InputKind.KeyDown, Key: UiKey.C, Control: true);
             ui.Update(); Assert.True(first.Scroll.Offset > 0);
-            first.Events.Select("2"); ui.Focus(first.Events); ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.C, Control: true)); Assert.Equal(model.Details, clipboard.Text);
+            first.Events.Select("2"); ui.Focus(first.Events);
+            Assert.True(ui.HandleInput(copy).Handled);
+            Assert.Equal(model.Details, clipboard.Text);
             source.Add(DiagnosticConsoleFixture.Record(101, "event 101")); model.Refresh(); ui.Update();
+            Assert.Same(firstEvents, ui.FocusedElement);
+            Assert.Equal("2", firstEvents.SelectedId);
+            Assert.Equal("2", model.SelectedId);
+            Assert.Equal("101", firstEvents.Items[^1].Id);
             Assert.Equal(first.Scroll.Extent - first.Scroll.ChildClipBounds.Height, first.Scroll.Offset);
             Assert.False(ui.NeedsUpdate);
+
+            ui.Focus(first.Search);
+            clipboard.Text = "keep clipboard";
+            ui.HandleInput(copy);
+            Assert.Equal("keep clipboard", clipboard.Text);
+
+            ui.Focus(first.Details);
+            first.Details.Select(0, 5);
+            var selection = first.Details.SelectedText;
+            Assert.NotEmpty(selection);
+            Assert.NotEqual(model.Details, selection);
+            Assert.True(ui.HandleInput(copy).Handled);
+            Assert.Equal(selection, clipboard.Text);
+
             var beforeResize = first.Scroll.Offset;
             ui.Resize(new(1280, 300)); ui.Update();
             Assert.Equal(first.Scroll.Extent - first.Scroll.ChildClipBounds.Height, first.Scroll.Offset);
             Assert.True(first.Scroll.Offset > beforeResize);
-            model.IsOpen = false; ui.Update(); Assert.False(first.IsVisible); model.IsOpen = true; ui.Update(); Assert.True(first.IsVisible); Assert.Equal("2", model.SelectedId);
+            model.IsOpen = false;
+            ui.Update();
+            Assert.False(first.IsVisible);
+            source.Add(DiagnosticConsoleFixture.Record(102, "while closed"));
+            model.Refresh();
+            ui.Update();
+            Assert.Equal(102, model.Rows.Count);
+            Assert.Equal(101, firstEvents.Items.Count);
+            model.IsOpen = true;
+            ui.Update();
+            Assert.True(first.IsVisible);
+            Assert.Equal("102", firstEvents.Items[^1].Id);
+            Assert.Equal("2", firstEvents.SelectedId);
         }
         Assert.True(first.IsDisposed); Assert.True(firstEvents.IsDisposed); Assert.Equal(0, source.Disposals);
-        var reads = source.Reads; source.Add(DiagnosticConsoleFixture.Record(102)); model.Refresh(); Assert.Equal(reads + 1, source.Reads);
+        var reads = source.Reads; source.Add(DiagnosticConsoleFixture.Record(103)); model.Refresh(); Assert.Equal(reads + 1, source.Reads);
         using var reopened = new EditorDiagnosticsView(model, new EditorDiagnosticsViewStyle()); using var again = new UiSession(reopened, new Surface(), new(1280, 360)); again.Update();
-        Assert.Equal(102, reopened.Events.Items.Count); Assert.Equal("2", reopened.Events.SelectedId); Assert.Equal(0, source.Disposals);
+        Assert.Equal(103, reopened.Events.Items.Count); Assert.Equal("2", reopened.Events.SelectedId); Assert.Equal(0, source.Disposals);
     }
 
     [Fact]
