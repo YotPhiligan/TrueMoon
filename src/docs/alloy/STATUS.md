@@ -3,6 +3,10 @@
 <a id="current-ui-baseline"></a>
 ## Текущее состояние
 
+05.12.2026 UTC — для `main` обновления RichTextKit, адаптера xUnit и FakeTimeProvider проверены на `1.2612.5.4-alpha` со SkiaSharp `4.158.0`. Прошли 1807 Release-тестов Editor, 1438 тестов Alloy и пакетная форма напрямую и через Hosting. [Результаты](HISTORY.md#ui-dependency-refresh-2026-12-05).
+
+05.12.2026 UTC — на `1.2612.5.1-alpha` обновлены RichTextKit, адаптер xUnit и FakeTimeProvider независимой формы. Прошли 1438 Release-тестов Alloy, пакетная форма напрямую и через Hosting. [Результаты](HISTORY.md#ui-dependency-refresh-2026-12-05).
+
 04.12.2026 UTC — общий `UiSemanticId.Create` сохраняет формат адресов для обычных, длинных и кириллических ключей. На `1.2612.4.47-alpha` прошли 1438 Release-тестов Alloy и 1805 Release-тестов редактора. [Результаты](HISTORY.md#uia6-semantic-id-from-key-2026-12-04).
 
 04.12.2026 UTC — в запасном обозревателе Aether Editor привязка `WithCommand` выбирает команду новой модели при сохранении строки и фокуса. На изолированном снимке `1.2612.4.41-alpha` прошли 159 целевых Release-тестов Alloy и 1796 Release-тестов редактора. [Результаты](../engine/HISTORY.md#editor-fallback-selection-command-2026-12-04).

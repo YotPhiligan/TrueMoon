@@ -1,5 +1,25 @@
 # Alloy / Argentis: история работ и проверок
 
+<a id="ui-dependency-refresh-2026-12-05"></a>
+## 2026-12-05 UTC — обновление зависимостей UI и проверок
+
+На `1.2612.5.1-alpha` обновлены `Topten.RichTextKit` до `0.7.177`,
+`xunit.runner.visualstudio` до `4.0.2` и `Microsoft.Extensions.TimeProvider.Testing`
+в независимой форме до `11.0.1`. По каталогу NuGet актуальная стабильная
+версия SkiaSharp — `4.159.0` и она используется в обеих сборках формы.
+
+Прошли 1438 Release-тестов Alloy и пакетный `SessionForm` напрямую и через
+Hosting. Графы обоих потребителей подтвердили RichTextKit `0.7.177` и
+FakeTimeProvider `11.0.1`. [TRX](../../TestResults/InspectorGeneratedRoles-1.2612.5.1/alloy-release.trx) ·
+[Пакетный отчёт](../../TestResults/AlloyPackages/InspectorDependencyRefresh-1.2612.5.1/summary.json).
+
+Для слияния в `main` обновления проверены на отдельном снимке
+`1.2612.5.4-alpha` со SkiaSharp `4.158.0` из `main`. Прошли 1807 Release-тестов
+Editor, 1438 тестов Alloy и пакетная форма напрямую и через Hosting.
+[TRX Editor](../../TestResults/InspectorMain-1.2612.5.4/Final/editor-release.trx) ·
+[TRX Alloy](../../TestResults/InspectorMain-1.2612.5.4/Final/alloy-release.trx) ·
+[Пакетный отчёт](../../TestResults/InspectorMain-1.2612.5.4/snapshot/TestResults/AlloyPackages/MainDependencyRefresh-1.2612.5.4-final/summary.json).
+
 <a id="uia6-semantic-id-from-key-2026-12-04"></a>
 ## 04.12.2026 UTC — Общий API адресов SemanticId
 
