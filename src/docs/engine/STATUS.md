@@ -1,5 +1,7 @@
 # Aether / Editor: состояние и точка продолжения
 
+05.12.2026 UTC — в изолированном снимке `1cfc82f` версии `1.2612.5.3-alpha` прошли 3892 Release-теста Aether с включённым Vulkan DDA, 1807 тестов Editor и 33 теста Player. Пропущен один тест замера маршрута Tales, которому нужны файл сцены и соответствующая папка Build. Собраны `PlayerProbe`, `RenderSurface.Game` и `AlloyVulkanTest`. [Отчёты и журналы](../../TestResults/AetherMain-1cfc82f/).
+
 05.12.2026 UTC — оставшиеся 13 публичных ролей `EditorInspectorView` перенесены в `EditorInspectorViewStyle` с сохранением типов. Проверены оформление полей и геометрия Transform. На `1.2612.5.2-alpha` прошли 313 Release-тестов инспектора. [Результаты](HISTORY.md#editor-inspector-explicit-roles-2026-12-05).
 
 05.12.2026 UTC — композиция инспектора использует сгенерированные роли `Section`, `Stack`, `Row`, `Action` и `Metadata`. Сохранены оформление обычных кнопок и приоритет роли иконки. На `1.2612.5.1-alpha` прошли 313 Release-тестов инспектора. [Результаты](HISTORY.md#editor-inspector-generated-roles-2026-12-05).
