@@ -80,6 +80,7 @@ Console.WriteLine("SESSION_FORM_PASSED");
 
 static IEnumerable<bool> Exercise(IUiSession session, DocumentForm view, SaveScenario saves, DocumentModel second)
 {
+    var first = view.DataContext!;
     var editor = view.GetRequiredPart<TextBox>("NameEditor");
     var save = view.GetRequiredPart<Button>("SaveButton");
     var region = save.Bounds;
@@ -194,6 +195,7 @@ static IEnumerable<bool> Exercise(IUiSession session, DocumentForm view, SaveSce
     foreach (var frame in VerifyFocusRecovery(session, view)) yield return frame;
     foreach (var frame in VerifyScrollFollow(session, view)) yield return frame;
     foreach (var frame in VerifyModelessPopup(session, view)) yield return frame;
+    foreach (var frame in VerifyBlockedItems(session, view, first, second)) yield return frame;
 
     void Tab(Button expected, bool backward)
     {
@@ -204,6 +206,57 @@ static IEnumerable<bool> Exercise(IUiSession session, DocumentForm view, SaveSce
     void MoveToSave() => session.HandleInput(new(InputKind.PointerMove, region.X + region.Width / 2, region.Y + region.Height / 2));
     SKColor[] EditorStrip() => ReadStrip(session, editor.Bounds.X + editor.Bounds.Width / 2,
         editor.Bounds.Y + editor.Bounds.Height / 2);
+}
+
+static IEnumerable<bool> VerifyBlockedItems(IUiSession session, DocumentForm view, DocumentModel first, DocumentModel second)
+{
+    var firstActivations = 0;
+    var secondActivations = 0;
+    var reconnectActivations = 0;
+    first.Actions = [new("action.keep", "First document action", () => firstActivations++)];
+    second.Actions = [new("action.keep", "Second document action", () => secondActivations++)];
+    view.DataContext = first;
+    var area = view.DocumentActionArea;
+    var actions = view.DocumentActions;
+    area.IsVisible = true;
+    yield return true;
+
+    var row = (Button)actions.Items.Single();
+    session.Focus(row);
+    view.DataContext = second;
+    view.DataContext = first;
+    view.DataContext = second;
+    if (!actions.IsInputBlocked || row.Value != "First document action")
+        throw new InvalidOperationException("Replacing the model did not protect the old action while its row was still presented.");
+    Click(session, row);
+    session.HandleInput(new(InputKind.KeyDown, Key: UiKey.Enter));
+    session.HandleInput(new(InputKind.KeyUp, Key: UiKey.Enter));
+    if (firstActivations != 0 || secondActivations != 0 || session.FocusedElement != row)
+        throw new InvalidOperationException("Pending rows accepted input or the attempted click changed focus.");
+    yield return true;
+
+    if (actions.IsInputBlocked || actions.Items.Single() != row || session.FocusedElement != row ||
+        row.Value != "Second document action")
+        throw new InvalidOperationException("The updated keyed row did not retain focus and present the new action.");
+    Click(session, row);
+    if (firstActivations != 0 || secondActivations != 1)
+        throw new InvalidOperationException("The retained row did not execute the current document's action exactly once.");
+
+    view.DataContext = first;
+    if (!actions.IsInputBlocked || !area.Items.Remove(actions) || actions.IsInputBlocked)
+        throw new InvalidOperationException("Detaching did not release the pending input block.");
+    first.Actions = [new("action.keep", "Reconnected document action", () => reconnectActivations++)];
+    yield return true;
+    if (row.Value != "Second document action" || actions.IsAttached)
+        throw new InvalidOperationException("An obsolete update ran on the detached list.");
+    area.Add(actions);
+    yield return true;
+    if (actions.IsInputBlocked || actions.Items.Single() != row || row.Value != "Reconnected document action")
+        throw new InvalidOperationException("Reattachment did not present the latest model on the retained row.");
+    Click(session, row);
+    if (firstActivations != 0 || secondActivations != 1 || reconnectActivations != 1 || session.FocusedElement != row)
+        throw new InvalidOperationException("The reattached row did not accept input exactly once.");
+    Console.WriteLine("KEYED_ITEMS_BLOCK_STALE_INPUT_AND_RECONNECT_PASSED");
 }
 
 static IEnumerable<bool> VerifyDeferredFocus(IUiSession session, DocumentForm view)

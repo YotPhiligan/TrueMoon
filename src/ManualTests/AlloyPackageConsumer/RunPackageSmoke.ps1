@@ -211,6 +211,7 @@ function Invoke-SessionForm {
         if (!(Select-String -LiteralPath $log -Pattern '^TOOLTIP_DEADLINE_IDLE_PASSED$' -Quiet)) { throw "Tooltip deadline and idle rendering did not pass in $mode host." }
         if (!(Select-String -LiteralPath $log -Pattern '^DOCUMENT_LIST_DRAFTS_PASSED$' -Quiet)) { throw "Document row selection and drafts did not pass in $mode host." }
         if (!(Select-String -LiteralPath $log -Pattern '^FOCUS_RECOVERY_REPLACEMENT_INPUT_AND_FALLBACK_PASSED$' -Quiet)) { throw "Focus recovery after field replacement and removal did not pass in $mode host." }
+        if (!(Select-String -LiteralPath $log -Pattern '^KEYED_ITEMS_BLOCK_STALE_INPUT_AND_RECONNECT_PASSED$' -Quiet)) { throw "Keyed items did not protect stale rows, retain focus and reconnect in $mode host." }
         if (!(Select-String -LiteralPath $log -Pattern '^FOCUS_SCOPED_SAVE_SHORTCUT_PASSED$' -Quiet)) { throw "Focus-scoped Save did not pass in $mode host." }
         if (!(Select-String -LiteralPath $log -Pattern '^TOOLTIP_SHOWN_LEAVE_DETACH_PASSED$' -Quiet)) { throw "Tooltip did not complete in $mode host." }
         if (!(Select-String -LiteralPath $log -Pattern '^DIALOG_FOCUS_TAB_ESCAPE_PASSED$' -Quiet)) { throw "Dialog focus did not complete in $mode host." }

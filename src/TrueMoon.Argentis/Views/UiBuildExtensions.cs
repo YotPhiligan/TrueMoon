@@ -718,18 +718,34 @@ public static class UiBuildExtensions
             where TItem : class where TKey : notnull =>
             control.BindItems(selector, static items => items, factory, keySelector, rebind);
 
+        /// <summary>Binds keyed children and optionally blocks the list's input while its presented items are out of date.</summary>
+        /// <remarks>A retained row keeps focus. Detaching the list ends the block and the next attachment reads the current source.</remarks>
+        public UiControl<TControl, TData> BindItems<TItem, TKey>(Expression<Func<TData, IReadOnlyList<TItem>?>> selector,
+            Func<TItem, Element> factory, Func<TItem, TKey> keySelector, bool blockInputUntilUpdated,
+            Action<Element, TItem>? rebind = null)
+            where TItem : class where TKey : notnull =>
+            control.BindItems(selector, static items => items, factory, keySelector, blockInputUntilUpdated, rebind);
+
         /// <summary>Binds keyed children to items projected from a property of the current data context.</summary>
         /// <remarks>The source must notify when the property or its items change. A null context or projected list is empty.</remarks>
         public UiControl<TControl, TData> BindItems<TSource, TItem, TKey>(Expression<Func<TData, TSource>> selector,
             Func<TSource, IReadOnlyList<TItem>?> convert, Func<TItem, Element> factory,
             Func<TItem, TKey> keySelector, Action<Element, TItem>? rebind = null)
+            where TItem : class where TKey : notnull =>
+            control.BindItems(selector, convert, factory, keySelector, false, rebind);
+
+        /// <summary>Binds projected keyed children and optionally blocks the list's input until the projection is presented.</summary>
+        public UiControl<TControl, TData> BindItems<TSource, TItem, TKey>(Expression<Func<TData, TSource>> selector,
+            Func<TSource, IReadOnlyList<TItem>?> convert, Func<TItem, Element> factory,
+            Func<TItem, TKey> keySelector, bool blockInputUntilUpdated, Action<Element, TItem>? rebind = null)
             where TItem : class where TKey : notnull
         {
             ArgumentNullException.ThrowIfNull(factory);
             ArgumentNullException.ThrowIfNull(keySelector);
             var source = ContextItemsSource<TData, TItem>.Create(control.Context, selector, convert);
             var element = control.Element;
-            var binding = new CollectionBinding<TItem, TKey>(element, source, null, factory, keySelector, null, rebind);
+            var binding = new CollectionBinding<TItem, TKey>(element, source, null, factory, keySelector, null, rebind,
+                blockInputUntilUpdated);
             IDisposable? observation = null;
             try
             {

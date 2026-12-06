@@ -515,7 +515,10 @@ public sealed partial class UiSession : IUiSession
         // A non-consuming preview may have moved or replaced the target.
         if (semantic == null && _windowInputOwners.Length != 0) PrepareInputLayout();
         if (_inputLayers.Length != 0 || _participantsDirty) ClearDetachedInput();
-        var target = CurrentInputTarget(input, pointer);
+        var target = CurrentInputTarget(input, pointer, includePendingItems: semantic == null);
+        // Consume a pointer event over stale rows so it cannot clear their focus or hit a control behind them.
+        if (semantic == null && pointer && target != null && !Eligible(target, forInput: true))
+            return InputResult(true);
         if (semantic is { } guarded)
         {
             routedId = SemanticIdOf(target);
@@ -549,7 +552,7 @@ public sealed partial class UiSession : IUiSession
         var handled = false;
         if (input.Kind == InputKind.KeyDown && input.Key == UiKey.Tab)
         {
-            if (_focus != null && RouteElementInput(_focus, input))
+            if (_focus != null && Eligible(_focus, forInput: true) && RouteElementInput(_focus, input))
                 return new(true, _capture != null, true);
             handled = MoveTabFocus(Root, input.Shift);
         }
@@ -615,7 +618,8 @@ public sealed partial class UiSession : IUiSession
     }
 
     private static bool IsPointer(UiInput input) => input.Kind is InputKind.PointerMove or InputKind.PointerDown or InputKind.PointerUp or InputKind.Wheel;
-    private Element? CurrentInputTarget(UiInput input, bool pointer) => pointer ? _capture ?? Hit(Root, input.X, input.Y) : _focus;
+    private Element? CurrentInputTarget(UiInput input, bool pointer, bool includePendingItems = false) =>
+        pointer ? _capture ?? Hit(Root, input.X, input.Y, includePendingItems) : _focus;
     private UiInputResult InputResult(bool handled)
     {
         if (_inputLayers.Length != 0 || _participantsDirty) ClearDetachedInput();
@@ -623,26 +627,31 @@ public sealed partial class UiSession : IUiSession
     }
     private static IEnumerable<Element> Descendants(Element root)
     { yield return root; foreach (var child in root.Children) foreach (var item in Descendants(child)) yield return item; }
-    private bool Eligible(Element element, bool forInput = false, bool allowUnavailable = false)
+    private bool Eligible(Element element, bool forInput = false, bool allowUnavailable = false, bool ignorePendingItems = false)
     {
         if (element.IsDisposed || !element.IsAttached) return false;
         for (Element? node = element; node != null; node = node.Parent)
         {
-            if ((!allowUnavailable && (!node.IsVisible || !node.IsEnabled)) || forInput && node.IsInputBlocked) return false;
+            if ((!allowUnavailable && (!node.IsVisible || !node.IsEnabled)) ||
+                forInput && (node.IsExplicitlyInputBlocked || !ignorePendingItems && node.HasPendingItemsInputBlock)) return false;
             if (node == Root) return !forInput || !LayerBlocksInput(element);
         }
         return false;
     }
-    private Element? Hit(Element element, float x, float y)
+    private Element? Hit(Element element, float x, float y, bool includePendingItems = false)
     {
-        if (!Eligible(element, forInput: true) || !element.Bounds.Contains(x, y)) return null;
+        if (!Eligible(element, forInput: true, ignorePendingItems: includePendingItems) || !element.Bounds.Contains(x, y)) return null;
         if (element.ChildClipBounds.Contains(x, y))
-            for (var i = element.Children.Count - 1; i >= 0; i--) { var hit = Hit(element.Children[i], x, y); if (hit != null) return hit; }
+            for (var i = element.Children.Count - 1; i >= 0; i--)
+            {
+                var hit = Hit(element.Children[i], x, y, includePendingItems);
+                if (hit != null) return hit;
+            }
         return element;
     }
     private void ClearDetachedInput()
     {
-        if (_focus != null && !Eligible(_focus, forInput: true)) SetFocus(null);
+        if (_focus != null && !Eligible(_focus, forInput: true, ignorePendingItems: true)) SetFocus(null);
         if (_capture is { } capture && !Eligible(capture, forInput: true))
         {
             _capture = null;
@@ -715,7 +724,7 @@ public sealed partial class UiSession : IUiSession
         get
         {
             VerifyRendering();
-            return _focus is { } focus && CanFocus(focus) ? focus : null;
+            return _focus is { Focusable: true } focus && Eligible(focus, forInput: true, ignorePendingItems: true) ? focus : null;
         }
     }
 

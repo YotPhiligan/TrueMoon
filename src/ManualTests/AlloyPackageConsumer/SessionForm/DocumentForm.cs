@@ -20,6 +20,7 @@ public class DocumentModel : ViewModel
     private string? _savedName;
     private string _saveStatus = "";
     private bool _confirmClose;
+    private IReadOnlyList<DocumentAction> _actions = [];
 
     public DocumentModel(string fileName, Func<string, CancellationToken, Task> write, Func<Action, Task> onOwner)
     {
@@ -42,6 +43,7 @@ public class DocumentModel : ViewModel
     public IUiCommand CancelSave => _cancelSave;
     public Task PendingSave { get; private set; } = Task.CompletedTask;
     public IReadOnlyList<MenuGroup> MenuGroups { get; }
+    public IReadOnlyList<DocumentAction> Actions { get => _actions; set => SetProperty(ref _actions, value); }
 
     private void StartSave()
     {
@@ -87,6 +89,8 @@ public class DocumentModel : ViewModel
         }
     }
 }
+
+public sealed record DocumentAction(string Id, string Title, Action Execute);
 
 public sealed class DocumentForm : View<DocumentModel>
 {
@@ -137,6 +141,11 @@ public sealed class DocumentForm : View<DocumentModel>
                     .Named("PopupScenario").SetValue(UiProperties.Visible, false),
                 drag,
                 prompt,
+                ui.VStack(ui.VStack().Named("DocumentActions")
+                    .BindItems(static data => data.Actions, static action => new ActionButton(action),
+                        static action => action.Id, blockInputUntilUpdated: true,
+                        rebind: static (element, action) => ((ActionButton)element).Present(action)))
+                    .Named("DocumentActionArea").IsVisible(false),
                 ui.HStack(ui.Button("Discard").Named("Discard").OnClick(() =>
                     {
                         if (DataContext is { } data) { data.Name = data.SavedName ?? ""; data.ShowConfirmation(false); }
@@ -146,6 +155,24 @@ public sealed class DocumentForm : View<DocumentModel>
                     .WithDialogFocus(() => this.GetRequiredPart<Button>("Cancel"), () => DataContext?.ShowConfirmation(false)));
             return overlays.Element;
         });
+    }
+
+    private sealed class ActionButton : Button
+    {
+        private DocumentAction _action;
+
+        internal ActionButton(DocumentAction action) : base(action.Title)
+        {
+            _action = action;
+            SemanticId = action.Id;
+            this.OnClick(() => _action.Execute());
+        }
+
+        internal void Present(DocumentAction action)
+        {
+            _action = action;
+            Value = action.Title;
+        }
     }
 
     public void FocusNameAfterLayout() =>

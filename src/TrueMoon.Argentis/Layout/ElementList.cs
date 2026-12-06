@@ -12,6 +12,7 @@ public abstract class ElementList : Element, IEnumerable<Element>
     public ElementCollection Items { get; }
     /// <inheritdoc />
     public override IReadOnlyList<Element> Children => Items;
+    internal override bool HasPendingItemsInputBlock => Items.HasPendingInputBlock;
     /// <summary>Adds an element and returns this container.</summary>
     public ElementList Add(Element element) { Items.Add(element); return this; }
     /// <inheritdoc />

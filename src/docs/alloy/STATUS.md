@@ -3,6 +3,8 @@
 <a id="current-ui-baseline"></a>
 ## Текущее состояние
 
+06.12.2026 UTC — `BindItems` поддерживает `blockInputUntilUpdated`. Пакетная форма сохранила строку и фокус при смене модели, отвергла клик по старой строке и применила актуальную модель после переподключения напрямую и через Hosting. На `1.2612.6.6-alpha` прошли 1452 теста Alloy, 247 Hosting и 1825 Editor в Release. [Проверки](HISTORY.md#uia6-bind-items-input).
+
 06.12.2026 UTC — `EditorHierarchyViewStyle` объявляет роли кнопок и подписи. Тесты обращаются к иерархии через семантические цели и ViewModel. На `1.2612.6.5-alpha` прошли 1823 Release-теста редактора. [Результаты](../engine/HISTORY.md#editor-hierarchy-style-contract-2026-12-06).
 
 06.12.2026 UTC — `EditorDiagnosticsViewStyle` объявляет типизированные роли диагностики и задаёт отступы. Проверены размеры и оформление при изменении viewport, а кнопку очистки тесты находят по `SemanticId`. На `1.2612.6.4-alpha` прошли 1823 Release-теста редактора. [Результаты](../engine/HISTORY.md#editor-diagnostics-style-2026-12-06).

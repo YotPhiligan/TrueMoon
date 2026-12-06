@@ -29,9 +29,6 @@ public sealed partial class EditorInspectorView : View<IEditorInspectorViewModel
     private Guid? _openRenderSlot;
     private int _renderSnapshotVersion;
     internal static ViewStyleRole<ScrollViewer> RenderChoicesRole { get; } = new("InspectorRenderChoices");
-    /// <summary>Stable mirrors the keyed bindings of the choice and restoration containers read.</summary>
-    private readonly List<InspectorComponentType> _addableTypes = [];
-    private readonly List<InspectorRemovedComponent> _removedComponents = [];
     private readonly HashSet<ComponentId> _collapsed = [];
     private readonly HashSet<ComponentId> _details = [];
     private long _presentationGeneration;
@@ -96,7 +93,10 @@ public sealed partial class EditorInspectorView : View<IEditorInspectorViewModel
                         .Bind(UiProperties.Enabled, model => model.CanChangeComponents)
                         .OnClick(() => this.AddChoicesPart.IsVisible = !this.AddChoicesPart.IsVisible))
                     .Named("ActionsPart").WithRole(EditorInspectorViewRoles.Row),
-                ui.VStack().Named("AddChoicesPart").WithRole(EditorInspectorViewRoles.Stack).Configure(choices => choices.IsVisible = false),
+                ui.VStack().Named("AddChoicesPart").WithRole(EditorInspectorViewRoles.Stack).Configure(choices => choices.IsVisible = false)
+                    .BindItems(static model => model.AddableTypes, CreateAddChoice,
+                        static choice => (choice.Schema.TypeId, choice.Schema.Version),
+                        blockInputUntilUpdated: true, rebind: PresentAddChoice),
                 ui.RichTextEditor(new() { IsReadOnly = true, WordWrap = true }).Named("ErrorPart")
                     .Configure(error => { error.MinWidth = 0; error.MinHeight = 0; })
                     .Bind(RichTextEditor.TextProperty, model => model.DiagnosticsText)
@@ -106,7 +106,9 @@ public sealed partial class EditorInspectorView : View<IEditorInspectorViewModel
                 BuildMeshes(ui),
                 ui.VStack().Named("ComponentListPart").WithRole(EditorInspectorViewRoles.Stack)
                     .WithFocusRecovery(() => this.AddComponentPart),
-                ui.VStack().Named("RemovedPart").WithRole(EditorInspectorViewRoles.Stack))
+                ui.VStack().Named("RemovedPart").WithRole(EditorInspectorViewRoles.Stack)
+                    .BindItems(static model => model.RemovedComponents, CreateRestoreRow, static removed => removed.Id,
+                        blockInputUntilUpdated: true, rebind: PresentRestoreRow))
                 .Named("FormPart").WithRole(EditorInspectorViewRoles.Stack)));
     }
 
@@ -121,13 +123,10 @@ public sealed partial class EditorInspectorView : View<IEditorInspectorViewModel
                 section.Present(component);
                 PresentSection(section);
             });
-        this.AddChoicesPart.BindItems(_addableTypes, CreateAddChoice, static choice => (choice.Schema.TypeId, choice.Schema.Version), PresentAddChoice);
-        this.RemovedPart.BindItems(_removedComponents, CreateRestoreRow, static removed => removed.Id, PresentRestoreRow);
         PrepareMaterials();
         PrepareTextures();
         PrepareMeshes();
-        _tree.BlocksInput(this.ComponentListPart, this.AddChoicesPart, this.RemovedPart,
-            this.MaterialsPanel, this.TexturesPanel, this.MeshesPanel);
+        _tree.BlocksInput(this.ComponentListPart, this.MaterialsPanel, this.TexturesPanel, this.MeshesPanel);
         SynchronizeContext();
         this.ObservePropertyChanged(this, (_, change) => ModelChanged(change), SynchronizeContext);
     }
@@ -181,15 +180,10 @@ public sealed partial class EditorInspectorView : View<IEditorInspectorViewModel
         {
             _presentationGeneration++;
             update |= InspectorUpdate.All;
-            this.AddChoicesPart.IsVisible = false;
         }
         if ((update & InspectorUpdate.RenderAssets) != 0)
             SynchronizeRenderAssets(model?.RenderAssets, replaced);
-        if ((update & InspectorUpdate.Structure) != 0)
-        {
-            SynchronizeComponents(model);
-            SynchronizeComponentChoices(model);
-        }
+        if ((update & InspectorUpdate.Structure) != 0) SynchronizeComponents(model);
         if ((update & InspectorUpdate.AssetPanels) != 0) BindAssetModels(model);
         if ((update & InspectorUpdate.Textures) != 0) SynchronizeTextures();
         if ((update & InspectorUpdate.Meshes) != 0) SynchronizeMeshes();
@@ -197,6 +191,7 @@ public sealed partial class EditorInspectorView : View<IEditorInspectorViewModel
 
         if (model == null)
         {
+            this.AddChoicesPart.IsVisible = false;
             foreach (var action in this.ActionsPart.Children) action.IsEnabled = false;
             this.EmptyPart.IsVisible = true;
             this.EmptyPart.Value = "Нет выбранного объекта";
@@ -206,6 +201,7 @@ public sealed partial class EditorInspectorView : View<IEditorInspectorViewModel
 
         if ((update & InspectorUpdate.EditorState) != 0)
         {
+            if (!model.CanChangeComponents || model.AddableTypes.Count == 0) this.AddChoicesPart.IsVisible = false;
             foreach (var box in NumericEditors())
                 if (box.IsDragging && !(box.IsGestureCurrent?.Invoke() ?? true)) box.CancelGesture();
             SynchronizeComponentAvailability(model);
@@ -365,19 +361,6 @@ public sealed partial class EditorInspectorView : View<IEditorInspectorViewModel
     /// and click state survive a model refresh or a replaced view model; only new keys build a row and removed keys
     /// release one. The containers reject manual child edits while the bindings own them.
     /// </summary>
-    private void SynchronizeComponentChoices(IEditorInspectorViewModel? model)
-    {
-        _addableTypes.Clear();
-        _removedComponents.Clear();
-        if (model != null)
-        {
-            _addableTypes.AddRange(model.AddableTypes);
-            _removedComponents.AddRange(model.RemovedComponents);
-        }
-        this.AddChoicesPart.RefreshItems();
-        this.RemovedPart.RefreshItems();
-    }
-
     private Element CreateAddChoice(InspectorComponentType choice)
     {
         var button = new AddChoiceButton(choice).WithRole(EditorInspectorViewRoles.Action)

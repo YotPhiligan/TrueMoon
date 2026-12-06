@@ -1,5 +1,27 @@
 # Alloy / Argentis: история работ и проверок
 
+<a id="uia6-bind-items-input"></a>
+## 2026-12-06 UTC — защита ввода при обновлении BindItems
+
+Fluent-привязка `BindItems` принимает `blockInputUntilUpdated: true` для
+списков из текущего `DataContext`. Пока представление отстаёт от источника,
+Argentis блокирует маршрутизацию в этот список и поглощает клик в его области.
+Совпадающий ключ сохраняет строку и фокус. После отсоединения отложенное
+обновление теряет силу, а повторное подключение применяет актуальный список.
+
+Девять пакетов `1.2612.6.6-alpha` прошли профиль `-SessionFormOnly`.
+Одна сборка формы прошла `VerifyBlockedItems` напрямую на Skia Raster и через
+Hosting в окне OpenGL. Сценарий проверяет несколько замен модели до обновления,
+клик и Enter по старой строке, сохранение экземпляра и фокуса, действие в новой
+модели и отсоединение с ожидающим обновлением. Оба процесса подтвердили
+актуальный текст и однократное действие после переподключения.
+[Пакетный отчёт](../../TestResults/AlloyPackages/UIA6-BindItemsInput-1.2612.6.6/summary.json).
+
+В Release прошли 1452 теста Alloy, 247 Hosting и 1825 Editor.
+[Alloy TRX](../../TestResults/UIA6-BindItemsInput-1.2612.6.6/Alloy/alloy-release.trx) ·
+[Hosting TRX](../../TestResults/UIA6-BindItemsInput-1.2612.6.6/Hosting/hosting-release.trx) ·
+[Интеграция Aether](../engine/HISTORY.md#editor-component-choices-bind-items-2026-12-06).
+
 <a id="skia-41590-check-coverage-delivery-2026-12-05"></a>
 ## 2026-12-05 UTC — проверка поставки SkiaSharp и сглаживания галочек
 

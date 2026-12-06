@@ -16,6 +16,7 @@ internal sealed class CollectionBinding<TItem, TKey> : IItemsBinding where TItem
     private readonly Func<TItem, Element> _factory;
     private readonly Func<TItem, TKey> _keySelector;
     private readonly Action<Element, TItem>? _rebind;
+    private readonly bool _blockInputUntilUpdated;
     private readonly IEqualityComparer<TKey> _comparer;
     private Dictionary<TKey, BoundRow> _nodes;
     private Dictionary<TKey, BoundRow> _prepared;
@@ -37,10 +38,12 @@ internal sealed class CollectionBinding<TItem, TKey> : IItemsBinding where TItem
         Func<TItem, Element> factory,
         Func<TItem, TKey> keySelector,
         IEqualityComparer<TKey>? comparer,
-        Action<Element, TItem>? rebind)
+        Action<Element, TItem>? rebind,
+        bool blockInputUntilUpdated = false)
     {
         _element = element; _items = items; _source = source; _factory = factory; _keySelector = keySelector;
         _rebind = rebind;
+        _blockInputUntilUpdated = blockInputUntilUpdated;
         _comparer = comparer ?? EqualityComparer<TKey>.Default;
         _nodes = new Dictionary<TKey, BoundRow>(_comparer);
         _prepared = new Dictionary<TKey, BoundRow>(_comparer);
@@ -61,7 +64,7 @@ internal sealed class CollectionBinding<TItem, TKey> : IItemsBinding where TItem
         _connection = null;
         previous?.Dispose();
         if (_disposed || !_element.IsAttached) return;
-        var connection = new ItemsBindingConnection(_element, _source, Synchronize);
+        var connection = new ItemsBindingConnection(_element, _source, Synchronize, _blockInputUntilUpdated);
         _connection = connection;
         try
         {
@@ -78,6 +81,8 @@ internal sealed class CollectionBinding<TItem, TKey> : IItemsBinding where TItem
     }
 
     public void Refresh() => _connection?.Request();
+
+    public bool BlocksInput => _connection?.BlocksInput == true;
 
     public void Dispose()
     {

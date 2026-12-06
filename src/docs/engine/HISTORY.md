@@ -1,3 +1,18 @@
+<a id="editor-component-choices-bind-items-2026-12-06"></a>
+## 2026-12-06 UTC — Fluent-привязки добавления и восстановления компонентов
+
+`EditorInspectorView` привязывает `AddableTypes` по паре из типа и версии схемы,
+а `RemovedComponents` по ID экземпляра. `BindItems` управляет обновлением обоих
+списков и блокировкой ввода. Список добавления сохраняет раскрытие при переходе
+на модель с доступными вариантами, чтобы удержать фокус на совпавшей строке.
+
+Оба случая `ComponentChoices_BlockStaleClicksAndRetainRowsAcrossContextChanges`
+проверяют настоящий клик до применения обновления, прежний экземпляр и фокус
+после него и ровно одно изменение документа текущей модели после
+переподключения. В Release на `1.2612.6.6-alpha` прошли 1825 тестов.
+[Editor TRX](../../TestResults/UIA6-BindItemsInput-1.2612.6.6/Editor/editor-release.trx) ·
+[Пакетная проверка Argentis](../alloy/HISTORY.md#uia6-bind-items-input).
+
 <a id="arch1f8-tales26-light-word-reuse-2026-12-04"></a>
 ## 2026-12-04 UTC — повторное использование слова индексов на Tales 26
 

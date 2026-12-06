@@ -6,15 +6,18 @@ namespace TrueMoon.Argentis.Bindings;
 /// Attachment-scoped queue shared by item bindings: source notifications coalesce into one queued
 /// synchronization, and a synchronization is dropped when the attachment ended before it ran.
 /// </summary>
-internal sealed class ItemsBindingConnection(Element element, INotifyCollectionChanged? source, Action synchronize) : IDisposable
+internal sealed class ItemsBindingConnection(Element element, INotifyCollectionChanged? source, Action synchronize,
+    bool blockInputUntilUpdated = false) : IDisposable
 {
     private int _active = 1;
     private int _pending;
     private int _version;
+    private int _appliedVersion;
     private bool _subscribed;
     private readonly Action<Action> _dispatch = element.CaptureAttachmentDispatcher();
     internal bool Active => Volatile.Read(ref _active) != 0 && element.IsAttached;
     internal int Version => Volatile.Read(ref _version);
+    internal bool BlocksInput => blockInputUntilUpdated && Active && Version != _appliedVersion;
 
     internal void Connect()
     {
@@ -30,19 +33,24 @@ internal sealed class ItemsBindingConnection(Element element, INotifyCollectionC
     private void Changed(object? sender, NotifyCollectionChangedEventArgs args)
     {
         if (!Active) return;
-        Interlocked.Increment(ref _version);
+        if (!blockInputUntilUpdated) Interlocked.Increment(ref _version);
         Request();
     }
 
     internal void Request()
     {
-        if (!Active || Interlocked.Exchange(ref _pending, 1) != 0) return;
+        if (!Active) return;
+        if (blockInputUntilUpdated) Interlocked.Increment(ref _version);
+        if (Interlocked.Exchange(ref _pending, 1) != 0) return;
         try
         {
             _dispatch(() =>
             {
                 Interlocked.Exchange(ref _pending, 0);
-                if (Active) synchronize();
+                if (!Active) return;
+                var version = Version;
+                synchronize();
+                _appliedVersion = version;
             });
         }
         catch (ObjectDisposedException) when (!Active || element.IsDisposed)

@@ -9,6 +9,16 @@ public sealed class ElementCollection(Element owner) : Collection<Element>, IRea
     private ReconcilePlan? _plan;
     [ThreadStatic] private static HashSet<Element>? _probe;
 
+    internal bool HasPendingInputBlock
+    {
+        get
+        {
+            foreach (var segment in _segments)
+                if (segment.Binding.BlocksInput) return true;
+            return false;
+        }
+    }
+
     /// <summary>Reserves the next free tail slots for a binding, so a container can host several bindings.</summary>
     /// <remarks>The first binding still requires an empty collection; later bindings append after the registered ones.</remarks>
     internal void Reserve(IItemsBinding binding)
