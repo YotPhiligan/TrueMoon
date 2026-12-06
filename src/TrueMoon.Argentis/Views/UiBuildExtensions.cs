@@ -706,6 +706,19 @@ public static class UiBuildExtensions
             control.Element.BindItems(items, factory, keySelector, rebind);
             return control;
         }
+
+        /// <summary>Binds keyed children to a list property of an explicit, replaceable data context.</summary>
+        /// <remarks>The source must notify when its list changes. The binding releases its subscriptions on detach.</remarks>
+        public UiControl<TControl, TData> BindItems<TSource, TItem, TKey>(IDataContext<TSource> context,
+            Expression<Func<TSource, IReadOnlyList<TItem>?>> selector, Func<TItem, Element> factory,
+            Func<TItem, TKey> keySelector, bool blockInputUntilUpdated = false, Action<Element, TItem>? rebind = null)
+            where TSource : class, INotifyPropertyChanged where TItem : class where TKey : notnull
+        {
+            ArgumentNullException.ThrowIfNull(context);
+            new UiControl<TControl, TSource>(control.Element, context)
+                .BindItems(selector, factory, keySelector, blockInputUntilUpdated, rebind);
+            return control;
+        }
     }
 
     extension<TControl, TData>(UiControl<TControl, TData> control)

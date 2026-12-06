@@ -12,12 +12,7 @@ public sealed partial class EditorInspectorView
 {
     private const string MeshPrefix = "editor.meshes";
     private readonly AssetPanelContext<IEditorMeshesModel> _meshContext = new();
-    private readonly MeshRows<InspectorMesh> _meshItems = new("item");
-    private readonly MeshRows<InspectorMeshChoice> _meshSources = new("source");
-    private readonly MeshRows<InspectorMeshChoice> _meshGeometries = new("geometry");
-    private IEditorMeshesModel? _shownMeshModel;
     private InspectorMesh? _shownMesh;
-    private long _shownMeshGeneration, _meshRowGeneration;
     private IEditorMeshesModel? CurrentMeshes => ReferenceEquals(DataContext, _presentedContext) &&
         _meshContext.DataContext is { IsAvailable: true } model && ReferenceEquals(DataContext?.Meshes, model) ? model : null;
 
@@ -35,6 +30,10 @@ public sealed partial class EditorInspectorView
                 .WithRole(EditorInspectorViewRoles.Row),
             ui.Text("Нет авторских мешей").Named("MeshesEmpty").WithRole(EditorInspectorViewRoles.Metadata),
             ui.ScrollViewer(ui.VStack().Named("MeshesItems").WithRole(EditorInspectorViewRoles.Stack)
+                .BindItems(_meshContext, static model => model.Items, CreateMeshRow, static item => item.Id,
+                    blockInputUntilUpdated: true, rebind: (row, item) => ((AssetActionRow)row)
+                        .Present(MeshDisplayName(item), item.Id == _meshContext.DataContext?.Selected?.Id))
+                .Bind(UiProperties.Enabled, _meshContext, static model => model.CanSelect)
                 .WithFocusRecovery(() => this.MeshesHeader))
                 .Named("MeshesList").WithRole(MaterialListRole).Configure(ConfigureMaterialList),
             ui.VStack(
@@ -47,11 +46,19 @@ public sealed partial class EditorInspectorView
                 ui.VStack(
                     ui.Text("Зарегистрированные модели").WithRole(EditorInspectorViewRoles.Metadata),
                     ui.Text("Добавьте модель через «Импортировать модель»").Named("MeshSourcesEmpty").WithRole(EditorInspectorViewRoles.Metadata),
-                    ui.ScrollViewer(ui.VStack().Named("MeshSources").WithRole(EditorInspectorViewRoles.Stack))
+                    ui.ScrollViewer(ui.VStack().Named("MeshSources").WithRole(EditorInspectorViewRoles.Stack)
+                        .BindItems(_meshContext, static model => model.Sources, CreateMeshSourceRow, static item => item.Id,
+                            blockInputUntilUpdated: true, rebind: (row, item) => ((AssetActionRow)row)
+                                .Present(item.Label.ReplaceLineEndings(" "), item.Id == _meshContext.DataContext?.SelectedSource))
+                        .Bind(UiProperties.Enabled, _meshContext, static model => model.CanEditGeometry))
                         .Named("MeshSourcesList").WithRole(MaterialListRole).Configure(ConfigureMaterialList),
                     ui.Text("Геометрия модели").WithRole(EditorInspectorViewRoles.Metadata),
                     ui.Text("Выберите модель и затем геометрию").Named("MeshGeometriesEmpty").WithRole(EditorInspectorViewRoles.Metadata),
-                    ui.ScrollViewer(ui.VStack().Named("MeshGeometries").WithRole(EditorInspectorViewRoles.Stack))
+                    ui.ScrollViewer(ui.VStack().Named("MeshGeometries").WithRole(EditorInspectorViewRoles.Stack)
+                        .BindItems(_meshContext, static model => model.Geometries, CreateMeshGeometryRow, static item => item.Id,
+                            blockInputUntilUpdated: true, rebind: (row, item) => ((AssetActionRow)row)
+                                .Present(item.Label.ReplaceLineEndings(" "), item.Id == _meshContext.DataContext?.SelectedGeometry))
+                        .Bind(UiProperties.Enabled, _meshContext, static model => model.CanEditGeometry))
                         .Named("MeshGeometriesList").WithRole(MaterialListRole).Configure(ConfigureMaterialList))
                     .Named("MeshGeometryEditor").WithRole(EditorInspectorViewRoles.Stack),
                 MeshCommand(ui, "Создать меш", "create", model => model.CanCreate, model => model.Create()),
@@ -71,16 +78,6 @@ public sealed partial class EditorInspectorView
 
     private void PrepareMeshes()
     {
-        _meshItems.Bind(this.MeshesItems, row => row.Id,
-            row => $"{row.Name} · {row.Id.ToString("N")[..8]}", row =>
-            {
-                if (CurrentMeshes is { CanSelect: true } model && model.Items.Any(item => item.Id == row.Id))
-                    model.Select(row.Id);
-            });
-        _meshSources.Bind(this.MeshSources, row => row.Id, row => row.Label,
-            row => { if (CurrentMeshes is { CanEditGeometry: true } model) model.SelectSource(row); }, () => _meshRowGeneration);
-        _meshGeometries.Bind(this.MeshGeometries, row => row.Id, row => row.Label,
-            row => { if (CurrentMeshes is { CanEditGeometry: true } model) model.SelectGeometry(row); }, () => _meshRowGeneration);
         this.MeshesPanel.ObservePropertyChanged(_meshContext, (_, change) =>
         {
             if (change.PropertyName is null or "" or nameof(IEditorMeshesModel.IsAvailable) or nameof(IEditorMeshesModel.IsOpen) or
@@ -92,22 +89,51 @@ public sealed partial class EditorInspectorView
         }, SynchronizeMeshes, UiSynchronization.AfterTreeChange);
     }
 
+    private Element CreateMeshRow(InspectorMesh item) =>
+        CreateAssetRow(item.Id, MeshPrefix + ".item", MeshDisplayName(item), _meshContext.DataContext?.Selected?.Id, SelectMesh);
+
+    private Element CreateMeshSourceRow(InspectorMeshChoice item) =>
+        CreateAssetRow(item.Id, MeshPrefix + ".source", item.Label.ReplaceLineEndings(" "),
+            _meshContext.DataContext?.SelectedSource, SelectMeshSource);
+
+    private Element CreateMeshGeometryRow(InspectorMeshChoice item) =>
+        CreateAssetRow(item.Id, MeshPrefix + ".geometry", item.Label.ReplaceLineEndings(" "),
+            _meshContext.DataContext?.SelectedGeometry, SelectMeshGeometry);
+
+    private static string MeshDisplayName(InspectorMesh item) => $"{item.Name.ReplaceLineEndings(" ")} · {item.Id.ToString("N")[..8]}";
+
+    private void SelectMesh(Guid id)
+    {
+        if (CurrentMeshes is { CanSelect: true } model && model.Items.Any(item => item.Id == id))
+            model.Select(id);
+    }
+
+    private void SelectMeshSource(Guid id)
+    {
+        if (CurrentMeshes is { CanEditGeometry: true } model &&
+            model.Sources.FirstOrDefault(item => item.Id == id) is { } source)
+            model.SelectSource(source);
+    }
+
+    private void SelectMeshGeometry(Guid id)
+    {
+        if (CurrentMeshes is { CanEditGeometry: true } model &&
+            model.Geometries.FirstOrDefault(item => item.Id == id) is { } geometry)
+            model.SelectGeometry(geometry);
+    }
+
     private void SynchronizeMeshes()
     {
         var model = _meshContext.DataContext;
-        var replaced = _shownMeshGeneration != _presentationGeneration || !ReferenceEquals(_shownMeshModel, model);
-        if (replaced) _meshRowGeneration++;
-        _shownMeshGeneration = _presentationGeneration;
-        _shownMeshModel = model;
         this.MeshesPanel.IsVisible = model?.IsAvailable == true;
         this.MeshesHeader.Expanded = model?.IsOpen == true;
         var status = this.MeshesStatus;
         status.Text = model?.StatusText.ReplaceLineEndings("\n") ?? "";
         status.IsVisible = status.Text.Length != 0;
         this.MeshName.Options = model?.CanEditName == true ? TextureEditable : TextureReadOnly;
-        _meshItems.Update(model?.Items, model?.Selected?.Id, model?.CanSelect == true);
-        _meshSources.Update(model?.Sources, model?.SelectedSource, model?.CanEditGeometry == true, replaced);
-        _meshGeometries.Update(model?.Geometries, model?.SelectedGeometry, model?.CanEditGeometry == true, replaced);
+        HighlightAssetRows(this.MeshesItems, model?.Selected?.Id);
+        HighlightAssetRows(this.MeshSources, model?.SelectedSource);
+        HighlightAssetRows(this.MeshGeometries, model?.SelectedGeometry);
         this.MeshGeometryEditor.IsVisible = model?.IsGeometryAvailable == true;
         this.MeshesEmpty.IsVisible = model?.Items.Count == 0 && !status.IsVisible;
         this.MeshSourcesEmpty.IsVisible = model?.Sources.Count == 0 && !status.IsVisible;
@@ -128,82 +154,4 @@ public sealed partial class EditorInspectorView
     }
 
     private bool MeshTextHasFocus() => IsAttached && this.MeshesPanel.IsVisible && this.MeshName.IsFocused;
-
-    private sealed class MeshRows<T>(string kind) where T : class
-    {
-        private VStack? _container;
-        private readonly List<T> _rows = [];
-        private IReadOnlyList<T>? _shown;
-        private Guid? _selected;
-
-        internal void Bind(VStack container, Func<T, Guid> id, Func<T, string> text, Action<T> activate, Func<long>? generation = null)
-        {
-            _container = container;
-            container.BindItems(_rows, Create, item => (id(item), generation?.Invoke()),
-                (row, item) => ((MeshActionRow<T>)row).Present(item, text(item), id(item) == _selected));
-
-            Element Create(T item)
-            {
-                var created = generation?.Invoke();
-                return new MeshActionRow<T>(item, id(item), $"{MeshPrefix}.{kind}.{id(item):N}", text(item), id(item) == _selected,
-                    row => { if (created == generation?.Invoke()) activate(row); });
-            }
-        }
-
-        internal void Update(IReadOnlyList<T>? items, Guid? selection, bool enabled, bool replaced = false)
-        {
-            if (_container is not { } container) return;
-            container.IsEnabled = enabled;
-            var changedSelection = _selected != selection;
-            _selected = selection;
-            if (!ReferenceEquals(_shown, items))
-            {
-                _shown = items;
-                _rows.Clear();
-                if (items != null) _rows.AddRange(items);
-                replaced = true;
-            }
-            if (replaced) container.RefreshItems();
-            if (changedSelection)
-                foreach (var child in container.Items)
-                    if (child is MeshActionRow<T> row) row.Highlight(row.Id == selection);
-        }
-    }
-
-    private sealed class MeshActionRow<T> : View
-    {
-        private T _item;
-        private string _label;
-        private bool _selected;
-        private Button? _button;
-        internal Guid Id { get; }
-
-        internal MeshActionRow(T item, Guid id, string semanticId, string label, bool selected, Action<T> activate)
-        {
-            _item = item;
-            Id = id;
-            _label = label;
-            _selected = selected;
-            Content(ui => ui.Button().SemanticId(semanticId).OnClick(() => activate(_item)).Configure(button =>
-            {
-                button.Style = EditorInspectorViewStyle.MaterialRowAction;
-                _button = button;
-                Present(_item, _label, _selected);
-            }));
-        }
-
-        internal void Present(T item, string label, bool selected)
-        {
-            _item = item;
-            _label = label.ReplaceLineEndings(" ");
-            if (_button != null) _button.Value = _button.AccessibleName = _label;
-            Highlight(selected);
-        }
-
-        internal void Highlight(bool selected)
-        {
-            _selected = selected;
-            if (_button != null) _button.Tone = selected ? ControlTone.Accent : ControlTone.Neutral;
-        }
-    }
 }

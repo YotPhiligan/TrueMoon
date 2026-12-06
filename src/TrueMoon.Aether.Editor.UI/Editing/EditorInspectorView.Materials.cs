@@ -12,9 +12,6 @@ public sealed partial class EditorInspectorView
 {
     private const string MaterialPrefix = "editor.materials";
     private readonly AssetPanelContext<IEditorMaterialsModel> _materialContext = new();
-    private readonly List<InspectorRenderAssetChoice> _materialRows = [];
-    private readonly List<InspectorRenderAssetChoice> _textureRows = [];
-    private IReadOnlyList<InspectorRenderAssetChoice>? _shownMaterialRows, _shownTextureRows;
     private Guid? _shownMaterialId;
     private TextBox[] _materialFields = [];
 
@@ -49,6 +46,9 @@ public sealed partial class EditorInspectorView
                 .WithRole(EditorInspectorViewRoles.Row),
             ui.Text("Нет авторских материалов").Named("MaterialsEmpty").WithRole(EditorInspectorViewRoles.Metadata),
             ui.ScrollViewer(ui.VStack().Named("MaterialsItems").WithRole(EditorInspectorViewRoles.Stack)
+                .BindItems(_materialContext, static model => model.Items, CreateMaterialRow, static item => item.Id,
+                    blockInputUntilUpdated: true, rebind: (row, item) => ((AssetActionRow)row)
+                        .Present(MaterialDisplayName(item), item.Id == _materialContext.DataContext?.SelectedMaterialId))
                 .WithFocusRecovery(() => this.MaterialsHeader))
                 .Named("MaterialsList").WithRole(MaterialListRole).Configure(ConfigureMaterialList),
             ui.VStack(
@@ -73,7 +73,10 @@ public sealed partial class EditorInspectorView
                 ui.ScrollViewer(ui.VStack(
                     ui.Button("Без текстуры").WithRole(EditorInspectorViewRoles.Action).SemanticId(MaterialPrefix + ".texture.none")
                         .OnClick(() => SelectMaterialTexture(null)),
-                    ui.VStack().Named("MaterialTextureItems").WithRole(EditorInspectorViewRoles.Stack)).WithRole(EditorInspectorViewRoles.Stack))
+                    ui.VStack().Named("MaterialTextureItems").WithRole(EditorInspectorViewRoles.Stack)
+                        .BindItems(_materialContext, static model => model.Textures, CreateTextureRow, static item => item.Id,
+                            blockInputUntilUpdated: true, rebind: static (row, item) => ((AssetActionRow)row).Present(item.Name, false)))
+                    .WithRole(EditorInspectorViewRoles.Stack))
                     .Named("MaterialTextureList").WithRole(MaterialListRole)
                     .Configure(list => { ConfigureMaterialList(list); list.IsVisible = false; }),
                 MaterialCommand(ui, "Сохранить материал", "save", model => model.CanSave, model => model.Save()),
@@ -112,10 +115,6 @@ public sealed partial class EditorInspectorView
     private void PrepareMaterials()
     {
         _materialFields = [this.MaterialRed.Editor, this.MaterialGreen.Editor, this.MaterialBlue.Editor];
-        this.MaterialsItems.BindItems(_materialRows, CreateMaterialRow, static item => item.Id,
-            (row, item) => ((MaterialActionRow)row).Present(MaterialDisplayName(item), item.Id == _shownMaterialId));
-        this.MaterialTextureItems.BindItems(_textureRows, CreateTextureRow, static item => item.Id,
-            static (row, item) => ((MaterialActionRow)row).Present(item.Name, false));
         this.MaterialsPanel.ObservePropertyChanged(_materialContext, (_, change) =>
         {
             if (change.PropertyName is null or "" or nameof(IEditorMaterialsModel.IsAvailable) or nameof(IEditorMaterialsModel.IsOpen) or
@@ -129,14 +128,10 @@ public sealed partial class EditorInspectorView
     private static string MaterialDisplayName(InspectorRenderAssetChoice item) =>
         $"{item.Name.ReplaceLineEndings(" ")} · {item.Id.ToString("N")[..8]}";
 
-    private Element CreateMaterialRow(InspectorRenderAssetChoice item)
-    {
-        var id = item.Id;
-        return new MaterialActionRow(MaterialDisplayName(item), $"{MaterialPrefix}.item.{id:N}",
-            () => OpenMaterial(id), selected: id == _shownMaterialId) { AssetId = id };
-    }
+    private Element CreateMaterialRow(InspectorRenderAssetChoice item) =>
+        CreateAssetRow(item.Id, MaterialPrefix + ".item", MaterialDisplayName(item), _materialContext.DataContext?.SelectedMaterialId, OpenMaterial);
 
-    private Element CreateTextureRow(InspectorRenderAssetChoice item) => new MaterialActionRow(item.Name,
+    private Element CreateTextureRow(InspectorRenderAssetChoice item) => new AssetActionRow(item.Name,
         $"{MaterialPrefix}.texture.{item.Id:N}", () => SelectMaterialTexture(item.Id));
 
     private void SynchronizeMaterials()
@@ -145,38 +140,21 @@ public sealed partial class EditorInspectorView
         this.MaterialsPanel.IsVisible = model?.IsAvailable == true;
         this.MaterialsHeader.Expanded = model?.IsOpen == true;
         this.MaterialsStatus.IsVisible = !string.IsNullOrEmpty(model?.StatusText);
-        var items = model?.Items;
-        if (!ReferenceEquals(_shownMaterialRows, items))
-        {
-            _shownMaterialRows = items;
-            _materialRows.Clear();
-            if (items != null) _materialRows.AddRange(items);
-            this.MaterialsItems.RefreshItems();
-        }
         if (_shownMaterialId != model?.SelectedMaterialId)
         {
             _shownMaterialId = model?.SelectedMaterialId;
             foreach (var field in _materialFields) field.ClearHistory();
-            foreach (var row in this.MaterialsItems.Items.OfType<MaterialActionRow>())
-                row.Highlight(row.AssetId == _shownMaterialId);
+            HighlightAssetRows(this.MaterialsItems, _shownMaterialId);
         }
-        this.MaterialsEmpty.IsVisible = _materialRows.Count == 0 && string.IsNullOrEmpty(model?.StatusText);
-        this.MaterialsList.IsVisible = _materialRows.Count != 0;
-
-        var textures = model?.Textures;
-        if (!ReferenceEquals(_shownTextureRows, textures))
-        {
-            _shownTextureRows = textures;
-            _textureRows.Clear();
-            if (textures != null) _textureRows.AddRange(textures);
-            this.MaterialTextureItems.RefreshItems();
-        }
+        var hasItems = model?.Items.Count > 0;
+        this.MaterialsEmpty.IsVisible = !hasItems && string.IsNullOrEmpty(model?.StatusText);
+        this.MaterialsList.IsVisible = hasItems;
         var readOnly = model?.CanEditFields != true;
         this.MaterialName.Options = readOnly ? MaterialNameReadOnly : MaterialNameEditable;
         foreach (var field in _materialFields) field.IsReadOnly = readOnly;
         var texture = this.MaterialTexture;
         texture.Value = model?.TextureId is { } id
-            ? _textureRows.Find(item => item.Id == id)?.Name ?? $"Недоступная текстура · {id:D}"
+            ? model.Textures.FirstOrDefault(item => item.Id == id)?.Name ?? $"Недоступная текстура · {id:D}"
             : "Без текстуры";
         texture.AccessibleName = "Текстура · " + texture.Value;
         if (readOnly || model?.IsOpen != true) this.MaterialTextureList.IsVisible = false;
@@ -200,6 +178,7 @@ public sealed partial class EditorInspectorView
     private void SelectMaterialTexture(Guid? id)
     {
         if (CurrentMaterials is not { CanEditFields: true } model) return;
+        if (id.HasValue && !model.Textures.Any(item => item.Id == id)) return;
         model.TextureId = id;
         this.MaterialTextureList.IsVisible = false;
     }
@@ -210,7 +189,7 @@ public sealed partial class EditorInspectorView
         if (inspector.Materials is not { IsAvailable: true } materials) return;
         bool IsCurrent() => ReferenceEquals(DataContext, inspector) && ReferenceEquals(inspector.RenderAssets, selection) &&
             ReferenceEquals(CurrentMaterials, materials);
-        rows.Add(new MaterialActionRow("Редактировать материал", $"editor.inspector.material.edit.{slotId:N}", () =>
+        rows.Add(new AssetActionRow("Редактировать материал", $"editor.inspector.material.edit.{slotId:N}", () =>
         {
             if (!IsCurrent()) return;
             CloseRenderChoices(host);
@@ -219,7 +198,7 @@ public sealed partial class EditorInspectorView
             if (!wasDirty && materials.SelectedMaterialId == selectedMaterial && materials.HasDocument)
                 RequestMaterialFocus(materials);
         }));
-        rows.Add(new MaterialActionRow("Создать копию и назначить", $"editor.inspector.material.copy.{slotId:N}", () =>
+        rows.Add(new AssetActionRow("Создать копию и назначить", $"editor.inspector.material.copy.{slotId:N}", () =>
         {
             if (!IsCurrent() || !materials.CanCopySlot(selection, slotId)) return;
             CloseRenderChoices(host);
@@ -262,41 +241,6 @@ public sealed partial class EditorInspectorView
             sourceValue = value;
             error = null;
             return true;
-        }
-    }
-
-    // A keyed row gets its button from the active UiSession registry when it is attached.
-    private sealed class MaterialActionRow : View
-    {
-        private string _label;
-        private bool _selected;
-        private Button? _button;
-        internal Guid? AssetId { get; init; }
-
-        internal MaterialActionRow(string label, string id, Action action, Action<Button>? configure = null, bool selected = false)
-        {
-            _label = label;
-            _selected = selected;
-            Content(ui => ui.Button().SemanticId(id).OnClick(action).Configure(button =>
-            {
-                button.Style = EditorInspectorViewStyle.MaterialRowAction;
-                _button = button;
-                Present(_label, _selected);
-                configure?.Invoke(button);
-            }));
-        }
-
-        internal void Present(string label, bool selected)
-        {
-            _label = label;
-            if (_button != null) _button.Value = _button.AccessibleName = label;
-            Highlight(selected);
-        }
-
-        internal void Highlight(bool selected)
-        {
-            _selected = selected;
-            if (_button != null) _button.Tone = selected ? ControlTone.Accent : ControlTone.Neutral;
         }
     }
 

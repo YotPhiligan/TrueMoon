@@ -1,3 +1,38 @@
+<a id="editor-inspector-asset-bind-items-2026-12-06"></a>
+## 2026-12-06 UTC — прямые привязки списков ассетов инспектора
+
+Каталоги материалов, текстур и мешей, список текстур материала и списки
+источников и геометрии меша используют `BindItems` по ID с
+`blockInputUntilUpdated: true`. Перегрузка принимает контекст модели панели
+и подписывается на выбранную коллекцию. Действия со строками проверяют ID
+в актуальной модели. Для источников и геометрии обработчики передают именно
+запись из текущей коллекции, которую ожидает модель мешей.
+
+Три случая `CatalogRowsKeepFocusAndSelectReplacementModelWhenAssetOrderChanges`
+проверяют, что клик и Enter до обновления блокируются, строка и фокус сохраняются
+при перестановке, название обновляется и выбор выполняется в новой модели.
+На `1.2612.6.8-alpha` прошли 304 целевых Release-теста инспектора, полный набор
+из 1825 тестов Editor и 1452 теста Alloy.
+[TRX инспектора](../../TestResults/UIA6-InspectorAssetBindItems-1.2612.6.8/Inspector/inspector-release.trx) ·
+[TRX редактора](../../TestResults/UIA6-InspectorAssetBindItems-1.2612.6.8/Editor/editor-release.trx) ·
+[TRX Alloy](../../TestResults/UIA6-InspectorAssetBindItems-1.2612.6.8/Alloy/alloy-release.trx).
+
+<a id="editor-inspector-sections-bind-items-2026-12-06"></a>
+## 2026-12-06 UTC — прямая привязка секций инспектора
+
+`EditorInspectorView` привязывает секции к `Components` через `BindItems` с
+`blockInputUntilUpdated: true`. Ключ секции учитывает ID компонента и
+совместимость её раскладки. При смене модели сохранённые редакторы сразу
+показывают новый черновик, а ввод ждёт завершения обновления списка.
+При удалении сфокусированного поля фокус возвращается на «Добавить компонент».
+
+В Release на `1.2612.6.7-alpha` прошли 304 целевых теста инспектора и полный
+набор из 1825 тестов Editor. Проверены сохранение секций и редакторов Transform
+и текстового поля, фокус, блокировка ввода, запись в новую модель и снятие
+подписок со старых полей.
+[TRX инспектора](../../TestResults/UIA6-InspectorSectionBindItems-1.2612.6.7/Inspector/inspector-release.trx) ·
+[TRX редактора](../../TestResults/UIA6-InspectorSectionBindItems-1.2612.6.7/Editor/editor-release.trx).
+
 <a id="editor-component-choices-bind-items-2026-12-06"></a>
 ## 2026-12-06 UTC — Fluent-привязки добавления и восстановления компонентов
 

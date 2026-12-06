@@ -131,19 +131,29 @@ public sealed class InspectorAssetContextTests
         var view = EditorInspectorView.Create(original.Model, new EditorInspectorViewStyle());
         using var ui = InspectorFixture.Ui(view);
         ui.Update();
+        var semantic = new SemanticUiInput(ui);
         var target = Row(targetId);
         var removed = Row(removedId);
         var retainedRow = target.Parent;
+        var list = retainedRow!.Parent!;
         Assert.Contains("Z target", target.Value);
         Assert.True(target.Bounds.Y > removed.Bounds.Y);
         ui.Focus(target);
+        var bounds = semantic.Node(RowId(targetId)).VisibleBounds;
+        Assert.True(bounds.Width > 0 && bounds.Height > 0);
 
         view.DataContext = replacement.Model;
+        Assert.True(list.IsInputBlocked);
+        Assert.Contains("Z target", target.Value);
+        var staleClick = new UiInput(InputKind.PointerDown, bounds.X + bounds.Width / 2, bounds.Y + bounds.Height / 2);
+        Assert.True(ui.HandleInput(staleClick).Handled);
+        Assert.True(ui.HandleInput(staleClick with { Kind = InputKind.PointerUp }).Handled);
         ActivateFocusedRow();
         Assert.Equal(removedId, original.SelectedId(panel));
         Assert.Equal(replacementSelection, replacement.SelectedId(panel));
         ui.Update();
 
+        Assert.False(list.IsInputBlocked);
         Assert.Same(target, Row(targetId));
         Assert.Same(retainedRow, target.Parent);
         Assert.Same(target, ui.FocusedElement);
@@ -159,8 +169,8 @@ public sealed class InspectorAssetContextTests
         Assert.Equal(ControlTone.Accent, target.Tone);
         Assert.Equal(ControlTone.Neutral, Row(replacementSelection).Tone);
 
-        Button Row(Guid id) => Assert.IsType<Button>(Assert.Single(DocumentUiFixture.Tree(view),
-            element => element.SemanticId == $"editor.{panel}.item.{id:N}"));
+        string RowId(Guid id) => $"editor.{panel}.item.{id:N}";
+        Button Row(Guid id) => Assert.IsType<Button>(semantic.Control(RowId(id)));
 
         void ActivateFocusedRow()
         {

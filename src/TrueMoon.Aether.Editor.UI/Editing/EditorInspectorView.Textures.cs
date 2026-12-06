@@ -14,8 +14,6 @@ public sealed partial class EditorInspectorView
     private static readonly RichTextEditorOptions TextureEditable = new() { AcceptsReturn = false };
     private static readonly RichTextEditorOptions TextureReadOnly = TextureEditable with { IsReadOnly = true };
     private readonly AssetPanelContext<IEditorTexturesModel> _textureContext = new();
-    private readonly List<InspectorTexture> _projectTextureRows = [];
-    private IReadOnlyList<InspectorTexture>? _shownProjectTextures;
     private InspectorTexture? _shownProjectTexture;
     internal static ViewStyleRole<RichTextEditor> TextureMetadataRole { get; } = new("InspectorTextureMetadata");
 
@@ -33,6 +31,9 @@ public sealed partial class EditorInspectorView
                 .WithRole(EditorInspectorViewRoles.Row),
             ui.Text("Нет авторских текстур").Named("TexturesEmpty").WithRole(EditorInspectorViewRoles.Metadata),
             ui.ScrollViewer(ui.VStack().Named("TexturesItems").WithRole(EditorInspectorViewRoles.Stack)
+                .BindItems(_textureContext, static model => model.Items, CreateProjectTextureRow, static item => item.Id,
+                    blockInputUntilUpdated: true, rebind: (row, item) => ((AssetActionRow)row)
+                        .Present(TextureDisplayName(item), item.Id == _textureContext.DataContext?.Selected?.Id))
                 .WithFocusRecovery(() => this.TexturesHeader))
                 .Named("TexturesList").WithRole(MaterialListRole).Configure(ConfigureMaterialList),
             ui.VStack(
@@ -71,9 +72,6 @@ public sealed partial class EditorInspectorView
 
     private void PrepareTextures()
     {
-        this.TexturesItems.BindItems(_projectTextureRows, CreateProjectTextureRow,
-            static item => item.Id,
-            (row, item) => ((TextureActionRow)row).Present(item, item.Id == _shownProjectTexture?.Id));
         this.TexturesPanel.ObservePropertyChanged(_textureContext, (_, change) =>
         {
             if (change.PropertyName is null or "" or nameof(IEditorTexturesModel.IsAvailable) or nameof(IEditorTexturesModel.IsOpen) or
@@ -84,11 +82,17 @@ public sealed partial class EditorInspectorView
     }
 
     private Element CreateProjectTextureRow(InspectorTexture item) =>
-        new TextureActionRow(item, item.Id == _shownProjectTexture?.Id, row =>
-        {
-            if (CurrentTextures is { CanSelect: true } current && current.Items.Any(candidate => candidate.Id == row.Id))
-                current.Select(row.Id);
-        });
+        CreateAssetRow(item.Id, TexturePrefix + ".item", TextureDisplayName(item), _textureContext.DataContext?.Selected?.Id,
+            SelectProjectTexture);
+
+    private static string TextureDisplayName(InspectorTexture item) =>
+        $"{item.Name.ReplaceLineEndings(" ")} · {item.Width} × {item.Height} · {item.Id.ToString("N")[..8]}";
+
+    private void SelectProjectTexture(Guid id)
+    {
+        if (CurrentTextures is { CanSelect: true } current && current.Items.Any(candidate => candidate.Id == id))
+            current.Select(id);
+    }
 
     private void SynchronizeTextures()
     {
@@ -98,28 +102,16 @@ public sealed partial class EditorInspectorView
         var status = this.TexturesStatus;
         status.Text = model?.StatusText.ReplaceLineEndings("\n") ?? "";
         status.IsVisible = status.Text.Length != 0;
-        var items = model?.Items;
         var selected = model?.Selected;
         var rows = this.TexturesItems;
         var selectionChanged = selected?.Id != _shownProjectTexture?.Id;
         var metadataChanged = !Equals(selected, _shownProjectTexture);
         _shownProjectTexture = selected;
         rows.IsEnabled = model?.CanSelect == true;
-        if (!ReferenceEquals(_shownProjectTextures, items))
-        {
-            _shownProjectTextures = items;
-            _projectTextureRows.Clear();
-            if (items != null) _projectTextureRows.AddRange(items);
-            rows.RefreshItems();
-        }
-        if (selectionChanged)
-            for (var i = 0; i < rows.Items.Count; i++)
-            {
-                var row = (TextureActionRow)rows.Items[i];
-                row.Highlight(row.Id == selected?.Id);
-            }
-        this.TexturesEmpty.IsVisible = _projectTextureRows.Count == 0 && status.Text.Length == 0;
-        this.TexturesList.IsVisible = _projectTextureRows.Count != 0;
+        if (selectionChanged) HighlightAssetRows(rows, selected?.Id);
+        var hasItems = model?.Items.Count > 0;
+        this.TexturesEmpty.IsVisible = !hasItems && status.Text.Length == 0;
+        this.TexturesList.IsVisible = hasItems;
         var metadata = this.TextureMetadata;
         metadata.IsVisible = selected != null;
         if (metadataChanged)
@@ -132,41 +124,4 @@ public sealed partial class EditorInspectorView
     private bool TextureTextHasFocus() => IsAttached && this.TexturesPanel.IsVisible &&
         (this.TextureNamePart.IsFocused || this.TexturePathPart.IsFocused);
 
-    private sealed class TextureActionRow : View
-    {
-        private InspectorTexture _item;
-        private bool _selected;
-        private Button? _button;
-
-        internal Guid Id => _item.Id;
-
-        internal TextureActionRow(InspectorTexture item, bool selected, Action<InspectorTexture> select)
-        {
-            _item = item;
-            _selected = selected;
-            Content(ui => ui.Button().SemanticId($"{TexturePrefix}.item.{item.Id:N}").OnClick(() => select(_item)).Configure(button =>
-            {
-                button.Style = EditorInspectorViewStyle.MaterialRowAction;
-                _button = button;
-                Present(_item, _selected);
-            }));
-        }
-
-        internal void Present(InspectorTexture item, bool selected)
-        {
-            _item = item;
-            _selected = selected;
-            if (_button == null) return;
-            _button.Value = $"{item.Name.ReplaceLineEndings(" ")} · {item.Width} × {item.Height} · {item.Id.ToString("N")[..8]}";
-            _button.AccessibleName = _button.Value;
-            _button.Tone = selected ? ControlTone.Accent : ControlTone.Neutral;
-        }
-
-        internal void Highlight(bool selected)
-        {
-            if (_selected == selected) return;
-            _selected = selected;
-            if (_button != null) _button.Tone = selected ? ControlTone.Accent : ControlTone.Neutral;
-        }
-    }
 }

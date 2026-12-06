@@ -36,6 +36,7 @@ public sealed class EditorInspectorViewTests
         var semantic = new SemanticUiInput(ui);
         var id = InspectorSemanticIds.TransformField(address.Item1, address.Item2);
         var input = Assert.IsType<TextBox>(semantic.Control(id));
+        var sectionHeader = semantic.Control(InspectorSemanticIds.Component(address.Item1));
         var transform = TransformControl(view, DocumentData.Transform);
         var apply = view.ApplyPart;
         var scroll = view.ScrollPart;
@@ -50,9 +51,12 @@ public sealed class EditorInspectorViewTests
         Assert.Equal(originalSubscribers, DocumentUiFixture.Subscribers(original));
         Assert.Equal("27", input.Value);
         Assert.False(ui.HandleInput(new(InputKind.Text, Text: "0")).Handled);
+        Assert.Equal("27", next.Value);
         // The old field has both a queued pre-switch notification and a later change.
         original.Value = "101";
         ui.Update();
+        Assert.False(view.ComponentListPart.IsInputBlocked);
+        Assert.Same(sectionHeader, semantic.Control(InspectorSemanticIds.Component(address.Item1)));
         Assert.Same(input, semantic.Control(id));
         Assert.Same(transform, TransformControl(view, DocumentData.Transform));
         Assert.True(semantic.IsFocused(id));
@@ -137,10 +141,14 @@ public sealed class EditorInspectorViewTests
         var semantic = new SemanticUiInput(ui);
         var id = InspectorSemanticIds.Field(address.Item1, address.Item2);
         var editor = Assert.IsType<RichTextEditor>(semantic.Control(id));
+        var sectionHeader = semantic.Control(InspectorSemanticIds.Component(address.Item1));
         semantic.Click(id);
 
         view.DataContext = replacement.Model;
+        Assert.True(view.ComponentListPart.IsInputBlocked);
         Assert.Equal("replacement draft", editor.Text);
+        Assert.False(ui.HandleInput(new(InputKind.Text, Text: "blocked")).Handled);
+        Assert.Equal("replacement draft", next.Value);
         Assert.Equal(originalSubscribers, DocumentUiFixture.Subscribers(original));
         view.DataContext = previous.Model;
         Assert.Equal("original draft", editor.Text);
@@ -153,6 +161,8 @@ public sealed class EditorInspectorViewTests
         Assert.True(editor.CanUndo);
         view.DataContext = replacement.Model;
         ui.Update();
+        Assert.False(view.ComponentListPart.IsInputBlocked);
+        Assert.Same(sectionHeader, semantic.Control(InspectorSemanticIds.Component(address.Item1)));
         Assert.Same(editor, semantic.Control(id));
         Assert.True(semantic.IsFocused(id));
         Assert.False(editor.CanUndo);
@@ -194,8 +204,10 @@ public sealed class EditorInspectorViewTests
             Value = "replacement draft"
         };
         model.Present(component with { Title = "Новый компонент", Properties = [replacement, flag] });
+        Assert.True(view.ComponentListPart.IsInputBlocked);
         ui.Update();
 
+        Assert.False(view.ComponentListPart.IsInputBlocked);
         Assert.Same(editor, input.Control(id));
         Assert.True(input.IsFocused(id));
         Assert.Equal("replacement draft", editor.Text);

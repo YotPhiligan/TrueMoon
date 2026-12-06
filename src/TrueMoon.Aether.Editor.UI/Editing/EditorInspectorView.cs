@@ -23,16 +23,13 @@ public sealed partial class EditorInspectorView : View<IEditorInspectorViewModel
     private IEditorInspectorViewModel? _boundContext;
     private readonly DelegateUiCommand _applyDraft;
     private readonly DelegateUiCommand _cancelDraft;
-    /// <summary>Stable mirror the component binding reads: a section survives while its occurrence id is presented.</summary>
-    private readonly List<InspectorComponent> _componentRows = [];
     private InspectorRenderAssetSelection? _shownRenderAssets;
     private Guid? _openRenderSlot;
     private int _renderSnapshotVersion;
     internal static ViewStyleRole<ScrollViewer> RenderChoicesRole { get; } = new("InspectorRenderChoices");
     private readonly HashSet<ComponentId> _collapsed = [];
     private readonly HashSet<ComponentId> _details = [];
-    private long _presentationGeneration;
-    /// <summary>Engine queue: model notifications fold into one structural pass, and its open window blocks input on the dynamic parts.</summary>
+    /// <summary>Coalesces editor and asset presentation updates, blocking draft fields during a model switch.</summary>
     private readonly DeferredTreeSync<InspectorUpdate> _tree;
     /// <summary>Builds a parent-owned inspector on the UI owner thread.</summary>
     /// <param name="model">Borrowed presentation.</param><param name="style">Borrowed scoped appearance.</param>
@@ -105,6 +102,8 @@ public sealed partial class EditorInspectorView : View<IEditorInspectorViewModel
                 BuildTextures(ui),
                 BuildMeshes(ui),
                 ui.VStack().Named("ComponentListPart").WithRole(EditorInspectorViewRoles.Stack)
+                    .BindItems(static model => model.Components, CreateComponentSection, component => SectionKey(component, DataContext),
+                        blockInputUntilUpdated: true, rebind: PresentComponentSection)
                     .WithFocusRecovery(() => this.AddComponentPart),
                 ui.VStack().Named("RemovedPart").WithRole(EditorInspectorViewRoles.Stack)
                     .BindItems(static model => model.RemovedComponents, CreateRestoreRow, static removed => removed.Id,
@@ -115,25 +114,19 @@ public sealed partial class EditorInspectorView : View<IEditorInspectorViewModel
     /// <inheritdoc />
     protected override void OnContentPrepared()
     {
-        this.ComponentListPart.BindItems(_componentRows, CreateComponentSection,
-            component => SectionKey(component, DataContext),
-            (element, component) =>
-            {
-                var section = (ComponentSection)element;
-                section.Present(component);
-                PresentSection(section);
-            });
         PrepareMaterials();
         PrepareTextures();
         PrepareMeshes();
-        _tree.BlocksInput(this.ComponentListPart, this.MaterialsPanel, this.TexturesPanel, this.MeshesPanel);
+        _tree.BlocksInput(this.MaterialName, this.MaterialRed, this.MaterialGreen, this.MaterialBlue,
+            this.TextureNamePart, this.TexturePathPart, this.MeshName);
         SynchronizeContext();
         this.ObservePropertyChanged(this, (_, change) => ModelChanged(change), SynchronizeContext);
     }
 
     private void SynchronizeContext()
     {
-        // Bindings can switch immediately. Structural changes wait for the attachment-scoped queue.
+        // Existing fields switch drafts immediately, even when a section keeps the same model item instance.
+        // The list binding reconciles sections separately and protects input until its new snapshot is presented.
         var model = DataContext;
         var rebind = IsAttached && !ReferenceEquals(_boundContext, model);
         RequestInspectorUpdate(InspectorUpdate.All, rebind);
@@ -176,14 +169,10 @@ public sealed partial class EditorInspectorView : View<IEditorInspectorViewModel
         var model = DataContext;
         if (!IsAttached) _boundContext = model;
         var replaced = !ReferenceEquals(_presentedContext, model);
-        if (replaced)
-        {
-            _presentationGeneration++;
-            update |= InspectorUpdate.All;
-        }
+        if (replaced) update |= InspectorUpdate.All;
         if ((update & InspectorUpdate.RenderAssets) != 0)
             SynchronizeRenderAssets(model?.RenderAssets, replaced);
-        if ((update & InspectorUpdate.Structure) != 0) SynchronizeComponents(model);
+        if ((update & InspectorUpdate.ComponentDisclosures) != 0) PruneComponentDisclosures(model);
         if ((update & InspectorUpdate.AssetPanels) != 0) BindAssetModels(model);
         if ((update & InspectorUpdate.Textures) != 0) SynchronizeTextures();
         if ((update & InspectorUpdate.Meshes) != 0) SynchronizeMeshes();
@@ -210,18 +199,12 @@ public sealed partial class EditorInspectorView : View<IEditorInspectorViewModel
         if ((update & InspectorUpdate.RenderAssets) != 0) SynchronizeRenderEditors();
     }
 
-    /// <summary>
-    /// Hands the component list to its keyed binding. Sections keep their subtree, disclosure state and focus across a
-    /// model refresh, a context replacement and detach/reattach while the section layout is compatible.
-    /// </summary>
-    private void SynchronizeComponents(IEditorInspectorViewModel? model)
+    private void PruneComponentDisclosures(IEditorInspectorViewModel? model)
     {
-        _componentRows.Clear();
-        if (model != null) _componentRows.AddRange(model.Components);
-        var presented = _componentRows.Select(component => component.Id).ToHashSet();
+        if (_collapsed.Count == 0 && _details.Count == 0) return;
+        var presented = model?.Components.Select(component => component.Id).ToHashSet() ?? [];
         _collapsed.RemoveWhere(id => !presented.Contains(id));
         _details.RemoveWhere(id => !presented.Contains(id));
-        this.ComponentListPart.RefreshItems();
     }
 
     /// <summary>Builds one section and gives its field container a second keyed binding, so rows never overlap.</summary>
@@ -246,14 +229,15 @@ public sealed partial class EditorInspectorView : View<IEditorInspectorViewModel
             buttons.Orthographic.OnClick(() =>
                 DataContext?.SelectCameraProjection(section.Address, InspectorCameraProjection.Orthographic));
         }
-        section.Present(component);
-        PresentSection(section);
+        PresentComponentSection(section, component);
         return section;
     });
 
     /// <summary>Brings one section to the live model: availability, disclosures, the specialized editor and the fields.</summary>
-    private void PresentSection(ComponentSection section)
+    private void PresentComponentSection(Element element, InspectorComponent component)
     {
+        var section = (ComponentSection)element;
+        section.Present(component);
         var id = section.Address;
         var model = DataContext;
         section.Remove.IsEnabled = model?.CanChangeComponents ?? false;
@@ -665,14 +649,14 @@ public sealed partial class EditorInspectorView : View<IEditorInspectorViewModel
     private enum InspectorUpdate
     {
         None = 0,
-        Structure = 1,
+        ComponentDisclosures = 1,
         EditorState = 2,
         RenderAssets = 4,
         Materials = 16,
         Textures = 32,
         Meshes = 64,
         AssetPanels = Materials | Textures | Meshes,
-        All = Structure | EditorState | RenderAssets | AssetPanels
+        All = ComponentDisclosures | EditorState | RenderAssets | AssetPanels
     }
 
     // Keep the existing public part handles inspectable after disposal.
