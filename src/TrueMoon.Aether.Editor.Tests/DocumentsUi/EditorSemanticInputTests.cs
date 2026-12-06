@@ -35,14 +35,16 @@ public sealed class EditorSemanticInputTests
 
         var searchBounds = Ready(ui, initial, search).VisibleBounds;
         var popup = new Button("Cover search").Width(searchBounds.Width).Height(searchBounds.Height).SemanticId("test.search-cover");
-        view.Overlays.Open(view.Search, popup, new(searchBounds.X, searchBounds.Y, 0, 0), ui);
+        var searchControl = new SemanticUiInput(ui).Control(search);
+        var overlays = Assert.IsAssignableFrom<IOverlayHost>(OverlayHost.FindFor(searchControl));
+        overlays.Open(searchControl, popup, new(searchBounds.X, searchBounds.Y, 0, 0), ui);
         ui.Update();
         var covered = ui.HandleSemanticInput(ui.CaptureSemantics(), search, At(InputKind.PointerDown, searchBounds));
         Assert.Equal(UiSemanticTargetStatus.Obstructed, covered.Status);
         Assert.Equal("test.search-cover", covered.HitTargetId);
         Assert.False(covered.Input.Handled);
         Assert.False(view.Search.IsFocused);
-        view.Overlays.Close(restoreFocus: false);
+        overlays.Close(restoreFocus: false);
         ui.Update();
 
         Click(ui, search);

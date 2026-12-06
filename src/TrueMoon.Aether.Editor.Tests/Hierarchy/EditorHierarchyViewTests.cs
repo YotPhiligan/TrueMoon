@@ -321,7 +321,21 @@ public sealed class EditorHierarchyViewTests
         using var test = new HierarchyFixture();
         var view = new EditorHierarchyView(test.Model, new EditorHierarchyViewStyle());
         using var ui = DocumentUiFixture.Ui(view);
+        var input = new SemanticUiInput(ui);
+        const string captionId = "editor.hierarchy.caption";
         AssertGeometry(250, 200);
+        Assert.Equal(test.Model.Caption, input.Node(captionId).AccessibleName);
+        var caption = Assert.IsType<Text>(input.Control(captionId));
+        Assert.Equal(11, caption.FontSize);
+        Assert.Equal(18, caption.Height);
+        Assert.Equal(caption.Theme.Disabled, caption.Foreground);
+        Assert.All(new[] { "create", "create-cube", "duplicate", "delete", "context" }, action =>
+        {
+            var icon = Assert.IsType<IconButton>(input.Control("editor.hierarchy." + action));
+            Assert.Equal(26, icon.Width);
+            Assert.Equal(26, icon.Height);
+            Assert.Equal(default, icon.Padding);
+        });
         var headerWithoutFullGap = (int)MathF.Ceiling(view.RootButton.DesiredSize.Width + view.Padding.Horizontal + 2);
         AssertGeometry(headerWithoutFullGap, 160);
         AssertGeometry(160, 115);
@@ -339,11 +353,12 @@ public sealed class EditorHierarchyViewTests
 
             var spacing = view.Layout.Get(UiProperties.Spacing);
             var bottom = area.Y + area.Height;
-            var actionsY = Math.Min(bottom, view.Caption.Bounds.Y + view.Caption.Bounds.Height + spacing);
+            var captionBounds = input.Node(captionId).Bounds;
+            var actionsY = Math.Min(bottom, captionBounds.Y + captionBounds.Height + spacing);
             Assert.Equal(new Rect(area.X, actionsY, area.Width, Math.Min(bottom - actionsY, view.Actions.DesiredSize.Height)), view.Actions.Bounds);
             var searchY = Math.Min(bottom, view.Actions.Bounds.Y + view.Actions.Bounds.Height + spacing);
             Assert.Equal(new Rect(area.X, searchY, area.Width, Math.Min(bottom - searchY, view.SearchRow.DesiredSize.Height)), view.SearchRow.Bounds);
-            var rowsHeight = view.Caption.DesiredSize.Height + view.Actions.DesiredSize.Height + view.SearchRow.DesiredSize.Height
+            var rowsHeight = input.Control(captionId).DesiredSize.Height + view.Actions.DesiredSize.Height + view.SearchRow.DesiredSize.Height
                 + view.Hint.DesiredSize.Height + 5 * spacing;
             var scrollY = area.Y + Math.Min(area.Height, headerHeight + rowsHeight);
             Assert.Equal(new Rect(area.X, scrollY, area.Width, area.Y + area.Height - scrollY), view.Scroll.Bounds);

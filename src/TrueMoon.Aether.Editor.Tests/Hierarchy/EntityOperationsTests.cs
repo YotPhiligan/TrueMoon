@@ -172,12 +172,13 @@ public sealed class EntityOperationsTests
         using var ui = DocumentUiFixture.Ui(windowLayer); ui.Update();
         var input = new SemanticUiInput(ui);
         const string treeId = "editor.hierarchy.tree";
+        var localLayer = HierarchyOverlay(input);
         Assert.Equal(HierarchyFixture.Child, view.Tree.SelectedId);
         var row = view.Tree.GetItemBounds(HierarchyFixture.Parent)!.Value;
         input.Send(treeId, new(InputKind.PointerDown, row.X + 80, row.Y + 12, Button: 1));
         Assert.Equal(HierarchyFixture.Parent, test.Model.SelectedId);
         Assert.Equal(HierarchyFixture.Parent, view.Tree.SelectedId);
-        Assert.Null(view.Overlays.Popup);
+        Assert.Null(localLayer.Popup);
         Assert.Same(view.Tree, windowLayer.PopupOwner);
         var popup = Assert.IsType<MenuPopup>(windowLayer.Popup);
         var duplicate = popup.Children.OfType<MenuItem>().Single(item => item.ActionId == "duplicate");
@@ -245,9 +246,9 @@ public sealed class EntityOperationsTests
         var view = new EditorHierarchyView(test.Model, new EditorHierarchyViewStyle());
         using var ui = DocumentUiFixture.Ui(view);
         var input = new SemanticUiInput(ui);
-        input.Drain();
+        var overlays = HierarchyOverlay(input);
         input.Click("editor.hierarchy.context");
-        var popup = Assert.IsType<MenuPopup>(view.Overlays.Popup);
+        var popup = Assert.IsType<MenuPopup>(overlays.Popup);
         var delete = popup.Children.OfType<MenuItem>().Single(item => item.ActionId == "delete").Command;
         Assert.True(delete.CanExecute);
 
@@ -258,7 +259,7 @@ public sealed class EntityOperationsTests
         var document = test.Owner.Document.Read().Content;
         delete.Execute();
         input.Drain();
-        Assert.Null(view.Overlays.Popup);
+        Assert.Null(overlays.Popup);
         Assert.True(popup.IsDisposed);
         Assert.Same(document, test.Owner.Document.Read().Content);
         Assert.Equal(HierarchyFixture.Parent, view.Tree.SelectedId);
@@ -274,8 +275,11 @@ public sealed class EntityOperationsTests
         using var test = new HierarchyFixture();
         var view = new EditorHierarchyView(test.Model, new EditorHierarchyViewStyle());
         using var ui = DocumentUiFixture.Ui(view);
-        ui.Update();
-        var tree = view.Tree;
+        var input = new SemanticUiInput(ui);
+        var overlays = HierarchyOverlay(input);
+        const string treeId = "editor.hierarchy.tree";
+        var tree = Assert.IsType<TreeView>(input.Control(treeId));
+        var button = Assert.IsType<IconButton>(input.Control("editor.hierarchy.context"));
         ui.Focus(tree);
         var row = tree.GetItemBounds(HierarchyFixture.Child)!.Value;
         test.Model.Select(HierarchyFixture.Parent);
@@ -292,19 +296,19 @@ public sealed class EntityOperationsTests
                 Assert.True(ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.F10, Shift: true)).Handled);
                 break;
             case "button":
-                DocumentUiFixture.Click(ui, view.ContextButton);
+                DocumentUiFixture.Click(ui, button);
                 break;
         }
 
         Assert.Equal(HierarchyFixture.Child, test.Model.SelectedId);
-        var popup = Assert.IsType<MenuPopup>(view.Overlays.Popup);
+        var popup = Assert.IsType<MenuPopup>(overlays.Popup);
         Assert.True(Assert.Single(popup.Children.OfType<MenuItem>(), item => item.ActionId == "root").Command.CanExecute);
         ui.Update();
-        Assert.Same(popup, view.Overlays.Popup);
+        Assert.Same(popup, overlays.Popup);
         Assert.Equal(HierarchyFixture.Child, tree.SelectedId);
-        Assert.True(ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.Escape)).Handled);
-        Assert.Null(view.Overlays.Popup);
-        Assert.True(tree.IsFocused);
+        input.Send(new(InputKind.KeyDown, Key: UiKey.Escape));
+        Assert.Null(overlays.Popup);
+        Assert.True(input.IsFocused(treeId));
     }
 
     [Theory]
@@ -312,25 +316,36 @@ public sealed class EntityOperationsTests
     public void ContextMenu_StaleSnapshotOrRuntimeAdmissionFencesLateActivation(bool runtime)
     {
         using var test = new HierarchyFixture(); var view = new EditorHierarchyView(test.Model, new EditorHierarchyViewStyle());
-        using var ui = DocumentUiFixture.Ui(view); ui.Update(); ui.Focus(view.Tree);
-        ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.F10, Shift: true)); ui.Update();
-        var popup = Assert.IsType<MenuPopup>(view.Overlays.Popup); var remove = popup.Children.OfType<MenuItem>().Single(item => item.ActionId == "delete");
+        using var ui = DocumentUiFixture.Ui(view);
+        var input = new SemanticUiInput(ui);
+        var overlays = HierarchyOverlay(input);
+        const string treeId = "editor.hierarchy.tree";
+        var tree = Assert.IsType<TreeView>(input.Control(treeId));
+        ui.Focus(tree);
+        input.Send(treeId, new(InputKind.KeyDown, Key: UiKey.F10, Shift: true));
+        var popup = Assert.IsType<MenuPopup>(overlays.Popup); var remove = popup.Children.OfType<MenuItem>().Single(item => item.ActionId == "delete");
         if (runtime) { test.Owner.RuntimeIdle = false; test.Model.Refresh(); }
         else { Assert.True(test.Owner.Document.Apply(DocumentData.Edit(7, 19)).Succeeded); test.Synchronize(); }
         var before = test.Owner.Document.Read().Content; remove.Command.Execute(); Assert.Same(before, test.Owner.Document.Read().Content);
-        ui.Update(); Assert.Null(view.Overlays.Popup); Assert.True(popup.IsDisposed); Assert.Equal(2, view.Tree.Items.Count);
+        input.Drain(); Assert.Null(overlays.Popup); Assert.True(popup.IsDisposed); Assert.Equal(2, tree.Items.Count);
     }
 
     [Fact]
     public void ContextRenameAndDispose_CancelDraftClosePopupAndKeepBorrowedModelUsable()
     {
         using var test = new HierarchyFixture(); var view = new EditorHierarchyView(test.Model, new EditorHierarchyViewStyle());
-        var ui = DocumentUiFixture.Ui(view); ui.Update(); ui.Focus(view.Tree); ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.F10, Shift: true)); ui.Update();
-        var popup = Assert.IsType<MenuPopup>(view.Overlays.Popup);
+        using var ui = DocumentUiFixture.Ui(view);
+        var input = new SemanticUiInput(ui);
+        var overlays = HierarchyOverlay(input);
+        const string treeId = "editor.hierarchy.tree";
+        var tree = input.Control(treeId);
+        ui.Focus(tree);
+        input.Send(treeId, new(InputKind.KeyDown, Key: UiKey.F10, Shift: true));
+        var popup = Assert.IsType<MenuPopup>(overlays.Popup);
         Rect? focusedBounds = null;
         view.NameEditor.FocusChanged += editor => { if (editor.IsFocused) focusedBounds = editor.Bounds; };
         DocumentUiFixture.Click(ui, popup.Children.OfType<MenuItem>().Single(item => item.ActionId == "rename"));
-        Assert.Same(view.Tree, ui.FocusedElement);
+        Assert.Same(tree, ui.FocusedElement);
         ui.Update();
         Assert.Equal(view.NameEditor.Bounds, focusedBounds);
         Assert.True(view.NameEditor.IsFocused); Assert.True(test.Model.IsRenaming);
@@ -339,6 +354,9 @@ public sealed class EntityOperationsTests
         Assert.False(test.Model.IsRenaming); Assert.True(view.IsDisposed); Assert.True(popup.IsDisposed);
         Assert.True(test.Model.CreateEntity(EditorEntityKind.Empty)); Assert.False(test.Owner.Commands.Read().Closed);
     }
+
+    private static IOverlayHost HierarchyOverlay(SemanticUiInput input) =>
+        Assert.IsAssignableFrom<IOverlayHost>(OverlayHost.FindFor(input.Control("editor.hierarchy.tree")));
 
     private static double X(HierarchyFixture test, EntityId id) => test.Owner.Document.Read().Content!.Resolved.Entities[id].Components.Values
         .Single(component => component.TypeId == BuiltInComponents.TransformId).Properties["x"].Value.GetNumber();

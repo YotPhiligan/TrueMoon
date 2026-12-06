@@ -1,7 +1,6 @@
 using TrueMoon.Argentis.Input;
 using TrueMoon.Argentis.Menus;
 using TrueMoon.Argentis.Painting;
-using TrueMoon.Argentis.Styling;
 using TrueMoon.Argentis.Views;
 using TrueMoon.Argentis;
 
@@ -9,11 +8,6 @@ namespace TrueMoon.Aether.Editor.UI.Hierarchy;
 
 public sealed partial class EditorHierarchyView
 {
-    /// <summary>Semantic role for compact hierarchy action icons.</summary>
-    public static ViewStyleRole<IconButton> ActionRole { get; } = new("HierarchyAction");
-    /// <summary>Shared commands used by action icons, shortcuts and context-menu adapters.</summary>
-    public IReadOnlyDictionary<string, DelegateUiCommand> EntityCommands => DataContext?.EntityCommands ??
-        System.Collections.ObjectModel.ReadOnlyDictionary<string, DelegateUiCommand>.Empty;
     private MenuAction[] MenuActions(IEditorHierarchyViewModel model, string? _)
     {
         var commands = model.EntityCommands;
@@ -36,10 +30,9 @@ public sealed partial class EditorHierarchyView
         IUiBuildContext<IEditorHierarchyViewModel> ui, UiSymbol symbol, string label, string idSuffix)
     {
         var icon = ui.IconButton(symbol, label);
-        icon.Element.WithRole(ActionRole);
         icon.Element.Clear(UiProperties.Width);
         icon.Element.Clear(UiProperties.Height);
-        return icon.SemanticId("editor.hierarchy." + idSuffix);
+        return icon.WithRole(EditorHierarchyViewStyle.HierarchyAction).SemanticId("editor.hierarchy." + idSuffix);
     }
 
     private bool HandleSearchInput(UiInput input, IInputContext context, IEditorHierarchyViewModel? model)

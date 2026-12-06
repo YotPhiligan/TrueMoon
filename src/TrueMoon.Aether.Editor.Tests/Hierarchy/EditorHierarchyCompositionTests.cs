@@ -116,13 +116,10 @@ public sealed class EditorHierarchyCompositionTests
 
     private sealed class AlternateHierarchy : View<IEditorHierarchyViewModel>, IEditorHierarchyView
     {
-        public Text Caption { get; }
-
         public AlternateHierarchy(IEditorHierarchyViewModel model)
         {
             SemanticId = "editor.hierarchy";
-            Caption = OwnDraft(new Text());
-            Content(model, ui => ui.Adopt(Caption).SemanticId("editor.hierarchy.caption")
+            Content(model, ui => ui.Text().SemanticId("editor.hierarchy.caption")
                 .Bind(Text.ValueProperty, data => data.SelectedId, static id => id ?? "")
                 .Bind(UiProperties.AccessibleName, data => data.SelectedId, static id => id ?? "", fallback: ""));
         }

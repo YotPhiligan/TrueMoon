@@ -1,7 +1,6 @@
 using TrueMoon.Argentis.Editors;
 using TrueMoon.Argentis.Input;
 using TrueMoon.Argentis.Layout;
-using TrueMoon.Argentis.Menus;
 using TrueMoon.Argentis.Painting;
 using TrueMoon.Argentis.Styling;
 using TrueMoon.Argentis.Views;
@@ -12,11 +11,6 @@ namespace TrueMoon.Aether.Editor.UI.Hierarchy;
 /// <summary>Parent-owned hierarchy UI over borrowed App presentation and style.</summary>
 public sealed partial class EditorHierarchyView : View<IEditorHierarchyViewModel>, IEditorHierarchyView
 {
-    /// <summary>Current scene caption.</summary>
-    public Text Caption => this.CaptionPart;
-    /// <summary>Gets the popup host owned by the prepared hierarchy.</summary>
-    public IOverlayHost Overlays => Child as IOverlayHost ?? throw new InvalidOperationException("Hierarchy content is not prepared.");
-
     /// <summary>Declares the hierarchy for its first attachment. Model and style remain App-owned.</summary>
     public EditorHierarchyView(IEditorHierarchyViewModel model, IViewStyle<EditorHierarchyView> style)
         : this(model)
@@ -41,7 +35,7 @@ public sealed partial class EditorHierarchyView : View<IEditorHierarchyViewModel
                     ui.Text("ОБОЗРЕВАТЕЛЬ").Named("Title").Fill(),
                     ui.Button("В корень").Named("RootButton").SemanticId("editor.hierarchy.move-to-root").WithCommand(data => data.EntityCommands["root"]))
                     .Configure(header => header.Spacing = 4),
-                ui.Text().Named("CaptionPart").SemanticId("editor.hierarchy.caption")
+                ui.Text().SemanticId("editor.hierarchy.caption").WithRole(EditorHierarchyViewStyle.HierarchyCaption)
                     .BindText(static data => data.Caption)
                     .Bind(UiProperties.AccessibleName, static data => data.Caption, fallback: ""),
                 ui.HStack(

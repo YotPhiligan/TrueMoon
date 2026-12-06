@@ -22333,3 +22333,39 @@ Argentis открывает меню у кнопки, передаёт ему т
 [Иерархия TRX](../../TestResults/HierarchyMenuSelection-20261206-153417/editor-hierarchy.trx) ·
 [Alloy TRX](../../TestResults/HierarchyMenuSelection-20261206-153417/alloy-tree-input.trx) ·
 [Редактор TRX](../../TestResults/HierarchyMenuSelection-20261206-153417/editor-release.trx).
+
+<a id="editor-diagnostics-style-2026-12-06"></a>
+## 2026-12-06 UTC — роли оформления консоли диагностики
+
+`EditorDiagnosticsViewStyle` объявляет роли через `ViewRole` и задаёт
+отступы строк, нижних блоков и расстояние между колонками. Консоль указывает
+роли во Fluent-композиции. Публичный геттер `Clear` и именованная часть
+`ClearButton` удалены. Кнопка адресуется по `editor.diagnostics.clear`.
+
+При ширинах 1280 и 720 проверены отступы, размеры контролов, равные колонки
+и растровое оформление. Семантический ввод подтвердил доступность очистки
+по режиму, сохранение кнопки при переподключении и выполнение команды
+текущей модели.
+
+На `1.2612.6.4-alpha` прошли 98 целевых тестов диагностики и все 1823 теста
+редактора в Release. Сбоев и пропусков нет.
+[Диагностика TRX](../../TestResults/DiagnosticsStyle-20261206-170651/editor-diagnostics.trx) ·
+[Редактор TRX](../../TestResults/DiagnosticsStyle-20261206-170651/editor-release.trx).
+
+<a id="editor-hierarchy-style-contract-2026-12-06"></a>
+## 2026-12-06 UTC — роли оформления и публичный контракт иерархии
+
+Роли `HierarchyAction` и `HierarchyCaption` объявлены в `EditorHierarchyViewStyle`.
+Геттеры `Caption`, `Overlays`, `EntityCommands` и именованная часть `CaptionPart`
+удалены из View. `IEditorHierarchyView` предоставляет общую ViewModel через
+базовый контракт `IView`.
+
+Тесты находят подпись и дерево по `SemanticId`, проверяют действия модели
+через ViewModel и получают хост меню через дерево для проверок жизненного
+цикла popup. Подтверждены размеры кнопок 26×26, оформление подписи, геометрия
+при сужении окна и возврат фокуса после Escape.
+
+На `1.2612.6.5-alpha` прошли 153 целевых теста иерархии, семантического ввода
+и композиции и все 1823 теста редактора в Release. Сбоев и пропусков нет.
+[Иерархия TRX](../../TestResults/HierarchyStyleContract-20261206-182625/editor-hierarchy-final.trx) ·
+[Редактор TRX](../../TestResults/HierarchyStyleContract-20261206-182625/editor-release.trx).

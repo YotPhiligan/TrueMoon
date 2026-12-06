@@ -5,6 +5,7 @@ using TrueMoon.Aether.Editor.UI.Diagnostics;
 using TrueMoon.Aether.Runtime.Diagnostics;
 using TrueMoon.Aether.Tooling.Diagnostics;
 using TrueMoon.Alloy.Runtime;
+using TrueMoon.Alloy.Runtime.Semantics;
 using TrueMoon.Argentis;
 using TrueMoon.Diagnostics;
 using Xunit;
@@ -80,9 +81,13 @@ public sealed class EditorDiagnosticContextTests
         model.Select("collector"); Assert.Contains("Memory evicted 99", model.Details);
         model.IsOpen = true;
         using var view = new EditorDiagnosticsView(model, new EditorDiagnosticsViewStyle()); using var ui = new UiSession(view, new EditorDiagnosticsViewTests.Surface(), new(1280, 360)); ui.Update();
-        Assert.False(view.Search.IsEnabled); Assert.False(view.EventName.IsEnabled); Assert.False(view.Level.IsEnabled); Assert.False(view.Clear.IsEnabled);
+        var input = new SemanticUiInput(ui);
+        const string clearId = "editor.diagnostics.clear";
+        Assert.False(view.Search.IsEnabled); Assert.False(view.EventName.IsEnabled); Assert.False(view.Level.IsEnabled);
+        Assert.Equal(UiSemanticTargetStatus.Disabled, input.Target(clearId));
         model.Mode = EditorDiagnosticMode.StandardOutput; ui.Update(); Assert.True(view.Search.IsEnabled); Assert.False(view.EventName.IsEnabled);
-        model.Mode = EditorDiagnosticMode.Structured; ui.Update(); Assert.True(view.EventName.IsEnabled); Assert.True(view.Clear.IsEnabled);
+        model.Mode = EditorDiagnosticMode.Structured; ui.Update(); Assert.True(view.EventName.IsEnabled);
+        Assert.Equal(UiSemanticTargetStatus.Ready, input.Target(clearId));
     }
 
     [Fact]

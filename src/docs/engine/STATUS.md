@@ -1,5 +1,9 @@
 # Aether / Editor: состояние и точка продолжения
 
+06.12.2026 UTC — из публичного API `EditorHierarchyView` удалены `Caption`, `Overlays` и `EntityCommands`. Роли подписи и кнопок находятся в `EditorHierarchyViewStyle`. На `1.2612.6.5-alpha` прошли 1823 Release-теста редактора. [Результаты](HISTORY.md#editor-hierarchy-style-contract-2026-12-06).
+
+06.12.2026 UTC — оформление консоли перенесено в `EditorDiagnosticsViewStyle`, публичное свойство `Clear` удалено. `SemanticUiInput` проверяет доступность и действие кнопки. На `1.2612.6.4-alpha` прошли 1823 Release-теста редактора. [Результаты](HISTORY.md#editor-diagnostics-style-2026-12-06).
+
 06.12.2026 UTC — `MenuActions` больше не меняет выбор. Правый клик, Shift+F10 и «Действия объекта» используют выбор, согласованный `TreeView` с моделью до открытия меню. На `1.2612.6.3-alpha` прошли 1823 Release-теста редактора. [Результаты](HISTORY.md#editor-hierarchy-menu-selection-2026-12-06).
 
 06.12.2026 UTC — сочетания `EditorHierarchyView` подключают команды текущей модели напрямую с `consumeWhenDisabled`. Проверены варианты с Shift, приоритет поля переименования и отмена перетаскивания по Escape. На `1.2612.6.2-alpha` прошли 1821 Release-тест редактора. [Результаты](HISTORY.md#editor-hierarchy-disabled-shortcuts-2026-12-06).

@@ -313,11 +313,13 @@ public sealed class EditorDiagnosticsViewTests
         var root = new Panel().WithChildren(view);
         using var ui = new UiSession(root, new Surface(), new(1280, 360));
         ui.Update();
+        var input = new SemanticUiInput(ui);
+        const string clearId = "editor.diagnostics.clear";
         var search = view.Search;
         var events = view.Events;
         Assert.Same(search, view.GetRequiredPart<TextBox>("Search"));
         Assert.Same(events, view.GetRequiredPart<TreeView>("Events"));
-        Assert.Same(view.Clear, view.GetRequiredPart<Button>("ClearButton"));
+        var clear = Assert.IsType<Button>(input.Control(clearId));
         Assert.Equal("1", Assert.Single(events.Items).Id);
         ui.Focus(search);
         Assert.True(search.IsFocused);
@@ -343,15 +345,14 @@ public sealed class EditorDiagnosticsViewTests
         root.Items.Add(view);
         ui.Update();
         Assert.Same(events, view.Events);
-        Assert.False(view.Clear.IsEnabled);
+        Assert.Same(clear, input.Control(clearId));
+        input.RejectDisabledClick(clearId);
         next.Mode = EditorDiagnosticMode.Structured;
-        ui.Update();
-        Assert.True(view.Clear.IsEnabled);
+        Assert.Equal(UiSemanticTargetStatus.Ready, input.Target(clearId));
         Assert.Single(events.Items);
-        ui.Focus(view.Clear);
-        ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.Enter));
-        ui.HandleInput(new(InputKind.KeyUp, Key: UiKey.Enter));
-        ui.Update();
+        ui.Focus(clear);
+        input.Send(clearId, new(InputKind.KeyDown, Key: UiKey.Enter));
+        input.Send(clearId, new(InputKind.KeyUp, Key: UiKey.Enter));
         Assert.Empty(events.Items);
         Assert.Empty(next.Entries);
         Assert.Single(previous.Entries);
@@ -426,22 +427,17 @@ public sealed class EditorDiagnosticsViewTests
         using var ui = raster
             ? UiSession.Create(view, new SkiaRasterRenderBackend(), new RasterUiTarget(), new(1280, 360))
             : new UiSession(view, new Surface(), new(1280, 360));
+        var input = new SemanticUiInput(ui);
+        const string clearId = "editor.diagnostics.clear";
         AssertGeometry(1280, 360);
         AssertGeometry(720, narrowHeight);
         Assert.Single(view.Events.Items);
 
         ui.Resize(new(1280, 360));
         model.Mode = EditorDiagnosticMode.Health;
-        ui.Update();
-        Assert.False(view.Clear.IsEnabled);
-        Assert.False(ui.HandleInput(new(InputKind.PointerDown, view.Clear.Bounds.X + 1, view.Clear.Bounds.Y + 1)).Handled);
+        input.RejectDisabledClick(clearId);
         model.Mode = EditorDiagnosticMode.Structured;
-        ui.Update();
-        Assert.True(view.Clear.IsEnabled);
-        ui.Focus(view.Clear);
-        ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.Enter));
-        ui.HandleInput(new(InputKind.KeyUp, Key: UiKey.Enter));
-        ui.Update();
+        input.Click(clearId);
         Assert.Empty(view.Events.Items);
         Assert.Empty(model.Entries);
 
@@ -461,6 +457,18 @@ public sealed class EditorDiagnosticsViewTests
             Assert.True(left.Height > 0);
             Assert.Equal(view.Summary.Bounds.Y + view.Summary.Bounds.Height, left.Y);
             Assert.Equal(left.Y + left.Height, view.IncludeText.Bounds.Y);
+
+            var bottomPadding = new Thickness(0, 0, 0, 4);
+            Assert.All(new[] { view.Actions, view.Search.Parent, view.Session.Parent, view.Summary,
+                view.IncludeText.Parent?.Parent, view.ExportStatus.Parent },
+                section => Assert.Equal(bottomPadding, Assert.IsAssignableFrom<Element>(section).Padding));
+            Assert.Equal(6, view.Actions.Spacing);
+            Assert.Equal(28, view.Actions.Height);
+            var clear = Assert.IsType<Button>(input.Control(clearId));
+            Assert.Equal(26, clear.Height);
+            Assert.Equal(new Thickness(6, 2, 6, 2), clear.Padding);
+            Assert.Equal(new Thickness(32, 2, 6, 2), view.IncludeText.Padding);
+            Assert.Equal(11, view.ExportStatus.FontSize);
 
             if (!raster) return;
             using var image = ui.SnapshotRasterImage();

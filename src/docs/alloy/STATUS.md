@@ -3,6 +3,10 @@
 <a id="current-ui-baseline"></a>
 ## Текущее состояние
 
+06.12.2026 UTC — `EditorHierarchyViewStyle` объявляет роли кнопок и подписи. Тесты обращаются к иерархии через семантические цели и ViewModel. На `1.2612.6.5-alpha` прошли 1823 Release-теста редактора. [Результаты](../engine/HISTORY.md#editor-hierarchy-style-contract-2026-12-06).
+
+06.12.2026 UTC — `EditorDiagnosticsViewStyle` объявляет типизированные роли диагностики и задаёт отступы. Проверены размеры и оформление при изменении viewport, а кнопку очистки тесты находят по `SemanticId`. На `1.2612.6.4-alpha` прошли 1823 Release-теста редактора. [Результаты](../engine/HISTORY.md#editor-diagnostics-style-2026-12-06).
+
 06.12.2026 UTC — `TreeView` согласует показанный выбор с моделью через `BindItems` до построения контекстного меню. Проверены ожидающее обновление выбора и отказ модели. На `1.2612.6.3-alpha` прошли 133 целевых теста Alloy и 1823 Release-теста редактора. [Результаты](../engine/HISTORY.md#editor-hierarchy-menu-selection-2026-12-06).
 
 06.12.2026 UTC — `WithFocusShortcutAfterInput` принимает `consumeWhenDisabled`. Проверено, что недоступная команда может поглотить сочетание после локального ввода без исполнения. На `1.2612.6.2-alpha` прошли 131 целевой тест Alloy и 1821 Release-тест редактора. [Результаты](../engine/HISTORY.md#editor-hierarchy-disabled-shortcuts-2026-12-06).
