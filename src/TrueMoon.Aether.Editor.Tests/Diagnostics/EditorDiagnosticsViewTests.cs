@@ -13,8 +13,10 @@ using TrueMoon.Aether.Editor.UI;
 using TrueMoon.Aether.Editor.UI.Diagnostics;
 using TrueMoon.Alloy.Rendering.Skia;
 using TrueMoon.Alloy.Runtime;
+using TrueMoon.Alloy.Runtime.Semantics;
 using TrueMoon.Argentis;
 using TrueMoon.Dependencies;
+using TrueMoon.Diagnostics;
 using Xunit;
 
 namespace TrueMoon.Aether.Editor.Tests.Diagnostics;
@@ -129,6 +131,47 @@ public sealed class EditorDiagnosticsViewTests
         Assert.Contains(view.Events.Items, item => item.Id == "141");
         Assert.Equal(100, scroll.Offset);
         Assert.False(ui.Update());
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void CopyGesture_UsesFocusedDiagnosticsControlAndLeavesOutsideInputUnhandled(bool shift)
+    {
+        using var source = new DiagnosticConsoleFixture();
+        source.Add(DiagnosticConsoleFixture.Record(1, "first event"), DiagnosticConsoleFixture.Record(2, "selected event"));
+        using var model = source.Model();
+        model.IsOpen = true;
+        model.Refresh();
+        var console = new EditorDiagnosticsView(model, new EditorDiagnosticsViewStyle());
+        const string outsideId = "outside.copy-test";
+        var outside = new Button("Outside") { SemanticId = outsideId };
+        var clipboard = new Clipboard();
+        using var ui = new UiSession(new VStack().WithChildren(console, outside), new Surface(), new(1280, 420), clipboard);
+        var input = new SemanticUiInput(ui);
+        var copy = new UiInput(InputKind.KeyDown, Key: UiKey.C, Control: true, Shift: shift);
+        const string eventsId = "editor.diagnostics.events", detailsId = "editor.diagnostics.details";
+
+        ui.Focus(input.Control(eventsId));
+        input.Send(eventsId, new(InputKind.KeyDown, Key: UiKey.End));
+        Assert.Equal("2", model.SelectedId);
+        Assert.Contains("selected event", model.Details);
+        input.Send(eventsId, copy);
+        Assert.Equal(model.Details, clipboard.Text);
+
+        var details = Assert.IsType<RichTextEditor>(input.Control(detailsId));
+        ui.Focus(details);
+        details.Select(0, 5);
+        var selection = details.SelectedText;
+        Assert.NotEmpty(selection);
+        Assert.NotEqual(model.Details, selection);
+        input.Send(detailsId, copy);
+        Assert.Equal(selection, clipboard.Text);
+
+        ui.Focus(outside);
+        input.Send(outsideId, copy, handled: false);
+        Assert.Equal(selection, clipboard.Text);
+        Assert.True(input.IsFocused(outsideId));
     }
 
     [Fact]
@@ -313,6 +356,59 @@ public sealed class EditorDiagnosticsViewTests
         Assert.Empty(next.Entries);
         Assert.Single(previous.Entries);
         Assert.Single(nextSource.Records);
+    }
+
+    [Fact]
+    public void ButtonsUseCurrentCommandsAndAvailabilityAfterDataContextSwap()
+    {
+        using var previousSource = new DiagnosticConsoleFixture();
+        using var nextSource = new DiagnosticConsoleFixture();
+        previousSource.Add(DiagnosticConsoleFixture.Record(1, "previous"));
+        nextSource.Add(DiagnosticConsoleFixture.Record(2, "current", level: DiagnosticLevel.Critical));
+        using var previous = previousSource.Model();
+        using var next = nextSource.Model();
+        previous.IsOpen = next.IsOpen = true;
+        next.Mode = EditorDiagnosticMode.Compiler;
+        next.MinimumLevel = DiagnosticLevel.Critical;
+        previous.Refresh();
+        next.Refresh();
+        var view = new EditorDiagnosticsView(previous, new EditorDiagnosticsViewStyle());
+        using var ui = new UiSession(view, new Surface(), new(1280, 360));
+        var input = new SemanticUiInput(ui);
+        const string mode = "editor.diagnostics.mode", level = "editor.diagnostics.level", group = "editor.diagnostics.group";
+        const string clear = "editor.diagnostics.clear", follow = "editor.diagnostics.follow", close = "editor.diagnostics.close";
+        string[] structuredCommands = [level, group, clear];
+
+        var levelButton = input.Control(level);
+        Assert.All(structuredCommands, id => Assert.Equal(UiSemanticTargetStatus.Ready, input.Target(id)));
+        view.DataContext = next;
+        Assert.Same(levelButton, input.Control(level));
+        Assert.All(structuredCommands, input.RejectDisabledClick);
+        Assert.Equal(DiagnosticLevel.Critical, next.MinimumLevel);
+
+        input.Click(mode);
+        Assert.Equal(EditorDiagnosticMode.Structured, next.Mode);
+        Assert.Equal(EditorDiagnosticMode.Structured, previous.Mode);
+        previous.Mode = EditorDiagnosticMode.Health;
+        Assert.All(structuredCommands, id => Assert.Equal(UiSemanticTargetStatus.Ready, input.Target(id)));
+        input.Click(level);
+        Assert.Null(next.MinimumLevel);
+        input.Click(level);
+        Assert.Equal(DiagnosticLevel.Trace, next.MinimumLevel);
+        Assert.Null(previous.MinimumLevel);
+        input.Click(group);
+        Assert.False(next.GroupRepeats);
+        Assert.True(previous.GroupRepeats);
+        input.Click(follow);
+        Assert.False(next.FollowTail);
+        Assert.True(previous.FollowTail);
+        Assert.Single(next.Entries);
+        input.Click(clear);
+        Assert.Empty(next.Entries);
+        Assert.Single(previous.Entries);
+        input.Click(close);
+        Assert.False(next.IsOpen);
+        Assert.True(previous.IsOpen);
     }
 
     [Theory]

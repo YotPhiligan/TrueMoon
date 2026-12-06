@@ -1,10 +1,32 @@
 using TrueMoon.Aether.Runtime.Diagnostics;
+using TrueMoon.Argentis.Input;
 using TrueMoon.Diagnostics;
 
 namespace TrueMoon.Aether.Editor.UI.Diagnostics;
 
 public interface IEditorDiagnosticsViewModel : TrueMoon.Argentis.Bindings.IViewModel
 {
+    /// <summary>Advances to the next diagnostics mode.</summary>
+    IUiCommand AdvanceModeCommand { get; }
+    /// <summary>Advances the minimum severity filter in structured mode.</summary>
+    IUiCommand AdvanceLevelCommand { get; }
+    /// <summary>Toggles automatic scrolling.</summary>
+    IUiCommand ToggleFollowCommand { get; }
+    /// <summary>Toggles grouping in structured mode.</summary>
+    IUiCommand ToggleGroupingCommand { get; }
+    /// <summary>Clears the structured presentation.</summary>
+    IUiCommand ClearCommand { get; }
+    /// <summary>Refreshes the selected detail snapshot.</summary>
+    IUiCommand RefreshDetailsCommand { get; }
+    /// <summary>Closes the diagnostics console.</summary>
+    IUiCommand CloseCommand { get; }
+    /// <summary>Requests cancellation of the current export.</summary>
+    IUiCommand CancelExportCommand { get; }
+    /// <summary>Opens the selected compiler diagnostic's source.</summary>
+    IUiCommand OpenSourceCommand { get; }
+    /// <summary>Starts a diagnostic export.</summary>
+    IUiCommand ExportCommand { get; }
+
     /// <summary>Whether the next report explicitly includes producer text and source paths.</summary>
     bool ExportIncludesText { get; set; }
 

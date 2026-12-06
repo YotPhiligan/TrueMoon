@@ -272,5 +272,6 @@ public sealed partial class EditorDiagnosticsViewModel : ViewModel, IDisposable
         StopAsync().GetAwaiter().GetResult(); _lifetime.Dispose(); _records.Clear(); _entries = Array.Empty<EditorDiagnosticEntry>();
         _bytes = 0; _details = ""; _rows = []; _processes = null; _health = null; _inspectedContext = ""; _selectedSource = null; _navigation = null;
         _presentation = null; _exportCancellation?.Dispose(); _exportCancellation = null; ClearPropertyChangedSubscribers();
+        RefreshCommandAvailability();
     }
 }

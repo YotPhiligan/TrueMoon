@@ -8,6 +8,7 @@ public sealed partial class TreeView
 {
     private long _selectionVersion;
     internal Func<(IEnumerable<MenuAction> Actions, Func<bool> IsCurrent)?>? ContextMenu { get; set; }
+    internal Func<bool>? SynchronizeContextMenuSelection { get; set; }
 
     /// <summary>Opens the declared menu for the selected row, optionally at a supplied logical anchor.</summary>
     /// <returns>Whether a menu was opened.</returns>
@@ -16,10 +17,13 @@ public sealed partial class TreeView
         VerifyAccess();
         ArgumentNullException.ThrowIfNull(context);
         if (_pressed != null || !IsEffectivelyEnabled || OverlayHost.FindAttached(this, outermost: true) is not { } host ||
-            ContextMenu?.Invoke() is not { } menu)
+            ContextMenu == null)
             return false;
 
         var attachment = AttachmentVersion;
+        if (SynchronizeContextMenuSelection?.Invoke() == false || AttachmentVersion != attachment ||
+            ContextMenu?.Invoke() is not { } menu) return false;
+
         var selection = _selectionVersion;
         bool IsCurrent() => IsAttached && AttachmentVersion == attachment && _selectionVersion == selection && menu.IsCurrent();
         var location = anchor ?? (_selected is { } id ? GetItemBounds(id) : null) ?? Bounds;

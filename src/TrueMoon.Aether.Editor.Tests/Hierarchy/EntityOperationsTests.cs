@@ -265,24 +265,46 @@ public sealed class EntityOperationsTests
         Assert.Equal(HierarchyFixture.Parent, test.Model.SelectedId);
     }
 
-    [Fact]
-    public void ContextMenu_RightClickOnCurrentRowWinsOverPendingModelSelection()
+    [Theory]
+    [InlineData("right-click")]
+    [InlineData("shortcut")]
+    [InlineData("button")]
+    public void ContextMenu_UsesThePresentedRowWhenModelSelectionIsPending(string activation)
     {
         using var test = new HierarchyFixture();
         var view = new EditorHierarchyView(test.Model, new EditorHierarchyViewStyle());
         using var ui = DocumentUiFixture.Ui(view);
         ui.Update();
         var tree = view.Tree;
+        ui.Focus(tree);
         var row = tree.GetItemBounds(HierarchyFixture.Child)!.Value;
         test.Model.Select(HierarchyFixture.Parent);
         Assert.Equal(HierarchyFixture.Child, tree.SelectedId);
+        Assert.Equal(HierarchyFixture.Parent, test.Model.SelectedId);
 
-        Assert.True(ui.HandleInput(new(InputKind.PointerDown, row.X + 80, row.Y + 12, Button: 1)).Handled);
-        ui.Update();
+        // Route the action before queued bindings can replace the presented selection.
+        switch (activation)
+        {
+            case "right-click":
+                Assert.True(ui.HandleInput(new(InputKind.PointerDown, row.X + 80, row.Y + 12, Button: 1)).Handled);
+                break;
+            case "shortcut":
+                Assert.True(ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.F10, Shift: true)).Handled);
+                break;
+            case "button":
+                DocumentUiFixture.Click(ui, view.ContextButton);
+                break;
+        }
 
-        Assert.IsType<MenuPopup>(view.Overlays.Popup);
-        Assert.Equal(HierarchyFixture.Child, tree.SelectedId);
         Assert.Equal(HierarchyFixture.Child, test.Model.SelectedId);
+        var popup = Assert.IsType<MenuPopup>(view.Overlays.Popup);
+        Assert.True(Assert.Single(popup.Children.OfType<MenuItem>(), item => item.ActionId == "root").Command.CanExecute);
+        ui.Update();
+        Assert.Same(popup, view.Overlays.Popup);
+        Assert.Equal(HierarchyFixture.Child, tree.SelectedId);
+        Assert.True(ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.Escape)).Handled);
+        Assert.Null(view.Overlays.Popup);
+        Assert.True(tree.IsFocused);
     }
 
     [Theory]

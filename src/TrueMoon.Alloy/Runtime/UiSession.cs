@@ -588,8 +588,19 @@ public sealed partial class UiSession : IUiSession
         }
         return InputResult(handled);
     }
-    private bool RouteElementInput(Element element, UiInput input) => element.HandleInput(input, this) ||
-        element.Get(InputHandlers.Routed) is { } handler && Eligible(element, forInput: true) && handler(input, this);
+    private bool RouteElementInput(Element element, UiInput input)
+    {
+        if (element.HandleInput(input, this) ||
+            element.Get(InputHandlers.Routed) is { } handler && Eligible(element, forInput: true) && handler(input, this))
+            return true;
+
+        if (!ReferenceEquals(element, _focus) || element.Get(InputHandlers.ClipboardCopy) is not { } selectText ||
+            !Gestures.Copy.Matches(input with { Shift = false }) || !Eligible(element, forInput: true) || selectText() is not { } text)
+            return false;
+
+        SetClipboardText(text);
+        return true;
+    }
 
     private Element? ExecuteFocusShortcut(Element target, UiKeyGesture gesture, bool afterInput = false)
     {

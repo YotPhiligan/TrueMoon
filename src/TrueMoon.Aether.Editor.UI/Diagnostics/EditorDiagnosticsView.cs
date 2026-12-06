@@ -1,12 +1,10 @@
 using TrueMoon.Argentis.Editors;
-using TrueMoon.Argentis.Input;
 using TrueMoon.Argentis.Layout;
 using TrueMoon.Argentis.Painting;
 using TrueMoon.Argentis.Styling;
 using TrueMoon.Argentis.Views;
 using System.Linq.Expressions;
 using TrueMoon.Argentis;
-using TrueMoon.Diagnostics;
 
 namespace TrueMoon.Aether.Editor.UI.Diagnostics;
 
@@ -38,30 +36,23 @@ public sealed class EditorDiagnosticsView : View<IEditorDiagnosticsViewModel>, I
         Content(model, ui => ui.VStack(
                 Row(ui,
                     ui.Text("ДИАГНОСТИКА"),
-                    ui.Button().Named("Mode").BindText(static data => data.Mode, ModeLabel).OnClick(AdvanceMode),
-                    ui.Button().Named("Level")
+                    ui.Button().Named("Mode").SemanticId("editor.diagnostics.mode")
+                        .BindText(static data => data.Mode, ModeLabel).WithCommand(static data => data.AdvanceModeCommand),
+                    ui.Button().Named("Level").SemanticId("editor.diagnostics.level")
                         .BindText(static data => data.MinimumLevel, static level => "Уровень: " + (level?.ToString() ?? "все"))
-                        .Bind(UiProperties.Enabled, data => data.CanClear).OnClick(AdvanceLevel),
-                    ui.Button().Named("Follow")
+                        .WithCommand(static data => data.AdvanceLevelCommand),
+                    ui.Button().Named("Follow").SemanticId("editor.diagnostics.follow")
                         .BindText(static data => data.FollowTail, static follow => follow ? "Автопрокрутка: вкл" : "Автопрокрутка: пауза")
-                        .OnClick(() =>
-                    {
-                        if (DataContext is { } data) data.FollowTail = !data.FollowTail;
-                    }),
-                    ui.Button().Named("Group")
+                        .WithCommand(static data => data.ToggleFollowCommand),
+                    ui.Button().Named("Group").SemanticId("editor.diagnostics.group")
                         .BindText(static data => data.GroupRepeats, static group => group ? "Повторы: группы" : "Повторы: отдельно")
-                        .Bind(UiProperties.Enabled, data => data.CanClear).OnClick(() =>
-                    {
-                        if (DataContext is { } data) data.GroupRepeats = !data.GroupRepeats;
-                    }),
-                    ui.Button("Очистить вид").Named("ClearButton").Bind(UiProperties.Enabled, data => data.CanClear)
-                        .OnClick(() => DataContext?.Clear()),
-                    ui.Button("Обновить детали").Named("RefreshDetails").Bind(UiProperties.Enabled, data => data.CanRefreshDetails)
-                        .OnClick(() => DataContext?.RefreshDetails()),
-                    ui.Button("Закрыть").Named("Close").OnClick(() =>
-                    {
-                        if (DataContext is { } data) data.IsOpen = false;
-                    })).Named("Actions").Configure(AddFooterSpace),
+                        .WithCommand(static data => data.ToggleGroupingCommand),
+                    ui.Button("Очистить вид").Named("ClearButton").SemanticId("editor.diagnostics.clear")
+                        .WithCommand(static data => data.ClearCommand),
+                    ui.Button("Обновить детали").Named("RefreshDetails").SemanticId("editor.diagnostics.refresh-details")
+                        .WithCommand(static data => data.RefreshDetailsCommand),
+                    ui.Button("Закрыть").Named("Close").SemanticId("editor.diagnostics.close")
+                        .WithCommand(static data => data.CloseCommand)).Named("Actions").Configure(AddFooterSpace),
                 Row(ui,
                     ui.Text("Поиск"), Filter(ui, "Поиск по событию", data => data.Search).Named("Search"),
                     ui.Text("Source"), Filter(ui, "Source", data => data.Source).Named("Source"),
@@ -77,16 +68,17 @@ public sealed class EditorDiagnosticsView : View<IEditorDiagnosticsViewModel>, I
                     .BindComputed(ScrollViewer.FollowProperty, FollowMode,
                         nameof(IEditorDiagnosticsViewModel.Mode), nameof(IEditorDiagnosticsViewModel.FollowTail))
                     .Content(
-                    ui.TreeView().Named("Events").AccessibleName("Диагностические события")
+                    ui.TreeView().Named("Events").SemanticId("editor.diagnostics.events").AccessibleName("Диагностические события")
                         .BindItems(static data => data.Rows,
                             static rows => rows.Select(entry => new TreeItem(entry.Id, null, entry.Label,
                                 entry.Warning ? UiSymbol.Warning : UiSymbol.Info)),
                             revealRetainedSelection: false,
                             selectedId: static data => data.SelectedId, select: static (data, id) => data.Select(id),
                             refreshItemsWhen: static data => data.IsOpen)
-                        .OnInput(CopyEventDetails)),
+                        .WithClipboardCopy(static data => data.Details)),
                 ui.RichTextEditor(new() { IsReadOnly = true, WordWrap = true })
                     .Named("Details")
+                    .SemanticId("editor.diagnostics.details")
                     .AccessibleName("Детали события · выделение и Ctrl+C")
                     .Bind(RichTextEditor.TextProperty, data => data.Details)
                     .Fill())
@@ -99,21 +91,18 @@ public sealed class EditorDiagnosticsView : View<IEditorDiagnosticsViewModel>, I
                     ui.CheckBox("История запусков").Named("IncludeHistory")
                         .BindTwoWay(CheckBox.IsCheckedProperty, data => data.ExportIncludesHistory)
                         .Bind(UiProperties.Enabled, data => data.CanChangeExportOptions),
-                    ui.Button("Отменить экспорт").Named("CancelExport")
-                        .Bind(UiProperties.Enabled, data => data.CanCancelExport)
-                        .OnClick(() => DataContext?.CancelExport()),
+                    ui.Button("Отменить экспорт").Named("CancelExport").SemanticId("editor.diagnostics.cancel-export")
+                        .WithCommand(static data => data.CancelExportCommand),
                     ui.Text().Named("ExportPrivacy").BindText(data => data.ExportPrivacyNotice)),
                 Row(ui,
-                    ui.Button("Открыть исходник").Named("OpenSource")
-                        .Bind(UiProperties.Enabled, data => data.CanOpenSource)
-                        .OnClick(() => DataContext?.OpenSource()),
+                    ui.Button("Открыть исходник").Named("OpenSource").SemanticId("editor.diagnostics.open-source")
+                        .WithCommand(static data => data.OpenSourceCommand),
                     ui.TextBox().Named("ExportPath").AccessibleName("Путь нового отчёта JSON").Fill().MinWidth(0)
                         .BindValueTwoWay(data => data.ExportPath)
                         .Bind(UiProperties.Enabled, data => data.CanChangeExportOptions),
-                    ui.Button("Экспорт без текста").Named("Export")
+                    ui.Button("Экспорт без текста").Named("Export").SemanticId("editor.diagnostics.export")
                         .BindText(static data => data.ExportIncludesText, static include => include ? "Экспорт с текстом" : "Экспорт без текста")
-                        .Bind(UiProperties.Enabled, data => data.CanExport)
-                        .OnClick(() => DataContext?.Export()))).Configure(AddFooterSpace),
+                        .WithCommand(static data => data.ExportCommand))).Configure(AddFooterSpace),
             ui.VStack(
                 ui.Text().Named("NavigationStatus").WithRole(LabelRole).BindText(data => data.NavigationStatus),
                 ui.Text().Named("ExportStatus").WithRole(LabelRole).BindText(data => data.ExportStatus)).Configure(AddFooterSpace))
@@ -140,23 +129,6 @@ public sealed class EditorDiagnosticsView : View<IEditorDiagnosticsViewModel>, I
         return ui.HStack(elements).WithRole(RowRole);
     }
 
-    private void AdvanceMode()
-    {
-        if (DataContext is { } model)
-            model.Mode = model.Mode == EditorDiagnosticMode.Compiler ? EditorDiagnosticMode.Structured : model.Mode + 1;
-    }
-
-    private void AdvanceLevel()
-    {
-        if (DataContext is { } model)
-            model.MinimumLevel = model.MinimumLevel switch
-            {
-                null => DiagnosticLevel.Trace,
-                DiagnosticLevel.Critical => null,
-                var level => level + 1
-            };
-    }
-
     private static string ModeLabel(EditorDiagnosticMode mode) => mode switch
     {
         EditorDiagnosticMode.Structured => "Structured",
@@ -172,14 +144,6 @@ public sealed class EditorDiagnosticsView : View<IEditorDiagnosticsViewModel>, I
         { FollowTail: true, Mode: not EditorDiagnosticMode.Health } => ScrollFollow.Start,
         _ => ScrollFollow.None
     };
-
-    private bool CopyEventDetails(UiInput input, IInputContext context, IEditorDiagnosticsViewModel? model)
-    {
-        if (model == null || !ReferenceEquals(context.FocusedElement, this.Events) ||
-            input is not { Kind: InputKind.KeyDown, Control: true, Key: UiKey.C }) return false;
-        context.SetClipboardText(model.Details);
-        return true;
-    }
 
     private static void AddFooterSpace(Element element) => element.Padding = new Thickness(0, 0, 0, 4);
 }

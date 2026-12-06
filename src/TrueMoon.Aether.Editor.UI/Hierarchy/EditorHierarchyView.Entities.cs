@@ -14,9 +14,8 @@ public sealed partial class EditorHierarchyView
     /// <summary>Shared commands used by action icons, shortcuts and context-menu adapters.</summary>
     public IReadOnlyDictionary<string, DelegateUiCommand> EntityCommands => DataContext?.EntityCommands ??
         System.Collections.ObjectModel.ReadOnlyDictionary<string, DelegateUiCommand>.Empty;
-    private MenuAction[] MenuActions(IEditorHierarchyViewModel model, string? selectedId)
+    private MenuAction[] MenuActions(IEditorHierarchyViewModel model, string? _)
     {
-        if (model.SelectedId != selectedId) model.Select(selectedId);
         var commands = model.EntityCommands;
         var rename = commands["rename"];
         return
@@ -79,21 +78,19 @@ public sealed partial class EditorHierarchyView
         }
     }
 
-    private UiControl<TreeView, IEditorHierarchyViewModel> WithTreeShortcuts(UiControl<TreeView, IEditorHierarchyViewModel> tree)
+    private static UiControl<TreeView, IEditorHierarchyViewModel> WithTreeShortcuts(UiControl<TreeView, IEditorHierarchyViewModel> tree)
     {
-        Bind(UiKey.D, true, "duplicate");
-        Bind(UiKey.Delete, false, "delete");
-        Bind(UiKey.Delete, true, "delete");
-        Bind(UiKey.Insert, false, "create.empty");
-        Bind(UiKey.Insert, true, "create.child");
+        Bind(UiKey.D, true, static data => data.EntityCommands["duplicate"]);
+        Bind(UiKey.Delete, false, static data => data.EntityCommands["delete"]);
+        Bind(UiKey.Delete, true, static data => data.EntityCommands["delete"]);
+        Bind(UiKey.Insert, false, static data => data.EntityCommands["create.empty"]);
+        Bind(UiKey.Insert, true, static data => data.EntityCommands["create.child"]);
         return tree;
 
-        void Bind(UiKey key, bool control, string commandId)
+        void Bind(UiKey key, bool control, Func<IEditorHierarchyViewModel, IUiCommand?> command)
         {
-            // The tree owns these keys even when the corresponding scene action is unavailable.
-            var dispatch = new DelegateUiCommand(() => DataContext?.EntityCommands[commandId].Execute(), () => DataContext != null);
-            tree.WithFocusShortcutAfterInput(new(key, Control: control), dispatch)
-                .WithFocusShortcutAfterInput(new(key, Control: control, Shift: true), dispatch);
+            tree.WithFocusShortcutAfterInput(new(key, Control: control), command, consumeWhenDisabled: true)
+                .WithFocusShortcutAfterInput(new(key, Control: control, Shift: true), command, consumeWhenDisabled: true);
         }
     }
 }

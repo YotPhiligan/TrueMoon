@@ -1,6 +1,7 @@
 using TrueMoon.Argentis.Editors;
 using TrueMoon.Argentis.Input;
 using TrueMoon.Argentis.Painting;
+using TrueMoon.Argentis.Views;
 using TrueMoon.Alloy.Rendering.Skia;
 using TrueMoon.Alloy.Runtime;
 using System.ComponentModel;
@@ -12,6 +13,38 @@ namespace TrueMoon.Alloy.Tests;
 
 public sealed class ClipboardInteractionTests
 {
+    [Fact]
+    public void FluentCopyReadsCurrentContextAfterLocalInputDeclines()
+    {
+        var copy = new UiInput(InputKind.KeyDown, Key: UiKey.C, Control: true);
+        var handleLocally = true;
+        var view = new CopyView();
+        view.Content("previous", ui => ui.Button("Copy")
+            .WithClipboardCopy(static text => text)
+            .OnInput((input, _) => handleLocally && Gestures.Copy.Matches(input)));
+        var clipboard = new Clipboard { Text = "keep" };
+        using var ui = new UiSession(view, new Surface(), new(240, 80), clipboard);
+        ui.Update();
+        ui.Focus(Assert.IsType<Button>(view.Child));
+
+        Assert.True(ui.HandleInput(copy).Handled);
+        Assert.Equal(0, clipboard.Accesses);
+        Assert.Equal("keep", clipboard.Text);
+
+        handleLocally = false;
+        view.DataContext = "replacement";
+        Assert.True(ui.HandleInput(copy).Handled);
+        Assert.Equal(1, clipboard.Accesses);
+        Assert.Equal("replacement", clipboard.Text);
+
+        view.DataContext = null;
+        Assert.False(ui.HandleInput(copy).Handled);
+        Assert.Equal(1, clipboard.Accesses);
+        Assert.Equal("replacement", clipboard.Text);
+    }
+
+    private sealed class CopyView : View<string>;
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

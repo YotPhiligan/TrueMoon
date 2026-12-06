@@ -35,6 +35,16 @@ public sealed partial class EditorDiagnosticsViewModel
         ArgumentNullException.ThrowIfNull(visibility);
         _reader = reader; _options = options.Snapshot(); _reports = reports; _healthReader = healthReader; _processSource = processSource; _navigator = navigator;
         _visibility = visibility;
+        AdvanceModeCommand = CreateCommand(AdvanceMode);
+        AdvanceLevelCommand = CreateCommand(AdvanceLevel, () => CanClear);
+        ToggleFollowCommand = CreateCommand(() => FollowTail = !FollowTail);
+        ToggleGroupingCommand = CreateCommand(() => GroupRepeats = !GroupRepeats, () => CanClear);
+        ClearCommand = CreateCommand(Clear, () => CanClear);
+        RefreshDetailsCommand = CreateCommand(RefreshDetails, () => CanRefreshDetails);
+        CloseCommand = CreateCommand(() => IsOpen = false);
+        CancelExportCommand = CreateCommand(CancelExport, () => CanCancelExport);
+        OpenSourceCommand = CreateCommand(OpenSource, () => CanOpenSource);
+        ExportCommand = CreateCommand(Export, () => CanExport);
         UpdateDetails();
         _visibility.PropertyChanged += VisibilityChanged;
     }
@@ -75,7 +85,10 @@ public sealed partial class EditorDiagnosticsViewModel
         // Keep an inspected snapshot stable while output grows. Remove it only if its owner leaves the bounded history.
         if (_contextSelection != null && Mode is EditorDiagnosticMode.StandardOutput or EditorDiagnosticMode.StandardError &&
             !(_processes?.Processes.Any(process => process.Id == _contextSelection) ?? false))
-        { _contextSelection = null; _inspectedContext = ""; UpdateDetails(); }
+        {
+            _contextSelection = null; _inspectedContext = ""; UpdateDetails();
+            OnPropertyChanged(nameof(CanRefreshDetails));
+        }
         if (Mode == EditorDiagnosticMode.Compiler && _contextSelection != null && !HasCompilerSelection(_contextSelection)) SelectCompiler(null);
         OnPropertyChanged(nameof(Summary));
     }

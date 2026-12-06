@@ -83,7 +83,7 @@ public sealed class EditorHierarchyShellTests
         foreach (var (key, shift) in new[]
         {
             (UiKey.S, false), (UiKey.S, true), (UiKey.W, false), (UiKey.W, true), (UiKey.Z, false), (UiKey.Y, false),
-            (UiKey.D, false), (UiKey.F, false), (UiKey.Insert, false)
+            (UiKey.D, false), (UiKey.D, true), (UiKey.F, false), (UiKey.Insert, false), (UiKey.Insert, true)
         })
         {
             input.Send(name, new(InputKind.KeyDown, Key: key, Control: true, Shift: shift));

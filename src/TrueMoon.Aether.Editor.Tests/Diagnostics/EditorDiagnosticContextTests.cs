@@ -57,8 +57,11 @@ public sealed class EditorDiagnosticContextTests
         model.Refresh(); ui.Update(); Assert.Equal(inspected, model.Details); Assert.Equal(selection, view.Details.SelectedText); Assert.True(view.Search.IsFocused);
         model.Search = "absent"; ui.Update(); Assert.Empty(view.Events.Items); Assert.Equal("p1", model.SelectedId);
         ui.SetTheme(Theme.Light); ui.Update(); Assert.Equal(selection, view.Details.SelectedText);
-        model.Search = ""; model.RefreshDetails(); ui.Update(); Assert.Contains("NEW raw data", model.Details); Assert.Contains("Completed True", model.Details);
+        model.Search = "";
+        new SemanticUiInput(ui).Click("editor.diagnostics.refresh-details");
+        Assert.Contains("NEW raw data", model.Details); Assert.Contains("Completed True", model.Details);
         source.Batch = new(true, true, []); model.Refresh(); ui.Update(); Assert.Null(model.SelectedId); Assert.DoesNotContain("NEW raw data", model.Details);
+        Assert.False(view.RefreshDetails.IsEnabled);
         Assert.Equal(0, source.Disposals);
     }
 

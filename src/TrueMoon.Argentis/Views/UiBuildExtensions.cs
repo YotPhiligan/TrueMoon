@@ -401,10 +401,15 @@ public static class UiBuildExtensions
 
         /// <summary>Executes an available command in this focus scope after unhandled local key-down routing.</summary>
         /// <remarks>The nearest available binding wins. Text editors keep history gestures within their own scope.</remarks>
-        public UiControl<TControl, TData> WithFocusShortcutAfterInput(UiKeyGesture gesture, IUiCommand command)
+        public UiControl<TControl, TData> WithFocusShortcutAfterInput(UiKeyGesture gesture, IUiCommand command) =>
+            control.WithFocusShortcutAfterInput(gesture, command, consumeWhenDisabled: false);
+
+        /// <summary>Executes a focus-scoped command after local input, optionally consuming its key while disabled.</summary>
+        public UiControl<TControl, TData> WithFocusShortcutAfterInput(UiKeyGesture gesture, IUiCommand command,
+            bool consumeWhenDisabled)
         {
             ArgumentNullException.ThrowIfNull(command);
-            FocusShortcuts.Add(control.Element, gesture, () => command, afterInput: true);
+            FocusShortcuts.Add(control.Element, gesture, () => command, afterInput: true, consumeWhenDisabled: consumeWhenDisabled);
             return control;
         }
 
@@ -858,6 +863,15 @@ public static class UiBuildExtensions
 
     extension<TControl, TData>(UiControl<TControl, TData> control) where TControl : Element where TData : class
     {
+        /// <summary>Copies text from the current data context on Ctrl+C while this control has keyboard focus.</summary>
+        /// <remarks>Built-in input and <c>OnInput</c> take precedence. A null model or text leaves the key unhandled.</remarks>
+        public UiControl<TControl, TData> WithClipboardCopy(Func<TData, string?> selectText)
+        {
+            ArgumentNullException.ThrowIfNull(selectText);
+            var context = control.Context;
+            return control.SetValue(InputHandlers.ClipboardCopy, () => context.DataContext is { } data ? selectText(data) : null);
+        }
+
         /// <summary>Handles routed input with the current data context, which may be null.</summary>
         public UiControl<TControl, TData> OnInput(Func<UiInput, IInputContext, TData?, bool> handler)
         {
@@ -897,12 +911,18 @@ public static class UiBuildExtensions
         }
 
         /// <summary>Resolves a focus-scoped command from the current view model after unhandled local key-down routing.</summary>
-        public UiControl<TControl, TData> WithFocusShortcutAfterInput(UiKeyGesture gesture, Func<TData, IUiCommand?> selector)
+        public UiControl<TControl, TData> WithFocusShortcutAfterInput(UiKeyGesture gesture, Func<TData, IUiCommand?> selector) =>
+            control.WithFocusShortcutAfterInput(gesture, selector, consumeWhenDisabled: false);
+
+        /// <summary>Resolves the current command after local input, optionally consuming its key while disabled.</summary>
+        /// <remarks>A missing model or command leaves the gesture available to other focus scopes.</remarks>
+        public UiControl<TControl, TData> WithFocusShortcutAfterInput(UiKeyGesture gesture, Func<TData, IUiCommand?> selector,
+            bool consumeWhenDisabled)
         {
             ArgumentNullException.ThrowIfNull(selector);
             var context = control.Context;
             FocusShortcuts.Add(control.Element, gesture, () => context.DataContext is { } data ? selector(data) : null,
-                afterInput: true);
+                afterInput: true, consumeWhenDisabled: consumeWhenDisabled);
             return control;
         }
     }

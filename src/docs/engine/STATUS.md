@@ -1,5 +1,13 @@
 # Aether / Editor: состояние и точка продолжения
 
+06.12.2026 UTC — `MenuActions` больше не меняет выбор. Правый клик, Shift+F10 и «Действия объекта» используют выбор, согласованный `TreeView` с моделью до открытия меню. На `1.2612.6.3-alpha` прошли 1823 Release-теста редактора. [Результаты](HISTORY.md#editor-hierarchy-menu-selection-2026-12-06).
+
+06.12.2026 UTC — сочетания `EditorHierarchyView` подключают команды текущей модели напрямую с `consumeWhenDisabled`. Проверены варианты с Shift, приоритет поля переименования и отмена перетаскивания по Escape. На `1.2612.6.2-alpha` прошли 1821 Release-тест редактора. [Результаты](HISTORY.md#editor-hierarchy-disabled-shortcuts-2026-12-06).
+
+06.12.2026 UTC — кнопки диагностики используют `WithCommand`, переключение режима и уровня выполняет `EditorDiagnosticsViewModel`. Проверены доступность и действия после смены `DataContext`. На `1.2612.6.1-alpha` прошли 1821 Release-тест редактора. [Результаты](HISTORY.md#editor-diagnostics-commands-2026-12-06).
+
+05.12.2026 UTC — список событий диагностики объявляет `WithClipboardCopy`. Ctrl+C в списке копирует детали выбранного события, в редакторе деталей — выделение, а снаружи консоль не потребляет клавишу. На `1.2612.5.18-alpha` прошли 1820 Release-тестов редактора. [Результаты](HISTORY.md#editor-diagnostics-fluent-copy-2026-12-05).
+
 05.12.2026 UTC — кнопка «Действия объекта» в `EditorHierarchyView` открывает меню выбранной строки через `WithContextMenuTrigger`. Проверены клик и Enter, сохранение выбора и возврат фокуса дереву после Escape. На `1.2612.5.17-alpha` прошли 1818 Release-тестов редактора. [Результаты](HISTORY.md#editor-hierarchy-context-trigger-2026-12-05).
 
 05.12.2026 UTC — `EditorHierarchyView` привязывает якорь переименования к `RenameId` через `TreeLabelOverlay`. Проверены положение при прокрутке, исчезновение строки и сохранение редактора и фокуса при смене модели с активным переименованием. На `1.2612.5.16-alpha` прошли 1816 Release-тестов редактора. [Результаты](HISTORY.md#editor-hierarchy-rename-anchor-2026-12-05).

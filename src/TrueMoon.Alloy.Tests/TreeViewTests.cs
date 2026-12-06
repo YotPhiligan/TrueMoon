@@ -94,6 +94,49 @@ public sealed class TreeViewTests
     }
 
     [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ContextMenuBuildsOnlyAfterTheModelAcceptsThePresentedSelection(bool acceptsSelection)
+    {
+        var model = new TreeBindingModel(Graph(), "leaf");
+        var requested = new List<string?>();
+        var opened = new List<(string? Tree, string? Model)>();
+        var view = new BoundTreeView();
+        view.Content(model, ui => ui.TreeView()
+            .BindItems(static data => data.Items, static items => items, selectedId: static data => data.SelectedId,
+                select: (data, id) =>
+                {
+                    requested.Add(id);
+                    if (acceptsSelection) data.Select(id);
+                })
+            .WithContextMenu((data, id) =>
+            {
+                opened.Add((id, data.SelectedId));
+                return [new MenuAction("action", "Action", new DelegateUiCommand(static () => { }))];
+            }));
+        using var host = new OverlayHost(view);
+        using var session = Create(host);
+        session.Update();
+        var tree = Assert.IsType<TreeView>(view.Child);
+        session.Focus(tree);
+        model.Publish(model.Items, "other");
+
+        Assert.Equal(acceptsSelection, session.HandleInput(new(InputKind.KeyDown, Key: UiKey.F10, Shift: true)).Handled);
+        Assert.Equal("leaf", Assert.Single(requested));
+        if (acceptsSelection)
+        {
+            Assert.Equal(("leaf", "leaf"), Assert.Single(opened));
+            Assert.IsType<MenuPopup>(host.Popup);
+        }
+        else
+        {
+            Assert.Empty(opened);
+            Assert.Null(host.Popup);
+            Assert.Equal("other", model.SelectedId);
+        }
+    }
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public void LabelOverlay_LosesBoundsAndInputWhenItsItemIsRemovedOrCollapsed(bool collapse)

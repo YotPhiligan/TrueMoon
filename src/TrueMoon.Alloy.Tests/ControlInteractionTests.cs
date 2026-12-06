@@ -780,6 +780,38 @@ public sealed class ControlInteractionTests
         Assert.Equal(["local", "local", "next"], calls);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void FocusShortcutAfterInputCanConsumeDisabledCommandWithoutExecutingIt(bool consumeWhenDisabled)
+    {
+        var gesture = new UiKeyGesture(UiKey.Delete);
+        var disabled = new CountingCommand();
+        var fallback = new CountingCommand();
+        fallback.SetAvailable(true);
+        var view = new CommandContext();
+        view.Content(new CommandData(disabled), ui => ui.VStack(ui.Button("Inside").Named("Inside")
+                .WithFocusShortcutAfterInput(gesture, static data => data.Command, consumeWhenDisabled))
+            .WithFocusShortcutAfterInput(gesture, fallback, consumeWhenDisabled: true));
+        using var session = Create(view);
+        session.Update();
+        session.Focus(view.GetRequiredPart<Button>("Inside"));
+        var input = new UiInput(InputKind.KeyDown, Key: UiKey.Delete);
+
+        Assert.True(session.HandleInput(input).Handled);
+        Assert.Equal(0, disabled.Executions);
+        var fallbackExecutions = consumeWhenDisabled ? 0 : 1;
+        Assert.Equal(fallbackExecutions, fallback.Executions);
+
+        view.DataContext = null;
+        Assert.True(session.HandleInput(input).Handled);
+        Assert.Equal(fallbackExecutions + 1, fallback.Executions);
+
+        fallback.SetAvailable(false);
+        Assert.True(session.HandleInput(input).Handled);
+        Assert.Equal(fallbackExecutions + 1, fallback.Executions);
+    }
+
     [Fact]
     public void FocusShortcutOutsideModalDoesNotConsumeDialogInput()
     {

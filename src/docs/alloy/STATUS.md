@@ -3,6 +3,14 @@
 <a id="current-ui-baseline"></a>
 ## Текущее состояние
 
+06.12.2026 UTC — `TreeView` согласует показанный выбор с моделью через `BindItems` до построения контекстного меню. Проверены ожидающее обновление выбора и отказ модели. На `1.2612.6.3-alpha` прошли 133 целевых теста Alloy и 1823 Release-теста редактора. [Результаты](../engine/HISTORY.md#editor-hierarchy-menu-selection-2026-12-06).
+
+06.12.2026 UTC — `WithFocusShortcutAfterInput` принимает `consumeWhenDisabled`. Проверено, что недоступная команда может поглотить сочетание после локального ввода без исполнения. На `1.2612.6.2-alpha` прошли 131 целевой тест Alloy и 1821 Release-тест редактора. [Результаты](../engine/HISTORY.md#editor-hierarchy-disabled-shortcuts-2026-12-06).
+
+06.12.2026 UTC — кнопки `EditorDiagnosticsView` подключают команды текущей модели через `WithCommand`. При смене `DataContext` те же кнопки получают новую доступность и вызывают команды новой модели. На `1.2612.6.1-alpha` прошли 1821 Release-тест редактора. [Результаты](../engine/HISTORY.md#editor-diagnostics-commands-2026-12-06).
+
+05.12.2026 UTC — `WithClipboardCopy` копирует текст из текущей модели на контроле с фокусом после штатной обработки ввода. На `1.2612.5.18-alpha` прошли 88 целевых тестов Alloy и 1820 Release-тестов редактора. [Результаты](../engine/HISTORY.md#editor-diagnostics-fluent-copy-2026-12-05).
+
 05.12.2026 UTC — `WithContextMenuTrigger` открывает у кнопки объявленное меню выбранной строки `TreeView` в той же сессии. Escape возвращает фокус дереву. На `1.2612.5.17-alpha` прошли 129 целевых тестов Alloy и 1818 Release-тестов редактора. [Результаты](../engine/HISTORY.md#editor-hierarchy-context-trigger-2026-12-05).
 
 05.12.2026 UTC — `TreeLabelOverlay` привязывает редактор к подписи строки `TreeView` по ключу текущей модели. Если строка удалена или скрыта свёрнутой веткой, редактор теряет область раскладки и доступ к вводу. На `1.2612.5.16-alpha` прошли 128 целевых тестов Alloy и 1816 Release-тестов редактора. [Результаты](../engine/HISTORY.md#editor-hierarchy-rename-anchor-2026-12-05).

@@ -22257,3 +22257,79 @@ Argentis открывает меню у кнопки, передаёт ему т
 [Иерархия TRX](../../TestResults/HierarchyContextTrigger-20261206-002057/editor-hierarchy.trx) ·
 [Alloy TRX](../../TestResults/HierarchyContextTrigger-20261206-002057/alloy-tree-input.trx) ·
 [Редактор TRX](../../TestResults/HierarchyContextTrigger-20261206-002057/editor-release.trx).
+
+<a id="editor-diagnostics-fluent-copy-2026-12-05"></a>
+## 2026-12-05 UTC — Fluent-копирование в диагностике
+
+Список событий объявляет `WithClipboardCopy(data => data.Details)`. Рантайм
+проверяет фокус и копирует текст из текущей модели после штатного ввода.
+
+Для Ctrl+C и Ctrl+Shift+C проверены детали выбранного события, выделение
+в редакторе деталей и отсутствие перехвата на соседней кнопке за пределами
+консоли. Alloy проверяет приоритет `OnInput`, получение текста после замены
+модели и отсутствие записи в буфер при пустом `DataContext`.
+
+На `1.2612.5.18-alpha` прошли 15 целевых тестов диагностики, 88 тестов буфера
+обмена и маршрутизации ввода Alloy и все 1820 тестов редактора в Release.
+Во всех трёх прогонах 0 сбоев и 0 пропусков.
+[Диагностика TRX](../../TestResults/DiagnosticsFluentCopy-20261206-011813/editor-diagnostics.trx) ·
+[Alloy TRX](../../TestResults/DiagnosticsFluentCopy-20261206-011813/alloy-clipboard-input.trx) ·
+[Редактор TRX](../../TestResults/DiagnosticsFluentCopy-20261206-011813/editor-release.trx).
+
+<a id="editor-diagnostics-commands-2026-12-06"></a>
+## 2026-12-06 UTC — команды кнопок консоли диагностики
+
+Кнопки `EditorDiagnosticsView` подключают команды `IEditorDiagnosticsViewModel`
+через `WithCommand`. ViewModel задаёт порядок переключения режимов и уровней
+и уведомляет при изменении `CanExecute`.
+
+При замене `DataContext` сохранены экземпляры кнопок. Проверено отключение
+уровня, группировки и очистки в режиме Compiler и повторное включение после
+перехода в Structured. Клики меняют только текущую модель, а уведомления
+старой модели не меняют доступность. При исчезновении выбранного процесса
+обновление деталей отключается. В регрессии также проверены экспорт,
+отмена экспорта и открытие исходника.
+
+На `1.2612.6.1-alpha` прошли 98 целевых тестов диагностики и все 1821 тест
+редактора в Release. Сбоев и пропусков нет.
+[Диагностика TRX](../../TestResults/DiagnosticsCommands-20261206-110215/editor-diagnostics.trx) ·
+[Редактор TRX](../../TestResults/DiagnosticsCommands-20261206-110215/editor-release.trx).
+
+<a id="editor-hierarchy-disabled-shortcuts-2026-12-06"></a>
+## 2026-12-06 UTC — поглощение сочетаний при недоступной команде дерева
+
+`WithFocusShortcutAfterInput` получил опцию `consumeWhenDisabled`. Иерархия
+передаёт команды текущей модели напрямую. При недоступной команде сочетание
+поглощается после локального ввода. Если команда отсутствует, сочетание
+остаётся доступным внешней области фокуса.
+
+Проверены обычные сочетания и варианты с Shift, недоступное удаление,
+приоритет ввода в поле переименования и отмена перетаскивания первым Escape
+с сохранением выбора. Alloy проверяет оба значения опции и переход к внешней
+команде при отсутствии модели.
+
+На `1.2612.6.2-alpha` прошли 121 целевой тест иерархии и семантического ввода,
+131 тест дерева и маршрутизации ввода Alloy и все 1821 тест редактора в Release.
+Сбоев и пропусков нет.
+[Иерархия TRX](../../TestResults/HierarchyDisabledShortcuts-20261206-143105/editor-hierarchy.trx) ·
+[Alloy TRX](../../TestResults/HierarchyDisabledShortcuts-20261206-143105/alloy-tree-input.trx) ·
+[Редактор TRX](../../TestResults/HierarchyDisabledShortcuts-20261206-143105/editor-release.trx).
+
+<a id="editor-hierarchy-menu-selection-2026-12-06"></a>
+## 2026-12-06 UTC — согласование выбора перед открытием меню иерархии
+
+`TreeView` согласует показанный выбор с текущей моделью через `BindItems`
+до вызова фабрики меню. `MenuActions` в Aether формирует пункты. При отказе
+модели фабрика не вызывается.
+
+При ожидающем уведомлении о выборе корневой строки проверены правый клик
+по дочерней строке, Shift+F10 и кнопка «Действия объекта». Меню использует
+дочернюю строку, допускает «Перенести в корень» и остаётся открытым после
+применения ожидавшего уведомления. Escape возвращает фокус дереву.
+
+На `1.2612.6.3-alpha` прошли 123 целевых теста иерархии и семантического ввода,
+133 теста дерева и маршрутизации ввода Alloy и все 1823 теста редактора в Release.
+Сбоев и пропусков нет.
+[Иерархия TRX](../../TestResults/HierarchyMenuSelection-20261206-153417/editor-hierarchy.trx) ·
+[Alloy TRX](../../TestResults/HierarchyMenuSelection-20261206-153417/alloy-tree-input.trx) ·
+[Редактор TRX](../../TestResults/HierarchyMenuSelection-20261206-153417/editor-release.trx).

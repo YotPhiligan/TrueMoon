@@ -46,7 +46,11 @@ internal sealed class TreeItemsBinding<TData, TItem> : IDisposable where TData :
             tree.CancelMove();
             Present(reconnecting: true);
         });
-        if (select != null) tree.SelectionChanged += SelectionChanged;
+        if (select != null)
+        {
+            tree.SelectionChanged += SelectionChanged;
+            tree.SynchronizeContextMenuSelection = SynchronizeContextMenuSelection;
+        }
     }
 
     private void Present(bool reconnecting = false)
@@ -80,9 +84,20 @@ internal sealed class TreeItemsBinding<TData, TItem> : IDisposable where TData :
         if (!_presenting && _tree.IsAttached && _context.DataContext is { } data) _select?.Invoke(data, id);
     }
 
+    private bool SynchronizeContextMenuSelection()
+    {
+        if (_presenting || _context.DataContext is not { } data) return false;
+        var id = _tree.SelectedId;
+        if (_selectedId!(data) == id) return true;
+
+        _select!(data, id);
+        return ReferenceEquals(_context.DataContext, data) && _tree.SelectedId == id && _selectedId(data) == id;
+    }
+
     public void Dispose()
     {
         _tree.SelectionChanged -= SelectionChanged;
+        if (_select != null) _tree.SynchronizeContextMenuSelection = null;
         _observation.Dispose();
     }
 
