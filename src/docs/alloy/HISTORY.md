@@ -1,5 +1,31 @@
 # Alloy / Argentis: история работ и проверок
 
+<a id="uia6-resources-2026-12-11"></a>
+## 2026-12-11 UTC — первый срез Resources
+
+Argentis предоставляет `UiIconKey`, `UiImageKey` и Fluent-методы `ui.Icon` и
+`ui.Image`. Каталог содержит штатные символы, монохромные векторные контуры
+и закодированные изображения. Hosting принимает каталог через `UseResources`,
+прямой хост — через `IUiSessionFactory.ForBackendWithResources`. При подключении
+контрола сессия разрешает ключ и запоминает результат. При отсутствии или
+некорректных данных сессия регистрирует причину один раз на ключ и тип ресурса,
+а контрол использует резервный символ, резервное изображение или рамку.
+[Публичный API](../../TrueMoon.Alloy.Hosting/PACKAGE.md#icons-and-images-from-resources).
+
+Свежие пакеты `1.2612.11.3-alpha` прошли профиль `SessionFormOnly`. Один
+`Form.dll` использован напрямую на Skia Raster и через Hosting/OpenGL.
+В обоих путях проверены два одновременно открытых окна, общий декодированный
+источник для одинаковых ключей в одном окне и отдельные источники между окнами.
+Закрытие первого окна очистило ссылку контрола и освободило его изображение,
+а следующий кадр второго окна показал векторный контур, изображение, резервное
+изображение и рамку заглушки. Закрытие второго окна освободило его источник.
+[Отчёт пакетной формы](../../TestResults/AlloyPackages/UIA6-Resources-1.2612.11.3-Final/summary.json).
+
+В Release прошли 1453 теста Alloy и 247 тестов Hosting, без пропусков.
+[TRX Alloy](../../TestResults/UIA6-Resources-1.2612.11.3/Alloy-Verified/release.trx) ·
+[TRX Hosting](../../TestResults/UIA6-Resources-1.2612.11.3/Alloy.Hosting-Verified/release.trx) ·
+[Проверка BrandIcon в Aether](../engine/HISTORY.md#editor-brand-resource-2026-12-11).
+
 <a id="uia6-internal-session-2026-12-11"></a>
 ## 2026-12-11 UTC — хосты используют IUiSession
 

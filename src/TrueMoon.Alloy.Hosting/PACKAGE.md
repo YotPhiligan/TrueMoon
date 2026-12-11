@@ -158,6 +158,25 @@ their own sessions. Update explicitly typed frame handlers to accept the interfa
 `UseSessionClock(timeProvider)` on Alloy options supplies a borrowed clock for UI
 timers and transitions in each session. The native window keeps its own frame pacing.
 
+### Icons and images from Resources
+
+Declare `UiIconKey` and `UiImageKey` values from `TrueMoon.Argentis.Resources`.
+Register them at application setup with `options.UseResources(resources => ...)`,
+using `AddIcon` for a `UiSymbol` alias or a monochrome `VectorIcon.FromPath(...)`,
+and `AddImage` for encoded bytes. For a direct host, build the same catalog with
+`UiResourceCatalog.Create` and pass it to `IUiSessionFactory.ForBackendWithResources`.
+`UiResourceKeys.TrueMoon` is available in both hosts by default.
+
+Use `ui.Icon(iconKey)` and `ui.Image(imageKey).Width(32).Height(32)` in View.
+An unresolved icon displays `UiSymbol.Warning` by default. An unresolved image
+can try a second image key or display a border inside its declared area. The
+session resolves keys on attachment and owns decoded images until close. Multiple
+windows can share the immutable catalog and decode their own images. Hosts can
+read `IUiSession.ResourceIssues` on the owner thread to see the resolution
+reason once per kind and key.
+
+### Frame scheduling and diagnostics
+
 `HostedUiWindow.RequestFrame()` and `IUiSession.RequestFrame()` coalesce dynamic
 redraw requests without command capacity. Native expose may present cached pixels;
 minimized/zero-sized windows retain redraw until resume. Live windows still poll

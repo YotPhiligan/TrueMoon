@@ -6,6 +6,7 @@ using TrueMoon.Argentis.Input;
 using TrueMoon.Argentis.Layout;
 using TrueMoon.Argentis.Menus;
 using TrueMoon.Argentis.Painting;
+using TrueMoon.Argentis.Resources;
 using TrueMoon.Argentis.Views;
 
 namespace SessionForm;
@@ -113,12 +114,25 @@ public sealed class DocumentDetails(string draft, params DocumentAction[] action
         _subscribers?.Invoke(this, new(propertyName));
 }
 
+public static class DocumentResources
+{
+    // Sharing a name across kinds makes the typed key part of the proof.
+    public static readonly UiIconKey Mark = new("form.mark");
+    public static readonly UiImageKey Picture = new("form.mark");
+    public static readonly UiIconKey MissingIcon = new("form.icon.missing");
+    public static readonly UiIconKey InvalidIcon = new("form.icon.invalid");
+    public static readonly UiImageKey MissingImage = new("form.image.missing");
+    public static readonly UiImageKey InvalidImage = new("form.image.invalid");
+}
+
 public sealed class DocumentForm : View<DocumentModel>
 {
     private readonly Dictionary<string, DocumentModel> _documents;
     public IOverlayHost PopupLayer => (IOverlayHost)Child!;
 
-    public DocumentForm(DocumentModel first, params DocumentModel[] others)
+    public DocumentForm(DocumentModel first, params DocumentModel[] others) : this(first, false, others) { }
+
+    public DocumentForm(DocumentModel first, bool showResources, params DocumentModel[] others)
     {
         DocumentModel[] documents = [first, .. others];
         _documents = documents.ToDictionary(document => document.FileName, StringComparer.Ordinal);
@@ -182,6 +196,16 @@ public sealed class DocumentForm : View<DocumentModel>
                     ui.Button("Cancel").Named("Cancel").OnClick(() => DataContext?.ShowConfirmation(false)))
                     .Bind(UiProperties.Visible, data => data.ConfirmClose)
                     .WithDialogFocus(() => this.GetRequiredPart<Button>("Cancel"), () => DataContext?.ShowConfirmation(false)));
+            if (showResources)
+                body.Element.Add(ui.HStack(
+                    ui.Icon(DocumentResources.Mark).Named("CustomIcon").Foreground(new Color(250, 12, 210)).Width(20).Height(20),
+                    ui.Icon(DocumentResources.MissingIcon).Named("MissingIcon").Width(20).Height(20),
+                    ui.Icon(DocumentResources.InvalidIcon, UiSymbol.Info).Named("InvalidIcon").Width(20).Height(20),
+                    ui.Image(DocumentResources.Picture).Named("Picture").Width(20).Height(20),
+                    ui.Image(DocumentResources.Picture).Named("SamePicture").Width(20).Height(20),
+                    ui.Image(DocumentResources.MissingImage).Named("MissingImage").Width(20).Height(20),
+                    ui.Image(DocumentResources.InvalidImage).Named("InvalidImage").Width(20).Height(20),
+                    ui.Image(DocumentResources.MissingImage, DocumentResources.Picture).Named("AlternateImage").Width(20).Height(20)).Element);
             return overlays.Element;
         });
     }

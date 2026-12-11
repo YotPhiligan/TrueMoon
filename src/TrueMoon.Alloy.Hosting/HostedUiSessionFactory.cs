@@ -1,4 +1,5 @@
 using TrueMoon.Argentis.Painting;
+using TrueMoon.Argentis.Resources;
 using TrueMoon.Argentis.Views;
 using TrueMoon.Alloy.Runtime;
 using TrueMoon.Argentis;
@@ -20,6 +21,7 @@ public sealed class HostedUiSessionFactory : IUiWindowSessionFactory, IStoppable
     /// <summary>Built-in renderer compatibility, or Custom when the backend owns its target contract.</summary>
     public UiRendererKind Renderer { get; }
     internal TimeProvider? SessionClock { get; init; }
+    internal UiResourceCatalog Resources { get; init; } = UiResourceCatalog.Stock;
     /// <summary>Creates a session factory without allocating graphics resources. Each session owns the presenters created from its registrations.</summary>
     public HostedUiSessionFactory(IRenderBackend backend, IUiControlFactories? controlFactories = null,
         Action<UiPresenters>? configurePresenters = null)
@@ -50,7 +52,8 @@ public sealed class HostedUiSessionFactory : IUiWindowSessionFactory, IStoppable
             _creating++;
             try
             {
-                var session = IUiSessionFactory.ForBackend(_backend, new(), _controlFactories, _configurePresenters, timeProvider)
+                var session = IUiSessionFactory.ForBackendWithResources(_backend, Resources,
+                    controlFactories: _controlFactories, configurePresenters: _configurePresenters, timeProvider: timeProvider)
                     .Create(root, target, viewport, clipboard);
                 session.Disposed += Removed;
                 _sessions.Add(session);

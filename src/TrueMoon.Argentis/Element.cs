@@ -1,6 +1,7 @@
 using TrueMoon.Argentis.Input;
 using TrueMoon.Argentis.Layout;
 using TrueMoon.Argentis.Painting;
+using TrueMoon.Argentis.Resources;
 using TrueMoon.Argentis.Styling;
 using TrueMoon.Argentis.Views;
 using TrueMoon.Argentis.Windows;
@@ -59,6 +60,7 @@ public abstract class Element : PropertiesBase, IElement, IDisposable
     /// <summary>Borrowed theme commands for the attached session. Null outside a managed attachment.</summary>
     public IUiThemeManager? Themes { get; private set; }
     internal UiTransitionClock? TransitionClock { get; private set; }
+    internal IUiResourceResolver? AttachedResources { get; private set; }
     /// <summary>Whether a UI session currently owns this element.</summary>
     public bool IsAttached => _verifyAccess != null;
     /// <summary>Whether resources and subscriptions have been released.</summary>
@@ -489,7 +491,8 @@ public abstract class Element : PropertiesBase, IElement, IDisposable
         child.DependencyOwnership?.Release(child);
         FindScope()?.CommitPartChange(child, added: true);
         child.ApplyThemeCore(Theme, change);
-        if (_verifyAccess != null) child.AttachCore(_verifyAccess, _post!, _detaching, _controlFactories, Themes, TransitionClock, change);
+        if (_verifyAccess != null) child.AttachCore(_verifyAccess, _post!, _detaching, _controlFactories, Themes,
+            TransitionClock, AttachedResources, change);
         change.ScheduleInvalidation(this, Invalidation.Tree | Invalidation.Layout);
     }
     internal void Orphan(Element child, TreeChange change)
@@ -513,7 +516,8 @@ public abstract class Element : PropertiesBase, IElement, IDisposable
         => Attach(verifyAccess, post, detaching, controlFactories, null, null);
 
     internal void Attach(Action verifyAccess, Action<Action> post, Action<Element>? detaching,
-        IUiControlFactories? controlFactories, IUiThemeManager? themes, UiTransitionClock? transitions)
+        IUiControlFactories? controlFactories, IUiThemeManager? themes, UiTransitionClock? transitions,
+        IUiResourceResolver? resources = null)
     {
         ArgumentNullException.ThrowIfNull(verifyAccess);
         ArgumentNullException.ThrowIfNull(post);
@@ -526,7 +530,7 @@ public abstract class Element : PropertiesBase, IElement, IDisposable
         if (PresentationRootForAttach is { } presentationRoot)
             Window.ValidatePresentationTree(this, presentationRoot);
         using var change = TreeChange.Acquire(this);
-        AttachCore(verifyAccess, post, detaching, controlFactories, themes, transitions, change);
+        AttachCore(verifyAccess, post, detaching, controlFactories, themes, transitions, resources, change);
         change.Complete();
     }
 
@@ -553,7 +557,8 @@ public abstract class Element : PropertiesBase, IElement, IDisposable
     }
     private static void ReleaseSubtreeRange(int start) => _subtreeScratch!.RemoveRange(start, _subtreeScratch.Count - start);
     private void AttachCore(Action verifyAccess, Action<Action> post, Action<Element>? detaching,
-        IUiControlFactories? controlFactories, IUiThemeManager? themes, UiTransitionClock? transitions, TreeChange change)
+        IUiControlFactories? controlFactories, IUiThemeManager? themes, UiTransitionClock? transitions,
+        IUiResourceResolver? resources, TreeChange change)
     {
         var start = _subtreeScratch?.Count ?? 0;
         var end = CollectSubtree(this, onlyAttached: false);
@@ -569,6 +574,7 @@ public abstract class Element : PropertiesBase, IElement, IDisposable
                 node._controlFactories = controlFactories;
                 node.Themes = themes;
                 node.TransitionClock = transitions;
+                node.AttachedResources = resources;
                 Interlocked.Increment(ref node._attachmentVersion);
             }
             for (var index = end - 1; index >= start; index--) change.Notify(scratch[index].AttachmentChanged);
@@ -607,6 +613,7 @@ public abstract class Element : PropertiesBase, IElement, IDisposable
                 node.Themes = null;
                 node.TransitionClock?.Complete(node, change);
                 node.TransitionClock = null;
+                node.AttachedResources = null;
                 Interlocked.Increment(ref node._attachmentVersion);
                 var focused = node._focused;
                 node._hovered = node._focused = false;

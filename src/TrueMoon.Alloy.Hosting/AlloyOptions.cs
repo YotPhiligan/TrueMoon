@@ -1,5 +1,6 @@
 using TrueMoon.Argentis;
 using TrueMoon.Argentis.Painting;
+using TrueMoon.Argentis.Resources;
 using TrueMoon.Services;
 using TrueMoon.Argentis.Views;
 using TrueMoon.Alloy.Runtime;
@@ -37,6 +38,19 @@ namespace TrueMoon.Alloy.Hosting
         internal Func<IRenderBackend>? BackendFactory { get; private set; }
         internal bool ExternalHost { get; private set; }
         internal TimeProvider? SessionClock { get; private set; }
+        internal UiResourceCatalog Resources { get; private set; } = UiResourceCatalog.Stock;
+
+        /// <summary>Shares the immutable resource definitions with each session created by this application.</summary>
+        public AlloyOptions UseResources(UiResourceCatalog resources)
+        {
+            ArgumentNullException.ThrowIfNull(resources);
+            Resources = resources;
+            return this;
+        }
+
+        /// <summary>Registers resources before the application creates any UI sessions.</summary>
+        public AlloyOptions UseResources(Action<UiResourceBuilder> configure) => UseResources(UiResourceCatalog.Create(configure));
+
         /// <summary>Uses the borrowed clock for timers and transitions in sessions created by this application.</summary>
         public AlloyOptions UseSessionClock(TimeProvider timeProvider)
         {
@@ -160,7 +174,7 @@ namespace TrueMoon.Alloy.Hosting
         internal AlloyOptions Snapshot() => new()
         {
             BackendFactory = BackendFactory, Renderer = Renderer, ExternalHost = ExternalHost, Window = Window?.Snapshot(), SessionClock = SessionClock,
-            PresenterConfiguration = PresenterConfiguration, _bindsIconButton = _bindsIconButton,
+            Resources = Resources, PresenterConfiguration = PresenterConfiguration, _bindsIconButton = _bindsIconButton,
             _presenterFactories = _presenterFactories is null ? null : [.. _presenterFactories],
             _controlFactories = _controlFactories is null ? null : new(_controlFactories)
         };

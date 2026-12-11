@@ -8,6 +8,14 @@ public sealed class VectorIcon
 
     internal bool UseRasterCoverage { get; }
 
+    /// <summary>Declares a monochrome SVG path in the 24-unit icon view box.</summary>
+    public static VectorIcon FromPath(string pathData, float strokeWidth = 0)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(pathData);
+        if (!float.IsFinite(strokeWidth) || strokeWidth < 0) throw new ArgumentOutOfRangeException(nameof(strokeWidth));
+        return new(pathData, strokeWidth);
+    }
+
     /// <summary>SVG path commands in icon coordinates.</summary>
     public string PathData { get; }
 

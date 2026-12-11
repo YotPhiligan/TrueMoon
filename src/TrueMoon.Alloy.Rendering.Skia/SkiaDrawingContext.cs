@@ -254,15 +254,24 @@ internal sealed class SkiaDrawingResources(SkiaFontCatalog? fonts = null, object
         return _paint;
     }
 
+    internal bool PrepareIcon(VectorIcon icon)
+    {
+        VerifyAvailable();
+        _icons ??= [];
+        if (_icons.ContainsKey(icon)) return true;
+        var path = SKPath.ParseSvgPathData(icon.PathData);
+        if (path == null) return false;
+        _icons.Add(icon, path);
+        return true;
+    }
+
     internal (SKPath Path, SKPaint Paint) Icon(VectorIcon icon, SKColor color)
     {
         VerifyAvailable();
-        // VectorIcon instances come from the finite Argentis catalog. Keep parsed paths on the UI owner.
-        _icons ??= [];
-        if (!_icons.TryGetValue(icon, out var path))
+        if (_icons == null || !_icons.TryGetValue(icon, out var path))
         {
-            path = SKPath.ParseSvgPathData(icon.PathData) ?? throw new InvalidOperationException("Invalid built-in vector icon path.");
-            _icons.Add(icon, path);
+            if (!PrepareIcon(icon)) throw new InvalidOperationException("Invalid vector icon path.");
+            path = _icons![icon];
         }
         var paint = _iconPaint ??= new SKPaint { IsAntialias = true, StrokeCap = SKStrokeCap.Round, StrokeJoin = SKStrokeJoin.Round };
         paint.Color = color;
@@ -334,6 +343,15 @@ public sealed class SkiaImageSource : IImageSource
     { _image = image; _gpuOwner = gpuOwner; _verify = verify; }
     internal void VerifyContext(object? current)
     { if (_gpuOwner != null && !ReferenceEquals(_gpuOwner, current)) throw new InvalidOperationException("GPU image requires its originating Skia OpenGL surface."); }
+    internal static SkiaImageSource? Decode(ReadOnlySpan<byte> encoded)
+    {
+        using var data = SKData.CreateCopy(encoded);
+        using var codec = SKCodec.Create(data);
+        if (codec == null) return null;
+        using var bitmap = new SKBitmap(codec.Info);
+        if (codec.GetPixels(bitmap.Info, bitmap.GetPixels()) != SKCodecResult.Success) return null;
+        return SKImage.FromBitmap(bitmap) is { } image ? new(image) : null;
+    }
     /// <summary>Copies tightly packed top-left BGRA8 premultiplied sRGB pixels into an owned image.</summary>
     /// <param name="width">Positive pixel width.</param>
     /// <param name="height">Positive pixel height.</param>

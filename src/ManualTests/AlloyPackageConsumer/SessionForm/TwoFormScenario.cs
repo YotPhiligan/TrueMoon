@@ -1,11 +1,14 @@
 using System.ComponentModel;
 using SessionForm;
+using SkiaSharp;
 using TrueMoon.Alloy.Rendering.Skia;
 using TrueMoon.Alloy.Runtime;
 using TrueMoon.Argentis;
 using TrueMoon.Argentis.Editors;
 using TrueMoon.Argentis.Input;
 using TrueMoon.Argentis.Menus;
+using TrueMoon.Argentis.Painting;
+using TrueMoon.Argentis.Resources;
 using TrueMoon.Argentis.Styling;
 #if HOSTED_FORM
 using TrueMoon;
@@ -26,6 +29,10 @@ internal sealed class TwoFormScenario(IUiSession first, IUiSession second, Docum
     private readonly Theme _paper = Theme.Light with { Id = "document", ReduceMotion = true };
     private readonly Theme _ink = Theme.Dark with { Id = "document", ReduceMotion = true };
     private readonly UiDiagnostics _diagnostics = first.EnableDiagnostics();
+    private readonly Image _closingPicture = closing.GetRequiredPart<Image>("Picture");
+    private readonly Image _survivingPicture = surviving.GetRequiredPart<Image>("Picture");
+    private IImageSource? _releasedPicture;
+    private IImageSource? _livePicture;
     private Element? _secondPopupFocus;
     private int _survivingSubscriptions;
     private bool _postedActionRan;
@@ -34,6 +41,9 @@ internal sealed class TwoFormScenario(IUiSession first, IUiSession second, Docum
     private void Exercise()
     {
         Require(first.Id != second.Id && closing.IsAttached && surviving.IsAttached, "Expected two live forms.");
+        _releasedPicture = CheckResources(first, closing);
+        _livePicture = CheckResources(second, surviving);
+        Require(!ReferenceEquals(_releasedPicture, _livePicture), "Two windows shared a decoded resource.");
         VerifyInputBlock();
         first.Themes.Register(_paper);
         second.Themes.Register(_ink);
@@ -134,6 +144,11 @@ internal sealed class TwoFormScenario(IUiSession first, IUiSession second, Docum
 
     private void AfterClose()
     {
+        Require(_closingPicture.Source == null, "The closed image control retained the decoded resource.");
+        CheckReleased(_releasedPicture!);
+        Require(ReferenceEquals(_livePicture, _survivingPicture.Source) && _livePicture!.Size == new Size(2, 2),
+            "Closing the first window changed or freed the surviving image.");
+
         var queue = _diagnostics.Snapshot.Queue;
         Require(first.IsDisposed && closing.IsDisposed && !closing.IsAttached && _firstMenu.IsDisposed &&
             !_firstMenu.NeedsFrame && !_postedActionRan && queue.Pending == 0 && queue.Discarded > _discardedBeforeClose,
@@ -149,12 +164,76 @@ internal sealed class TwoFormScenario(IUiSession first, IUiSession second, Docum
 
     private void CheckNextFrame()
     {
+        CheckResourcePixels(second, surviving);
         Require(_editor.Value == "Survivor", "The surviving model stopped updating its editor.");
         second.Focus(_editor);
         second.HandleInput(new(InputKind.KeyDown, Key: UiKey.A, Control: true));
         second.HandleInput(new(InputKind.Text, Text: "Still editing"));
         Require(_editor.IsFocused && _secondModel.Name == "Still editing" && _firstModel.Name == "Closed document",
             "Input after close did not reach only the surviving document.");
+    }
+
+    private static void ConfigureResources(UiResourceBuilder resources)
+    {
+        using var bitmap = new SKBitmap(2, 2);
+        bitmap.Erase(new SKColor(61, 190, 35));
+        using var encoded = bitmap.Encode(SKEncodedImageFormat.Png, 100);
+        var buffer = encoded.ToArray();
+        resources.AddIcon(DocumentResources.Mark, VectorIcon.FromPath("M2 2H22V22H2Z"))
+            .AddIcon(DocumentResources.InvalidIcon, VectorIcon.FromPath("invalid"))
+            .AddImage(DocumentResources.Picture, buffer)
+            .AddImage(DocumentResources.InvalidImage, [1, 2, 3]);
+        Array.Clear(buffer);
+    }
+
+    private static IImageSource CheckResources(IUiSession session, DocumentForm view)
+    {
+        var picture = view.GetRequiredPart<Image>("Picture").Source;
+        Require(picture?.Size == new Size(2, 2) &&
+            ReferenceEquals(picture, view.GetRequiredPart<Image>("SamePicture").Source) &&
+            ReferenceEquals(picture, view.GetRequiredPart<Image>("AlternateImage").Source),
+            "A registered image was not decoded, shared within a window or used as fallback.");
+        Require(view.GetRequiredPart<Icon>("MissingIcon").Symbol == UiSymbol.Warning &&
+            view.GetRequiredPart<Icon>("InvalidIcon").Symbol == UiSymbol.Info &&
+            view.GetRequiredPart<Image>("MissingImage").Source == null &&
+            view.GetRequiredPart<Image>("InvalidImage").Source == null, "Expected icon and image placeholders.");
+        UiResourceIssue[] expected =
+        [
+            new(UiResourceKind.Icon, DocumentResources.MissingIcon.Name, UiResourceFailure.Missing),
+            new(UiResourceKind.Icon, DocumentResources.InvalidIcon.Name, UiResourceFailure.InvalidData),
+            new(UiResourceKind.Image, DocumentResources.MissingImage.Name, UiResourceFailure.Missing),
+            new(UiResourceKind.Image, DocumentResources.InvalidImage.Name, UiResourceFailure.InvalidData)
+        ];
+        var issues = session.ResourceIssues;
+        Require(issues.Count == expected.Length && expected.All(issues.Contains),
+            "Expected one resolution issue per missing or invalid typed key.");
+        return picture!;
+    }
+
+    private static void CheckResourcePixels(IUiSession session, DocumentForm view)
+    {
+        using var frame = session.Rendering is SkiaOpenGLSurface openGl
+            ? openGl.ReadbackImage() : session.SnapshotRasterImage();
+        using var bitmap = SKBitmap.FromImage(frame);
+        var scale = session.Viewport.Scale;
+        SKColor At(float x, float y) => bitmap.GetPixel((int)(x * scale), (int)(y * scale));
+        SKColor Center(Rect bounds) => At(bounds.X + bounds.Width / 2, bounds.Y + bounds.Height / 2);
+        var vector = view.GetRequiredPart<Icon>("CustomIcon").Bounds;
+        var missing = view.GetRequiredPart<Image>("MissingImage").Bounds;
+        Require(Center(vector) == new SKColor(250, 12, 210), "The custom vector was not drawn into the surviving window.");
+        Require(Center(view.GetRequiredPart<Image>("Picture").Bounds) == new SKColor(61, 190, 35) &&
+            Center(view.GetRequiredPart<Image>("AlternateImage").Bounds) == new SKColor(61, 190, 35),
+            "The primary or fallback image was not drawn into the surviving window.");
+        Require(missing.Width == 20 && missing.Height == 20 &&
+            At(missing.X + .5f, missing.Y + 10) != Center(missing),
+            "The missing image did not draw a placeholder in its declared bounds.");
+    }
+
+    private static void CheckReleased(IImageSource picture)
+    {
+        try { _ = picture.Size; }
+        catch (ObjectDisposedException) { return; }
+        throw new InvalidOperationException("Closing a window left its decoded image alive.");
     }
 
     private void CheckSurvivingPopup() =>
@@ -189,7 +268,8 @@ internal sealed class TwoFormScenario(IUiSession first, IUiSession second, Docum
     internal static async Task RunHostedAsync(SkiaFontCatalog fonts)
     {
         var builder = App.Builder(options => options.UseDI());
-        builder.Setup(context => context.UseAlloy(options => options.UseSkiaOpenGL(fonts).UseExternalHost()));
+        builder.Setup(context => context.UseAlloy(options => options.UseSkiaOpenGL(fonts).UseExternalHost()
+            .UseResources(ConfigureResources)));
         await using var app = builder.Build();
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
         var token = timeout.Token;
@@ -199,7 +279,7 @@ internal sealed class TwoFormScenario(IUiSession first, IUiSession second, Docum
         HostedUiWindow Window(string title) => new(new SilkUiWindowOptions
         {
             Title = title, Width = 480, Height = 300, GraphicsApi = UiWindowGraphicsApi.OpenGL, FrameMode = UiFrameMode.OnDemand
-        }, factory, () => new DocumentForm(new ObservedDocument()), null, dispatcher);
+        }, factory, () => new DocumentForm(new ObservedDocument(), showResources: true), null, dispatcher);
         await using var firstWindow = Window("First document");
         await using var secondWindow = Window("Second document");
         async Task<IUiSession> Open(HostedUiWindow window)
@@ -232,14 +312,19 @@ internal sealed class TwoFormScenario(IUiSession first, IUiSession second, Docum
         await second.InvokeAsync(() => { pair!.AfterClose(); secondWindow.FramePresented += CheckFrame; }, token);
         await frame.Task.WaitAsync(token);
         Require(await secondWindow.RequestCloseAsync(token), "The surviving window did not close.");
+        Require(pair!._survivingPicture.Source == null, "The surviving image retained the decoded resource on close.");
+        CheckReleased(pair!._livePicture!);
         await app.StopAsync(token);
+        Console.WriteLine("RESOURCES_FALLBACK_AND_WINDOW_RELEASE_PASSED");
         Console.WriteLine("TWO_FORMS_ISOLATION_AND_CLOSE_PASSED");
     }
 #else
-    internal static void RunDirect(IUiSessionFactory factory)
+    internal static void RunDirect(SkiaFontCatalog fonts)
     {
-        var closing = new DocumentForm(new ObservedDocument());
-        var surviving = new DocumentForm(new ObservedDocument());
+        var factory = IUiSessionFactory.ForBackendWithResources(new SkiaRasterRenderBackend(fonts),
+            UiResourceCatalog.Create(ConfigureResources));
+        var closing = new DocumentForm(new ObservedDocument(), showResources: true);
+        var surviving = new DocumentForm(new ObservedDocument(), showResources: true);
         using var first = factory.Create(closing, new RasterUiTarget(), new UiViewport(480, 300));
         using var second = factory.Create(surviving, new RasterUiTarget(), new UiViewport(480, 300));
         Require(first.Update() && second.Update(), "Expected an initial frame from each raster session.");
@@ -250,6 +335,10 @@ internal sealed class TwoFormScenario(IUiSession first, IUiSession second, Docum
         pair.AfterClose();
         Require(second.Update(), "The surviving form did not render after the first closed.");
         pair.CheckNextFrame();
+        second.Dispose();
+        Require(pair._survivingPicture.Source == null, "The surviving image retained the decoded resource on close.");
+        CheckReleased(pair._livePicture!);
+        Console.WriteLine("RESOURCES_FALLBACK_AND_WINDOW_RELEASE_PASSED");
         Console.WriteLine("TWO_FORMS_ISOLATION_AND_CLOSE_PASSED");
     }
 #endif

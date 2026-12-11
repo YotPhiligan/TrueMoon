@@ -39,8 +39,20 @@ public sealed class SkiaVulkanRenderBackend : IRenderBackend
     }
 }
 /// <summary>Session-owned context/surface on a borrowed device, with explicit host texture leases.</summary>
-public sealed class SkiaVulkanSurface : IUiRenderSurface, IUiRenderDiagnostics
+public sealed class SkiaVulkanSurface : IUiRenderSurface, IUiRenderDiagnostics, IUiResourceDecoder
 {
+    bool IUiResourceDecoder.PrepareIcon(VectorIcon icon)
+    {
+        VerifyAvailable();
+        return _drawingResources.PrepareIcon(icon);
+    }
+
+    IImageSource? IUiResourceDecoder.DecodeImage(ReadOnlySpan<byte> encoded)
+    {
+        VerifyAvailable();
+        return SkiaImageSource.Decode(encoded);
+    }
+
     private readonly VulkanHostContext _device;
     private readonly GRVkExtensions _extensions;
     private readonly GRVkBackendContext _backend;

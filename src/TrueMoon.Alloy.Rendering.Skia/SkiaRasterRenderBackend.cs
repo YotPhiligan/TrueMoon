@@ -31,8 +31,20 @@ public sealed class SkiaRasterRenderBackend : IRenderBackend
 
 /// <summary>A CPU RGBA premultiplied surface owned by one UI session.</summary>
 /// <remarks>Operations run on the creator thread. Snapshots have their own lifetime and do not block resize or disposal.</remarks>
-public sealed class SkiaRasterSurface : IUiRenderSurface
+public sealed class SkiaRasterSurface : IUiRenderSurface, IUiResourceDecoder
 {
+    bool IUiResourceDecoder.PrepareIcon(VectorIcon icon)
+    {
+        VerifyAvailable();
+        return _drawingResources.PrepareIcon(icon);
+    }
+
+    IImageSource? IUiResourceDecoder.DecodeImage(ReadOnlySpan<byte> encoded)
+    {
+        VerifyAvailable();
+        return SkiaImageSource.Decode(encoded);
+    }
+
     private readonly int _thread = Environment.CurrentManagedThreadId;
     private readonly SKSurface _measurement;
     private readonly SkiaDrawingResources _drawingResources;

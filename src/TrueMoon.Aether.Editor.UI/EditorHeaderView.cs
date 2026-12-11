@@ -1,6 +1,7 @@
 using TrueMoon.Argentis.Input;
 using TrueMoon.Argentis.Layout;
 using TrueMoon.Argentis.Painting;
+using TrueMoon.Argentis.Resources;
 using TrueMoon.Argentis.Styling;
 using TrueMoon.Argentis.Views;
 using TrueMoon.Argentis.Windows;
@@ -64,7 +65,7 @@ public sealed class EditorHeaderView : View<IEditorHeaderViewModel>, IEditorHead
                 grid.AddColumn(GridLength.Pixel(SimulationWidth));
             })
             .Cell(0, 0, ui.HStack(
-                ui.Icon(UiSymbol.TrueMoon).Width(BrandWidth).Height(BrandHeight)
+                ui.Icon(UiResourceKeys.TrueMoon).Width(BrandWidth).Height(BrandHeight)
                     .IconSize(20f)
                     .AccessibleName("TrueMoon")
                     .WindowRegion(WindowRegionRole.Caption)

@@ -1,6 +1,7 @@
 using TrueMoon.Argentis.Input;
 using TrueMoon.Argentis.Layout;
 using TrueMoon.Argentis.Menus;
+using TrueMoon.Argentis.Resources;
 using TrueMoon.Argentis.Styling;
 using TrueMoon.Argentis.Views;
 using TrueMoon.Argentis;
@@ -17,6 +18,7 @@ internal sealed partial class UiSession : IUiSession
     private readonly UiDispatcher _posted;
     private readonly IUiClipboard? _clipboard;
     private readonly UiPresenters _presenters;
+    private readonly UiSessionResources _resources;
     private Element? _focus, _capture, _hover;
     private readonly TimeProvider _time;
     private readonly UiTransitionClock _transitions;
@@ -56,6 +58,10 @@ internal sealed partial class UiSession : IUiSession
     public Element Root { get; }
     /// <inheritdoc />
     public IUiThemeManager Themes { get; }
+    /// <inheritdoc />
+    public IReadOnlyList<UiResourceIssue> ResourceIssues =>
+        Environment.CurrentManagedThreadId == _thread ? _resources.CaptureIssues()
+            : throw new InvalidOperationException("Resource issues must be read on the UI owner thread.");
     /// <summary>The surface owned by this session; backend extensions can acquire its output.</summary>
     public IUiRenderSurface Rendering { get; }
     /// <summary>Current framebuffer size and DPI scale.</summary>
@@ -94,7 +100,8 @@ internal sealed partial class UiSession : IUiSession
 
     /// <summary>Attaches an unattached root with explicit dispatch limits, frame clock and optional control factories.</summary>
     internal UiSession(Element root, IUiRenderSurface rendering, UiViewport viewport, IUiClipboard? clipboard, UiDispatchOptions dispatchOptions,
-        TimeProvider? timeProvider, IUiControlFactories? controlFactories = null, Action<UiPresenters>? configurePresenters = null)
+        TimeProvider? timeProvider, IUiControlFactories? controlFactories = null, Action<UiPresenters>? configurePresenters = null,
+        UiResourceCatalog? resources = null)
     {
         ArgumentNullException.ThrowIfNull(root); ArgumentNullException.ThrowIfNull(rendering); viewport.Validate();
         ArgumentNullException.ThrowIfNull(dispatchOptions); dispatchOptions.Validate();
@@ -106,12 +113,13 @@ internal sealed partial class UiSession : IUiSession
         _transitions = new(_time);
         _tooltip = new(root, _time, _posted.SignalUpdate, () => Invalidated(Invalidation.Render));
         _presenters = UiPresenters.Create(configurePresenters);
+        _resources = new(resources ?? UiResourceCatalog.Stock, rendering as IUiResourceDecoder);
         try
         {
-            Root.Attach(VerifyAccess, Post, ElementDetaching, controlFactories ?? new UiControlFactories(), Themes, _transitions);
+            Root.Attach(VerifyAccess, Post, ElementDetaching, controlFactories ?? new UiControlFactories(), Themes, _transitions, _resources);
             Root.Invalidated += Invalidated;
         }
-        catch (Exception error) { UiCleanup.Complete(error, Root.Detach, _presenters.Dispose); throw; }
+        catch (Exception error) { UiCleanup.Complete(error, Root.Detach, _presenters.Dispose, _resources.Dispose); throw; }
     }
     /// <summary>Queues synchronous work in FIFO order. Capacity/lifetime errors throw immediately;
     /// callback errors propagate from Update. Remaining commands wait for a later Update when its budget is exhausted.</summary>
@@ -779,7 +787,7 @@ internal sealed partial class UiSession : IUiSession
         // Focus-loss callbacks may update bound presentation. Cancel input while their dispatcher is still available,
         // then close it before detaching/disposal; any queued UI work is cancelled rather than run during teardown.
         Release(CancelInput); Release(ReleaseDetachedPopups); _posted.Close(); Root.Invalidated -= Invalidated;
-        Release(Root.Dispose); Release(_presenters.Dispose); Release(Rendering.Dispose);
+        Release(Root.Dispose); Release(_presenters.Dispose); Release(_resources.Dispose); Release(Rendering.Dispose);
         _disposed = true; _disposing = false;
         _participants = []; _windowInputOwners = []; _inputLayers = []; _tooltip.Overlays = [];
         _dialogs = []; _dialogStack.Clear();

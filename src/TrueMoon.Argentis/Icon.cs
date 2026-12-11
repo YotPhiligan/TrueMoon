@@ -1,10 +1,13 @@
 using TrueMoon.Argentis.Painting;
+using TrueMoon.Argentis.Resources;
 
 namespace TrueMoon.Argentis;
 
-/// <summary>Displays a built-in symbol in a passive element.</summary>
+/// <summary>Displays a symbol or a catalog icon in a passive element.</summary>
 public sealed class Icon : Element
 {
+    internal VectorIcon? ResourceVector { get; private set; }
+
     /// <summary>Symbol drawn by the icon.</summary>
     public static readonly UiProperty<UiSymbol> SymbolProperty = new("Symbol", UiSymbol.Info, validate: Enum.IsDefined);
 
@@ -14,6 +17,20 @@ public sealed class Icon : Element
 
     /// <summary>Creates a passive icon for the given symbol.</summary>
     public Icon(UiSymbol symbol) => Symbol = symbol;
+
+    /// <summary>Creates an icon that resolves its resource when attached.</summary>
+    public Icon(UiIconKey key, UiSymbol fallback = UiSymbol.Warning) : this(fallback)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(key.Name, nameof(key));
+        AttachmentChanged += () =>
+        {
+            UiIconResource resource = default;
+            if (AttachedResources is { } resolver) resource = resolver.Resolve(key);
+            else if (IsAttached) UiResourceCatalog.Stock.TryGetIcon(key, out resource);
+            ResourceVector = resource.Vector;
+            Symbol = resource.Symbol ?? fallback;
+        };
+    }
 
     /// <summary>Current built-in symbol.</summary>
     public UiSymbol Symbol { get => Get(SymbolProperty); set => Set(SymbolProperty, value); }

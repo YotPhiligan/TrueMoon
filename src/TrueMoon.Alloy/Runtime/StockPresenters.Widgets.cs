@@ -16,10 +16,7 @@ internal static partial class StockPresenters
         entries.Add(typeof(CheckBox), ElementPresentation.Create<CheckBox>(DrawCheckBox));
         entries.Add(typeof(Icon), ElementPresentation.Create<Icon>(DrawIcon));
         entries.Add(typeof(IconButton), ElementPresentation.Create<IconButton, IconButtonPaintState>(IconButtonPaintState.From, StockIconFactory));
-        entries.Add(typeof(Image), ElementPresentation.Create<Image>(static (image, context) =>
-        {
-            if (image.Source is { } source) context.Image(source, image.Bounds.Deflate(image.Padding));
-        }));
+        entries.Add(typeof(Image), ElementPresentation.Create<Image>(DrawImage));
         entries.Add(typeof(ProgressBar), ElementPresentation.Create<ProgressBar>(ProgressBarPresenter.DrawFill));
         entries.Add(typeof(Rectangle), ElementPresentation.Create<Rectangle>(static (rectangle, context) =>
             context.Fill(rectangle.Bounds, rectangle.Foreground)));
@@ -32,7 +29,17 @@ internal static partial class StockPresenters
         var area = icon.Bounds.Deflate(icon.Padding);
         var size = Math.Min(icon.IconSize, Math.Min(area.Width, area.Height));
         var glyph = new Rect(area.X + (area.Width - size) / 2, area.Y + (area.Height - size) / 2, size, size);
-        UiSymbols.Draw(context, icon.Symbol, glyph, icon.Foreground);
+        if (icon.ResourceVector is { } contour && context is IVectorIconDrawingContext vector)
+            vector.DrawVectorIcon(contour, glyph, icon.Foreground);
+        else UiSymbols.Draw(context, icon.Symbol, glyph, icon.Foreground);
+    }
+
+    private static void DrawImage(Image image, IDrawingContext context)
+    {
+        var area = image.Bounds.Deflate(image.Padding);
+        if (image.Source is { } source) context.Image(source, area);
+        else if (image.UsesResource && area.Width >= 2 && area.Height >= 2)
+            context.Stroke(area.Deflate(new Thickness(.5f)), image.Theme.Border, 1);
     }
 
     private static void DrawCheckBox(CheckBox checkBox, IDrawingContext context)

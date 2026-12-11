@@ -1,4 +1,5 @@
 using TrueMoon.Argentis;
+using TrueMoon.Argentis.Resources;
 using TrueMoon.Argentis.Views;
 
 namespace TrueMoon.Alloy.Runtime;
@@ -33,6 +34,18 @@ public interface IUiSessionFactory : IFactory<IUiSession, UiSessionCreation>
         return new DirectFactory(backend, dispatchOptions, controlFactories, configurePresenters, timeProvider);
     }
 
+    /// <summary>Creates a direct host factory that shares an immutable resource catalog across its sessions.</summary>
+    static IUiSessionFactory ForBackendWithResources(IRenderBackend backend, UiResourceCatalog resources,
+        UiDispatchOptions? dispatchOptions = null, IUiControlFactories? controlFactories = null,
+        Action<UiPresenters>? configurePresenters = null, TimeProvider? timeProvider = null)
+    {
+        ArgumentNullException.ThrowIfNull(backend);
+        ArgumentNullException.ThrowIfNull(resources);
+        dispatchOptions ??= new();
+        dispatchOptions.Validate();
+        return new DirectFactory(backend, dispatchOptions, controlFactories, configurePresenters, timeProvider, resources);
+    }
+
     /// <summary>Attaches a root and a surface already created by the host.</summary>
     /// <remarks>The caller owns the returned session. Ownership of the root and surface transfers only on success.</remarks>
     static IUiSession Attach(Element root, IUiRenderSurface surface, UiViewport viewport, IUiClipboard? clipboard = null,
@@ -50,12 +63,13 @@ public interface IUiSessionFactory : IFactory<IUiSession, UiSessionCreation>
     }
 
     private sealed class DirectFactory(IRenderBackend backend, UiDispatchOptions dispatchOptions,
-        IUiControlFactories? controlFactories, Action<UiPresenters>? configurePresenters, TimeProvider? timeProvider) : IUiSessionFactory
+        IUiControlFactories? controlFactories, Action<UiPresenters>? configurePresenters, TimeProvider? timeProvider,
+        UiResourceCatalog? resources = null) : IUiSessionFactory
     {
         public IUiSession Create(Element root, UiRenderTarget target, UiViewport viewport, IUiClipboard? clipboard = null)
         {
             var surface = backend.CreateSurface(target, viewport);
-            try { return Attach(root, surface, viewport, clipboard, dispatchOptions, timeProvider, controlFactories, configurePresenters); }
+            try { return new UiSession(root, surface, viewport, clipboard, dispatchOptions, timeProvider, controlFactories, configurePresenters, resources); }
             catch (Exception error) { UiCleanup.Complete(error, surface.Dispose); throw; }
         }
     }

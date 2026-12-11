@@ -14,6 +14,8 @@ public interface IUiSession : IDisposable, IInputContext, IUiViewportGeometry
     Element Root { get; }
     /// <summary>Named theme selection for this session on its owner thread.</summary>
     IUiThemeManager Themes => Root.Themes ?? throw new NotSupportedException("The session root has no theme manager.");
+    /// <summary>Captures resource resolution issues on the owner thread, including after disposal.</summary>
+    IReadOnlyList<UiResourceIssue> ResourceIssues => [];
     /// <summary>Surface used by the host to present or acquire rendered output.</summary>
     IUiRenderSurface Rendering { get; }
     /// <summary>Whether the session has work to process on the UI thread.</summary>

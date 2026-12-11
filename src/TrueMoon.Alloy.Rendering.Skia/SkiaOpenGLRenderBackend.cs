@@ -44,8 +44,20 @@ public sealed class SkiaOpenGLRenderBackend : IRenderBackend
 }
 
 /// <summary>A retained premultiplied RGBA GPU surface. Owns Skia resources, never the host GL context or destination framebuffer.</summary>
-public sealed class SkiaOpenGLSurface : IUiRenderSurface, IUiRenderDiagnostics
+public sealed class SkiaOpenGLSurface : IUiRenderSurface, IUiRenderDiagnostics, IUiResourceDecoder
 {
+    bool IUiResourceDecoder.PrepareIcon(VectorIcon icon)
+    {
+        VerifyAvailable();
+        return _drawingResources.PrepareIcon(icon);
+    }
+
+    IImageSource? IUiResourceDecoder.DecodeImage(ReadOnlySpan<byte> encoded)
+    {
+        VerifyAvailable();
+        return SkiaImageSource.Decode(encoded);
+    }
+
     private readonly int _thread = Environment.CurrentManagedThreadId;
     private readonly OpenGLUiTarget _host;
     private readonly GRGlInterface _interface;

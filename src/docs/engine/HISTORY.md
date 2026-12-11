@@ -1,3 +1,14 @@
+<a id="editor-brand-resource-2026-12-11"></a>
+## 2026-12-11 UTC — BrandIcon через каталог Argentis
+
+`EditorHeaderView` объявляет логотип через `ui.Icon(UiResourceKeys.TrueMoon)`.
+Штатный ключ разрешается в тот же символ. Сохранились тип части `Element`,
+область 28×32, размер знака 20, доступное имя и оконная роль `Caption`.
+Проверка заголовка подтвердила геометрию, роль и сохранение экземпляра при смене темы.
+На `1.2612.11.3-alpha` прошли все 1842 Release-теста Aether Editor.
+[TRX](../../TestResults/UIA6-Resources-1.2612.11.3/Editor/editor-release.trx) ·
+[Проверки Resources](../alloy/HISTORY.md#uia6-resources-2026-12-11).
+
 <a id="editor-package-session-interface-2026-12-11"></a>
 ## 2026-12-11 UTC — пакетные хосты Aether через IUiSession
 

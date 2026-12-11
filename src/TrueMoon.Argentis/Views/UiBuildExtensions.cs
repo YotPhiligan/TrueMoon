@@ -4,6 +4,7 @@ using TrueMoon.Argentis.Input;
 using TrueMoon.Argentis.Layout;
 using TrueMoon.Argentis.Menus;
 using TrueMoon.Argentis.Painting;
+using TrueMoon.Argentis.Resources;
 using TrueMoon.Argentis.Styling;
 using System.ComponentModel;
 using System.Collections.ObjectModel;
@@ -258,6 +259,14 @@ public static class UiBuildExtensions
 
         /// <summary>Creates a passive icon for a built-in symbol.</summary>
         public UiControl<Icon, TData> Icon(UiSymbol symbol) => ui.Create<Icon, UiSymbol>(symbol);
+
+        /// <summary>Creates a passive icon that resolves a catalog key when attached.</summary>
+        public UiControl<Icon, TData> Icon(UiIconKey key, UiSymbol fallback = UiSymbol.Warning) =>
+            ui.Create<Icon>(UiArgument.Named("key", key), UiArgument.Named("fallback", fallback));
+
+        /// <summary>Creates an image that resolves catalog keys when attached.</summary>
+        public UiControl<Image, TData> Image(UiImageKey key, UiImageKey? fallback = null) =>
+            ui.Create<Image>(UiArgument.Named("key", key), UiArgument.Named("fallback", fallback));
 
         /// <summary>Creates an icon button with the supplied semantic name.</summary>
         public UiControl<IconButton, TData> IconButton(UiSymbol symbol, string name) =>

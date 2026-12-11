@@ -76,7 +76,7 @@ if (observed is not { IsDisposed: true } || form is not { IsDisposed: true, IsAt
 await TwoFormScenario.RunHostedAsync(fonts);
 await TooltipDeadlineScenario.RunHostedAsync(fonts, HintStrip);
 #else
-TwoFormScenario.RunDirect(factory);
+TwoFormScenario.RunDirect(fonts);
 TooltipDeadlineScenario.RunDirect(fonts, HintStrip);
 #endif
 Console.WriteLine("SESSION_FORM_PASSED");

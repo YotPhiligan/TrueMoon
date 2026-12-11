@@ -35,7 +35,8 @@ public class ControlFactoryTests
     [MemberData(nameof(Factories))]
     public void Factories_MatchConstructorsAndKeepIndependentLifetime(Type type)
     {
-        var constructor = type.GetConstructors().Single();
+        var constructor = type.GetConstructors().Single(candidate =>
+            candidate.GetParameters().All(parameter => parameter.HasDefaultValue));
         using var expected = (Element)constructor.Invoke(constructor.GetParameters().Select(parameter => parameter.DefaultValue).ToArray());
         var registry = new UiControlFactories();
         var factory = typeof(UiControlFactories).GetMethod(nameof(UiControlFactories.Create), Type.EmptyTypes)!.MakeGenericMethod(type);

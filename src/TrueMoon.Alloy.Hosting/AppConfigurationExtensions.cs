@@ -88,7 +88,7 @@ public static class AppConfigurationExtensions
                     var controls = new HostedControlFactories(options.BindControlFactoryOverrides(resolver),
                         resolver.Resolve<IUiControlFactories>(), resolver);
                     return new HostedUiSessionFactory(resolver.Resolve<IRenderBackend>(), HostedViewCatalog.Bind(resolver, controls), configure)
-                        { SessionClock = options.SessionClock };
+                        { SessionClock = options.SessionClock, Resources = options.Resources };
                 })
                 .Singleton<IUiSessionFactory>(resolver => new BorrowedUiSessionFactory(resolver.Resolve<HostedUiSessionFactory>()));
             services.Singleton<IFactory<IUiSession, UiSessionCreation>>(resolver =>
