@@ -156,7 +156,7 @@ public sealed class EditorSemanticSnapshotTests(ITestOutputHelper output)
     private static string[] Targets(UiSemanticSnapshot snapshot) =>
         snapshot.Nodes.Select(node => node.Id).OfType<string>().Order(StringComparer.Ordinal).ToArray();
 
-    private static void Click(UiSession session, Rect bounds)
+    private static void Click(IUiSession session, Rect bounds)
     {
         Assert.True(bounds.Width > 0 && bounds.Height > 0);
         var x = bounds.X + bounds.Width / 2;

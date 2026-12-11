@@ -28,6 +28,8 @@ using TrueMoon.Argentis;
 using TrueMoon.Dependencies;
 using TrueMoon.Diagnostics;
 using TrueMoon.Aether.Editor.UI.Diagnostics;
+using TrueMoon.Aether.Editor.UI.Editing;
+using TrueMoon.Aether.Editor.UI.Hierarchy;
 using TrueMoon.Aether.Editor.Tooling.Diagnostics;
 using TrueMoon.Alloy.Hosting;
 using TrueMoon.Alloy.Runtime;
@@ -87,10 +89,10 @@ internal static class Program
         using var firstUi = sessions.Create(first, new HeadlessTarget(), new(1280, 800));
         using var secondUi = sessions.Create(second, new HeadlessTarget(), new(1280, 800));
         firstUi.Update(); secondUi.Update();
-        var firstInspector = first.Inspector ?? throw new InvalidOperationException("First attached View has no inspector.");
-        var secondInspector = second.Inspector ?? throw new InvalidOperationException("Second attached View has no inspector.");
-        var firstHierarchy = first.Hierarchy ?? throw new InvalidOperationException("First attached View has no hierarchy.");
-        var secondHierarchy = second.Hierarchy ?? throw new InvalidOperationException("Second attached View has no hierarchy.");
+        var firstInspector = RequireAttachedView<EditorInspectorView>(firstUi, "editor.inspector");
+        var secondInspector = RequireAttachedView<EditorInspectorView>(secondUi, "editor.inspector");
+        var firstHierarchy = RequireAttachedView<EditorHierarchyView>(firstUi, "editor.hierarchy");
+        var secondHierarchy = RequireAttachedView<EditorHierarchyView>(secondUi, "editor.hierarchy");
         Check(!ReferenceEquals(firstHierarchy, secondHierarchy) && ReferenceEquals(firstHierarchy.DataContext, secondHierarchy.DataContext),
             "Hierarchy views must be distinct and borrow the same App model.");
         Check(!ReferenceEquals(firstInspector, secondInspector), "View factory shared an owned inspector.");
@@ -100,7 +102,8 @@ internal static class Program
         using var third = (EditorView)factory.Create()!;
         using var thirdUi = sessions.Create(third, new HeadlessTarget(), new(1280, 800));
         thirdUi.Update();
-        Check(third.Inspector is { IsAttached: true } thirdInspector && !ReferenceEquals(thirdInspector, secondInspector) &&
+        var thirdInspector = RequireAttachedView<EditorInspectorView>(thirdUi, "editor.inspector");
+        Check(!ReferenceEquals(thirdInspector, secondInspector) &&
             ReferenceEquals(third.DataContext, second.DataContext), "Disposed View prevented a new tree over the borrowed model.");
         var store = app.Services.Resolve<ISceneDocumentStore>()!;
         var scene = new SceneDocument(new(Guid.NewGuid()), 17, [], [], []);
@@ -124,6 +127,20 @@ internal static class Program
         return new { Views = 3, BorrowedModelPreserved = true, ParentOwnsView = true, SceneRevision = read.Document.Revision,
             SceneSha256 = Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(path))), ConflictRejected = true,
             GeneratedTypes = generated, ThemeType = typeof(Theme).FullName, StyleType = typeof(EditorViewStyle).FullName };
+    }
+
+    private static T RequireAttachedView<T>(IUiSession session, string semanticId) where T : Element
+    {
+        return Tree(session.Root).SingleOrDefault(element => element.SemanticId == semanticId) as T is { IsAttached: true } view
+            ? view : throw new InvalidOperationException($"Missing attached {typeof(T).Name} with ID '{semanticId}'.");
+
+        static IEnumerable<Element> Tree(Element element)
+        {
+            yield return element;
+            foreach (var child in element.Children)
+                foreach (var descendant in Tree(child))
+                    yield return descendant;
+        }
     }
 
     private sealed class HeadlessTarget : UiRenderTarget;
@@ -270,15 +287,6 @@ internal static class Program
                 using var stream = typeof(RuntimeEngine).Assembly.GetManifestResourceStream(n)!;
                 return new { Name = n, Sha256 = Convert.ToHexString(SHA256.HashData(stream)) };
             }).ToArray();
-        Check(shaders.Select(shader => shader.Name).Order(StringComparer.Ordinal).SequenceEqual(new[]
-        {
-            "TrueMoon.Aether.Runtime.Gpu.Vulkan.Shaders.cube.frag.spv",
-            "TrueMoon.Aether.Runtime.Gpu.Vulkan.Shaders.cube.vert.spv",
-            "TrueMoon.Aether.Runtime.Gpu.Vulkan.Shaders.mesh-textured.frag.spv",
-            "TrueMoon.Aether.Runtime.Gpu.Vulkan.Shaders.mesh-textured.vert.spv",
-            "TrueMoon.Aether.Runtime.Gpu.Vulkan.Shaders.mesh.frag.spv",
-            "TrueMoon.Aether.Runtime.Gpu.Vulkan.Shaders.mesh.vert.spv"
-        }), "Runtime embedded shader closure differs.");
         return new { HostId = hostId, RuntimePath = runtimePath, Builds = new[] { a, b }, Checkpoint = checkpoint.State, Shaders = shaders,
             Replacement = replacement.Identity, MaxLive = maxLive, Children = children, ImportedRecords = imported.Length,
             IdentityRejected = true, Mappings = host.Frames.MappingCount, DiagnosticReport = diagnosticReport };

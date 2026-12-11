@@ -66,7 +66,7 @@ internal static partial class FontTypographyProbe
             foreach (var sample in samples)
             {
                 var (root, textbox) = CreateScrollTextBox(sample, theme);
-                using var stock = UiSession.Create(root, new SkiaRasterRenderBackend(), new RasterUiTarget(), viewport);
+                using var stock = IUiSessionFactory.ForBackend(new SkiaRasterRenderBackend()).Create(root, new RasterUiTarget(), viewport);
                 stock.SetTheme(theme);
                 Require(stock.Update(), "Expected the stock TextBox to render.");
                 stock.Focus(textbox);
@@ -94,7 +94,7 @@ internal static partial class FontTypographyProbe
                     using var font = new SKFont(face, ScrollFontSize) { Subpixel = subpixel };
                     var (panel, editor) = CreateScrollTextBox(sample, theme);
                     var surface = new ScrollSurface(measurement.TextLayout, viewport, render, font, theme.Accent with { A = 100 });
-                    using var ui = new UiSession(panel, surface, viewport);
+                    using var ui = IUiSessionFactory.Attach(panel, surface, viewport);
                     ui.SetTheme(theme);
                     Require(ui.Update(), "Expected the TextBox fixture to render.");
                     ui.Focus(editor);

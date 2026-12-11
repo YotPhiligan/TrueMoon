@@ -17,7 +17,7 @@ namespace TrueMoon.Alloy.Tests;
 
 public sealed class ControlInteractionTests
 {
-    private static UiSession Create(Element root) => new(root, new Surface(), new UiViewport(240, 140));
+    private static IUiSession Create(Element root) => IUiSessionFactory.Attach(root, new Surface(), new UiViewport(240, 140));
 
     [Fact]
     public void RefreshQueuePostsOnlyTheLatestWorkToTheCurrentAttachment()
@@ -25,8 +25,8 @@ public sealed class ControlInteractionTests
         var firstRoot = new Panel();
         var secondRoot = new Panel();
         var owner = new Panel();
-        using var first = new UiSession(firstRoot, new Surface(), new(240, 140), null, new() { Capacity = 1 });
-        using var second = new UiSession(secondRoot, new Surface(), new(240, 140), null, new() { Capacity = 1 });
+        using var first = IUiSessionFactory.Attach(firstRoot, new Surface(), new(240, 140), null, new() { Capacity = 1 });
+        using var second = IUiSessionFactory.Attach(secondRoot, new Surface(), new(240, 140), null, new() { Capacity = 1 });
         using var queue = owner.CreateRefreshQueue();
         var calls = new List<string>();
 
@@ -77,7 +77,7 @@ public sealed class ControlInteractionTests
     public void UndoAndRedoAliasesUseLocalEditorHistory(bool richText)
     {
         Element editor = richText ? new RichTextEditor() : new TextBox { UndoLimit = 5 };
-        using var session = UiSession.Create(editor, new SkiaRasterRenderBackend(), new RasterUiTarget(), new(240, 140));
+        using var session = IUiSessionFactory.ForBackend(new SkiaRasterRenderBackend()).Create(editor, new RasterUiTarget(), new(240, 140));
         session.Update();
         session.Focus(editor);
         Assert.True(session.HandleInput(new(InputKind.Text, Text: "draft")).Handled);
@@ -1120,11 +1120,11 @@ public sealed class ControlInteractionTests
                 bitmap.Erase(new SKColor(20, 200, 60)); using var encoded = bitmap.Encode(SKEncodedImageFormat.Png, 100); using var stream = File.Create(path); encoded.SaveTo(stream);
             }
             using var source = new SkiaImageSource(path); var image = new Image { Source = source, Width = 20, Height = 20, Padding = new Thickness(2), Margin = new Thickness(10), HorizontalAlignment = LayoutAlignment.Start, VerticalAlignment = LayoutAlignment.Start };
-            using var ui = UiSession.Create(image, new SkiaRasterRenderBackend(), new RasterUiTarget(), new UiViewport(50, 50)); ui.Update();
+            using var ui = IUiSessionFactory.ForBackend(new SkiaRasterRenderBackend()).Create(image, new RasterUiTarget(), new UiViewport(50, 50)); ui.Update();
             using var snapshot = ui.SnapshotRasterImage(); using var pixels = SKBitmap.FromImage(snapshot);
             Assert.Equal(new SKColor(20, 200, 60), pixels.GetPixel(20, 20)); Assert.Equal(new SKColor(0, 0, 0, 0), pixels.GetPixel(10, 10)); Assert.Equal(new SKColor(0, 0, 0, 0), pixels.GetPixel(35, 20));
             ui.Dispose(); Assert.Equal(new Size(2, 2), source.Size);
-            using var reuse = UiSession.Create(new Image { Source = source }, new SkiaRasterRenderBackend(), new RasterUiTarget(), new UiViewport(20, 20)); reuse.Update();
+            using var reuse = IUiSessionFactory.ForBackend(new SkiaRasterRenderBackend()).Create(new Image { Source = source }, new RasterUiTarget(), new UiViewport(20, 20)); reuse.Update();
             using var again = reuse.SnapshotRasterImage(); using var againPixels = SKBitmap.FromImage(again); Assert.Equal(new SKColor(20, 200, 60), againPixels.GetPixel(10, 10));
         }
         finally { File.Delete(path); }
@@ -1181,13 +1181,13 @@ public sealed class ControlInteractionTests
         var scroll = new ScrollViewer { Padding = new Thickness(10) }.Content(button); using var ui = Create(scroll); ui.Update();
         Click(ui, 5, 20); Assert.Equal(0, clicks); Click(ui, 20, 135); Assert.Equal(0, clicks); Click(ui, 20, 20); Assert.Equal(1, clicks);
         var fill = new SizedElement(100, 300) { Background = new Color(255, 0, 0) }; var rasterScroll = new ScrollViewer { Padding = new Thickness(10) }.Content(fill);
-        using var raster = UiSession.Create(rasterScroll, new SkiaRasterRenderBackend(), new RasterUiTarget(), new UiViewport(240, 140)); raster.Update();
+        using var raster = IUiSessionFactory.ForBackend(new SkiaRasterRenderBackend()).Create(rasterScroll, new RasterUiTarget(), new UiViewport(240, 140)); raster.Update();
         using var image = raster.SnapshotRasterImage(); using var bitmap = SKBitmap.FromImage(image);
         Assert.Equal(SKColors.Red, bitmap.GetPixel(20, 20)); Assert.Equal(new SKColor(0, 0, 0, 0), bitmap.GetPixel(5, 20));
         Assert.Equal(new SKColor(0, 0, 0, 0), bitmap.GetPixel(20, 5)); Assert.Equal(new SKColor(0, 0, 0, 0), bitmap.GetPixel(20, 135));
     }
 
-    private static void Click(UiSession ui, float x, float y) { ui.HandleInput(new UiInput(InputKind.PointerDown, x, y)); ui.HandleInput(new UiInput(InputKind.PointerUp, x, y)); }
+    private static void Click(IUiSession ui, float x, float y) { ui.HandleInput(new UiInput(InputKind.PointerDown, x, y)); ui.HandleInput(new UiInput(InputKind.PointerUp, x, y)); }
     private sealed class BorrowedImage(Size size) : IImageSource { public int Disposals { get; private set; } public Size Size => size; public void Dispose() => Disposals++; }
     private sealed class Surface : IUiRenderSurface
     {

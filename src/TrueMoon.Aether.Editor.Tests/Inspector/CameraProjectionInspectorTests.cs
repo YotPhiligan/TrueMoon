@@ -479,7 +479,7 @@ public sealed class CameraProjectionInspectorTests
         Assert.Single(DocumentUiFixture.Tree(view).OfType<Button>(),
             button => button.SemanticId == $"editor.inspector.camera.{component.Value:N}.{projection}");
 
-    private static void Click(UiSession ui, EditorInspectorView view, Button button)
+    private static void Click(IUiSession ui, EditorInspectorView view, Button button)
     {
         view.ScrollPart.BringIntoView(button.Bounds);
         Drain(ui);
@@ -487,7 +487,7 @@ public sealed class CameraProjectionInspectorTests
         Drain(ui);
     }
 
-    private static void Enter(UiSession ui, EditorInspectorView view, TextBox input, string value)
+    private static void Enter(IUiSession ui, EditorInspectorView view, TextBox input, string value)
     {
         view.ScrollPart.BringIntoView(input.Bounds);
         Drain(ui);
@@ -497,7 +497,7 @@ public sealed class CameraProjectionInspectorTests
         Drain(ui);
     }
 
-    private static void Drain(UiSession ui) { ui.Update(); ui.Update(); }
+    private static void Drain(IUiSession ui) { ui.Update(); ui.Update(); }
 
     private static ResolvedComponent GameCamera(ResolvedEntity entity) =>
         Assert.Single(entity.Components.Values, component => component.TypeId == MeshRenderingComponents.CameraId ||

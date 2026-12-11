@@ -32,7 +32,7 @@ foreach (var orientation in Enum.GetValues<SplitOrientation>())
 {
     var editor = new TextBox { Value = "packaged draft" };
     var split = new SplitView(editor, new Text("second")) { Orientation = orientation, FirstPaneSize = 120 };
-    using (var ui = new UiSession(split, new Surface(), new(400, 400)))
+    using (var ui = IUiSessionFactory.Attach(split, new Surface(), new(400, 400)))
     {
         ui.Update();
         Check(split.ActualFirstPaneSize == 120, "preferred size");

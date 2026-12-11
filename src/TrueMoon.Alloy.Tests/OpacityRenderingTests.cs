@@ -284,8 +284,7 @@ public sealed class OpacityRenderingTests
         Background = color, Width = 20, Height = 20, Margin = new(x, y, 0, 0),
         HorizontalAlignment = LayoutAlignment.Start, VerticalAlignment = LayoutAlignment.Start
     };
-    private static UiSession Create(Element root, float scale = 1) => UiSession.Create(root,
-        new SkiaRasterRenderBackend(), new RasterUiTarget(), new((int)(160 * scale), (int)(100 * scale), scale), null, new UiDispatchOptions(), configurePresenters: ConfigurePresenters);
+    private static IUiSession Create(Element root, float scale = 1) => IUiSessionFactory.ForBackend(new SkiaRasterRenderBackend(), dispatchOptions: new UiDispatchOptions(), configurePresenters: ConfigurePresenters).Create(root, new RasterUiTarget(), new((int)(160 * scale), (int)(100 * scale), scale));
     private static SKColor Pixel(SKImage image, int x, int y, float scale = 1)
     {
         using var bitmap = SKBitmap.FromImage(image);

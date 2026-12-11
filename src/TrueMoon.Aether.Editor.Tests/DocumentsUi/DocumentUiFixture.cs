@@ -72,7 +72,7 @@ internal sealed class DocumentUiFixture : IDisposable, IAsyncDisposable
     { try { await Commands.DisposeAsync(); } finally { try { await Projects.DisposeAsync(); } finally { Files.Dispose(); } } }
     public void Dispose() => DisposeAsync().AsTask().GetAwaiter().GetResult();
 
-    public static UiSession Ui(Element root) => new(root, new Surface(), new(1280, 800));
+    public static IUiSession Ui(Element root) => IUiSessionFactory.Attach(root, new Surface(), new(1280, 800));
     public static IApp HierarchyApp(Func<IEditorHierarchyView> create) => App.Build(context =>
     {
         context.Services(services => services.ViewFactory<IEditorHierarchyView>(_ => new Factory<IEditorHierarchyView>(create)));

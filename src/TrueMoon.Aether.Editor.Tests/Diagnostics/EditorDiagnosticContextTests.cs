@@ -51,7 +51,7 @@ public sealed class EditorDiagnosticContextTests
         using var source = new Context(); using var model = new EditorDiagnosticsViewModel(null, new(), new(), source, source);
         model.IsOpen = true; model.Mode = EditorDiagnosticMode.StandardOutput; model.Refresh();
         using var view = new EditorDiagnosticsView(model, new EditorDiagnosticsViewStyle());
-        using var ui = new UiSession(view, new EditorDiagnosticsViewTests.Surface(), new(1280, 360)); ui.Update();
+        using var ui = IUiSessionFactory.Attach(view, new EditorDiagnosticsViewTests.Surface(), new(1280, 360)); ui.Update();
         view.Events.Select("p1"); ui.Update(); view.Details.Select(0, 12); ui.Focus(view.Search);
         var inspected = model.Details; var selection = view.Details.SelectedText;
         source.Batch = new(true, true, [Context.Process("p1", "NEW raw data", "stderr") with { Completed = true, ResourcesReleased = true }]);
@@ -80,7 +80,7 @@ public sealed class EditorDiagnosticContextTests
         source.Health = source.Health with { MemoryEvicted = 99 }; model.Refresh(); Assert.DoesNotContain("99", model.Details);
         model.Select("collector"); Assert.Contains("Memory evicted 99", model.Details);
         model.IsOpen = true;
-        using var view = new EditorDiagnosticsView(model, new EditorDiagnosticsViewStyle()); using var ui = new UiSession(view, new EditorDiagnosticsViewTests.Surface(), new(1280, 360)); ui.Update();
+        using var view = new EditorDiagnosticsView(model, new EditorDiagnosticsViewStyle()); using var ui = IUiSessionFactory.Attach(view, new EditorDiagnosticsViewTests.Surface(), new(1280, 360)); ui.Update();
         var input = new SemanticUiInput(ui);
         const string clearId = "editor.diagnostics.clear";
         Assert.False(view.Search.IsEnabled); Assert.False(view.EventName.IsEnabled); Assert.False(view.Level.IsEnabled);
@@ -95,7 +95,7 @@ public sealed class EditorDiagnosticContextTests
     {
         using var source = new Context(); using var model = new EditorDiagnosticsViewModel(null, new(), new(), source, source);
         model.Mode = EditorDiagnosticMode.StandardOutput; model.IsOpen = true; model.FollowTail = false; model.Refresh();
-        using var view = new EditorDiagnosticsView(model, new EditorDiagnosticsViewStyle()); using var ui = new UiSession(view, new EditorDiagnosticsViewTests.Surface(), new(1280, 360));
+        using var view = new EditorDiagnosticsView(model, new EditorDiagnosticsViewStyle()); using var ui = IUiSessionFactory.Attach(view, new EditorDiagnosticsViewTests.Surface(), new(1280, 360));
         ui.Update(); ui.Update(); var rows = model.Rows;
         for (var i = 0; i < 5; i++) model.Refresh();
         Assert.Same(rows, model.Rows); Assert.False(ui.Update()); Assert.False(ui.NeedsUpdate);
@@ -107,7 +107,7 @@ public sealed class EditorDiagnosticContextTests
         using var history = new DiagnosticConsoleFixture(); history.Add(DiagnosticConsoleFixture.Record(1));
         using var source = new Context(); using var model = new EditorDiagnosticsViewModel(history, new(), new(), source, source);
         model.IsOpen = true; model.FollowTail = false; model.Refresh();
-        using var view = new EditorDiagnosticsView(model, new EditorDiagnosticsViewStyle()); using var ui = new UiSession(view, new EditorDiagnosticsViewTests.Surface(), new(1280, 360));
+        using var view = new EditorDiagnosticsView(model, new EditorDiagnosticsViewStyle()); using var ui = IUiSessionFactory.Attach(view, new EditorDiagnosticsViewTests.Surface(), new(1280, 360));
         ui.Update(); view.Events.Select("1"); ui.Update(); model.Mode = EditorDiagnosticMode.StandardOutput; ui.Update(); view.Events.Select("p1"); ui.Update();
         model.Mode = EditorDiagnosticMode.Health; ui.Update(); view.Events.Select("process:p1"); ui.Update(); model.Mode = EditorDiagnosticMode.Structured; ui.Update();
         Assert.Equal("1", model.SelectedId); Assert.Equal("1", view.Events.SelectedId); Assert.True(view.Source.IsEnabled); Assert.True(view.Session.IsEnabled);

@@ -275,7 +275,7 @@ public sealed class InspectorIconActionsTests
         public Panel Content { get; } = new();
         public OverlayHost Host { get; }
         public HeaderClock Clock { get; } = new();
-        public UiSession Ui { get; }
+        public IUiSession Ui { get; }
         public Element? Hint => VisibleTooltip(Ui);
         public IconsFixture()
         {

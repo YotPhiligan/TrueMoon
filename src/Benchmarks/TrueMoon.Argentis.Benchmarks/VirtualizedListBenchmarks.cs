@@ -17,7 +17,7 @@ internal abstract class VirtualizedListCase(int rows) : IUiCase
     protected List<RowModel> Source = null!;
     protected ScrollViewer Scroll = null!;
     protected VirtualizingStack List = null!;
-    protected UiSession Session = null!;
+    protected IUiSession Session = null!;
 
     public void Setup()
     {
@@ -82,7 +82,7 @@ internal sealed class VirtualizedScrollStep(int rows) : VirtualizedListCase(rows
 /// <summary>Build plus the first two layouts: the pair that shows how many rows a scene realizes at all.</summary>
 internal sealed class VirtualizedBuildScene(int rows) : IUiCase
 {
-    private UiSession? _session;
+    private IUiSession? _session;
 
     public void Setup() { }
 
@@ -103,7 +103,7 @@ internal sealed class VirtualizedBuildScene(int rows) : IUiCase
 /// <summary>The same scene without virtualization, kept as the explicit comparison inside this group.</summary>
 internal sealed class VirtualizedBuildSceneNonVirtualized(int rows) : IUiCase
 {
-    private UiSession? _session;
+    private IUiSession? _session;
 
     public void Setup() { }
 
@@ -127,7 +127,7 @@ internal sealed class VirtualizedBuildSceneNonVirtualized(int rows) : IUiCase
 internal sealed class VirtualizedScrollStepNonVirtualized(int rows) : IUiCase
 {
     private ScrollViewer _scroll = null!;
-    private UiSession _session = null!;
+    private IUiSession _session = null!;
     private bool _moved;
 
     public void Setup()

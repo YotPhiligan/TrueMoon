@@ -15,7 +15,7 @@ public sealed class UiFramePumpTests
     {
         var tree = new TreeView(); tree.SetItems(Enumerable.Range(1, 100).Select(index => new TreeItem(index.ToString(), null, "Row " + index)));
         var scroll = new ScrollViewer(); scroll.SetContent(tree); var clock = new Clock();
-        using var ui = new UiSession(scroll, new Surface(), new(200, 100)); var diagnostics = ui.EnableDiagnostics();
+        using var ui = IUiSessionFactory.Attach(scroll, new Surface(), new(200, 100)); var diagnostics = ui.EnableDiagnostics();
         using var pump = new UiFramePump(mode, 100, () => { }, clock); pump.Attach(ui); var outputs = 0;
         bool Output() { Assert.False(ui.NeedsRender); outputs++; return true; }
         Assert.True(pump.Tick(false, Output)); Assert.Equal(1, outputs);
@@ -198,14 +198,14 @@ public sealed class UiFramePumpTests
     {
         internal readonly Clock Clock = new();
         internal readonly Surface Surface = new();
-        internal readonly UiSession Ui;
+        internal readonly IUiSession Ui;
         internal readonly UiFramePump Pump;
         internal readonly UiDiagnostics Diagnostics;
         internal bool Output = true;
         internal int Wakes;
         internal Fixture(UiFrameMode mode = UiFrameMode.OnDemand)
         {
-            Ui = new UiSession(new Panel(), Surface, new UiViewport(100, 100), null, new UiDispatchOptions { Capacity = 4, ActionsPerUpdate = 2 });
+            Ui = IUiSessionFactory.Attach(new Panel(), Surface, new UiViewport(100, 100), null, new UiDispatchOptions { Capacity = 4, ActionsPerUpdate = 2 });
             Diagnostics = Ui.EnableDiagnostics();
             Pump = new UiFramePump(mode, 100, () => Interlocked.Increment(ref Wakes), Clock); Pump.Attach(Ui);
         }

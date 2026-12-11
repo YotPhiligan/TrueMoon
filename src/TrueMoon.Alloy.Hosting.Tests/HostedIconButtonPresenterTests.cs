@@ -203,9 +203,8 @@ public sealed class HostedIconButtonPresenterTests
             var root = new Window();
             root.SetContent(Icon);
             Icon.Click += () => Clicks++;
-            _session = UiSession.Create(root, new SkiaRasterRenderBackend(), new RasterUiTarget(), new(64, 64),
-                null, new UiDispatchOptions(), configurePresenters: p => p.RegisterIconButton(
-                    new Factory<IElementPresenter<IconButtonPaintState>>(() => Painter)));
+            _session = IUiSessionFactory.ForBackend(new SkiaRasterRenderBackend(), dispatchOptions: new UiDispatchOptions(), configurePresenters: p => p.RegisterIconButton(
+                    new Factory<IElementPresenter<IconButtonPaintState>>(() => Painter))).Create(root, new RasterUiTarget(), new(64, 64));
             Diagnostics = _session.EnableDiagnostics();
             _pump = new UiFramePump(UiFrameMode.OnDemand, 60, loop.Wake);
             _pump.Attach(_session);

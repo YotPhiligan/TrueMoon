@@ -23,7 +23,7 @@ public sealed class SessionPresenterTests(ITestOutputHelper output)
             .SetValue(global::TrueMoon.Argentis.Icon.IconSizeProperty, 20f)
             .SetValue(UiProperties.Foreground, new Color(20, 80, 160))
             .Element);
-        using var session = UiSession.Create(view, new SkiaRasterRenderBackend(), new RasterUiTarget(), new(28, 32));
+        using var session = IUiSessionFactory.ForBackend(new SkiaRasterRenderBackend()).Create(view, new RasterUiTarget(), new(28, 32));
         Assert.True(session.Update());
         var icon = view.GetRequiredPart<Icon>("Glyph");
         Assert.Equal(new Rect(0, 0, 28, 32), icon.Bounds);
@@ -83,9 +83,8 @@ public sealed class SessionPresenterTests(ITestOutputHelper output)
         customIcon.SemanticId = stockIcon.SemanticId = id;
         var marker = new MarkerPresenter();
         using var custom = Create(customIcon, new Factory<IElementPresenter<IconButtonPaintState>>(() => marker));
-        using var stock = UiSession.Create(stockIcon, new SkiaRasterRenderBackend(), new RasterUiTarget(), new(32, 32),
-            null, new UiDispatchOptions(), configurePresenters: p => p.Register<Button, Button>(static b => b,
-                new Factory<IElementPresenter<Button>>(static () => throw new InvalidOperationException("A Button override matched IconButton."))));
+        using var stock = IUiSessionFactory.ForBackend(new SkiaRasterRenderBackend(), dispatchOptions: new UiDispatchOptions(), configurePresenters: p => p.Register<Button, Button>(static b => b,
+                new Factory<IElementPresenter<Button>>(static () => throw new InvalidOperationException("A Button override matched IconButton.")))).Create(stockIcon, new RasterUiTarget(), new(32, 32));
         Assert.True(custom.Update());
         Assert.True(stock.Update());
         using var stockImage = stock.SnapshotRasterImage();
@@ -100,7 +99,7 @@ public sealed class SessionPresenterTests(ITestOutputHelper output)
         ReportChoice(custom, marker.GetType(), "exact IconButton registration (marker raster)");
         ReportChoice(stock, typeof(IconButtonPresenter), "stock (no exact registration; stock glyph raster)");
 
-        void ReportChoice(UiSession session, Type presenter, string reason)
+        void ReportChoice(IUiSession session, Type presenter, string reason)
         {
             var snapshot = session.CaptureSemantics();
             var target = session.FindSemanticTarget(snapshot, id);
@@ -280,9 +279,8 @@ public sealed class SessionPresenterTests(ITestOutputHelper output)
         RevealOnInteraction = true, BorderWidth = 0, Foreground = new Color(20, 80, 160)
     };
 
-    private static UiSession Create(Element root, IFactory<IElementPresenter<IconButtonPaintState>> factory, int width = 32) =>
-        UiSession.Create(root, new SkiaRasterRenderBackend(), new RasterUiTarget(), new UiViewport(width, 32),
-            null, new UiDispatchOptions(), configurePresenters: p => p.RegisterIconButton(factory));
+    private static IUiSession Create(Element root, IFactory<IElementPresenter<IconButtonPaintState>> factory, int width = 32) =>
+        IUiSessionFactory.ForBackend(new SkiaRasterRenderBackend(), dispatchOptions: new UiDispatchOptions(), configurePresenters: p => p.RegisterIconButton(factory)).Create(root, new RasterUiTarget(), new UiViewport(width, 32));
 
     private sealed class DerivedIconButton() : IconButton(UiSymbol.Play, "Play") { }
 

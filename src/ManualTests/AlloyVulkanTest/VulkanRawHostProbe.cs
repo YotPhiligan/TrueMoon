@@ -81,8 +81,7 @@ internal static unsafe class VulkanRawHostProbe
             VulkanDevice.Check(vk.DeviceWaitIdle(logical), "EngineDeviceAfterUiStop");
             alive = false;
             using var disposedRoot = new Panel();
-            Reject<ObjectDisposedException>(() => UiSession.Create(disposedRoot, new SkiaVulkanRenderBackend(),
-                new VulkanUiTarget(host), new UiViewport(64, 64)));
+            Reject<ObjectDisposedException>(() => IUiSessionFactory.ForBackend(new SkiaVulkanRenderBackend()).Create(disposedRoot, new VulkanUiTarget(host), new UiViewport(64, 64)));
             Console.WriteLine($"Raw host mode {mode}: anisotropy={(bool)enabled.SamplerAnisotropy}, dualSrcBlend={(bool)enabled.DualSrcBlend}, " +
                 $"16bitChain={mode == 2 && storage.StorageBuffer16BitAccess}, loader calls={resolutions}, completion calls={waits}.");
         }
@@ -145,7 +144,7 @@ internal static unsafe class VulkanRawHostProbe
         }
         app.StopAsync().GetAwaiter().GetResult();
         Require(last!.IsDisposed && factory.ActiveSessionCount == 0, "App stop must dispose the remaining UI session.");
-        using var next = UiSession.Create(new Panel(), new SkiaVulkanRenderBackend(), new VulkanUiTarget(host), new UiViewport(64, 64));
+        using var next = IUiSessionFactory.ForBackend(new SkiaVulkanRenderBackend()).Create(new Panel(), new VulkanUiTarget(host), new UiViewport(64, 64));
         Require(next.Update(), "Host device must support a new UI context after App stop.");
     }
 
@@ -154,21 +153,21 @@ internal static unsafe class VulkanRawHostProbe
         var missing = new VulkanHostContext(good.Instance, good.PhysicalDevice, good.Device, good.Queue, good.QueueFamily, good.ApiVersion,
             (_, _, _) => 0, () => { }, good.InstanceExtensions, good.DeviceExtensions);
         using var missingRoot = new Panel();
-        Reject<NotSupportedException>(() => UiSession.Create(missingRoot, new SkiaVulkanRenderBackend(), new VulkanUiTarget(missing), new UiViewport(64, 64)));
+        Reject<NotSupportedException>(() => IUiSessionFactory.ForBackend(new SkiaVulkanRenderBackend()).Create(missingRoot, new VulkanUiTarget(missing), new UiViewport(64, 64)));
         var completionError = new InvalidOperationException("Simulated engine completion failure.");
         var failedCompletion = new VulkanHostContext(good.Instance, good.PhysicalDevice, good.Device, good.Queue, good.QueueFamily, good.ApiVersion,
             (_, _, _) => throw new InvalidOperationException("Loader must not be invoked after completion failure."),
             () => throw completionError, good.InstanceExtensions, good.DeviceExtensions);
         using var completionRoot = new Panel();
         var completionRejected = false;
-        try { using var ui = UiSession.Create(completionRoot, new SkiaVulkanRenderBackend(), new VulkanUiTarget(failedCompletion), new UiViewport(64, 64)); }
+        try { using var ui = IUiSessionFactory.ForBackend(new SkiaVulkanRenderBackend()).Create(completionRoot, new VulkanUiTarget(failedCompletion), new UiViewport(64, 64)); }
         catch (InvalidOperationException error) when (ReferenceEquals(error, completionError)) { completionRejected = true; }
         Require(completionRejected, "Failed GPU completion must prevent context creation.");
         var marker = new InvalidOperationException("Simulated engine loader failure.");
         var failing = new VulkanHostContext(good.Instance, good.PhysicalDevice, good.Device, good.Queue, good.QueueFamily, good.ApiVersion,
             (_, _, _) => throw marker, () => { }, good.InstanceExtensions, good.DeviceExtensions);
         using var root = new Panel();
-        try { using var ui = UiSession.Create(root, new SkiaVulkanRenderBackend(), new VulkanUiTarget(failing), new UiViewport(64, 64)); }
+        try { using var ui = IUiSessionFactory.ForBackend(new SkiaVulkanRenderBackend()).Create(root, new VulkanUiTarget(failing), new UiViewport(64, 64)); }
         catch (InvalidOperationException error) when (ReferenceEquals(error.InnerException, marker))
         { provider.WaitIdle(); return; }
         throw new InvalidOperationException("Loader callback exceptions must be reported safely on the managed side.");

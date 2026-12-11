@@ -14,7 +14,7 @@ namespace TrueMoon.Alloy.Tests;
 
 public sealed class DemoInteractionTests
 {
-    private static UiSession Create(View1 view, IUiClipboard? clipboard = null, Surface? surface = null) => new(view, surface ?? new Surface(), new UiViewport(800, 1100), clipboard, new UiDispatchOptions(), null, configurePresenters: DemoPresenters.Configure);
+    private static IUiSession Create(View1 view, IUiClipboard? clipboard = null, Surface? surface = null) => IUiSessionFactory.Attach(view, surface ?? new Surface(), new UiViewport(800, 1100), clipboard, new UiDispatchOptions(), null, configurePresenters: DemoPresenters.Configure);
 
     [Theory]
     [InlineData(null)]
@@ -168,7 +168,7 @@ public sealed class DemoInteractionTests
     public void RealDemoIcon_RendersArgentisPaletteAndThemeBackgroundThroughSkia()
     {
         var model = new SettingsModel(); var view = new View1(model);
-        using var ui = UiSession.Create(view, new SkiaRasterRenderBackend(), new RasterUiTarget(), new UiViewport(800, 1100), null, new UiDispatchOptions(), configurePresenters: DemoPresenters.Configure); ui.Update();
+        using var ui = IUiSessionFactory.ForBackend(new SkiaRasterRenderBackend(), dispatchOptions: new UiDispatchOptions(), configurePresenters: DemoPresenters.Configure).Create(view, new RasterUiTarget(), new UiViewport(800, 1100)); ui.Update();
         Assert.Equal(48, view.Logo.Bounds.Width); Assert.Equal(48, view.Logo.Bounds.Height);
         using var snapshot = ui.SnapshotRasterImage(); using var bitmap = SKBitmap.FromImage(snapshot);
         var x = (int)view.Logo.Bounds.X; var y = (int)view.Logo.Bounds.Y;
@@ -194,8 +194,8 @@ public sealed class DemoInteractionTests
 
     private static IEnumerable<Element> Descendants(Element root) { yield return root; foreach (var child in root.Children) foreach (var descendant in Descendants(child)) yield return descendant; }
     private static Button Button(View1 view, string label) => Descendants(view).OfType<Button>().Single(button => button.Value == label);
-    private static void Key(UiSession ui, UiKey key, bool control = false, bool shift = false) => ui.HandleInput(new UiInput(InputKind.KeyDown, Key: key, Control: control, Shift: shift));
-    private static void Activate(UiSession ui, Button button, UiKey key) { ui.Focus(button); Key(ui, key); ui.HandleInput(new UiInput(InputKind.KeyUp, Key: key)); }
+    private static void Key(IUiSession ui, UiKey key, bool control = false, bool shift = false) => ui.HandleInput(new UiInput(InputKind.KeyDown, Key: key, Control: control, Shift: shift));
+    private static void Activate(IUiSession ui, Button button, UiKey key) { ui.Focus(button); Key(ui, key); ui.HandleInput(new UiInput(InputKind.KeyUp, Key: key)); }
     private sealed class Clipboard : IUiClipboard { public string? Text { get; set; } public string? GetText() => Text; public void SetText(string text) => Text = text; }
     private sealed class Surface : IUiRenderSurface
     {

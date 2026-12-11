@@ -138,7 +138,7 @@ internal static class Scene
         return models;
     }
 
-    public static UiSession Session(Element root) => new(root, new HeadlessSurface(), new UiViewport(HeadlessSurface.Width, HeadlessSurface.Height));
+    public static IUiSession Session(Element root) => IUiSessionFactory.Attach(root, new HeadlessSurface(), new UiViewport(HeadlessSurface.Width, HeadlessSurface.Height));
 
     public static Size Available => new(HeadlessSurface.Width, HeadlessSurface.Height);
     public static Rect Slot => new(0, 0, HeadlessSurface.Width, HeadlessSurface.Height);

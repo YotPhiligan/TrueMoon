@@ -78,7 +78,8 @@ internal static unsafe class Program
             var number=new NumberBox("X"){Width=140,Height=32,HasError=true,ErrorMessage="Enter a finite number",Margin=new(180,200,0,0),HorizontalAlignment=LayoutAlignment.Start,VerticalAlignment=LayoutAlignment.Start};number.Editor.Value="-";
             var rich=new RichTextEditor{Text="Rejected text",Width=140,Height=70,MinWidth=0,MinHeight=0,HasError=true,ErrorMessage="Invalid text",Margin=new(340,200,0,0),HorizontalAlignment=LayoutAlignment.Start,VerticalAlignment=LayoutAlignment.Start};
             root.Add(text);root.Add(number);root.Add(rich);var overlays=new OverlayHost(root);
-            using var ui=UiSession.Create(overlays,new SkiaVulkanRenderBackend(),new VulkanUiTarget(descriptor),new((int)(500*scale),(int)(320*scale),scale), null, new UiDispatchOptions(), configurePresenters: ConfigurePresenters);
+            using var ui = IUiSessionFactory.ForBackend(new SkiaVulkanRenderBackend(), dispatchOptions: new(), configurePresenters: ConfigurePresenters)
+                .Create(overlays, new VulkanUiTarget(descriptor), new((int)(500*scale),(int)(320*scale),scale));
             var theme=light?Theme.Light:Theme.Dark;ui.SetTheme(theme);ui.Update();
             if(menu.Backdrop!=theme.MenuBackdrop||ui.Update())throw new Exception("Default backdrop/idle failed");
             var lease=ui.AcquireVulkanTexture();var layout=(ImageLayout)lease.Info.Layout;byte[] pixels;

@@ -238,7 +238,7 @@ internal static partial class FontTypographyProbe
         var text = CreateFractionalSamples();
         var root = new Panel { Background = theme.Input };
         root.Add(text);
-        using var session = UiSession.Create(root, new SkiaRasterRenderBackend(), new RasterUiTarget(), viewport);
+        using var session = IUiSessionFactory.ForBackend(new SkiaRasterRenderBackend()).Create(root, new RasterUiTarget(), viewport);
         session.SetTheme(theme);
         Require(session.Update(), "The typography layout control did not render.");
         return (text.Bounds, text.Children.SelectMany(row => row.Children).Cast<Text>()

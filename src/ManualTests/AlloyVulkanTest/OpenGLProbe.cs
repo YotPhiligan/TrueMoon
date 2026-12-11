@@ -78,10 +78,10 @@ internal static class OpenGLProbe
         app.StopAsync().GetAwaiter().GetResult();
         Require(ui.IsDisposed && button.IsDisposed && factory.ActiveSessionCount == 0, "App stop must release UI and registry.");
         Require(RasterProbe.ReadSnapshot(snapshot).SequenceEqual(savedPixels), "CPU readback must remain unchanged across redraw/resize/disposal.");
-        using (var next = UiSession.Create(new Panel(), backend, target, new UiViewport(32, 32)))
+        using (var next = IUiSessionFactory.ForBackend(backend).Create(new Panel(), target, new UiViewport(32, 32)))
             Require(next.Update(), "Disposing a UI session must preserve the borrowed host context.");
         var failing = new RetryView();
-        using (var retry = UiSession.Create(failing, backend, target, new UiViewport(32, 32), null, new UiDispatchOptions(), configurePresenters: ConfigurePresenters))
+        using (var retry = IUiSessionFactory.ForBackend(backend, dispatchOptions: new UiDispatchOptions(), configurePresenters: ConfigurePresenters).Create(failing, target, new UiViewport(32, 32)))
         {
             failing.DuringDraw = () =>
             {

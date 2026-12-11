@@ -71,7 +71,7 @@ public sealed class EditorIslandLayoutTests
         var left = new Box(20, 40, "hierarchy"); var right = new Box(20, 40, "inspector");
         var toolbar = new Box(10, 10, "toolbar"); var status = new Box(10, 10, "status");
         using var root = new EditorLayout(toolbar, left, viewport, right, status);
-        using var ui = new UiSession(root, new Surface(), new(1280, 720)); ui.Update();
+        using var ui = IUiSessionFactory.Attach(root, new Surface(), new(1280, 720)); ui.Update();
         using var presenters = UiPresenters.Create(p => p.Register<Box>((box, _) => painted.Add(box.Label)));
         UiTreeRenderer.Draw(root, new Drawing(), presenters);
         Assert.Equal(new[] { "toolbar", "viewport", "hierarchy", "inspector", "status" }, painted);
@@ -100,7 +100,7 @@ public sealed class EditorIslandLayoutTests
 
     private static void Arrange(Element layout, float width, float height)
     { layout.Measure(new(width, height), new TextLayout()); layout.Arrange(new(0, 0, width, height)); }
-    private static void Click(UiSession ui, float x, float y)
+    private static void Click(IUiSession ui, float x, float y)
     { ui.HandleInput(new(InputKind.PointerDown, x, y)); ui.HandleInput(new(InputKind.PointerUp, x, y)); }
 
     private sealed class Box(float width, float height, string label = "") : Element

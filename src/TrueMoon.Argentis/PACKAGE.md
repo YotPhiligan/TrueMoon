@@ -244,7 +244,7 @@ must raise an error instead. Presenters read prepared geometry; do not retain a
 node, traverse its children, or change input
 state. `IAfterChildrenPresenter<T>` adds an optional overlay phase.
 
-At session creation pass `configurePresenters: p => ...` to `UiSession.Create`;
+Pass `configurePresenters: p => ...` to `IUiSessionFactory.ForBackend` with explicit dispatch options;
 use `p.RegisterIconButton(factory)` for the standard icon and
 `p.Register<MyControl, MyState>(capture, factory)` for your control. The registry
 creates the presenter on first use and disposes it with the session. The independent

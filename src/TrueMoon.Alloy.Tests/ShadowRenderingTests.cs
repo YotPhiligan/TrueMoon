@@ -89,7 +89,7 @@ public sealed class ShadowRenderingTests
     }
 
     private static Border Surface() => new() { Width = 50, Height = 40, BorderWidth = 0, Margin = new(30, 20, 0, 0), HorizontalAlignment = LayoutAlignment.Start, VerticalAlignment = LayoutAlignment.Start };
-    private static UiSession Create(Element root, float scale = 1) => UiSession.Create(root, new SkiaRasterRenderBackend(), new RasterUiTarget(), new((int)(160 * scale), (int)(100 * scale), scale));
+    private static IUiSession Create(Element root, float scale = 1) => IUiSessionFactory.ForBackend(new SkiaRasterRenderBackend()).Create(root, new RasterUiTarget(), new((int)(160 * scale), (int)(100 * scale), scale));
     private static SKColor Pixel(SKImage image, int x, int y, float scale = 1) { using var bitmap = SKBitmap.FromImage(image); return bitmap.GetPixel((int)(x * scale), (int)(y * scale)); }
     private static void ConfigurePresenters(UiPresenters presenters)
     {

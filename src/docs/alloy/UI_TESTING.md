@@ -100,8 +100,8 @@ using TrueMoon.Alloy.Rendering.Skia;
 using SkiaSharp;
 
 // Логические 800×600 при scale=1.5 дают физические 1200×900 pixels.
-using var session = UiSession.Create(root, new SkiaRasterRenderBackend(fonts),
-    new RasterUiTarget(), new UiViewport(1200, 900, 1.5f));
+using var session = IUiSessionFactory.ForBackend(new SkiaRasterRenderBackend(fonts))
+    .Create(root, new RasterUiTarget(), new UiViewport(1200, 900, 1.5f));
 session.Update();
 using var image = session.SnapshotRasterImage();
 using var png = image.Encode(SKEncodedImageFormat.Png, 100);

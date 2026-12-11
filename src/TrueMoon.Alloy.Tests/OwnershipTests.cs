@@ -11,8 +11,8 @@ namespace TrueMoon.Alloy.Tests;
 
 public sealed class OwnershipTests
 {
-    private static UiSession Create(Element root, HeadlessSurface? surface = null) =>
-        new(root, surface ?? new HeadlessSurface(), new UiViewport(240, 140));
+    private static IUiSession Create(Element root, HeadlessSurface? surface = null) =>
+        IUiSessionFactory.Attach(root, surface ?? new HeadlessSurface(), new UiViewport(240, 140));
 
     [Fact]
     public void Remove_ReattachBeforeUpdate_DoesNotRestoreFocusOrCapture()

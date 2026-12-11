@@ -105,7 +105,7 @@ internal static partial class FontTypographyProbe
                     var (root, editor) = fixture == FieldFixture.NumberBox ? CreateScrollNumberBox(sample, theme) : CreateScrollTextBox(sample, theme);
                     editor.UseShapedText = shaped;
                     var renderer = createBackend(editable && !labelControl ? subpixel : null);
-                    using var ui = UiSession.Create(root, renderer, target, viewport);
+                    using var ui = IUiSessionFactory.ForBackend(renderer).Create(root, target, viewport);
                     var layout = (SkiaDrawingContext)ui.Rendering.TextLayout;
                     if ((!editable || labelControl) && subpixel is bool enabled)
                         layout.SetSubpixelPositioningForProbe(enabled);

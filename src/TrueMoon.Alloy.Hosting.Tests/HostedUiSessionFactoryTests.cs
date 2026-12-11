@@ -365,7 +365,7 @@ public sealed class HostedUiSessionFactoryTests
         using var directRoot = new DeferredRow();
         using var firstSession = Required<IUiSessionFactory>(first).Create(firstRoot, new Target(), new(100, 100));
         using var secondSession = Required<IUiSessionFactory>(second).Create(secondRoot, new Target(), new(100, 100));
-        using var directSession = new UiSession(directRoot, new Surface(), new(100, 100));
+        using var directSession = IUiSessionFactory.Attach(directRoot, new Surface(), new(100, 100));
 
         Assert.IsType<CountingText>(firstRoot.Label);
         Assert.IsType<Text>(secondRoot.Label);

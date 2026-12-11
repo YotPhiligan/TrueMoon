@@ -111,7 +111,7 @@ public sealed class HierarchyMetadataTests
     {
         using var test = new HierarchyFixture();
         var view = new EditorHierarchyView(test.Model, new EditorHierarchyViewStyle());
-        using var ui = UiSession.Create(view, new SkiaRasterRenderBackend(), new RasterUiTarget(), new(1280, 800)); ui.Update();
+        using var ui = IUiSessionFactory.ForBackend(new SkiaRasterRenderBackend()).Create(view, new RasterUiTarget(), new(1280, 800)); ui.Update();
         ui.Focus(view.Tree);
         Assert.True(ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.F2)).Handled);
         ui.Update();

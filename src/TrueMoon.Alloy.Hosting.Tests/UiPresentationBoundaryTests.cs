@@ -40,7 +40,7 @@ public sealed class UiPresentationBoundaryTests
         Assert.Null(ui.Diagnostics);
     }
 
-    private static UiSession Create() => new(new Panel(), new Surface(), new UiViewport(20, 20));
+    private static IUiSession Create() => IUiSessionFactory.Attach(new Panel(), new Surface(), new UiViewport(20, 20));
     private sealed class Surface : IUiRenderSurface
     {
         public ITextLayoutService TextLayout { get; } = new Layout();

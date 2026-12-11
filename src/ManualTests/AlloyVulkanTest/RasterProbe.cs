@@ -87,7 +87,7 @@ internal static class RasterProbe
     {
         var hud = new BackendHudView(); var clicks = 0;
         hud.Action.Click += () => { clicks++; hud.Metrics.Value = $"Actions: {clicks}"; };
-        using var ui = UiSession.Create(hud, backend, target, new UiViewport(320, 180));
+        using var ui = IUiSessionFactory.ForBackend(backend).Create(hud, target, new UiViewport(320, 180));
         var frames = new List<Frame>();
         foreach (var viewport in new[] { new UiViewport(320, 180), new UiViewport(480, 270, 1.5f), new UiViewport(320, 180, 2) })
         {

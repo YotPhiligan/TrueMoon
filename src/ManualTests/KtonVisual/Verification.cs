@@ -90,7 +90,7 @@ internal static class Verification
     {
         var root=app.Services.Resolve<IFactory<IVisualView>>()!.Create()!;var controls=app.Services.Resolve<Controls>()!;
         var fonts=SkiaFontCatalog.Load("Noto Sans",new Dictionary<string,string>{{"Noto Sans",Path.Combine(AppContext.BaseDirectory,"Assets/Fonts/NotoSans-Regular.ttf")}});
-        using var ui=UiSession.Create((Element)root,new SkiaRasterRenderBackend(fonts),new RasterUiTarget(),new UiViewport(1000,690,1), null, new UiDispatchOptions(), configurePresenters: VisualPresenters.Configure);
+        using var ui=IUiSessionFactory.ForBackend(new SkiaRasterRenderBackend(fonts), dispatchOptions: new UiDispatchOptions(), configurePresenters: VisualPresenters.Configure).Create((Element)root, new RasterUiTarget(), new UiViewport(1000,690,1));
         ui.Update();var bounds=root.Canvas.Bounds;
         ui.HandleInput(new UiInput(InputKind.PointerDown,bounds.X+10,bounds.Y+10));
         ui.HandleInput(new UiInput(InputKind.PointerUp,bounds.X+10,bounds.Y+10));

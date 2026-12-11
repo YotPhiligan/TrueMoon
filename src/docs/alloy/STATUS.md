@@ -3,6 +3,11 @@
 <a id="current-ui-baseline"></a>
 ## Текущее состояние
 
+11.12.2026 UTC — `UiSession` стала внутренней. Хосты используют
+`IUiSessionFactory`. На свежих пакетах `1.2612.11.2-alpha` прошли независимая
+форма напрямую и через Hosting и `WindowRoot` в двух хостах Aether.
+[Проверки](HISTORY.md#uia6-internal-session-2026-12-11).
+
 11.12.2026 UTC — все три панели ассетов Aether используют `BindContext`.
 Контексты материалов и мешей следуют за свойствами модели, а Argentis
 блокирует ввод до обновления панели. [Проверки Aether](../engine/HISTORY.md#editor-material-mesh-fluent-context-2026-12-11).
@@ -865,8 +870,8 @@ Editor/OpenGL в обеих темах. Цели ввода адресованы
 
 ## Следующий конкретный шаг
 
-Открытые задачи UIA6 — завершить границу `IUiSession` и спроектировать
-`Resources`. Проверка модуля «Видео» зависит от миграции Studio в Tales Editor.
+Следующая задача UIA6 — спроектировать `Resources`. Проверка модуля «Видео»
+зависит от миграции Studio в Tales Editor.
 [Критерии](PLAN.md#uia6-open-work).
 
 Для [PA8c.1a](PLAN.md#pa8c1a-positioning-rollout) нужны два монитора с разным DPI.

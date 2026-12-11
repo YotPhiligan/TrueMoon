@@ -230,15 +230,29 @@ try {
         foreach ($name in @('NotoSans-Regular.ttf', 'OFL.txt')) {
             Assert-PackageResource $profile "$editor/Assets/Fonts/$name" (Get-PackageHash "$packageConsumer/Editor/Assets/Fonts/$name")
         }
+        # Match the Runtime project's EmbeddedResource glob and verify both closure and contents.
+        $shaderRoot = Join-Path $packageWorkspace 'TrueMoon.Aether.Runtime/Gpu/Vulkan/Shaders'
+        $expectedShaders = [Collections.Generic.Dictionary[string,string]]::new([StringComparer]::Ordinal)
+        foreach ($file in Get-ChildItem -LiteralPath $shaderRoot -File -Filter '*.spv') {
+            $expectedShaders.Add("TrueMoon.Aether.Runtime.Gpu.Vulkan.Shaders.$($file.Name)", (Get-PackageHash $file.FullName))
+        }
+        if ($expectedShaders.Count -eq 0) { throw 'No Runtime shader sources found.' }
         foreach ($extension in @('dll', 'exe')) {
             foreach ($provider in @('cobalt', 'di')) {
                 $name = "$profile-$extension-$provider"; $report = "$packageRun/cases/$name"
                 $null = Invoke-PackageCommand $name @("$editor/Editor.dll", "$runtime/Runtime.$extension", "$packageConsumer/Game/Game.csproj", $report, $provider) -isolated
                 $result = Get-Content -LiteralPath "$report/report.json" -Raw | ConvertFrom-Json
                 if (!$result.Passed -or $result.GameLoadedInParent -or $result.Runtime.Children.Count -ne 3) { throw 'Incomplete runtime proof.' }
-                foreach ($shader in $result.Runtime.Shaders) {
-                    $file = $shader.Name.Replace('TrueMoon.Aether.Runtime.Gpu.Vulkan.Shaders.', '')
-                    if ($shader.Sha256 -ne (Get-PackageHash (Join-Path $packageWorkspace "TrueMoon.Aether.Runtime/Gpu/Vulkan/Shaders/$file"))) { throw 'Embedded shader differs from source.' }
+                $actualShaders = @($result.Runtime.Shaders)
+                $actualNames = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+                foreach ($shader in $actualShaders) {
+                    if (!$actualNames.Add($shader.Name) -or !$expectedShaders.ContainsKey($shader.Name) -or
+                        $shader.Sha256 -cne $expectedShaders[$shader.Name]) {
+                        throw "Unexpected or mismatched embedded shader: $($shader.Name)"
+                    }
+                }
+                if ($actualNames.Count -ne $expectedShaders.Count) {
+                    throw "Missing embedded shaders: $(@($expectedShaders.Keys | Where-Object { !$actualNames.Contains($_) }) -join ', ')"
                 }
                 foreach ($assembly in @($result.Assemblies | Where-Object Name -match '^TrueMoon(?:\.|$)')) {
                     $owner = @($packageReport.Packages | Where-Object Id -eq $assembly.Name)

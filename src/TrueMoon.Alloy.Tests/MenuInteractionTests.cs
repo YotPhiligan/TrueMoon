@@ -480,7 +480,7 @@ public sealed class MenuInteractionTests
         public Button After { get; } = new("body") { Height = 80 };
         public OverlayHost Host { get; }
         public MenuBar Menu { get; }
-        public UiSession Ui { get; }
+        public IUiSession Ui { get; }
         public MenuItem[] Rows => Host.Popup!.Children.Cast<MenuItem>().ToArray();
         public Fixture()
         {
@@ -488,7 +488,7 @@ public sealed class MenuInteractionTests
             Menu = new(Host, [new("file", "File", [new("disabled", "Unavailable", Disabled), new("open", "Open", Open, UiSymbol.Folder), new("save", "Save", Save)]),
                 new("edit", "Edit", [new("undo", "Undo", Undo, UiSymbol.Undo)])]) { HorizontalAlignment = LayoutAlignment.Start, Height = 32 };
             Content.Add(Menu); Content.Add(After);
-            Ui = new(Host, new Surface(), new UiViewport(800, 240), null, new UiDispatchOptions(), _time); Ui.Update();
+            Ui = IUiSessionFactory.Attach(Host, new Surface(), new UiViewport(800, 240), null, new UiDispatchOptions(), _time); Ui.Update();
         }
         public void Tick(int milliseconds) { _time.Advance(TimeSpan.FromMilliseconds(milliseconds)); Ui.Update(); }
         public void Move(Element element) => Move(element.Bounds.X + element.Bounds.Width / 2, element.Bounds.Y + element.Bounds.Height / 2);

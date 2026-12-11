@@ -53,8 +53,8 @@ public sealed class EditorStatusBarConfigurationTests
         using var first = (EditorStatusBarView)factory.Create()!;
         using var second = (EditorStatusBarView)factory.Create()!;
         ((Panel)firstHost.Content).Add(first); ((Panel)secondHost.Content).Add(second);
-        using var firstUi = new UiSession(firstHost, new Surface(), new(1280, 800));
-        using var secondUi = new UiSession(secondHost, new Surface(), new(1280, 800));
+        using var firstUi = IUiSessionFactory.Attach(firstHost, new Surface(), new(1280, 800));
+        using var secondUi = IUiSessionFactory.Attach(secondHost, new Surface(), new(1280, 800));
         firstUi.Update(); secondUi.Update();
         DocumentUiFixture.Click(firstUi, first.DetailsButton);
         DocumentUiFixture.Click(secondUi, second.PreviewButton);
@@ -212,7 +212,7 @@ public sealed class EditorStatusBarConfigurationTests
         var bars = app.Services.Resolve<IFactory<IEditorStatusBarView>>()!;
         var trigger = popup ? (EditorStatusBarView)bars.Create() : null;
         if (trigger != null) ((Panel)host.Content!).Add(trigger);
-        using var ui = new UiSession(host, new Surface(), new(1280, 800));
+        using var ui = IUiSessionFactory.Attach(host, new Surface(), new(1280, 800));
         ui.Update();
         if (trigger != null)
         {

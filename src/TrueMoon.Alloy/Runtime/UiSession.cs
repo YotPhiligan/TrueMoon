@@ -9,7 +9,7 @@ using TrueMoon.Alloy.Runtime.Semantics;
 namespace TrueMoon.Alloy.Runtime;
 
 /// <summary>Owns one retained UI tree and render surface. Post, InvokeAsync and RequestFrame accept calls from any thread.</summary>
-public sealed partial class UiSession : IUiSession
+internal sealed partial class UiSession : IUiSession
 {
     private static long _nextId;
     private volatile UiDiagnostics? _diagnostics;
@@ -92,16 +92,8 @@ public sealed partial class UiSession : IUiSession
     /// <summary>Reports the first terminal graphics failure on the owner thread. Dispose after the failing operation unwinds.</summary>
     public event Action<UiRenderingException>? RenderingFailed;
 
-    /// <summary>Attaches an unattached root. Ownership transfers only when construction succeeds.</summary>
-    public UiSession(Element root, IUiRenderSurface rendering, UiViewport viewport, IUiClipboard? clipboard = null)
-        : this(root, rendering, viewport, clipboard, new UiDispatchOptions()) { }
-
-    /// <summary>Attaches an unattached root with explicit dispatch limits. Ownership transfers only on success.</summary>
-    public UiSession(Element root, IUiRenderSurface rendering, UiViewport viewport, IUiClipboard? clipboard, UiDispatchOptions dispatchOptions)
-        : this(root, rendering, viewport, clipboard, dispatchOptions, null) { }
-
     /// <summary>Attaches an unattached root with explicit dispatch limits, frame clock and optional control factories.</summary>
-    public UiSession(Element root, IUiRenderSurface rendering, UiViewport viewport, IUiClipboard? clipboard, UiDispatchOptions dispatchOptions,
+    internal UiSession(Element root, IUiRenderSurface rendering, UiViewport viewport, IUiClipboard? clipboard, UiDispatchOptions dispatchOptions,
         TimeProvider? timeProvider, IUiControlFactories? controlFactories = null, Action<UiPresenters>? configurePresenters = null)
     {
         ArgumentNullException.ThrowIfNull(root); ArgumentNullException.ThrowIfNull(rendering); viewport.Validate();
@@ -120,24 +112,6 @@ public sealed partial class UiSession : IUiSession
             Root.Invalidated += Invalidated;
         }
         catch (Exception error) { UiCleanup.Complete(error, Root.Detach, _presenters.Dispose); throw; }
-    }
-    /// <summary>Creates a session directly without App/DI. The session owns its root and created surface.</summary>
-    public static UiSession Create(Element root, IRenderBackend backend, UiRenderTarget target, UiViewport viewport, IUiClipboard? clipboard = null)
-        => Create(root, backend, target, viewport, clipboard, new UiDispatchOptions());
-
-    /// <summary>Creates a directly owned session with explicit dispatch limits, without App/DI.</summary>
-    public static UiSession Create(Element root, IRenderBackend backend, UiRenderTarget target, UiViewport viewport, IUiClipboard? clipboard,
-        UiDispatchOptions dispatchOptions, IUiControlFactories? controlFactories = null, Action<UiPresenters>? configurePresenters = null)
-        => Create(root, backend, target, viewport, clipboard, dispatchOptions, controlFactories, configurePresenters, null);
-
-    internal static UiSession Create(Element root, IRenderBackend backend, UiRenderTarget target, UiViewport viewport, IUiClipboard? clipboard,
-        UiDispatchOptions dispatchOptions, IUiControlFactories? controlFactories, Action<UiPresenters>? configurePresenters, TimeProvider? clock)
-    {
-        ArgumentNullException.ThrowIfNull(backend);
-        ArgumentNullException.ThrowIfNull(dispatchOptions); dispatchOptions.Validate();
-        var surface = backend.CreateSurface(target, viewport);
-        try { return new UiSession(root, surface, viewport, clipboard, dispatchOptions, clock, controlFactories, configurePresenters); }
-        catch (Exception error) { UiCleanup.Complete(error, surface.Dispose); throw; }
     }
     /// <summary>Queues synchronous work in FIFO order. Capacity/lifetime errors throw immediately;
     /// callback errors propagate from Update. Remaining commands wait for a later Update when its budget is exhausted.</summary>

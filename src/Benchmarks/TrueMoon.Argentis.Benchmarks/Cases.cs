@@ -174,7 +174,7 @@ internal sealed class ManualSetContentAndDispose(int rows) : IUiCase
 {
     private int _token;
     private ScrollViewer _host = null!;
-    private UiSession _session = null!;
+    private IUiSession _session = null!;
 
     public void Setup()
     {
@@ -204,7 +204,7 @@ internal abstract class ConditionalSlotCase(int rows) : IUiCase
     protected int Token;
     protected ScrollViewer Host = null!;
     protected ConditionalContent<ConditionalState?> Slot = null!;
-    protected UiSession Session = null!;
+    protected IUiSession Session = null!;
 
     public void Setup()
     {
@@ -271,7 +271,7 @@ internal sealed record PropertyBlockToken(ImmutableArray<string> Keys, Immutable
 internal sealed class SlotFreshEqualToken(int rows) : IUiCase
 {
     private string[] _keys = [], _values = [];
-    private UiSession _session = null!;
+    private IUiSession _session = null!;
     private ConditionalContent<PropertyBlockToken> _slot = null!;
 
     public void Setup()
@@ -410,11 +410,11 @@ internal static class ViewScene
 
     public static int Nodes(int rows) => rows * NodesPerRow + 1;
 
-    public static UiSession Build(int rows)
+    public static IUiSession Build(int rows)
     {
         var root = new VStack();
         for (var index = 0; index < rows; index++) root.Add(new BenchView());
-        return new UiSession(root, new HeadlessSurface(), new UiViewport(HeadlessSurface.Width, HeadlessSurface.Height),
+        return IUiSessionFactory.Attach(root, new HeadlessSurface(), new UiViewport(HeadlessSurface.Width, HeadlessSurface.Height),
             null, new UiDispatchOptions(), null, new UiControlFactories());
     }
 }
@@ -441,7 +441,7 @@ internal sealed class BuildViewScene(int rows) : IUiCase
 /// content slot, which is what a frame that only re-lays out pays.</summary>
 internal sealed class RelayoutViewScene(int rows) : IUiCase
 {
-    private UiSession _session = null!;
+    private IUiSession _session = null!;
 
     public void Setup()
     {
@@ -570,7 +570,7 @@ internal abstract class BoundListCase(int rows) : IUiCase
 {
     protected ObservableCollection<RowModel> Source = null!;
     protected VStack List = null!;
-    protected UiSession Session = null!;
+    protected IUiSession Session = null!;
 
     public void Setup()
     {
@@ -651,7 +651,7 @@ internal abstract class KeyedListCase(int rows) : IUiCase
 {
     protected List<RowModel> Source = null!;
     protected VStack List = null!;
-    protected UiSession Session = null!;
+    protected IUiSession Session = null!;
 
     public void Setup()
     {
@@ -768,7 +768,7 @@ internal abstract class PropertyBindingCase(int count) : IUiCase
     protected string[] NamesA = null!;
     protected string[] NamesB = null!;
     protected VStack Screen = null!;
-    protected UiSession Session = null!;
+    protected IUiSession Session = null!;
     protected TextBox Editor = null!;
 
     /// <summary>One label per model bound one-way plus one editor bound two-way to the first model.</summary>
@@ -860,7 +860,7 @@ internal abstract class TreeSyncCase(int rows) : IUiCase
 
     protected readonly int Rows = rows;
     protected VStack Sections = null!, Choices = null!, Removed = null!;
-    protected UiSession Session = null!;
+    protected IUiSession Session = null!;
     private readonly RowModel _model = new(-1);
     private RowModel[] _entries = null!;
     private readonly List<RowModel> _presented = [];

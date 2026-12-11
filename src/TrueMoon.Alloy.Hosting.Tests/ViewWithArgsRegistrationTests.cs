@@ -32,7 +32,7 @@ public sealed class ViewWithArgsRegistrationTests
         Assert.Null(app.Services.GetService(typeof(ProductRowView)));
         var factory = Assert.IsAssignableFrom<IFactory<ProductsView>>(app.Services.GetService(typeof(IFactory<ProductsView>)));
         var root = Assert.IsType<ProductsView>(factory.Create());
-        using var ui = UiSession.Create(root, new SkiaRasterRenderBackend(), new RasterUiTarget(), new UiViewport(640, 280));
+        using var ui = IUiSessionFactory.ForBackend(new SkiaRasterRenderBackend()).Create(root, new RasterUiTarget(), new UiViewport(640, 280));
         ui.Update();
 
         var list = Assert.IsType<VStack>(root.Child);

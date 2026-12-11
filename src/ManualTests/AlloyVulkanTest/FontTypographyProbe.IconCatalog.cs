@@ -14,7 +14,7 @@ internal static partial class FontTypographyProbe
     {
         var theme = light ? Theme.Light : Theme.Dark;
         var gallery = new IconCatalog { Background = theme.Surface };
-        using var ui = UiSession.Create(gallery, backend, target, viewport, null, new UiDispatchOptions(), configurePresenters: ConfigureTypographyPresenters);
+        using var ui = IUiSessionFactory.ForBackend(backend, dispatchOptions: new UiDispatchOptions(), configurePresenters: ConfigureTypographyPresenters).Create(gallery, target, viewport);
         ui.SetTheme(theme);
         Require(ui.Update() && !ui.Update(), "The icon catalog did not settle at idle.");
         var pixels = read(ui);

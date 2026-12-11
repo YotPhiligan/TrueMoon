@@ -23,7 +23,7 @@ public sealed class ClipboardInteractionTests
             .WithClipboardCopy(static text => text)
             .OnInput((input, _) => handleLocally && Gestures.Copy.Matches(input)));
         var clipboard = new Clipboard { Text = "keep" };
-        using var ui = new UiSession(view, new Surface(), new(240, 80), clipboard);
+        using var ui = IUiSessionFactory.Attach(view, new Surface(), new(240, 80), clipboard);
         ui.Update();
         ui.Focus(Assert.IsType<Button>(view.Child));
 
@@ -52,7 +52,7 @@ public sealed class ClipboardInteractionTests
     {
         Element editor = richText ? new RichTextEditor { Text = "draft" } : new TextBox { Value = "draft" };
         var clipboard = new Clipboard();
-        using var session = UiSession.Create(editor, new SkiaRasterRenderBackend(), new RasterUiTarget(), new(240, 80), clipboard);
+        using var session = IUiSessionFactory.ForBackend(new SkiaRasterRenderBackend()).Create(editor, new RasterUiTarget(), new(240, 80), clipboard);
         session.Update();
         session.Focus(editor);
 
@@ -80,7 +80,7 @@ public sealed class ClipboardInteractionTests
     {
         var model = new SettingsModel { Name = "Latin Привет 🧑‍💻" };
         var view = new View1(model); var clipboard = new Clipboard { Text = "replacement" };
-        var surface = new Surface(); using var ui = new UiSession(view, surface, new UiViewport(900, 1100), clipboard,
+        var surface = new Surface(); using var ui = IUiSessionFactory.Attach(view, surface, new UiViewport(900, 1100), clipboard,
             new UiDispatchOptions(), null, configurePresenters: DemoPresenters.Configure);
         ui.Update(); ui.Focus(view.NameEditor); ui.Capture(view.NameEditor);
         ui.HandleInput(new UiInput(InputKind.KeyDown, Key: UiKey.End));
@@ -113,7 +113,7 @@ public sealed class ClipboardInteractionTests
     public void ClipboardFailure_WithoutSubscriberRemainsHandledAndSessionUsable()
     {
         var editor = new TextBox { Value = "retained" }; var failure = new UiClipboardException(UiClipboardOperation.Read, new Win32Exception(5));
-        using var ui = new UiSession(editor, new Surface(), new UiViewport(200, 80), new Clipboard { Failure = failure });
+        using var ui = IUiSessionFactory.Attach(editor, new Surface(), new UiViewport(200, 80), new Clipboard { Failure = failure });
         ui.Update(); ui.Focus(editor);
         Assert.True(ui.HandleInput(new UiInput(InputKind.KeyDown, Key: UiKey.V, Control: true)).Handled);
         Assert.Equal("retained", editor.Value); Assert.False(ui.IsDisposed);
@@ -127,7 +127,7 @@ public sealed class ClipboardInteractionTests
     public void DirectClipboardAccess_ThrowsTypedFailureWithoutInputNotification(bool write)
     {
         var failure = new UiClipboardException(write ? UiClipboardOperation.Write : UiClipboardOperation.Read, new Win32Exception(5));
-        using var ui = new UiSession(new TextBox(), new Surface(), new UiViewport(200, 80), new Clipboard { Failure = failure });
+        using var ui = IUiSessionFactory.Attach(new TextBox(), new Surface(), new UiViewport(200, 80), new Clipboard { Failure = failure });
         var reports = 0; ui.ClipboardFailed += _ => reports++;
         Assert.Same(failure, Assert.Throws<UiClipboardException>(() => { if (write) ui.SetClipboardText("text"); else _ = ui.GetClipboardText(); }));
         Assert.Equal(0, reports);
@@ -137,7 +137,7 @@ public sealed class ClipboardInteractionTests
     public void UnexpectedClipboardProviderFailure_IsNotSilenced()
     {
         var failure = new InvalidOperationException("Programming error."); var editor = new TextBox { Value = "retained" };
-        using var ui = new UiSession(editor, new Surface(), new UiViewport(200, 80), new Clipboard { Failure = failure });
+        using var ui = IUiSessionFactory.Attach(editor, new Surface(), new UiViewport(200, 80), new Clipboard { Failure = failure });
         ui.Update(); ui.Focus(editor); var reports = 0; ui.ClipboardFailed += _ => reports++;
         ui.HandleInput(new UiInput(InputKind.KeyDown, Key: UiKey.A, Control: true));
         Assert.Same(failure, Assert.Throws<InvalidOperationException>(() => ui.HandleInput(new UiInput(InputKind.KeyDown, Key: UiKey.X, Control: true))));
@@ -149,7 +149,7 @@ public sealed class ClipboardInteractionTests
     public void ClipboardObserverFailure_PropagatesAndDoesNotModifyEditor()
     {
         var editor = new TextBox { Value = "retained" }; var observer = new InvalidOperationException("Observer failed.");
-        using var ui = new UiSession(editor, new Surface(), new UiViewport(200, 80), new Clipboard { Failure = new UiClipboardException(UiClipboardOperation.Read, new Win32Exception(5)) });
+        using var ui = IUiSessionFactory.Attach(editor, new Surface(), new UiViewport(200, 80), new Clipboard { Failure = new UiClipboardException(UiClipboardOperation.Read, new Win32Exception(5)) });
         ui.Update(); ui.Focus(editor); ui.ClipboardFailed += _ => throw observer;
         Assert.Same(observer, Assert.Throws<InvalidOperationException>(() => ui.HandleInput(new UiInput(InputKind.KeyDown, Key: UiKey.V, Control: true))));
         Assert.Equal("retained", editor.Value);
@@ -161,7 +161,7 @@ public sealed class ClipboardInteractionTests
     public void CopyAndCutWithoutSelection_DoNotAccessClipboard(UiKey key)
     {
         var clipboard = new Clipboard { Failure = new UiClipboardException(UiClipboardOperation.Write, new Win32Exception(5)) };
-        var editor = new TextBox { Value = "retained" }; using var ui = new UiSession(editor, new Surface(), new UiViewport(200, 80), clipboard);
+        var editor = new TextBox { Value = "retained" }; using var ui = IUiSessionFactory.Attach(editor, new Surface(), new UiViewport(200, 80), clipboard);
         ui.Update(); ui.Focus(editor);
         Assert.True(ui.HandleInput(new UiInput(InputKind.KeyDown, Key: key, Control: true)).Handled);
         Assert.Equal(0, clipboard.Accesses); Assert.Equal("retained", editor.Value);
@@ -175,7 +175,7 @@ public sealed class ClipboardInteractionTests
         var editor = new TextBox { Value = "selected 🧑‍💻" };
         var failure = new UiClipboardException(UiClipboardOperation.Write, new Win32Exception(6));
         var clipboard = new Clipboard { Failure = failure, PublishBeforeFailure = true, Text = "previous" };
-        using var ui = new UiSession(editor, new Surface(), new UiViewport(240, 80), clipboard);
+        using var ui = IUiSessionFactory.Attach(editor, new Surface(), new UiViewport(240, 80), clipboard);
         ui.Update(); ui.Focus(editor); ui.HandleInput(new UiInput(InputKind.KeyDown, Key: UiKey.A, Control: true));
         UiClipboardException? reported = null; ui.ClipboardFailed += error => reported = error;
         Assert.True(ui.HandleInput(new UiInput(InputKind.KeyDown, Key: key, Control: true)).Handled);

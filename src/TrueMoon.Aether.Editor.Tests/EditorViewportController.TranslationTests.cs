@@ -281,7 +281,7 @@ public sealed class EditorViewportTranslationTests
         var handle = geometry!.Handles.Single(h => h.Kind == TranslationHandle.X);
         return ((float)((handle.Points[0].X + handle.Points[1].X) / 2), (float)((handle.Points[0].Y + handle.Points[1].Y) / 2));
     }
-    private sealed class CallbackContext(UiSession ui, Action callback) : IInputContext
+    private sealed class CallbackContext(IUiSession ui, Action callback) : IInputContext
     {
         public int Releases;
         public Element? FocusedElement => ui.FocusedElement;

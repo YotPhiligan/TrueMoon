@@ -16,6 +16,9 @@ using TrueMoon.Dependencies;
 using TrueMoon.Extensions.DependencyInjection;
 #endif
 
+if (typeof(IUiSession).Assembly.GetType("TrueMoon.Alloy.Runtime.UiSession") is not { IsVisible: false })
+    throw new InvalidOperationException("The concrete session must be internal to Alloy.");
+
 var saves = new SaveScenario(args.Single());
 IUiSession? observed = null;
 Task OnOwner(Action action) => observed!.InvokeAsync(action);

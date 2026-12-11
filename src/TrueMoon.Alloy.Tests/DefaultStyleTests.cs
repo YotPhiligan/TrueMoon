@@ -106,7 +106,7 @@ public sealed class DefaultStyleTests
     {
         var button = new Button("Action") { Tone = tone };
         var root = new Panel { Background = new Color(255, 255, 255) }.WithChildren(button);
-        using var ui = UiSession.Create(root, new SkiaRasterRenderBackend(), new RasterUiTarget(), new(240, 140));
+        using var ui = IUiSessionFactory.ForBackend(new SkiaRasterRenderBackend()).Create(root, new RasterUiTarget(), new(240, 140));
         ui.SetTheme(light ? Theme.Light : Theme.Dark);
         Check(); button.IsHovered = true; Check();
         ui.Focus(button); ui.HandleInput(new UiInput(InputKind.KeyDown, Key: UiKey.Space)); Check();
@@ -139,7 +139,7 @@ public sealed class DefaultStyleTests
     public void ReadOnly_RejectsMutationWithoutTouchingSelectionOrClipboard(UiKey key, bool control)
     {
         var editor = new TextBox { Value = "Aб👩‍💻", IsReadOnly = true }; var clipboard = new Clipboard();
-        using var ui = new UiSession(editor, new Surface(), new UiViewport(240, 140), clipboard); ui.Update(); ui.Focus(editor);
+        using var ui = IUiSessionFactory.Attach(editor, new Surface(), new UiViewport(240, 140), clipboard); ui.Update(); ui.Focus(editor);
         ui.HandleInput(new UiInput(InputKind.KeyDown, Key: UiKey.A, Control: true)); var length = editor.Value.Length;
         ui.HandleInput(new UiInput(InputKind.KeyDown, Key: key, Control: control)); ui.HandleInput(new UiInput(InputKind.Text, Text: "replace"));
         Assert.Equal("Aб👩‍💻", editor.Value); Assert.Equal(length, editor.SelectionLength); Assert.Equal(0, clipboard.Reads); Assert.Equal(0, clipboard.Writes);
@@ -226,7 +226,7 @@ public sealed class DefaultStyleTests
         Assert.False(ui.HandleInput(new UiInput(InputKind.PointerUp, 235, 130)).PointerCaptured);
     }
 
-    private static UiSession Create(Element root) => new(root, new Surface(), new UiViewport(240, 140));
+    private static IUiSession Create(Element root) => IUiSessionFactory.Attach(root, new Surface(), new UiViewport(240, 140));
     private static double Contrast(Color a, Color b)
     {
         static double L(Color c) { static double S(byte x) { var s = x / 255d; return s <= .04045 ? s / 12.92 : Math.Pow((s + .055) / 1.055, 2.4); } return .2126 * S(c.R) + .7152 * S(c.G) + .0722 * S(c.B); }

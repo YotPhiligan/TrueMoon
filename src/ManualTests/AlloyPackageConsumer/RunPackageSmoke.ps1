@@ -424,7 +424,8 @@ var fonts = ConsumerFonts.Load();
 PresenterScreen.Verify(fonts, args[0]);
 var editor = new RichTextEditor { Text = "Direct renderer package" };
 editor.Select(0, 6); editor.ApplyStyle(new RichTextStyle { Underline = true });
-using var ui = UiSession.Create(editor, new SkiaRasterRenderBackend(fonts), new RasterUiTarget(), new UiViewport(320, 100, 1));
+using var ui = IUiSessionFactory.ForBackend(new SkiaRasterRenderBackend(fonts))
+    .Create(editor, new RasterUiTarget(), new UiViewport(320, 100, 1));
 if (!ui.Update() || ui.Update()) throw new InvalidOperationException("Direct renderer update/static invalidation failed.");
 using var image = ui.SnapshotRasterImage();
 if (image.Width != 320 || image.Height != 100) throw new InvalidOperationException("Direct renderer output dimensions failed.");

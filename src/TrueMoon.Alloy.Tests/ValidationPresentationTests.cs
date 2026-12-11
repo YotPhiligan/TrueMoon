@@ -49,7 +49,7 @@ public sealed class ValidationPresentationTests
     {
         var box = new NumberBox("X") { Width = 180, Height = 30 };
         box.Editor.Value = "-"; box.Editor.HasError = true; box.Editor.ErrorMessage = "Введите конечное число с точкой";
-        using var ui = UiSession.Create(new OverlayHost(box), new SkiaRasterRenderBackend(), new RasterUiTarget(), new(300, 100)); ui.Update();
+        using var ui = IUiSessionFactory.ForBackend(new SkiaRasterRenderBackend()).Create(new OverlayHost(box), new RasterUiTarget(), new(300, 100)); ui.Update();
         Assert.Equal("-", box.Editor.Value); Assert.Equal("Введите конечное число с точкой", box.Editor.ErrorMessage);
         Assert.Equal(box.Editor.Bounds.X + box.Editor.Bounds.Width - 30, box.Editor.ValidationIconBounds.X);
         Assert.True(box.Editor.ValidationIconBounds.Width > 0); Assert.Equal(30, box.Bounds.Height);
@@ -106,7 +106,7 @@ public sealed class ValidationPresentationTests
         box.Editor.Value = "-";
         if (styled) box.Style = new Style().With(UiProperties.HasError, true).With(UiProperties.ErrorMessage, "Parent validator");
         else { box.HasError = true; box.ErrorMessage = "Parent validator"; }
-        using var ui = UiSession.Create(new OverlayHost(box), new SkiaRasterRenderBackend(), new RasterUiTarget(), new(300, 100)); ui.Update();
+        using var ui = IUiSessionFactory.ForBackend(new SkiaRasterRenderBackend()).Create(new OverlayHost(box), new RasterUiTarget(), new(300, 100)); ui.Update();
         Assert.True(box.Editor.HasError); Assert.Equal("Parent validator", box.Editor.ErrorMessage); Assert.False(box.Prefix.HasError);
         var badge = box.Editor.ValidationIconBounds; Assert.Equal(new Rect(150, 0, 30, 30), badge);
         var drawing = new Drawing(); TrueMoon.Alloy.Runtime.UiTreeRenderer.Draw(box, drawing);
@@ -125,7 +125,7 @@ public sealed class ValidationPresentationTests
     {
         var editor = new RichTextEditor { FontSize = 12, MinWidth = 0, MinHeight = 0, Padding = new(4), MinimumContentHeight = 18, MaximumContentHeight = 70,
             Text = "one two three four five six seven eight nine ten", HasError = true, ErrorMessage = "Rejected" };
-        using var ui = UiSession.Create(new VStack().WithChildren(editor), new SkiaRasterRenderBackend(), new RasterUiTarget(), new(220, 200));
+        using var ui = IUiSessionFactory.ForBackend(new SkiaRasterRenderBackend()).Create(new VStack().WithChildren(editor), new RasterUiTarget(), new(220, 200));
         ui.Update(); ui.Focus(editor); editor.Select(2, 7); var document = editor.Document;
         foreach (var width in new[] { 220, 160, 500, 160, 220 })
         {
@@ -226,7 +226,7 @@ public sealed class ValidationPresentationTests
     {
         var gallery = new AlloyTest.DefaultStyleGallery(); var clock = new Clock(); var viewport = new UiViewport(1280, 800);
         var surface = new SkiaRasterRenderBackend().CreateSurface(new RasterUiTarget(), viewport);
-        using var ui = new UiSession(gallery, surface, viewport, null, new UiDispatchOptions(), clock); ui.Update(); ui.Focus(gallery.NameEditor);
+        using var ui = IUiSessionFactory.Attach(gallery, surface, viewport, null, new UiDispatchOptions(), clock); ui.Update(); ui.Focus(gallery.NameEditor);
         var field = gallery.ErrorEditor; var badge = field.ValidationIconBounds;
         Assert.Equal(field.Bounds.Height, badge.Width); Assert.Equal(field.Bounds.Y, badge.Y);
         Assert.Equal("Имя должно быть уникальным", field.ErrorMessage);
@@ -258,7 +258,7 @@ public sealed class ValidationPresentationTests
         internal Panel Content { get; } = new();
         internal TextBox Other { get; } = new() { Width = 200, Height = 30, Margin = new(0, 70, 0, 0), HorizontalAlignment = LayoutAlignment.Start, VerticalAlignment = LayoutAlignment.Start };
         internal OverlayHost Host { get; }
-        internal UiSession Ui { get; }
+        internal IUiSession Ui { get; }
         internal Clock Clock { get; } = new();
         internal string Value => Field is TextBox box ? box.Value : ((RichTextEditor)Field).Text;
         internal int SelectionLength => Field is TextBox box ? box.SelectionLength : ((RichTextEditor)Field).SelectionLength;
@@ -268,7 +268,7 @@ public sealed class ValidationPresentationTests
             Field.Width = 200; Field.Height = 40; Field.HorizontalAlignment = LayoutAlignment.Start; Field.VerticalAlignment = LayoutAlignment.Start;
             Field.ErrorMessage = "Rejected by validator"; Content.Add(Field); Content.Add(Other); Host = new(Content);
             var surface = new SkiaRasterRenderBackend().CreateSurface(new RasterUiTarget(), new((int)(500 * scale), (int)(300 * scale), scale));
-            Ui = new(Host, surface, new((int)(500 * scale), (int)(300 * scale), scale), null, new UiDispatchOptions(), Clock); Ui.Update();
+            Ui = IUiSessionFactory.Attach(Host, surface, new((int)(500 * scale), (int)(300 * scale), scale), null, new UiDispatchOptions(), Clock); Ui.Update();
         }
         internal void Hover() { var b = Field.ValidationIconBounds; Ui.HandleInput(new(InputKind.PointerMove, b.X + b.Width / 2, b.Y + b.Height / 2)); }
         public void Dispose() { Ui.Dispose(); if (!Field.IsDisposed && Field.Parent == null) Field.Dispose(); }

@@ -1,5 +1,32 @@
 # Alloy / Argentis: история работ и проверок
 
+<a id="uia6-internal-session-2026-12-11"></a>
+## 2026-12-11 UTC — хосты используют IUiSession
+
+`UiSession` стала внутренней реализацией Alloy. Прямые хосты и пробы
+используют `IUiSessionFactory.ForBackend(...).Create(...)`. Хост, который уже
+создал поверхность, передаёт её через `IUiSessionFactory.Attach`.
+Контракт сохраняет настройки очереди, часы, реестр контролов и настройку
+презентеров. Корень и готовая поверхность переходят во владение сессии
+при успешном подключении. Если поверхность создала фабрика, она освобождает
+её при ошибке создания сессии.
+
+Независимая форма на `1.2612.11.2-alpha` прошла напрямую на Skia Raster и через
+Hosting/OpenGL. В обоих процессах использован один `Form.dll`. Probe проверил,
+что тип `UiSession` присутствует в Alloy и недоступен как публичный контракт.
+[Отчёт пакетной формы](../../TestResults/AlloyPackages/UIA6-SessionContract-1.2612.11.2/summary.json).
+
+Решение собрано в Release. Сценарий `WindowRoot` прошёл в обоих пакетных хостах
+Aether, включая закрытие сессий и освобождение GPU-ресурсов.
+[Сборка](../../TestResults/UIA6-SessionContract-1.2612.11.2/solution-build.log) ·
+[Приёмка Aether](../engine/HISTORY.md#editor-package-session-interface-2026-12-11).
+
+В Release прошли 1453 теста Alloy, 247 Hosting, 1842 Editor и 33 Player.
+Падений и пропусков нет. Отдельно собраны `KtonVisual` и `AlloyFactoryConsumer`.
+[TRX](../../TestResults/UIA6-SessionContract-1.2612.11.2/Tests) ·
+[KtonVisual](../../TestResults/UIA6-SessionContract-1.2612.11.2/KtonVisual.log) ·
+[AlloyFactoryConsumer](../../TestResults/UIA6-SessionContract-1.2612.11.2/AlloyFactoryConsumer.log).
+
 <a id="uia6-nested-texture-context"></a>
 ## 2026-12-10 UTC — декларативный контекст вложенной модели
 

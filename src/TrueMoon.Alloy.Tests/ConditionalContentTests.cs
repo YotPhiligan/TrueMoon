@@ -12,7 +12,7 @@ namespace TrueMoon.Alloy.Tests;
 
 public sealed class ConditionalContentTests
 {
-    private static UiSession Create(Element root) => new(root, new HeadlessSurface(), new UiViewport(240, 140));
+    private static IUiSession Create(Element root) => IUiSessionFactory.Attach(root, new HeadlessSurface(), new UiViewport(240, 140));
     private static LoadStatus Loading(string message = "loading") => new(LoadPhase.Loading, message);
     private static LoadStatus Error(string message = "error") => new(LoadPhase.Error, message);
     private static LoadStatus Ready(string message = "ready") => new(LoadPhase.Ready, message);
@@ -249,7 +249,7 @@ public sealed class ConditionalContentTests
     {
         var source = new Source(); var calls = 0; var surface = new HeadlessSurface();
         var region = new ConditionalContent<LoadStatus>(LoadStatus.Ready, status => { calls++; return new Text(status.Message); }).Bind(ConditionalContent<LoadStatus>.StateProperty, source, x => x.Status);
-        using var ui = new UiSession(region, surface, new UiViewport(240, 140)); ui.Update(); var kept = region.Child; var frames = surface.Renders;
+        using var ui = IUiSessionFactory.Attach(region, surface, new UiViewport(240, 140)); ui.Update(); var kept = region.Child; var frames = surface.Renders;
         source.Status = LoadStatus.Ready; Assert.False(ui.Update()); Assert.Same(kept, region.Child); Assert.Equal(1, calls); Assert.Equal(frames, surface.Renders);
         region.Refresh(); Assert.False(ui.Update()); Assert.Same(kept, region.Child); Assert.Equal(1, calls); Assert.Equal(frames, surface.Renders);
     }

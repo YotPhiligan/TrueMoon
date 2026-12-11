@@ -75,8 +75,7 @@ public sealed class PlayerCanvasReceiptTests
         var controls = new UiControlFactories();
         controls.Register(new Factory<PlayerCanvas>(() => new(input)));
         Assert.False(viewport.IsAttached);
-        using var ui = UiSession.Create(root, new SkiaRasterRenderBackend(), new RasterUiTarget(), new(160, 100),
-            null, new UiDispatchOptions(), controls, PlayerPresenters.Register);
+        using var ui = IUiSessionFactory.ForBackend(new SkiaRasterRenderBackend(), dispatchOptions: new UiDispatchOptions(), controlFactories: controls, configurePresenters: PlayerPresenters.Register).Create(root, new RasterUiTarget(), new(160, 100));
         Assert.True(viewport.IsAttached);
         var otherWindow = new PlayerViewport();
         Assert.Throws<InvalidOperationException>(() => otherWindow.Track(contract));

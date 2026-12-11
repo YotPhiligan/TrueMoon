@@ -132,7 +132,7 @@ internal static partial class FontTypographyProbe
                     if (inspectorView is null) (root, fields) = CreatePerformanceTextBoxes(scale);
                     else root = inspectorView;
                     var profiler = new SettingsPerformanceProbe.ProfiledBackend(createBackend(editorFieldsOnly ? subpixel : null));
-                    using var ui = UiSession.Create(root, profiler, target, viewport, null, new UiDispatchOptions(), configurePresenters: inspector ? EditorPresenters.Register : null);
+                    using var ui = IUiSessionFactory.ForBackend(profiler, dispatchOptions: new UiDispatchOptions(), configurePresenters: inspector ? EditorPresenters.Register : null).Create(root, target, viewport);
                     var surface = profiler.Surface!;
                     var layout = (SkiaDrawingContext)surface.TextLayout;
                     if (!editorFieldsOnly)

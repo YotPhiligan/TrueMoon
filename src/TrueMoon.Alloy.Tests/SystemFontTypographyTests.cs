@@ -186,7 +186,7 @@ public sealed class SystemFontTypographyTests
         var label = new Text("WWW iii Привет");
         var editor = new TextBox { Value = "WWWWiiii" };
         var root = new VStack().WithChildren(label, editor);
-        using var ui = UiSession.Create(root, new SkiaRasterRenderBackend(), new RasterUiTarget(), new(500, 160));
+        using var ui = IUiSessionFactory.ForBackend(new SkiaRasterRenderBackend()).Create(root, new RasterUiTarget(), new(500, 160));
         ui.SetTheme(Theme.Dark with { FontFamily = "Segoe UI" });
         ui.Update(); ui.Focus(editor);
         ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.A, Control: true));
@@ -254,7 +254,7 @@ public sealed class SystemFontTypographyTests
     public void RichFormatting_WeightAndBoldReplaceEachOtherAndUndoRetainsExplicitWeight()
     {
         var editor = new RichTextEditor { Document = new([new("draft", new() { FontWeight = 600 })]) };
-        using var ui = UiSession.Create(editor, new SkiaRasterRenderBackend(Files()), new RasterUiTarget(), new(400, 100));
+        using var ui = IUiSessionFactory.ForBackend(new SkiaRasterRenderBackend(Files())).Create(editor, new RasterUiTarget(), new(400, 100));
         ui.Update(); ui.Focus(editor); editor.Select(0, 5);
         editor.ApplyStyle(new() { Bold = true });
         Assert.Null(editor.Document.Runs[0].Style.FontWeight); Assert.True(editor.Document.Runs[0].Style.Bold);
@@ -268,7 +268,7 @@ public sealed class SystemFontTypographyTests
     public void RichKeyboardFormatting_TogglesExplicitAndInheritedBoldItalicWithoutReplacingDocumentText()
     {
         var editor = new RichTextEditor { Text = "draft", FontWeight = 700, FontItalic = true };
-        using var ui = UiSession.Create(editor, new SkiaRasterRenderBackend(Files()), new RasterUiTarget(), new(400, 100));
+        using var ui = IUiSessionFactory.ForBackend(new SkiaRasterRenderBackend(Files())).Create(editor, new RasterUiTarget(), new(400, 100));
         ui.Update(); ui.Focus(editor); editor.SelectAll();
         ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.B, Control: true));
         ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.I, Control: true));

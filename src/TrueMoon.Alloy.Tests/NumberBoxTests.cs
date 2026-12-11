@@ -96,7 +96,7 @@ public sealed class NumberBoxTests
 
 internal static class CompactControlHarness
 {
-    public static UiSession Ui(Element root, int width = 400, int height = 120) => new(root, new Surface(), new UiViewport(width, height));
+    public static IUiSession Ui(Element root, int width = 400, int height = 120) => IUiSessionFactory.Attach(root, new Surface(), new UiViewport(width, height));
     private sealed class Surface : IUiRenderSurface
     {
         public ITextLayoutService TextLayout { get; } = new FixedTextLayout();

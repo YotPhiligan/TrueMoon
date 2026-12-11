@@ -136,7 +136,7 @@ public sealed class BindableTests
     {
         var model = new NameViewModel();
         var text = new TextBox().BindTwoWay(TextBox.ValueProperty, model, state => state.Name);
-        using var ui = new UiSession(text, new HeadlessSurface(), new UiViewport(240, 140));
+        using var ui = IUiSessionFactory.Attach(text, new HeadlessSurface(), new UiViewport(240, 140));
         ui.Update();
         Assert.Equal("initial", text.Value);
 

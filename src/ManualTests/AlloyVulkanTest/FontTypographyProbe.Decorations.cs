@@ -69,7 +69,7 @@ internal static partial class FontTypographyProbe
             content.Add(standalone);
         }
         content.Add(menu);
-        var host = new OverlayHost(content); using var ui = UiSession.Create(host, backend, target, viewport, null, new UiDispatchOptions(), configurePresenters: ConfigureTypographyPresenters); ui.SetTheme(theme); ui.Update();
+        var host = new OverlayHost(content); using var ui = IUiSessionFactory.ForBackend(backend, dispatchOptions: new UiDispatchOptions(), configurePresenters: ConfigureTypographyPresenters).Create(host, target, viewport); ui.SetTheme(theme); ui.Update();
         ui.Focus(box); ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.A, Control: true)); ui.Update();
         // Sample the badges before the hint overlays the panel.
         var validationPixels = read(ui);

@@ -57,7 +57,7 @@ public sealed class WindowDpiTests
         var editor = new TextBox { Value = "abcdef", Width = 180, Height = 36,
             HorizontalAlignment = LayoutAlignment.Start, VerticalAlignment = LayoutAlignment.Start };
         var root = new Panel(); root.Add(editor);
-        using var session = UiSession.Create(root, new SkiaRasterRenderBackend(), new RasterUiTarget(), new UiViewport(400, 240));
+        using var session = IUiSessionFactory.ForBackend(new SkiaRasterRenderBackend()).Create(root, new RasterUiTarget(), new UiViewport(400, 240));
         session.Update(); session.Focus(editor);
         session.HandleInput(new UiInput(InputKind.KeyDown, Key: UiKey.Home));
         session.HandleInput(new UiInput(InputKind.KeyDown, Key: UiKey.Right));

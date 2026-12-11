@@ -1,4 +1,5 @@
 using TrueMoon.Argentis;
+using TrueMoon.Argentis.Views;
 
 namespace TrueMoon.Alloy.Runtime;
 
@@ -9,7 +10,7 @@ public interface IUiSessionFactory : IFactory<IUiSession, UiSessionCreation>
     static IUiSessionFactory ForBackend(IRenderBackend backend)
     {
         ArgumentNullException.ThrowIfNull(backend);
-        return new DirectFactory(backend, null);
+        return new DirectFactory(backend, new(), null, null, null);
     }
 
     /// <summary>Creates a direct host factory whose sessions use the borrowed clock for UI timers and transitions.</summary>
@@ -17,8 +18,27 @@ public interface IUiSessionFactory : IFactory<IUiSession, UiSessionCreation>
     {
         ArgumentNullException.ThrowIfNull(backend);
         ArgumentNullException.ThrowIfNull(timeProvider);
-        return new DirectFactory(backend, timeProvider);
+        return new DirectFactory(backend, new(), null, null, timeProvider);
     }
+
+    /// <summary>Creates a direct host factory with explicit dispatch limits and optional session services.</summary>
+    /// <remarks>The backend, control factories and clock are borrowed. Each session owns its presenters.</remarks>
+    static IUiSessionFactory ForBackend(IRenderBackend backend, UiDispatchOptions dispatchOptions,
+        IUiControlFactories? controlFactories = null, Action<UiPresenters>? configurePresenters = null,
+        TimeProvider? timeProvider = null)
+    {
+        ArgumentNullException.ThrowIfNull(backend);
+        ArgumentNullException.ThrowIfNull(dispatchOptions);
+        dispatchOptions.Validate();
+        return new DirectFactory(backend, dispatchOptions, controlFactories, configurePresenters, timeProvider);
+    }
+
+    /// <summary>Attaches a root and a surface already created by the host.</summary>
+    /// <remarks>The caller owns the returned session. Ownership of the root and surface transfers only on success.</remarks>
+    static IUiSession Attach(Element root, IUiRenderSurface surface, UiViewport viewport, IUiClipboard? clipboard = null,
+        UiDispatchOptions? dispatchOptions = null, TimeProvider? timeProvider = null,
+        IUiControlFactories? controlFactories = null, Action<UiPresenters>? configurePresenters = null) =>
+        new UiSession(root, surface, viewport, clipboard, dispatchOptions ?? new(), timeProvider, controlFactories, configurePresenters);
 
     /// <summary>Creates a caller-owned session. Root ownership transfers on success.</summary>
     IUiSession Create(Element root, UiRenderTarget target, UiViewport viewport, IUiClipboard? clipboard = null);
@@ -29,9 +49,14 @@ public interface IUiSessionFactory : IFactory<IUiSession, UiSessionCreation>
         return Create(arguments.Root, arguments.Target, arguments.Viewport, arguments.Clipboard);
     }
 
-    private sealed class DirectFactory(IRenderBackend backend, TimeProvider? clock) : IUiSessionFactory
+    private sealed class DirectFactory(IRenderBackend backend, UiDispatchOptions dispatchOptions,
+        IUiControlFactories? controlFactories, Action<UiPresenters>? configurePresenters, TimeProvider? timeProvider) : IUiSessionFactory
     {
         public IUiSession Create(Element root, UiRenderTarget target, UiViewport viewport, IUiClipboard? clipboard = null)
-            => UiSession.Create(root, backend, target, viewport, clipboard, new UiDispatchOptions(), null, null, clock);
+        {
+            var surface = backend.CreateSurface(target, viewport);
+            try { return Attach(root, surface, viewport, clipboard, dispatchOptions, timeProvider, controlFactories, configurePresenters); }
+            catch (Exception error) { UiCleanup.Complete(error, surface.Dispose); throw; }
+        }
     }
 }

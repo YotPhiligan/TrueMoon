@@ -64,7 +64,7 @@ public sealed class LayoutInvalidationTests
         var content = new CountingStack { Height = 400 }.WithChildren(new SizedElement());
         var scroll = new ScrollViewer();
         scroll.SetContent(content);
-        using var ui = new UiSession(scroll, new HeadlessSurface(), new UiViewport(240, 120));
+        using var ui = IUiSessionFactory.Attach(scroll, new HeadlessSurface(), new UiViewport(240, 120));
         ui.Update();
         var bounds = content.Bounds;
         content.Reset();
@@ -75,12 +75,12 @@ public sealed class LayoutInvalidationTests
         Assert.NotEqual(bounds, content.Bounds);
     }
 
-    private static (UiSession ui, VStack root, CountingStack first, CountingStack second) Session()
+    private static (IUiSession ui, VStack root, CountingStack first, CountingStack second) Session()
     {
         var first = new CountingStack { Height = 20 }.WithChildren(new Text { Value = "one" });
         var second = new CountingStack { Height = 20 }.WithChildren(new Text { Value = "two" });
         var root = new VStack().WithChildren(first, second);
-        return (new UiSession(root, new HeadlessSurface(), new UiViewport(240, 140)), root, first, second);
+        return (IUiSessionFactory.Attach(root, new HeadlessSurface(), new UiViewport(240, 140)), root, first, second);
     }
 
     private sealed class CountingStack : VStack

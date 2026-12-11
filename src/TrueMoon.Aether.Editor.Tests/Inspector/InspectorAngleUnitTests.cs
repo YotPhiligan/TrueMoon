@@ -281,7 +281,7 @@ public sealed class InspectorAngleUnitTests
     {
         public InspectorFixture Owner { get; }
         public EditorInspectorView View { get; }
-        public TrueMoon.Alloy.Runtime.UiSession Ui { get; }
+        public TrueMoon.Alloy.Runtime.IUiSession Ui { get; }
         public TransformEditor Transform => TransformControl(View, DocumentData.Transform);
         public UiFixture(SceneDocument? scene = null, int width = 330)
         { Owner = new(scene ?? Scene()); View = new(Owner.Model, new EditorInspectorViewStyle()); Ui = InspectorFixture.Ui(View, width: width); Drain(); }

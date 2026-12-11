@@ -378,7 +378,7 @@ public sealed class GridLayoutTests
         Assert.Equal(50, track.Maximum);
     }
 
-    private static UiSession Create(Element root) => new(root, new GridSurface(), new UiViewport(100, 100));
+    private static IUiSession Create(Element root) => IUiSessionFactory.Attach(root, new GridSurface(), new UiViewport(100, 100));
 
     private sealed class GridSurface : IUiRenderSurface
     {

@@ -161,7 +161,7 @@ internal static partial class FontTypographyProbe
             root = new TextCompositionBackdrop();
             root.Add(panel);
         }
-        using var ui = UiSession.Create(root, backend, target, viewport, null, new UiDispatchOptions(), configurePresenters: ConfigureTypographyPresenters);
+        using var ui = IUiSessionFactory.ForBackend(backend, dispatchOptions: new UiDispatchOptions(), configurePresenters: ConfigureTypographyPresenters).Create(root, target, viewport);
         ui.SetTheme(theme);
         Require(ui.Update() && !ui.Update(), "Text composition must draw exactly one retained frame.");
 

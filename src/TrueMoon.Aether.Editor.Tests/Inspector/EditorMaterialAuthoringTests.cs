@@ -424,7 +424,7 @@ public sealed class EditorMaterialAuthoringTests
         private readonly EditorInspectorView _view;
         private readonly SemanticUiInput _input;
         private string? _selection;
-        public UiSession Ui { get; }
+        public IUiSession Ui { get; }
         public IEditorMaterialsModel Materials => _model.Materials;
 
         public RoutedInspector(DocumentUiFixture owner, string? selected)

@@ -363,7 +363,7 @@ public sealed class EditorHeaderViewTests
     }
 
     /// <summary>Runs the frames a width change needs: the laid-out area decides the group, and the slot applies it.</summary>
-    private static void Settle(UiSession ui)
+    private static void Settle(IUiSession ui)
     {
         for (var pass = 0; pass < 8 && ui.NeedsUpdate; pass++) ui.Update();
         Assert.False(ui.NeedsUpdate);
@@ -642,7 +642,7 @@ public sealed class EditorHeaderViewTests
         Assert.Same(outside, ui.FocusedElement);
     }
 
-    private static void Shortcut(UiSession ui, UiKey key, bool shift = false)
+    private static void Shortcut(IUiSession ui, UiKey key, bool shift = false)
     { ui.HandleInput(new(InputKind.KeyDown, Key: key, Control: true, Shift: shift)); ui.HandleInput(new(InputKind.KeyUp, Key: key, Control: true, Shift: shift)); }
 
     [Fact]
@@ -1276,8 +1276,8 @@ internal sealed class HeaderFixture : IDisposable
 
     public void Refresh(SessionState state, bool candidate = false) => Model.Refresh(new(state), EditorWorkspaceTests.Status(GameEditorOperation.Idle, candidate));
     public MenuItem Row(string id) => DocumentUiFixture.Tree(Overlays.Popup!).OfType<MenuItem>().Single(row => row.ActionId == id);
-    public UiSession Ui(int width = 1280, int height = 800, IUiControlFactories? controlFactories = null) =>
-        new(Frame, new HeaderSurface(), new(width, height), null, new UiDispatchOptions(), Clock, controlFactories);
+    public IUiSession Ui(int width = 1280, int height = 800, IUiControlFactories? controlFactories = null) =>
+        IUiSessionFactory.Attach(Frame, new HeaderSurface(), new(width, height), null, new UiDispatchOptions(), Clock, controlFactories);
     public void Dispose() { Frame.Dispose(); Model.Dispose(); Transform.Dispose(); Documents.Dispose(); Preview.Dispose(); Owner.Dispose(); }
     private sealed class HeaderSurface : IUiRenderSurface
     {

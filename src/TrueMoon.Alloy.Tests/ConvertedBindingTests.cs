@@ -12,7 +12,7 @@ namespace TrueMoon.Alloy.Tests;
 
 public sealed class ConvertedBindingTests
 {
-    private static UiSession Create(Element root) => new(root, new HeadlessSurface(), new UiViewport(240, 140));
+    private static IUiSession Create(Element root) => IUiSessionFactory.Attach(root, new HeadlessSurface(), new UiViewport(240, 140));
 
     private sealed class HeadlessSurface : IUiRenderSurface
     {

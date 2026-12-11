@@ -126,8 +126,8 @@ public sealed class UiFrameParticipantTests
         Assert.Single(participant.Ticks); Assert.True(ui.NeedsUpdate);
     }
 
-    private static UiSession Create(Element root, Surface surface, ManualTime time) =>
-        new(root, surface, new UiViewport(240, 180), null, new UiDispatchOptions(), time);
+    private static IUiSession Create(Element root, Surface surface, ManualTime time) =>
+        IUiSessionFactory.Attach(root, surface, new UiViewport(240, 180), null, new UiDispatchOptions(), time);
 
     private sealed class ManualTime : TimeProvider
     {

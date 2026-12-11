@@ -86,7 +86,7 @@ public sealed class MenuPopupTests
         Assert.False(bar.MoreButton.IsFocused); Assert.False(bar.IsExpanded);
     }
 
-    private static UiSession Create(Element root) => new(root, new Surface(), new(640, 480));
+    private static IUiSession Create(Element root) => IUiSessionFactory.Attach(root, new Surface(), new(640, 480));
     private sealed class Surface : IUiRenderSurface
     {
         public ITextLayoutService TextLayout { get; } = new FixedTextLayout();

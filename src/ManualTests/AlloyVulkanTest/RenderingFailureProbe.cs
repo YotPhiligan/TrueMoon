@@ -38,7 +38,7 @@ internal static class RenderingFailureProbe
                 try { return VulkanHostReadback.Read(device, lease.Info, state => layout = state); }
                 finally { lease.Return(layout); }
             });
-            using var ui = UiSession.Create(new View1(new SettingsModel()), new SkiaVulkanRenderBackend(), target, Viewport, null, new UiDispatchOptions(), configurePresenters: DemoPresenters.Configure);
+            using var ui = IUiSessionFactory.ForBackend(new SkiaVulkanRenderBackend(), dispatchOptions: new UiDispatchOptions(), configurePresenters: DemoPresenters.Configure).Create(new View1(new SettingsModel()), target, Viewport);
             ui.Update(); var borrowed = ui.AcquireVulkanTexture(); var info = borrowed.Info;
             var hostFailure = Failure(); ui.ReportRenderingFailure(hostFailure);
             Reject<InvalidOperationException>(ui.Dispose); Require(!ui.IsDisposed && ui.Root.IsAttached, "Fault disposed a borrowed frame.");
@@ -65,7 +65,7 @@ internal static class RenderingFailureProbe
     private static void Exercise(IRenderBackend backend, UiRenderTarget target, Func<IUiSession, byte[]> read)
     {
         var model = new SettingsModel { Name = "Сохранено 👩‍💻" }; model.AddRow(); model.Rows[0].Name = "Строка Б"; var row = model.Rows[0];
-        var view = new View1(model); var root = new FailingRoot(view); using var ui = UiSession.Create(root, backend, target, Viewport, null, new UiDispatchOptions(), configurePresenters: ConfigurePresenters);
+        var view = new View1(model); var root = new FailingRoot(view); using var ui = IUiSessionFactory.ForBackend(backend, dispatchOptions: new UiDispatchOptions(), configurePresenters: ConfigurePresenters).Create(root, target, Viewport);
         Require(ui.Update() && read(ui).Length == Viewport.Width * Viewport.Height * 4, "Initial real backend readback failed.");
         ui.Focus(view.NameEditor); ui.Capture(view.NameEditor); var reports = 0; var failure = Failure();
         ui.RenderingFailed += error => { Require(ReferenceEquals(error, failure), "Failure notification replaced original error."); reports++; };
@@ -76,7 +76,7 @@ internal static class RenderingFailureProbe
         Require(reports == 1 && !view.NameEditor.IsFocused && model.Name == "Сохранено 👩‍💻", "Failure did not cancel focus or mutated model.");
         ui.Dispose(); Require(root.IsDisposed && view.IsDisposed && !view.IsAttached, "Failed tree was not released.");
         model.Name = "Пересоздано 🧑‍💻"; Require(view.NameEditor.Value == "Сохранено 👩‍💻", "Old view remained subscribed.");
-        var nextView = new View1(model); using var next = UiSession.Create(nextView, backend, target, Viewport, null, new UiDispatchOptions(), configurePresenters: DemoPresenters.Configure);
+        var nextView = new View1(model); using var next = IUiSessionFactory.ForBackend(backend, dispatchOptions: new UiDispatchOptions(), configurePresenters: DemoPresenters.Configure).Create(nextView, target, Viewport);
         Require(next.Update() && !next.Update() && read(next).Length == Viewport.Width * Viewport.Height * 4, "Explicit new session did not draw/read back.");
         Require(nextView.NameEditor.Value == model.Name && ReferenceEquals(row, model.Rows[0]) && nextView.RowList.Items.Count == model.Rows.Count, "Recreation lost model/list identity.");
         Require(!nextView.NameEditor.IsFocused && !next.HandleInput(new UiInput(InputKind.KeyDown, Key: UiKey.None)).PointerCaptured, "New session retained transient input.");

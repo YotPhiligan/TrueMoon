@@ -59,8 +59,7 @@ public sealed class RasterRenderingTests
         Assert.Equal(new byte[] { 255, 255, 0, 255 }, Sample(50, 8));
     }
 
-    private static UiSession Create(Element root, UiViewport? viewport = null) => UiSession.Create(
-        root, new SkiaRasterRenderBackend(), new RasterUiTarget(), viewport ?? new UiViewport(120, 80), null, new UiDispatchOptions(), configurePresenters: ConfigurePresenters);
+    private static IUiSession Create(Element root, UiViewport? viewport = null) => IUiSessionFactory.ForBackend(new SkiaRasterRenderBackend(), dispatchOptions: new UiDispatchOptions(), configurePresenters: ConfigurePresenters).Create(root, new RasterUiTarget(), viewport ?? new UiViewport(120, 80));
 
     private static byte[] Pixels(SKImage image)
     {

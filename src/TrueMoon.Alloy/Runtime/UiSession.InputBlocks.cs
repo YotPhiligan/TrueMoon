@@ -4,7 +4,7 @@ using TrueMoon.Argentis.Menus;
 
 namespace TrueMoon.Alloy.Runtime;
 
-public sealed partial class UiSession
+internal sealed partial class UiSession
 {
     private Element[] _inputLayers = [];
 

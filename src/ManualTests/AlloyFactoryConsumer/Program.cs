@@ -26,14 +26,14 @@ catch (Exception error) { failure = error; Console.Error.WriteLine(error); }
 var report = Path.GetFullPath(args[3]); Directory.CreateDirectory(Path.GetDirectoryName(report)!);
 File.WriteAllText(report, JsonSerializer.Serialize(new { Completed = failure == null, Failure = failure?.ToString(), Provider = provider, Graphics = graphics,
     Cases = cases, Registry = 0, ValidationMessages = messages.Count,
-    Assemblies = new[] { typeof(HostedUiWindow).Assembly.Location, typeof(UiSession).Assembly.Location, typeof(App).Assembly.Location,
+    Assemblies = new[] { typeof(HostedUiWindow).Assembly.Location, typeof(IUiSession).Assembly.Location, typeof(App).Assembly.Location,
         typeof(SkiaOpenGLRenderBackend).Assembly.Location, typeof(FactoryRoot).Assembly.Location } }));
 return failure == null ? 0 : 1;
 
 async Task<object> Run(string scenario)
 {
     var calls = 0; var owner = 0; var cleanupOwner = 0; var marker = new Marker(); var cause = new IOException("root factory failure");
-    FactoryRoot? root = null; Panel? parent = null; UiSession? session = null; AlloyOptions? leaked = null; SilkUiWindowOptions? leakedWindow = null;
+    FactoryRoot? root = null; Panel? parent = null; IUiSession? session = null; AlloyOptions? leaked = null; SilkUiWindowOptions? leakedWindow = null;
     var ready = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
     Element CreateRoot(IServiceResolver resolver)
     {

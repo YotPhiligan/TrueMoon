@@ -200,7 +200,7 @@ public sealed class EditorHierarchyViewTests
         using var test = new HierarchyFixture(new SceneDocument(scene.Id, scene.Revision, [.. scene.Entities, .. siblings],
             scene.Definitions, scene.Schemas));
         var view = new EditorHierarchyView(test.Model, new EditorHierarchyViewStyle());
-        using var ui = UiSession.Create(view, new SkiaRasterRenderBackend(), new RasterUiTarget(), new(250, 210));
+        using var ui = IUiSessionFactory.ForBackend(new SkiaRasterRenderBackend()).Create(view, new RasterUiTarget(), new(250, 210));
         ui.Update();
         ui.Focus(view.Tree);
         var input = new SemanticUiInput(ui);
@@ -267,7 +267,7 @@ public sealed class EditorHierarchyViewTests
         test.Model.Select(siblings[0].Id.Value.ToString("D"));
 
         var view = new EditorHierarchyView(test.Model, new EditorHierarchyViewStyle());
-        using var ui = UiSession.Create(view, new SkiaRasterRenderBackend(), new RasterUiTarget(), new(250, 200));
+        using var ui = IUiSessionFactory.ForBackend(new SkiaRasterRenderBackend()).Create(view, new RasterUiTarget(), new(250, 200));
         ui.Update();
         ui.Focus(view.Tree);
         Assert.Null(view.Tree.GetItemBounds(HierarchyFixture.Child));
@@ -370,7 +370,7 @@ public sealed class EditorHierarchyViewTests
     {
         using var test = new HierarchyFixture();
         var view = new EditorHierarchyView(test.Model, new EditorHierarchyViewStyle());
-        using var ui = UiSession.Create(view, new SkiaRasterRenderBackend(), new RasterUiTarget(), new(1280, 800)); ui.Update();
+        using var ui = IUiSessionFactory.ForBackend(new SkiaRasterRenderBackend()).Create(view, new RasterUiTarget(), new(1280, 800)); ui.Update();
         var tree = view.Tree;
         Assert.False(test.Model.Move(HierarchyFixture.Parent, HierarchyFixture.Child)); ui.Update();
         Assert.Same(tree, view.Tree); Assert.True(view.Error.IsVisible); Assert.Contains("InvalidScene", view.Error.Text);

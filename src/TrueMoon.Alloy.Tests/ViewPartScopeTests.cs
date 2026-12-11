@@ -14,7 +14,7 @@ public sealed class ViewPartScopeTests
     public void NamedChildViewRoot_IsPartOfTheParentScope_BodyStaysPrivate()
     {
         using var shell = new ShellView();
-        using var ui = new UiSession(shell, new Surface(), new(400, 480));
+        using var ui = IUiSessionFactory.Attach(shell, new Surface(), new(400, 480));
         Assert.Same(shell.DetailsInstance, shell.GetRequiredPart<DetailsView>("DetailsPart"));
         Assert.Equal("Inside", shell.DetailsInstance.GetRequiredPart<Text>("InsidePart").Value);
         var missing = Assert.Throws<KeyNotFoundException>(() => shell.GetRequiredPart<Text>("InsidePart"));
@@ -27,7 +27,7 @@ public sealed class ViewPartScopeTests
     public void DuplicatePartName_AcrossChildRootBoundary_IsRejectedBeforeCommit()
     {
         using var clash = new ClashView();
-        using var ui = new UiSession(clash, new Surface(), new(400, 480));
+        using var ui = IUiSessionFactory.Attach(clash, new Surface(), new(400, 480));
         var slot = clash.GetRequiredPart<Panel>("Slot");
         var error = Assert.Throws<InvalidOperationException>(() => slot.Add(new DetailsView().Named("Duplicated")));
         Assert.Contains("already contains a part named 'Duplicated'", error.Message);
@@ -39,7 +39,7 @@ public sealed class ViewPartScopeTests
     public void MovingChildWithinOneScope_ReindexesAndKeepsTheInstance()
     {
         using var shell = new ShellView();
-        using var ui = new UiSession(shell, new Surface(), new(400, 480));
+        using var ui = IUiSessionFactory.Attach(shell, new Surface(), new(400, 480));
         var details = shell.DetailsInstance;
         shell.MoveDetails();
         Assert.Same(details, shell.GetRequiredPart<DetailsView>("DetailsPart"));
@@ -54,7 +54,7 @@ public sealed class ViewPartScopeTests
         var root = new Panel();
         root.Add(shell);
         root.Add(host);
-        using var ui = new UiSession(root, new Surface(), new(400, 480));
+        using var ui = IUiSessionFactory.Attach(root, new Surface(), new(400, 480));
         var details = shell.DetailsInstance;
         shell.GetRequiredPart<Panel>("Body").Items.Remove(details);
         host.GetRequiredPart<Panel>("Host").Add(details);
@@ -70,7 +70,7 @@ public sealed class ViewPartScopeTests
         var shell = new ShellView();
         var root = new Panel();
         root.Add(shell);
-        using var ui = new UiSession(root, new Surface(), new(400, 480));
+        using var ui = IUiSessionFactory.Attach(root, new Surface(), new(400, 480));
         var details = shell.GetRequiredPart<DetailsView>("DetailsPart");
         root.Items.Remove(shell);
         root.Add(shell);

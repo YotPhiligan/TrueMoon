@@ -256,9 +256,9 @@ public sealed class EditorIslandTests
         Assert.Equal(new Rect(7, 9, 86, 56), drawing.Fills[^1].Area);
     }
 
-    private static UiSession Create(Element root, HeaderClock clock) =>
-        new(root, new Surface(), new UiViewport(400, 300), null, new UiDispatchOptions(), clock);
-    private static void Click(UiSession ui, Rect bounds)
+    private static IUiSession Create(Element root, HeaderClock clock) =>
+        IUiSessionFactory.Attach(root, new Surface(), new UiViewport(400, 300), null, new UiDispatchOptions(), clock);
+    private static void Click(IUiSession ui, Rect bounds)
     {
         var x = bounds.X + bounds.Width / 2; var y = bounds.Y + bounds.Height / 2;
         ui.HandleInput(new(InputKind.PointerDown, x, y)); ui.HandleInput(new(InputKind.PointerUp, x, y));

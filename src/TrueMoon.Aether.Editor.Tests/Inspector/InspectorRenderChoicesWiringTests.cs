@@ -192,7 +192,7 @@ public sealed class InspectorRenderChoicesWiringTests
 
     private static string[] Names(VStack rows) => rows.Items.OfType<Button>().Select(button => button.Value).ToArray();
 
-    private static void Activate(UiSession ui, Button button)
+    private static void Activate(IUiSession ui, Button button)
     {
         ui.Focus(button);
         ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.Enter));

@@ -18,9 +18,9 @@ public sealed class RichTextEditorTests
 {
     private static string Font(string name = "NotoSans-Regular.ttf") => Path.Combine(AppContext.BaseDirectory, "Assets/Fonts", name);
     private static SkiaFontCatalog Catalog() => SkiaFontCatalog.Load("Fixed", new Dictionary<string, string> { ["Fixed"] = Font() });
-    private static UiSession Session(Element root, int width = 260, int height = 130, IUiClipboard? clipboard = null)
-        => UiSession.Create(root, new SkiaRasterRenderBackend(Catalog()), new RasterUiTarget(), new(width, height), clipboard);
-    private static void Key(UiSession ui, UiKey key, bool control = false, bool shift = false)
+    private static IUiSession Session(Element root, int width = 260, int height = 130, IUiClipboard? clipboard = null)
+        => IUiSessionFactory.ForBackend(new SkiaRasterRenderBackend(Catalog())).Create(root, new RasterUiTarget(), new(width, height), clipboard);
+    private static void Key(IUiSession ui, UiKey key, bool control = false, bool shift = false)
         => ui.HandleInput(new(InputKind.KeyDown, Key: key, Control: control, Shift: shift));
 
     [Fact]

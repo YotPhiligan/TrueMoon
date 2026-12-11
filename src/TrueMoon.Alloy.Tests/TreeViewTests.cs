@@ -681,15 +681,15 @@ public sealed class TreeViewTests
     }
 
     private static Rect Row(TreeView tree, string id) => tree.GetItemBounds(id) ?? throw new InvalidOperationException("Row is not visible: " + id);
-    private static void Key(UiSession ui, UiKey key, bool control = false) => ui.HandleInput(new(InputKind.KeyDown, Key: key, Control: control));
-    private static void Click(UiSession ui, float x, float y) { ui.HandleInput(new(InputKind.PointerDown, x, y)); ui.HandleInput(new(InputKind.PointerUp, x, y)); }
-    private static void Drag(UiSession ui, TreeView tree, string id, Rect target)
+    private static void Key(IUiSession ui, UiKey key, bool control = false) => ui.HandleInput(new(InputKind.KeyDown, Key: key, Control: control));
+    private static void Click(IUiSession ui, float x, float y) { ui.HandleInput(new(InputKind.PointerDown, x, y)); ui.HandleInput(new(InputKind.PointerUp, x, y)); }
+    private static void Drag(IUiSession ui, TreeView tree, string id, Rect target)
     {
         var source = Row(tree, id); ui.HandleInput(new(InputKind.PointerDown, source.X + 80, source.Y + source.Height / 2));
         ui.HandleInput(new(InputKind.PointerMove, target.X + Math.Min(80, target.Width / 2), target.Y + target.Height / 2));
         Assert.False(ui.HandleInput(new(InputKind.PointerUp, target.X + Math.Min(80, target.Width / 2), target.Y + target.Height / 2)).PointerCaptured);
     }
-    private static UiSession Create(Element root, int width = 240, int height = 240) => new(root, new Surface(), new(width, height));
+    private static IUiSession Create(Element root, int width = 240, int height = 240) => IUiSessionFactory.Attach(root, new Surface(), new(width, height));
     private sealed class Surface : IUiRenderSurface
     {
         public ITextLayoutService TextLayout { get; } = new FixedTextLayout();

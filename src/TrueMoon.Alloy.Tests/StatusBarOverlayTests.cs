@@ -107,7 +107,7 @@ public sealed class StatusBarOverlayTests
         root.Add(bar);
         var viewport = new UiViewport((int)(400 * scale), (int)(200 * scale), scale);
         var surface = new SkiaRasterRenderBackend().CreateSurface(new RasterUiTarget(), viewport);
-        using var ui = new UiSession(root, surface, viewport, null, new UiDispatchOptions(), time, configurePresenters: ConfigurePresenters);
+        using var ui = IUiSessionFactory.Attach(root, surface, viewport, null, new UiDispatchOptions(), time, configurePresenters: ConfigurePresenters);
         ui.SetTheme(Theme.Dark with { PanelBackdrop = new(4, new(0, 0, 255, 64), new(30, 40, 50)) });
         ui.Update(); ui.HandleInput(new(InputKind.PointerMove, 300, 199)); time.Advance(160); ui.Update();
         using var image = ui.SnapshotRasterImage(); using var pixels = SKBitmap.FromImage(image);
@@ -129,13 +129,13 @@ public sealed class StatusBarOverlayTests
         public Button Primary { get; } = new("ready");
         public Button Details { get; } = new("info") { Width = 24 };
         public StatusBar Bar { get; }
-        public UiSession Ui { get; }
+        public IUiSession Ui { get; }
         public Fixture()
         {
             Root.Add(Scene);
             Bar = new(Primary, new Panel(), [], Details)
                 { OverlayContent = true, Height = 28, VerticalAlignment = LayoutAlignment.End };
-            Root.Add(Bar); Ui = new(Root, new Surface(), new(400, 200), null, new UiDispatchOptions(), Time);
+            Root.Add(Bar); Ui = IUiSessionFactory.Attach(Root, new Surface(), new(400, 200), null, new UiDispatchOptions(), Time);
         }
         public void Move(float y) => Ui.HandleInput(new(InputKind.PointerMove, 300, y));
         public void Advance(int milliseconds) { Time.Advance(milliseconds); Ui.Update(); }

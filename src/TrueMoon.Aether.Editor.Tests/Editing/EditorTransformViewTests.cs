@@ -209,8 +209,8 @@ public sealed class EditorTransformViewTests
         var hosted = new EditorTransformView(test.Model, style, showPreviewControls: false);
         var viewport = new UiViewport(520, 560);
         var backend = new SkiaRasterRenderBackend();
-        using var inlineUi = UiSession.Create(inline, backend, new RasterUiTarget(), viewport);
-        using var hostedUi = UiSession.Create(hosted, backend, new RasterUiTarget(), viewport);
+        using var inlineUi = IUiSessionFactory.ForBackend(backend).Create(inline, new RasterUiTarget(), viewport);
+        using var hostedUi = IUiSessionFactory.ForBackend(backend).Create(hosted, new RasterUiTarget(), viewport);
         inlineUi.Update(); hostedUi.Update();
 
         foreach (var (key, input) in inline.Fields)
@@ -285,6 +285,6 @@ public sealed class EditorTransformViewTests
     private sealed class Resource(Exception? failure) : IDisposable
     { public int Disposals; public void Dispose() { Disposals++; if (failure != null) throw failure; } }
 
-    private static void Enter(TrueMoon.Alloy.Runtime.UiSession ui, TextBox field, string value)
+    private static void Enter(TrueMoon.Alloy.Runtime.IUiSession ui, TextBox field, string value)
     { ui.Focus(field); ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.A, Control: true)); ui.HandleInput(new(InputKind.Text, Text: value)); }
 }

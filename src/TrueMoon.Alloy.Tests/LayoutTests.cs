@@ -134,7 +134,7 @@ public sealed class LayoutTests
 
         using var invalid = new StackView(vertical, first, owned);
         using var surface = new LayoutSurface();
-        Assert.Throws<InvalidOperationException>(() => new UiSession(invalid, surface, new UiViewport(100, 100)));
+        Assert.Throws<InvalidOperationException>(() => IUiSessionFactory.Attach(invalid, surface, new UiViewport(100, 100)));
 
         Assert.Null(first.Parent);
         Assert.False(first.IsDisposed);
@@ -152,7 +152,7 @@ public sealed class LayoutTests
             => Content(ui => vertical ? (Element)ui.VStack(children) : ui.HStack(children));
     }
 
-    private static UiSession Create(Element root) => new(root, new LayoutSurface(), new UiViewport(100, 100));
+    private static IUiSession Create(Element root) => IUiSessionFactory.Attach(root, new LayoutSurface(), new UiViewport(100, 100));
 
     private sealed class LayoutSurface : IUiRenderSurface
     {
@@ -207,7 +207,7 @@ public sealed class LayoutTests
         var child = new Panel { Height = 250 };
         var scroll = new ScrollViewer { Padding = new Thickness(0, 5, 0, 7) };
         scroll.SetContent(child);
-        using var ui = new UiSession(scroll, new LayoutSurface(), new(100, 80));
+        using var ui = IUiSessionFactory.Attach(scroll, new LayoutSurface(), new(100, 80));
         ui.Update();
 
         scroll.ScrollToEnd();
@@ -233,7 +233,7 @@ public sealed class LayoutTests
         view.Content(previous, ui => ui.ScrollViewer()
             .WithScrollResetOnChange(static data => data.Key)
             .Content(ui.VStack().Height(250)).Element);
-        using var session = new UiSession(view, new LayoutSurface(), new(100, 80));
+        using var session = IUiSessionFactory.Attach(view, new LayoutSurface(), new(100, 80));
         session.Update();
         var scroll = Assert.IsType<ScrollViewer>(view.Child);
         Assert.True(scroll.Extent - scroll.ViewportHeight > 40);
@@ -268,7 +268,7 @@ public sealed class LayoutTests
     {
         var scroll = new ScrollViewer { Offset = 24 };
         scroll.SetContent(new Panel { Height = 250 });
-        using var ui = new UiSession(scroll, new LayoutSurface(), new(100, 80));
+        using var ui = IUiSessionFactory.Attach(scroll, new LayoutSurface(), new(100, 80));
         ui.Update();
 
         scroll.ScrollToEnd();

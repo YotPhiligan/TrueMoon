@@ -298,7 +298,7 @@ public sealed class GenericInspectorEditorsTests
         Assert.False(test.Model.HasDraft);
     }
 
-    private static void Enter(UiSession ui, EditorInspectorView view, Element input, string value)
+    private static void Enter(IUiSession ui, EditorInspectorView view, Element input, string value)
     {
         Drain(ui); view.ScrollPart.BringIntoView(input.Bounds); Drain(ui); ui.Focus(input);
         if (input is RichTextEditor rich) { rich.SelectAll(); rich.InsertText(value); }
@@ -309,8 +309,8 @@ public sealed class GenericInspectorEditorsTests
         }
         Drain(ui);
     }
-    private static void Click(UiSession ui, EditorInspectorView view, Button button)
+    private static void Click(IUiSession ui, EditorInspectorView view, Button button)
     { Drain(ui); view.ScrollPart.BringIntoView(button.Bounds); Drain(ui); DocumentUiFixture.Click(ui, button); Drain(ui); }
     private static PropertyEditorRow[] Rows(Element root) => DocumentUiFixture.Tree(root).OfType<PropertyEditorRow>().ToArray();
-    private static void Drain(UiSession ui) { ui.Update(); ui.Update(); }
+    private static void Drain(IUiSession ui) { ui.Update(); ui.Update(); }
 }

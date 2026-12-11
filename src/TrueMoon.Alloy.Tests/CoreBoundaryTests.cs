@@ -9,7 +9,7 @@ public sealed class CoreBoundaryTests
     [Fact]
     public void Alloy_AssemblyReferences_ContainOnlySharedContractsArgentisAndBcl()
     {
-        var references = typeof(UiSession).Assembly.GetReferencedAssemblies();
+        var references = typeof(IUiSession).Assembly.GetReferencedAssemblies();
 
         Assert.Contains(references, reference => reference.Name == "TrueMoon.Argentis");
         Assert.Contains(references, reference => reference.Name == "TrueMoon.Contracts");

@@ -70,7 +70,7 @@ public sealed class ViewStyleTests
         });
 
         using var surface = new Surface();
-        var failure = Assert.Throws<InvalidOperationException>(() => new UiSession(draft, surface, new(400, 480)));
+        var failure = Assert.Throws<InvalidOperationException>(() => IUiSessionFactory.Attach(draft, surface, new(400, 480)));
 
         Assert.Contains("already contains a part named 'Label'", failure.Message);
         Assert.False(draft.IsDisposed);
@@ -882,7 +882,7 @@ public sealed class ViewStyleTests
         public T Retain<T>(T control) where T : Element => OwnDraft(control);
     }
     private sealed record NamedRow(string Name);
-    private static UiSession Create(Element root) => new(root, new Surface(), new(400, 480));
+    private static IUiSession Create(Element root) => IUiSessionFactory.Attach(root, new Surface(), new(400, 480));
     private sealed class Declaration<TView>(Action<IViewStyleBuilder<TView>> configure) : IViewStyle<TView> where TView : View
     { public void Configure(IViewStyleBuilder<TView> styles) => configure(styles); }
     private sealed class SampleView : View

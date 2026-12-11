@@ -301,7 +301,7 @@ notifications в одно чтение последнего значения н�
 
 `device` в factories — `TrueMoon.Alloy.Platform.Silk.VulkanDevice`, `context` — `SkiaSharp.GRContext`, `size` — `SkiaSharp.SKSizeI`. Presenter и его resource counters перенесены из renderer в Hosting без изменения алгоритма retirement, `Present`/`PresentImage`, владения и синхронизации. Это изменение сборочной принадлежности и namespace alpha API, не обещание binary compatibility: обновите ссылки/imports/callers и пересоберите потребителей.
 
-Raw `VulkanHostContext` constructors, `new VulkanUiTarget(host)` и `new VulkanInteropSurface(host, context, size)` остаются в Rendering.Skia. Прямые raw Vulkan/raster/OpenGL сессии через `UiSession.Create` не требуют Platform.Silk или Hosting; App/DI и оконные adapters опциональны. После 2.1b через Alloy также больше не приходят транзитивные TrueMoon.Core/Contracts, Silk.NET.Windowing или legacy Skia/Silk/Topten зависимости. `Silk.NET.Vulkan` остаётся backend-specific зависимостью renderer, а не оконным API.
+Raw `VulkanHostContext` constructors, `new VulkanUiTarget(host)` и `new VulkanInteropSurface(host, context, size)` остаются в Rendering.Skia. Прямые raw Vulkan/raster/OpenGL сессии через `IUiSessionFactory.ForBackend(...).Create(...)` не требуют Platform.Silk или Hosting; App/DI и оконные adapters опциональны. После 2.1b через Alloy также больше не приходят транзитивные TrueMoon.Core/Contracts, Silk.NET.Windowing или legacy Skia/Silk/Topten зависимости. `Silk.NET.Vulkan` остаётся backend-specific зависимостью renderer, а не оконным API.
 
 ## Миграция с Hosting.Compatibility
 
@@ -377,9 +377,14 @@ using TrueMoon.Alloy.Runtime;
 using TrueMoon.Alloy.Hosting;
 using TrueMoon.Alloy.Rendering.Skia;
 
-using var ui = UiSession.Create(hudRoot, new SkiaVulkanRenderBackend(),
-    SilkVulkanHost.CreateTarget(device), new UiViewport(width, height, scale));
+using var ui = IUiSessionFactory.ForBackend(new SkiaVulkanRenderBackend())
+    .Create(hudRoot, SilkVulkanHost.CreateTarget(device), new UiViewport(width, height, scale));
 ```
+
+Фабрика возвращает `IUiSession`. Перегрузка `ForBackend` с `UiDispatchOptions`
+принимает реестр контролов, настройку презентеров и часы. Если хост уже создал
+поверхность, `IUiSessionFactory.Attach` передаёт владение ею и корнем сессии
+после успешного подключения.
 
 ## Создание контролов и Fluent-разметка
 
@@ -786,7 +791,7 @@ Standalone ловит ошибки внутри native callbacks, освобож
 
 ```csharp
 // model сохраняется host; target описывает живое/пересозданное host устройство.
-var replacement = UiSession.Create(new View1(model), backend, target, viewport);
+var replacement = IUiSessionFactory.ForBackend(backend).Create(new View1(model), target, viewport);
 replacement.Update();
 ```
 
@@ -813,7 +818,7 @@ ui.PresentOpenGL(engine.SceneFramebuffer, stencilBits: 0, sampleCount: 0, clear:
 // Игра сама выполняет swap buffers и заново привязывает своё GL-состояние.
 ```
 
-`factory` получают через `IUiSessionFactory` после Build, как в Vulkan-примере. Resolver имеет сигнатуру `nint ResolveGlProcedure(string name)`, callback — `void EnsureGlContextCurrent()`: делает этот живой контекст current или выбрасывает исключение до native GL calls. Без App: `UiSession.Create(hudRoot, new SkiaOpenGLRenderBackend(), target, viewport)`.
+`factory` получают через `IUiSessionFactory` после Build, как в Vulkan-примере. Resolver имеет сигнатуру `nint ResolveGlProcedure(string name)`, callback — `void EnsureGlContextCurrent()`: делает этот живой контекст current или выбрасывает исключение до native GL calls. Без App используйте `IUiSessionFactory.ForBackend(new SkiaOpenGLRenderBackend()).Create(hudRoot, target, viewport)`.
 
 UI owns Skia context и offscreen RGBA/Premul GPU surface; хост owns native GL context, окно, destination FBO/attachments и цикл кадров. `PresentOpenGL` композитит retained frame на GPU без CPU copy, origin destination — BottomLeft. `clear: false` сохраняет сцену под прозрачными областями. Default FBO 0, stencil8/sample0 подходят настроенному standalone Silk окну; пользовательский FBO должен быть complete RGBA8 с указанными actual stencil/sample counts и размером session viewport. Host descriptor не получает владение native resources.
 
@@ -850,7 +855,7 @@ using var output = File.Create("hud.png");
 data.SaveTo(output);
 ```
 
-Без App: `UiSession.Create(hudRoot, new SkiaRasterRenderBackend(), new RasterUiTarget(), viewport)`. В обоих случаях используются те же Argentis-контролы, layout/input/focus и invalidation. Сессия владеет деревом и CPU surface; `RasterUiTarget` не содержит ресурсов хоста. Snapshot вызывают после `Update`, иначе pending changes не будут применены и метод выбросит исключение.
+Без App используйте `IUiSessionFactory.ForBackend(new SkiaRasterRenderBackend()).Create(hudRoot, new RasterUiTarget(), viewport)`. В обоих случаях используются те же Argentis-контролы, layout/input/focus и invalidation. Сессия владеет деревом и CPU surface; `RasterUiTarget` не содержит ресурсов хоста. Snapshot вызывают после `Update`, иначе pending changes не будут применены и метод выбросит исключение.
 
 `SKImage` — immutable snapshot, которым владеет вызывающий код: его надо Dispose. Он остаётся читаемым после следующего render, resize или закрытия UI-сессии и не блокирует эти операции. Это CPU image, не Vulkan lease; `Return` ему не нужен. Snapshot может удерживать память предыдущего кадра, пока хост его использует. Zero-sized viewport приостанавливает рисование/export; восстановление размера требует нового `Update`. Размеры поверхности — physical pixels, ввод/layout — logical units через `UiViewport.Scale`.
 
@@ -880,7 +885,7 @@ var host = new VulkanHostContext(
     enabledFeatures2: engine.EnabledFeatures2Pointer);
 
 using var ui = factory.Create(hudRoot, new VulkanUiTarget(host), viewport);
-// Или UiSession.Create(hudRoot, new SkiaVulkanRenderBackend(), new VulkanUiTarget(host), viewport).
+// Или IUiSessionFactory.ForBackend(new SkiaVulkanRenderBackend()).Create(hudRoot, new VulkanUiTarget(host), viewport).
 ```
 
 `engine` обозначает адаптер конкретного движка. Сигнатура resolver — `nint ResolveVulkanProcedure(string name, nint instance, nint device)`: для ненулевого device используется его device loader, иначе instance/global loader. Версия — значение из `VkApplicationInfo.apiVersion`, минимум Vulkan 1.1. Передаются **включённые** extension names и feature values из создания устройства; supported properties не заменяют enabled capabilities. Списки extensions копируются и доступны только для чтения.

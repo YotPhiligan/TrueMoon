@@ -46,7 +46,7 @@ internal sealed class ViewportInputFixture : IDisposable
     internal readonly EditorCommands Commands=new((_,_)=>Task.CompletedTask,CancellationToken.None);
     internal readonly EditorViewModel Model;
     internal readonly EditorView View;
-    internal readonly UiSession Ui;
+    internal readonly IUiSession Ui;
     internal Element ExplorerRow => new SemanticUiInput(Ui).Control(
         UiSemanticId.Create("editor.scene.entity", DocumentData.Parent.Value.ToString("D")));
     internal readonly EditorViewportController Controller;

@@ -157,7 +157,7 @@ internal static partial class FontTypographyProbe
         var lines = new FractionalLines { Width = 248, Height = 32, Margin = new(24, 159, 0, 0),
             HorizontalAlignment = LayoutAlignment.Start, VerticalAlignment = LayoutAlignment.Start };
         root.Add(text); root.Add(editor); root.Add(lines);
-        using var ui = UiSession.Create(root, backend, target, viewport, null, new UiDispatchOptions(), configurePresenters: ConfigureTypographyPresenters);
+        using var ui = IUiSessionFactory.ForBackend(backend, dispatchOptions: new UiDispatchOptions(), configurePresenters: ConfigureTypographyPresenters).Create(root, target, viewport);
         ui.SetTheme(theme);
         ui.Update();
         ui.Focus(editor);

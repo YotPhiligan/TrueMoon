@@ -49,8 +49,8 @@ public sealed class EditorDiagnosticsConfigurationTests
         Assert.NotNull(model.CollectorHealth); Assert.True(model.Processes!.RuntimeAvailable); Assert.Single(model.Processes.Processes);
         Assert.Contains(model.Entries, entry => entry.Record.EventName == "Console.Integrated");
         var first = Assert.IsType<EditorDiagnosticsView>(factory.Create()); var second = Assert.IsType<EditorDiagnosticsView>(factory.Create()); Assert.NotSame(first, second); Assert.Same(model, first.DataContext);
-        using var ui1 = new UiSession(first, new EditorDiagnosticsViewTests.Surface(), new(1280, 360));
-        using var ui2 = new UiSession(second, new EditorDiagnosticsViewTests.Surface(), new(1280, 360)); ui1.Update(); ui2.Update();
+        using var ui1 = IUiSessionFactory.Attach(first, new EditorDiagnosticsViewTests.Surface(), new(1280, 360));
+        using var ui2 = IUiSessionFactory.Attach(second, new EditorDiagnosticsViewTests.Surface(), new(1280, 360)); ui1.Update(); ui2.Update();
         ui1.Dispose(); Assert.True(first.IsDisposed); Assert.False(second.IsDisposed);
         source.Write(DiagnosticLevel.Warning, 1203, "Console.StillLive", "after first close"); model.Refresh(); ui2.Update();
         Assert.Contains(second.Events.Items, item => item.Text.Contains("Console.StillLive"));

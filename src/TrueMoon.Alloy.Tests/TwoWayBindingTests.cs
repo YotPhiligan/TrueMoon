@@ -12,8 +12,8 @@ namespace TrueMoon.Alloy.Tests;
 
 public sealed class TwoWayBindingTests
 {
-    private static UiSession Create(Element root, IUiClipboard? clipboard = null) =>
-        new(root, new HeadlessSurface(), new UiViewport(240, 140), clipboard);
+    private static IUiSession Create(Element root, IUiClipboard? clipboard = null) =>
+        IUiSessionFactory.Attach(root, new HeadlessSurface(), new UiViewport(240, 140), clipboard);
 
     [Theory]
     [InlineData(false)]

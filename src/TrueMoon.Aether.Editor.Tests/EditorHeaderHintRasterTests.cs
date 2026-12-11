@@ -144,7 +144,7 @@ public sealed class EditorHeaderHintRasterTests
         Assert.True(actual.Pixels.AsSpan().SequenceEqual(expected.Pixels));
     }
 
-    private static Border ShowHint(HeaderFixture test, UiSession ui, Theme theme)
+    private static Border ShowHint(HeaderFixture test, IUiSession ui, Theme theme)
     {
         test.Overlays.Content!.Background = theme.Surface;
         ui.SetTheme(theme);
@@ -156,13 +156,13 @@ public sealed class EditorHeaderHintRasterTests
         return Assert.IsType<Border>(VisibleTooltip(ui));
     }
 
-    private static UiSession RasterUi(HeaderFixture test)
+    private static IUiSession RasterUi(HeaderFixture test)
     {
         var viewport = new UiViewport(800, 220);
         var surface = new SkiaRasterRenderBackend(Fonts.Value).CreateSurface(new RasterUiTarget(), viewport);
         try
         {
-            return new(test.Frame, surface, viewport, null, new(), test.Clock, configurePresenters: presenters =>
+            return IUiSessionFactory.Attach(test.Frame, surface, viewport, null, new(), test.Clock, configurePresenters: presenters =>
             {
                 EditorPresenters.Register(presenters);
                 presenters.Register<LegacyHintText>(static (label, context) =>
@@ -179,7 +179,7 @@ public sealed class EditorHeaderHintRasterTests
         catch { surface.Dispose(); throw; }
     }
 
-    private static void Settle(UiSession ui)
+    private static void Settle(IUiSession ui)
     {
         for (var pass = 0; pass < 8 && ui.NeedsUpdate; pass++) ui.Update();
         Assert.False(ui.NeedsUpdate);

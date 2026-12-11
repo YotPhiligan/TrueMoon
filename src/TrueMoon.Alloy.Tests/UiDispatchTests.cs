@@ -9,8 +9,8 @@ namespace TrueMoon.Alloy.Tests;
 
 public sealed class UiDispatchTests
 {
-    private static UiSession Create(int capacity = 4, int budget = 2, Surface? surface = null, Element? root = null) =>
-        new(root ?? new Panel(), surface ?? new Surface(), new UiViewport(240, 140), null,
+    private static IUiSession Create(int capacity = 4, int budget = 2, Surface? surface = null, Element? root = null) =>
+        IUiSessionFactory.Attach(root ?? new Panel(), surface ?? new Surface(), new UiViewport(240, 140), null,
             new UiDispatchOptions { Capacity = capacity, ActionsPerUpdate = budget });
 
     [Fact]
@@ -42,7 +42,7 @@ public sealed class UiDispatchTests
     [Fact]
     public void DefaultBudget_BoundsTheOriginalTwentyThousandActionReproduction()
     {
-        using var ui = new UiSession(new Panel(), new Surface(), new UiViewport(10, 10));
+        using var ui = IUiSessionFactory.Attach(new Panel(), new Surface(), new UiViewport(10, 10));
         var count = 0;
         void Repeat() { if (++count < 20000) ui.Post(Repeat); }
         ui.Post(Repeat); ui.Update();

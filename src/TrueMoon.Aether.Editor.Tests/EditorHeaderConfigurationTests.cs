@@ -62,8 +62,8 @@ public sealed class EditorHeaderConfigurationTests
             menus.Add(menu);
             return menu;
         }));
-        using var ui1 = new UiSession(firstFrame, new Surface(), new(1280, 800), null, new(), null, controls);
-        using var ui2 = new UiSession(secondFrame, new Surface(), new(1280, 800), null, new(), null, controls);
+        using var ui1 = IUiSessionFactory.Attach(firstFrame, new Surface(), new(1280, 800), null, new(), null, controls);
+        using var ui2 = IUiSessionFactory.Attach(secondFrame, new Surface(), new(1280, 800), null, new(), null, controls);
         ui1.Update(); ui2.Update();
         var firstMenu = first.Menu; var secondMenu = second.Menu;
         Assert.Collection(menus, menu => Assert.Same(firstMenu, menu), menu => Assert.Same(secondMenu, menu));

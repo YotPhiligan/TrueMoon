@@ -129,7 +129,7 @@ public sealed class EditorMainWindowTests
     {
         using var h = new EditorMainWindowFixture(); using var other = new EditorMainWindowFixture();
         var resource = new EditorWindowResource(); using var parent = new Panel();
-        EditorView? product = null; TrueMoon.Alloy.Runtime.UiSession? ui = null;
+        EditorView? product = null; TrueMoon.Alloy.Runtime.IUiSession? ui = null;
         var failure = new IOException("factory failed");
         if (kind is not ("null" or "throw"))
         {

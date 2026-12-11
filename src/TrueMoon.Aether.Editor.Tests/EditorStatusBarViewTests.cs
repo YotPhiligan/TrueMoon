@@ -55,7 +55,7 @@ public sealed class EditorStatusBarViewTests
         using var test = new StatusFixture();
         var frame = WindowFrame.CreateDefault("Editor", test.Overlays);
         frame.ApplyWindowState(new(true, false, true, true, true));
-        using var ui = new UiSession(frame, new Surface(), new((int)(1280 * scale), (int)(800 * scale), scale));
+        using var ui = IUiSessionFactory.Attach(frame, new Surface(), new((int)(1280 * scale), (int)(800 * scale), scale));
         ui.Update(); ui.Update();
         var bar = test.View.Bar; var details = test.View.DetailsButton;
         Assert.Equal(new Rect(1, 771, 1278, 28), test.View.Bounds);
@@ -680,7 +680,7 @@ public sealed class EditorStatusBarViewTests
 
 
 
-    private static void ActivateFocused(UiSession ui)
+    private static void ActivateFocused(IUiSession ui)
     {
         ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.Enter));
         ui.HandleInput(new(InputKind.KeyUp, Key: UiKey.Enter));
@@ -761,10 +761,10 @@ public sealed class EditorStatusBarViewTests
             BodyButton.HorizontalAlignment = LayoutAlignment.Start; BodyButton.VerticalAlignment = LayoutAlignment.Start;
             content.Add(BodyButton); content.Add(View);
         }
-        public UiSession Ui(int width = 1280, bool raster = false) => raster ?
-            UiSession.Create(Overlays, new SkiaRasterRenderBackend(), new RasterUiTarget(), new(width, 800), null, new(), configurePresenters: EditorPresenters.Register) :
-            new(Overlays, new Surface(), new(width, 800), null, new UiDispatchOptions(), Time);
-        public void Settle(UiSession ui) { ui.Update(); Time.Advance(); ui.Update(); ui.Update(); }
+        public IUiSession Ui(int width = 1280, bool raster = false) => raster ?
+            IUiSessionFactory.ForBackend(new SkiaRasterRenderBackend(), dispatchOptions: new(), configurePresenters: EditorPresenters.Register).Create(Overlays, new RasterUiTarget(), new(width, 800)) :
+            IUiSessionFactory.Attach(Overlays, new Surface(), new(width, 800), null, new UiDispatchOptions(), Time);
+        public void Settle(IUiSession ui) { ui.Update(); Time.Advance(); ui.Update(); ui.Update(); }
         public void Dispose() { Overlays.Dispose(); Model.Dispose(); Source.Dispose(); }
     }
     private sealed class Surface : IUiRenderSurface

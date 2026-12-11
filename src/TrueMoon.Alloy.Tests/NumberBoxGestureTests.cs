@@ -122,7 +122,7 @@ public sealed class NumberBoxGestureTests
         public NumberBox Box { get; }
         public Button Other { get; } = new("other");
         public VStack Root { get; } = new();
-        public UiSession Ui { get; }
+        public IUiSession Ui { get; }
         public int Starts;
         public List<NumericGestureResult> Ends { get; } = [];
         public GestureFixture(string prefix = "X")

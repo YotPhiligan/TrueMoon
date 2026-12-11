@@ -400,7 +400,7 @@ public sealed class WindowComponentTests
         Assert.Throws<ObjectDisposedException>(() => connection.Synchronize(WindowPresentationState.Normal, true, new(1, 1)));
     }
 
-    private static UiSession Create(Element root) => new(root, new Surface(), new UiViewport(480, 400));
+    private static IUiSession Create(Element root) => IUiSessionFactory.Attach(root, new Surface(), new UiViewport(480, 400));
     private static Action Command(Window window, string command) => command switch
     {
         "minimize" => window.Minimize, "maximize" => window.Maximize, "restore" => window.Restore,

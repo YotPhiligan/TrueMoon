@@ -50,10 +50,9 @@ internal static class PresenterScreen
         row.Add(icon);
         row.Add(signal);
         var stock = Stop();
-        using var unmodified = UiSession.Create(stock, new SkiaRasterRenderBackend(fonts), new RasterUiTarget(), new UiViewport(32, 32));
+        using var unmodified = IUiSessionFactory.ForBackend(new SkiaRasterRenderBackend(fonts)).Create(stock, new RasterUiTarget(), new UiViewport(32, 32));
         object[] choices;
-        using (var custom = UiSession.Create(row, new SkiaRasterRenderBackend(fonts), new RasterUiTarget(), new UiViewport(64, 32),
-            null, new UiDispatchOptions(), configurePresenters: static p => Configure(p, registerSignal: true)))
+        using (var custom = IUiSessionFactory.ForBackend(new SkiaRasterRenderBackend(fonts), dispatchOptions: new UiDispatchOptions(), configurePresenters: static p => Configure(p, registerSignal: true)).Create(row, new RasterUiTarget(), new UiViewport(64, 32)))
         {
             custom.Update();
             unmodified.Update();
@@ -92,8 +91,7 @@ internal static class PresenterScreen
 
     private static void VerifyMissingRegistration(SkiaFontCatalog fonts)
     {
-        using var ui = UiSession.Create(new SignalButton(), new SkiaRasterRenderBackend(fonts), new RasterUiTarget(), new UiViewport(32, 32),
-            null, new UiDispatchOptions(), configurePresenters: static p => Configure(p, registerSignal: false));
+        using var ui = IUiSessionFactory.ForBackend(new SkiaRasterRenderBackend(fonts), dispatchOptions: new UiDispatchOptions(), configurePresenters: static p => Configure(p, registerSignal: false)).Create(new SignalButton(), new RasterUiTarget(), new UiViewport(32, 32));
         try { ui.Update(); }
         catch (InvalidOperationException error) when (error.Message.Contains(typeof(SignalButton).FullName!, StringComparison.Ordinal)) { return; }
         throw new InvalidOperationException("The required signal presenter was missing but the draw succeeded.");
@@ -102,7 +100,7 @@ internal static class PresenterScreen
     private static object Choice(string session, Button button, Type presenter, string reason) =>
         new { Session = session, button.SemanticId, Control = button.GetType().FullName, Presenter = presenter.FullName, Reason = reason };
 
-    private static void VerifyStock(UiSession session, IconButton stock)
+    private static void VerifyStock(IUiSession session, IconButton stock)
     {
         using var image = session.SnapshotRasterImage();
         using var pixels = SKBitmap.FromImage(image);
@@ -117,7 +115,7 @@ internal static class PresenterScreen
             $"{button.SemanticId} pixel ({dx},{dy}): expected {expected}, got {actual}.");
     }
 
-    private static void Click(UiSession session, Button target)
+    private static void Click(IUiSession session, Button target)
     {
         var bounds = target.Bounds;
         var x = bounds.X + bounds.Width / 2;

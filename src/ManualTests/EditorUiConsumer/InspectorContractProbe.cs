@@ -17,9 +17,7 @@ internal static class InspectorContractProbe
     {
         var model = new InspectorModel();
         var inspector = new EditorInspectorView(model, new EditorInspectorViewStyle());
-        using var ui = UiSession.Create(inspector, new SkiaRasterRenderBackend(), new RasterUiTarget(),
-            new UiViewport(620, 740, 1), clipboard: null, dispatchOptions: new UiDispatchOptions(),
-            configurePresenters: EditorPresenters.Register);
+        using var ui = IUiSessionFactory.ForBackend(new SkiaRasterRenderBackend(), dispatchOptions: new UiDispatchOptions(), configurePresenters: EditorPresenters.Register).Create(inspector, new RasterUiTarget(), new UiViewport(620, 740, 1), clipboard: null);
         Drain(ui);
 
         var textId = $"editor.inspector.field.{model.Note.ComponentId.Value:N}.{model.Note.Key}";

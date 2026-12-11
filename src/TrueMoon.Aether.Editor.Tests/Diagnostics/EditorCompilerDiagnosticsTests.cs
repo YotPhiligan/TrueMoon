@@ -37,7 +37,7 @@ public sealed class EditorCompilerDiagnosticsTests
         using var context = Context(); var navigator = new Navigator(); using var model = Model(context, navigator);
         model.IsOpen = true; model.FollowTail = false; model.Refresh();
         using var view = new EditorDiagnosticsView(model, new EditorDiagnosticsViewStyle());
-        using var ui = new UiSession(view, new EditorDiagnosticsViewTests.Surface(), new(1280, 360)); ui.Update();
+        using var ui = IUiSessionFactory.Attach(view, new EditorDiagnosticsViewTests.Surface(), new(1280, 360)); ui.Update();
         var tree = view.Events; view.Events.Select("failed:compiler:0"); ui.Update(); Assert.True(view.OpenSource.IsEnabled);
         ui.Focus(view.OpenSource); ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.Enter)); ui.HandleInput(new(InputKind.KeyUp, Key: UiKey.Enter)); ui.Update();
         Assert.Single(navigator.Locations); Assert.Equal(17, navigator.Locations[0].Line); Assert.Equal(9, navigator.Locations[0].Column);

@@ -1,3 +1,18 @@
+<a id="editor-package-session-interface-2026-12-11"></a>
+## 2026-12-11 UTC — пакетные хосты Aether через IUiSession
+
+На свежей сборке пакетов `1.2612.11.2-alpha` прошли восемь проверок
+независимого потребителя Aether в Debug и Release, с Cobalt и Microsoft DI.
+Probe проверяет владение панелями через `SemanticId` и сопоставляет весь набор
+встроенных шейдеров и их SHA-256 с исходной поставкой.
+
+Далее на том же feed проверен `WindowRoot` в `PackageRelease` для
+Standard/Cobalt и Embedded/MS DI. В обоих хостах сценарий завершился без
+оставшихся UI-сессий, GPU-ресурсов и GPU handles. Диагностический сценарий
+читает часть и выделяет текст на UI-потоке после применения привязки.
+[Пакетная поставка Aether](../../TestResults/UIA6-SessionContract-1.2612.11.2/AetherPackagesVerified/verification.json) ·
+[Оба оконных хоста](../../TestResults/UIA6-SessionContract-1.2612.11.2/AetherWindowRootVerified/verification.json).
+
 <a id="editor-material-mesh-fluent-context-2026-12-11"></a>
 ## 2026-12-11 UTC — Fluent-привязка контекстов материалов и мешей
 

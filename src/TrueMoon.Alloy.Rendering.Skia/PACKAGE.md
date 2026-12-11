@@ -89,8 +89,8 @@ using TrueMoon.Alloy.Runtime;
 using TrueMoon.Alloy.Rendering.Skia;
 using TrueMoon.Argentis;
 
-using var ui = UiSession.Create(new Text("Hello from a package"),
-    new SkiaRasterRenderBackend(), new RasterUiTarget(), new UiViewport(480, 260, 1));
+using var ui = IUiSessionFactory.ForBackend(new SkiaRasterRenderBackend())
+    .Create(new Text("Hello from a package"), new RasterUiTarget(), new UiViewport(480, 260, 1));
 ui.Update();
 using var image = ui.SnapshotRasterImage();
 using var data = image.Encode(SkiaSharp.SKEncodedImageFormat.Png, 100);

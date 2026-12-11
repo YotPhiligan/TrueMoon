@@ -38,7 +38,7 @@ public sealed class EditorDiagnosticsViewTests
         processes.Batch = new(true, true, rows.ToArray());
         model.Refresh();
         var view = new EditorDiagnosticsView(model, new EditorDiagnosticsViewStyle()) { Height = 360 };
-        using var ui = new UiSession(view, new Surface(), new(1280, 720));
+        using var ui = IUiSessionFactory.Attach(view, new Surface(), new(1280, 720));
         var diagnostics = ui.EnableDiagnostics();
         ui.Update();
         var scroll = view.Scroll;
@@ -81,7 +81,7 @@ public sealed class EditorDiagnosticsViewTests
         using var source = new DiagnosticConsoleFixture(); source.Add(Enumerable.Range(1, 100).Select(i => DiagnosticConsoleFixture.Record(i, "event " + i)).ToArray());
         using var model = source.Model(new() { RecordsPerRefresh = 128 }); model.IsOpen = true; model.FollowTail = false; model.Refresh();
         using var view = new EditorDiagnosticsView(model, new EditorDiagnosticsViewStyle());
-        using var ui = new UiSession(view, new Surface(), new(1280, 360)); ui.Update();
+        using var ui = IUiSessionFactory.Attach(view, new Surface(), new(1280, 360)); ui.Update();
         var tree = view.Events; var detail = view.Details; view.Events.Select("2"); ui.Update(); detail.Select(2, 8); view.Scroll.Offset = 100; ui.Update();
         Assert.Equal(new Thickness(4, 2, 4, 2), view.Search.Padding); Assert.Equal(12f, tree.FontSize);
         ui.Focus(view.Search); var oldText = detail.SelectedText;
@@ -110,7 +110,7 @@ public sealed class EditorDiagnosticsViewTests
         previous.Refresh();
         next.Refresh();
         var view = new EditorDiagnosticsView(previous, new EditorDiagnosticsViewStyle());
-        using var ui = new UiSession(view, new Surface(), new(1280, 360));
+        using var ui = IUiSessionFactory.Attach(view, new Surface(), new(1280, 360));
         ui.Update();
         var scroll = view.Scroll;
         Assert.True(scroll.Extent - scroll.ViewportHeight > 100);
@@ -147,7 +147,7 @@ public sealed class EditorDiagnosticsViewTests
         const string outsideId = "outside.copy-test";
         var outside = new Button("Outside") { SemanticId = outsideId };
         var clipboard = new Clipboard();
-        using var ui = new UiSession(new VStack().WithChildren(console, outside), new Surface(), new(1280, 420), clipboard);
+        using var ui = IUiSessionFactory.Attach(new VStack().WithChildren(console, outside), new Surface(), new(1280, 420), clipboard);
         var input = new SemanticUiInput(ui);
         var copy = new UiInput(InputKind.KeyDown, Key: UiKey.C, Control: true, Shift: shift);
         const string eventsId = "editor.diagnostics.events", detailsId = "editor.diagnostics.details";
@@ -181,7 +181,7 @@ public sealed class EditorDiagnosticsViewTests
         using var model = source.Model(new() { RecordsPerRefresh = 128 }); model.IsOpen = true; model.Refresh();
         var clipboard = new Clipboard(); var first = new EditorDiagnosticsView(model, new EditorDiagnosticsViewStyle());
         TreeView firstEvents;
-        using (var ui = new UiSession(first, new Surface(), new(1280, 360), clipboard))
+        using (var ui = IUiSessionFactory.Attach(first, new Surface(), new(1280, 360), clipboard))
         {
             firstEvents = first.Events;
             var copy = new UiInput(InputKind.KeyDown, Key: UiKey.C, Control: true);
@@ -230,7 +230,7 @@ public sealed class EditorDiagnosticsViewTests
         }
         Assert.True(first.IsDisposed); Assert.True(firstEvents.IsDisposed); Assert.Equal(0, source.Disposals);
         var reads = source.Reads; source.Add(DiagnosticConsoleFixture.Record(103)); model.Refresh(); Assert.Equal(reads + 1, source.Reads);
-        using var reopened = new EditorDiagnosticsView(model, new EditorDiagnosticsViewStyle()); using var again = new UiSession(reopened, new Surface(), new(1280, 360)); again.Update();
+        using var reopened = new EditorDiagnosticsView(model, new EditorDiagnosticsViewStyle()); using var again = IUiSessionFactory.Attach(reopened, new Surface(), new(1280, 360)); again.Update();
         Assert.Equal(103, reopened.Events.Items.Count); Assert.Equal("2", reopened.Events.SelectedId); Assert.Equal(0, source.Disposals);
     }
 
@@ -245,7 +245,7 @@ public sealed class EditorDiagnosticsViewTests
         model.Refresh();
         var view = new EditorDiagnosticsView(model, new EditorDiagnosticsViewStyle());
         var firstRoot = new Panel().WithChildren(view);
-        using var first = new UiSession(firstRoot, new Surface(), new(1280, 360));
+        using var first = IUiSessionFactory.Attach(firstRoot, new Surface(), new(1280, 360));
         first.Update();
         var oldHandlers = Subscribers();
         Assert.NotNull(oldHandlers);
@@ -267,7 +267,7 @@ public sealed class EditorDiagnosticsViewTests
         Assert.Equal("Экспорт без текста", view.Export.Value);
 
         var secondRoot = new Panel().WithChildren(view);
-        using var second = new UiSession(secondRoot, new Surface(), new(1280, 360));
+        using var second = IUiSessionFactory.Attach(secondRoot, new Surface(), new(1280, 360));
         second.Update();
         Assert.Equal(attachedCount, Subscribers()!.GetInvocationList().Length);
         Assert.Equal(101, view.Events.Items.Count);
@@ -311,7 +311,7 @@ public sealed class EditorDiagnosticsViewTests
         next.Refresh();
         var view = new EditorDiagnosticsView(previous, new EditorDiagnosticsViewStyle());
         var root = new Panel().WithChildren(view);
-        using var ui = new UiSession(root, new Surface(), new(1280, 360));
+        using var ui = IUiSessionFactory.Attach(root, new Surface(), new(1280, 360));
         ui.Update();
         var input = new SemanticUiInput(ui);
         const string clearId = "editor.diagnostics.clear";
@@ -374,7 +374,7 @@ public sealed class EditorDiagnosticsViewTests
         previous.Refresh();
         next.Refresh();
         var view = new EditorDiagnosticsView(previous, new EditorDiagnosticsViewStyle());
-        using var ui = new UiSession(view, new Surface(), new(1280, 360));
+        using var ui = IUiSessionFactory.Attach(view, new Surface(), new(1280, 360));
         var input = new SemanticUiInput(ui);
         const string mode = "editor.diagnostics.mode", level = "editor.diagnostics.level", group = "editor.diagnostics.group";
         const string clear = "editor.diagnostics.clear", follow = "editor.diagnostics.follow", close = "editor.diagnostics.close";
@@ -425,8 +425,8 @@ public sealed class EditorDiagnosticsViewTests
         model.Refresh();
         var view = new EditorDiagnosticsView(model, new EditorDiagnosticsViewStyle());
         using var ui = raster
-            ? UiSession.Create(view, new SkiaRasterRenderBackend(), new RasterUiTarget(), new(1280, 360))
-            : new UiSession(view, new Surface(), new(1280, 360));
+            ? IUiSessionFactory.ForBackend(new SkiaRasterRenderBackend()).Create(view, new RasterUiTarget(), new(1280, 360))
+            : IUiSessionFactory.Attach(view, new Surface(), new(1280, 360));
         var input = new SemanticUiInput(ui);
         const string clearId = "editor.diagnostics.clear";
         AssertGeometry(1280, 360);
@@ -488,7 +488,7 @@ public sealed class EditorDiagnosticsViewTests
         var expected = new IOException("style failed");
         using var draft = new EditorDiagnosticsView(model, new FailingStyle(view => tree = view.Events, expected));
         using var surface = new Surface();
-        var error = Assert.Throws<IOException>(() => new UiSession(draft, surface, new(1280, 800)));
+        var error = Assert.Throws<IOException>(() => IUiSessionFactory.Attach(draft, surface, new(1280, 800)));
         Assert.Same(expected, error);
         Assert.False(draft.IsDisposed);
         Assert.False(draft.IsAttached);
@@ -510,7 +510,7 @@ public sealed class EditorDiagnosticsViewTests
             CompactHeader = overlay,
             Diagnostics = new(new Factory<EditorDiagnosticsView>(() => new(diagnostics, new EditorDiagnosticsViewStyle())))
         });
-        using var ui = new UiSession(view, new Surface(), new(1280, 720)); ui.Update();
+        using var ui = IUiSessionFactory.Attach(view, new Surface(), new(1280, 720)); ui.Update();
         var semantic = new SemanticUiInput(ui);
         var console = Assert.IsType<EditorDiagnosticsView>(semantic.Control(consoleId));
         Assert.False(semantic.Node(consoleId).IsVisible);

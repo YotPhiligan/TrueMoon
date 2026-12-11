@@ -45,7 +45,7 @@ public sealed class RenderingFailureTests
     [InlineData(true)]
     public void TerminalRenderOrResize_ReportsOnceAndBlocksFurtherWorkUntilExplicitDisposal(bool resize)
     {
-        var root = new Button("Action"); var surface = new Surface(); using var ui = new UiSession(root, surface, Viewport);
+        var root = new Button("Action"); var surface = new Surface(); using var ui = IUiSessionFactory.Attach(root, surface, Viewport);
         ui.Update(); ui.HandleInput(new UiInput(InputKind.PointerDown, 20, 20));
         Assert.True(root.IsFocused); Assert.True(root.IsPressed); Assert.True(root.IsHovered);
         var error = Failure(); var reports = new List<UiRenderingException>(); var owner = Environment.CurrentManagedThreadId;
@@ -67,7 +67,7 @@ public sealed class RenderingFailureTests
     [Fact]
     public void ExternalFailure_DiscardsPendingPostsAndNotifiesEveryObserverWhilePreventingReentrantDisposal()
     {
-        var surface = new Surface(); using var ui = new UiSession(new Panel(), surface, Viewport);
+        var surface = new Surface(); using var ui = IUiSessionFactory.Attach(new Panel(), surface, Viewport);
         var ran = false; ui.Post(() => ran = true); var error = Failure(); var observerError = new Exception("observer"); var observed = 0;
         ui.RenderingFailed += _ => throw observerError;
         ui.RenderingFailed += failure => { observed++; Assert.Same(error, failure); Assert.Throws<InvalidOperationException>(ui.Dispose); };
@@ -81,7 +81,7 @@ public sealed class RenderingFailureTests
     public void OrdinaryDrawError_RemainsRetryableAndDoesNotReportTerminalFailure()
     {
         var root = new Panel(); var surface = new Surface { Error = new InvalidOperationException("ordinary draw error") };
-        using var ui = new UiSession(root, surface, Viewport); var notifications = 0; ui.RenderingFailed += _ => notifications++;
+        using var ui = IUiSessionFactory.Attach(root, surface, Viewport); var notifications = 0; ui.RenderingFailed += _ => notifications++;
         Assert.Same(surface.Error, Assert.Throws<InvalidOperationException>(() => ui.Update())); Assert.False(ui.IsFaulted); Assert.True(ui.NeedsUpdate);
         surface.Error = null; Assert.True(ui.Update()); Assert.False(ui.Update()); Assert.Equal(0, notifications); Assert.Equal(2, surface.WorkCalls);
     }
@@ -89,7 +89,7 @@ public sealed class RenderingFailureTests
     [Fact]
     public void FailureReportedByPostedWork_PreventsThePendingDrawAndCancelsRemainingPosts()
     {
-        var surface = new Surface(); using var ui = new UiSession(new Panel(), surface, Viewport); var error = Failure(); var second = false;
+        var surface = new Surface(); using var ui = IUiSessionFactory.Attach(new Panel(), surface, Viewport); var error = Failure(); var second = false;
         ui.Post(() => ui.ReportRenderingFailure(error)); ui.Post(() => second = true);
         Assert.Same(error, Assert.Throws<InvalidOperationException>(() => ui.Update()).InnerException);
         Assert.Equal(0, surface.WorkCalls); Assert.False(second); Assert.Same(error, ui.RenderingFailure);
@@ -99,7 +99,7 @@ public sealed class RenderingFailureTests
     public void InputCancellationError_DoesNotSkipCapturedElementHoverOrFailureObservers()
     {
         var root = new Panel(); var focused = new CancellingButton { Width = 100 }; var captured = new CancellingButton { Width = 100 };
-        root.Add(focused); root.Add(captured); var surface = new Surface(); using var ui = new UiSession(root, surface, Viewport);
+        root.Add(focused); root.Add(captured); var surface = new Surface(); using var ui = IUiSessionFactory.Attach(root, surface, Viewport);
         ui.Update(); ui.Focus(focused); ui.Capture(captured); ui.HandleInput(new UiInput(InputKind.PointerMove, 20, 20));
         Assert.True(captured.IsHovered); Assert.Equal(0, captured.Cancellations); focused.ThrowOnCancel = true;
         var error = Failure(); var notified = 0; ui.RenderingFailed += failure => { Assert.Same(error, failure); notified++; };
@@ -113,7 +113,7 @@ public sealed class RenderingFailureTests
     [Fact]
     public void FailureReportedDuringLayout_PreventsRenderingAfterMeasurementReturns()
     {
-        var surface = new Surface(); var root = new LayoutReportingElement(); using var ui = new UiSession(root, surface, Viewport); var error = Failure();
+        var surface = new Surface(); var root = new LayoutReportingElement(); using var ui = IUiSessionFactory.Attach(root, surface, Viewport); var error = Failure();
         root.Report = () => ui.ReportRenderingFailure(error);
         Assert.Same(error, Assert.Throws<InvalidOperationException>(() => ui.Update()).InnerException);
         Assert.Equal(0, surface.WorkCalls); Assert.True(ui.IsFaulted); Assert.True(ui.NeedsUpdate);
@@ -122,7 +122,7 @@ public sealed class RenderingFailureTests
     [Fact]
     public void BorrowedSurface_FaultDoesNotTransferOwnershipOrPermitPrematureDisposal()
     {
-        var root = new Panel(); var surface = new Surface(); using var ui = new UiSession(root, surface, Viewport);
+        var root = new Panel(); var surface = new Surface(); using var ui = IUiSessionFactory.Attach(root, surface, Viewport);
         ui.Update(); surface.Borrowed = true; ui.ReportRenderingFailure(Failure());
         Assert.Throws<InvalidOperationException>(ui.Dispose); Assert.False(root.IsDisposed); Assert.True(root.IsAttached); Assert.False(ui.IsDisposed); Assert.Equal(0, surface.Disposals);
         surface.Borrowed = false; ui.Dispose(); Assert.True(root.IsDisposed); Assert.Equal(1, surface.Disposals);
@@ -153,7 +153,7 @@ public sealed class RenderingFailureTests
     {
         var treeError = new Exception("tree"); var surfaceError = new Exception("surface"); var observerError = new Exception("disposed observer");
         var root = new Panel(); var owned = new ThrowingResource(treeError); root.Own(owned);
-        var surface = new Surface { DisposeError = surfaceError }; var ui = new UiSession(root, surface, Viewport); ui.ReportRenderingFailure(Failure());
+        var surface = new Surface { DisposeError = surfaceError }; var ui = IUiSessionFactory.Attach(root, surface, Viewport); ui.ReportRenderingFailure(Failure());
         var notified = 0; ui.Disposed += _ => throw observerError; ui.Disposed += _ => notified++;
         var errors = Assert.Throws<AggregateException>(ui.Dispose).Flatten().InnerExceptions;
         Assert.Equal(new[] { treeError, surfaceError, observerError }, errors); Assert.True(root.IsDisposed); Assert.False(root.IsAttached);
@@ -164,9 +164,9 @@ public sealed class RenderingFailureTests
     [Fact]
     public void CreationRollback_KeepsCallerRootAndPreservesAttachmentAndSurfaceCleanupErrors()
     {
-        var root = new Panel(); using var first = new UiSession(root, new Surface(), Viewport);
+        var root = new Panel(); using var first = IUiSessionFactory.Attach(root, new Surface(), Viewport);
         var cleanupError = new Exception("surface cleanup"); var surface = new Surface { DisposeError = cleanupError };
-        var errors = Assert.Throws<AggregateException>(() => UiSession.Create(root, new Backend(surface), new Target(), Viewport)).InnerExceptions;
+        var errors = Assert.Throws<AggregateException>(() => IUiSessionFactory.ForBackend(new Backend(surface)).Create(root, new Target(), Viewport)).InnerExceptions;
         Assert.IsType<ArgumentException>(errors[0]); Assert.Same(cleanupError, errors[1]); Assert.Equal(1, surface.Disposals);
         Assert.True(root.IsAttached); Assert.False(root.IsDisposed); Assert.Same(root, first.Root); Assert.True(first.Update());
     }
@@ -174,7 +174,7 @@ public sealed class RenderingFailureTests
     [Fact]
     public void ForeignThread_ReportAndDisposalRejectBeforeMutation()
     {
-        var surface = new Surface(); using var ui = new UiSession(new Panel(), surface, Viewport);
+        var surface = new Surface(); using var ui = IUiSessionFactory.Attach(new Panel(), surface, Viewport);
         Exception? report = null, dispose = null; var thread = new Thread(() =>
         {
             try { ui.ReportRenderingFailure(Failure()); } catch (Exception error) { report = error; }
@@ -188,14 +188,14 @@ public sealed class RenderingFailureTests
     public void ExplicitRecreation_PreservesCallerModelRowsAndCreatesNewTreeWithoutOldSubscriptionsOrFocus()
     {
         var model = new SettingsModel { Name = "Сохранено 👩‍💻" }; model.AddRow(); model.Rows[0].Name = "Row Б"; var rows = model.Rows.ToArray();
-        var oldView = new View1(model); var surface = new Surface(); using var oldUi = new UiSession(oldView, surface, Viewport,
+        var oldView = new View1(model); var surface = new Surface(); using var oldUi = IUiSessionFactory.Attach(oldView, surface, Viewport,
             null, new UiDispatchOptions(), null, configurePresenters: DemoPresenters.Configure);
         oldUi.Update(); oldUi.Focus(oldView.NameEditor); oldUi.Capture(oldView.NameEditor); surface.Error = Failure(); oldView.Background = new Color(1, 0, 0);
         Assert.Throws<UiRenderingException>(() => oldUi.Update()); Assert.False(oldView.NameEditor.IsFocused); oldUi.Dispose();
         var oldValue = oldView.NameEditor.Value; Assert.Equal("Сохранено 👩‍💻", oldValue);
         model.Name = "Новая модель 🧑‍💻"; model.AddRow(); Assert.Equal(rows.Length + 1, model.Rows.Count);
         Assert.Equal(oldValue, oldView.NameEditor.Value); Assert.True(oldView.RowList.IsDisposed);
-        var newView = new View1(model); using var newUi = new UiSession(newView, new Surface(), Viewport,
+        var newView = new View1(model); using var newUi = IUiSessionFactory.Attach(newView, new Surface(), Viewport,
             null, new UiDispatchOptions(), null, configurePresenters: DemoPresenters.Configure); Assert.True(newUi.Update());
         Assert.NotSame(oldView, newView); Assert.NotSame(oldView.NameEditor, newView.NameEditor);
         Assert.Equal("Новая модель 🧑‍💻", model.Name); Assert.Equal("Новая модель 🧑‍💻", newView.NameEditor.Value);

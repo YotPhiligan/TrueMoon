@@ -422,7 +422,7 @@ public sealed class WindowComponentBindingTests
         yield return element;
         foreach (var child in element.Children) foreach (var descendant in Descendants(child)) yield return descendant;
     }
-    private static UiSession Create(Element root) => new(root, new Surface(), new UiViewport(480, 400));
+    private static IUiSession Create(Element root) => IUiSessionFactory.Attach(root, new Surface(), new UiViewport(480, 400));
     private sealed class Declaration<TView>(Action<IViewStyleBuilder<TView>> configure) : IViewStyle<TView> where TView : View
     { public void Configure(IViewStyleBuilder<TView> styles) => configure(styles); }
     private sealed class Controller : IWindowController, IDisposable

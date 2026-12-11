@@ -546,7 +546,7 @@ internal static class Workflow
                     emitter.Write(DiagnosticLevel.Warning, 8801, "Console.Native", "acceptance diagnostic PRIVATE_CONSOLE_TEXT", () =>
                         new Dictionary<string, string?> { ["SessionId"] = correlation, ["Generation"] = i == 20 ? "701" : "700", ["RuntimeRole"] = "Acceptance", ["Nonce"] = "PRIVATE_CONSOLE_NONCE" });
                 var console = await ObserveConsole(data, open: true);
-                var details = console.Details;
+                var details = await ReadControl(() => console.Details);
                 await Until(() => data.Snapshot().Records.Count(record => record.EventName == "Console.Native") == 21);
                 Progress("Diagnostics live events visible");
                 await SetPart(() => console.Source, "Acceptance.Console"); await SetPart(() => console.Session, correlation);
@@ -556,7 +556,13 @@ internal static class Workflow
                 string selectedText = "";
                 await ui.InvokeAsync(() =>
                 {
-                    oldEntry = data.Entries[0]; console.Events.Select(oldEntry.Id); details.Select(0, 12);
+                    oldEntry = data.Entries[0];
+                    console.Events.Select(oldEntry.Id);
+                }).WaitAsync(token);
+                await Until(() => data.SelectedId == oldEntry.Id && details.Text == data.Details);
+                await ui.InvokeAsync(() =>
+                {
+                    details.Select(0, 12);
                     selectedText = details.SelectedText;
                     Program.Check(details.SelectionLength == 12 && selectedText.Length == 12, "Diagnostic text was not selected.");
                 }).WaitAsync(token);

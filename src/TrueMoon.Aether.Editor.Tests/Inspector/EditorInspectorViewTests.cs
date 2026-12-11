@@ -544,12 +544,12 @@ public sealed class EditorInspectorViewTests
     public void EmptyPartCaption_ExplainsMissingSceneDocument() =>
         Assert.Equal("Нет открытой authoring-сцены", InspectorSelectionText.Describe(new InspectorSelection(null, false)));
 
-    private static void Click(UiSession ui, EditorInspectorView view, Button button)
+    private static void Click(IUiSession ui, EditorInspectorView view, Button button)
     {
         ui.Update(); view.ScrollPart.BringIntoView(button.Bounds); ui.Update();
         DocumentUiFixture.Click(ui, button); ui.Update();
     }
-    private static void Enter(UiSession ui, EditorInspectorView view, Element input, string value)
+    private static void Enter(IUiSession ui, EditorInspectorView view, Element input, string value)
     {
         ui.Update(); view.ScrollPart.BringIntoView(input.Bounds); ui.Update(); ui.Focus(input);
         ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.A, Control: true));

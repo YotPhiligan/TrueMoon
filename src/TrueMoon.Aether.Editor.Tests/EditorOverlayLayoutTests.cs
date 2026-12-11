@@ -67,7 +67,7 @@ public sealed class EditorOverlayLayoutTests
         var hierarchy = new Box(300, 200, "hierarchy"); var inspector = new Box(300, 200, "inspector");
         var viewport = new Box(2000, 2000, "viewport"); var status = new Box(30, 20, "status");
         using var layout = new EditorLayout(tools, hierarchy, viewport, inspector, status, overlayChrome: true);
-        using var ui = new UiSession(layout, new Surface(), new(800, 500)); ui.Update();
+        using var ui = IUiSessionFactory.Attach(layout, new Surface(), new(800, 500)); ui.Update();
         var scene = viewport.Bounds; tools.IsVisible = true; ui.Update();
         using var presenters = UiPresenters.Create(p => p.Register<Box>((box, _) => painted.Add(box.Label)));
         UiTreeRenderer.Draw(layout, new Drawing(), presenters);
@@ -89,7 +89,7 @@ public sealed class EditorOverlayLayoutTests
         using var model = new EditorViewModel(new(EditorScene.Demo()), new((_, _) => Task.CompletedTask, CancellationToken.None));
         var view = new EditorView(model, new EditorViewStyle(), new() { CompactHeader = true });
         var frame = WindowFrame.CreateDefault("Editor", view); frame.TitleBarOverContent = true;
-        using var ui = new UiSession(frame, new Surface(), new((int)(1280 * scale), (int)(800 * scale), scale)); ui.Update();
+        using var ui = IUiSessionFactory.Attach(frame, new Surface(), new((int)(1280 * scale), (int)(800 * scale), scale)); ui.Update();
         var layout = DocumentTree(view).OfType<EditorLayout>().Single();
         Assert.True(layout.OverlayChrome); Assert.Equal(new Rect(1, 1, 1278, 798), view.Bounds);
         var snapshot = ui.CaptureSemantics();
@@ -114,7 +114,7 @@ public sealed class EditorOverlayLayoutTests
         frame.TitleBarOverContent = overContent;
         var title = frame.DefaultTitleBar!;
         title.Height = 23;
-        using var ui = new UiSession(frame, new Surface(), new(1280, 800));
+        using var ui = IUiSessionFactory.Attach(frame, new Surface(), new(1280, 800));
         ui.Update();
 
         var popup = new Button("Popup") { Width = 100, Height = 60 };
@@ -175,7 +175,7 @@ public sealed class EditorOverlayLayoutTests
     private static IEnumerable<Element> DocumentTree(Element root)
     { yield return root; foreach (var child in root.Children) foreach (var nested in DocumentTree(child)) yield return nested; }
     private static void Arrange(Element root, Rect bounds) { root.Measure(new(bounds.Width, bounds.Height), new TextLayout()); root.Arrange(bounds); }
-    private static void Click(UiSession ui, float x, float y)
+    private static void Click(IUiSession ui, float x, float y)
     { ui.HandleInput(new(InputKind.PointerDown, x, y)); ui.HandleInput(new(InputKind.PointerUp, x, y)); }
     private sealed class Box(float width, float height, string label = "") : Element
     {

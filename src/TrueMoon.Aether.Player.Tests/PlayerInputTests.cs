@@ -55,8 +55,7 @@ public sealed class PlayerInputTests
         var controls = new UiControlFactories();
         controls.Register(new Factory<PlayerCanvas>(() => new(input)));
         using var view = ViewCreation.Prepare(new PlayerView(data, input), new PlayerViewStyle());
-        using var ui = UiSession.Create(view, new SkiaRasterRenderBackend(), new RasterUiTarget(), new(160, 100),
-            null, new UiDispatchOptions(), controls, PlayerPresenters.Register);
+        using var ui = IUiSessionFactory.ForBackend(new SkiaRasterRenderBackend(), dispatchOptions: new UiDispatchOptions(), controlFactories: controls, configurePresenters: PlayerPresenters.Register).Create(view, new RasterUiTarget(), new(160, 100));
         ui.Update();
 
         Assert.Same(data, view.DataContext);

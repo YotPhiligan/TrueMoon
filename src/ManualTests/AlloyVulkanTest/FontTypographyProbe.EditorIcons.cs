@@ -163,7 +163,7 @@ internal static partial class FontTypographyProbe
         stack.Add(header);
         stack.Add(new Text("Previous geometry · same size") { FontSize = 12, Height = 16 });
         stack.Add(legacy);
-        using var ui = UiSession.Create(root, backend, target, viewport, null, new UiDispatchOptions(), configurePresenters: EditorPresenters.Register);
+        using var ui = IUiSessionFactory.ForBackend(backend, dispatchOptions: new UiDispatchOptions(), configurePresenters: EditorPresenters.Register).Create(root, target, viewport);
         var buttons = Actions(header);
         var oldButtons = Actions(legacy);
         foreach (var button in oldButtons) button.UseVectorSymbol = false;

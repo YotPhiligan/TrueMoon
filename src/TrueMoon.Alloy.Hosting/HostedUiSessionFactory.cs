@@ -50,13 +50,8 @@ public sealed class HostedUiSessionFactory : IUiWindowSessionFactory, IStoppable
             _creating++;
             try
             {
-                var surface = _backend.CreateSurface(target, viewport);
-                IUiSession session;
-                try
-                {
-                    session = new UiSession(root, surface, viewport, clipboard, new UiDispatchOptions(), timeProvider, _controlFactories, _configurePresenters);
-                }
-                catch (Exception error) { UiCleanup.Complete(error, surface.Dispose); throw; }
+                var session = IUiSessionFactory.ForBackend(_backend, new(), _controlFactories, _configurePresenters, timeProvider)
+                    .Create(root, target, viewport, clipboard);
                 session.Disposed += Removed;
                 _sessions.Add(session);
                 return session;

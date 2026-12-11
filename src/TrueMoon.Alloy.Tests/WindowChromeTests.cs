@@ -197,7 +197,7 @@ public sealed class WindowChromeTests
     [Fact]
     public void DemoTitleBar_FirstUpdateAndResizeLeaveSessionReadyForPresentation()
     {
-        using var session = new UiSession(new WindowFrame(new AlloyTest.CustomTitleBar(new WindowCommands()), new Panel()),
+        using var session = IUiSessionFactory.Attach(new WindowFrame(new AlloyTest.CustomTitleBar(new WindowCommands()), new Panel()),
             new LayoutSurface(), new UiViewport(640, 400));
         Assert.True(session.Update());
         Assert.False(session.NeedsUpdate);

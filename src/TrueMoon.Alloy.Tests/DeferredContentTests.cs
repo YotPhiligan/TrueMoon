@@ -21,7 +21,7 @@ public sealed class DeferredContentTests
             UiArgument.Named("second", "right"),
             UiArgument.Named("optional", null),
             UiArgument.Named("first", "left")).Element);
-        using var ui = new UiSession(view, new Surface(), new(360, 140));
+        using var ui = IUiSessionFactory.Attach(view, new Surface(), new(360, 140));
 
         var control = Assert.IsType<NamedControl>(view.Child);
         Assert.Equal("left", control.Value);
@@ -42,7 +42,7 @@ public sealed class DeferredContentTests
         view.Content(ui => ui.Create<NamedControl>(
             UiArgument.Named("first", "left"), UiArgument.Named(name, value)).Element);
 
-        var error = Assert.Throws<InvalidOperationException>(() => new UiSession(view, new Surface(), new(360, 140)));
+        var error = Assert.Throws<InvalidOperationException>(() => IUiSessionFactory.Attach(view, new Surface(), new(360, 140)));
 
         Assert.Contains(nameof(NamedControl), error.Message);
         Assert.Contains(reason, error.Message);
@@ -273,8 +273,8 @@ public sealed class DeferredContentTests
             }));
     }
 
-    private static UiSession CreateSession(Element root, UiControlFactories factories)
-        => new(root, new Surface(), new UiViewport(360, 140), null, new UiDispatchOptions(), null, factories);
+    private static IUiSession CreateSession(Element root, UiControlFactories factories)
+        => IUiSessionFactory.Attach(root, new Surface(), new UiViewport(360, 140), null, new UiDispatchOptions(), null, factories);
 
     private sealed class SearchStyle : IViewStyle<SearchView>
     {

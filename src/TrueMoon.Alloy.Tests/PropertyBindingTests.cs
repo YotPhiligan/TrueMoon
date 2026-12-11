@@ -14,7 +14,7 @@ namespace TrueMoon.Alloy.Tests;
 
 public sealed class PropertyBindingTests
 {
-    private static UiSession Create(Element root) => new(root, new HeadlessSurface(), new UiViewport(240, 140));
+    private static IUiSession Create(Element root) => IUiSessionFactory.Attach(root, new HeadlessSurface(), new UiViewport(240, 140));
 
     [Fact]
     public void TextHistoryResetsOnKeyChangeWithinTheSameContext()
@@ -426,7 +426,7 @@ public sealed class PropertyBindingTests
         var element = new Text().ObserveState(
             () => snapshots.Add((Environment.CurrentManagedThreadId, first.Value, second.Value)), sources);
         sources[1] = new Model();
-        using var ui = new UiSession(element, new HeadlessSurface(), new UiViewport(240, 140), null,
+        using var ui = IUiSessionFactory.Attach(element, new HeadlessSurface(), new UiViewport(240, 140), null,
             new UiDispatchOptions { Capacity = 2, ActionsPerUpdate = 1 });
         Assert.Equal((owner, "first initial", "second initial"), Assert.Single(snapshots));
         Assert.Equal(1, first.Subscribers);
@@ -462,7 +462,7 @@ public sealed class PropertyBindingTests
         var element = new Panel();
         element.ObserveState(() => element.Items.Add(new Text("snapshot") { Width = first.Number + second.Number }),
             UiSynchronization.AfterTreeChange, first, second);
-        using var ui = new UiSession(element, new HeadlessSurface(), new UiViewport(240, 140), null,
+        using var ui = IUiSessionFactory.Attach(element, new HeadlessSurface(), new UiViewport(240, 140), null,
             new UiDispatchOptions { Capacity = 1, ActionsPerUpdate = 1 });
 
         RunOnWorker(() => { first.Number = 25; second.Number = 40; });
@@ -527,7 +527,7 @@ public sealed class PropertyBindingTests
         var source = new Model { Value = "initial" };
         var snapshots = new List<string>();
         var element = new Text().ObserveState(() => snapshots.Add(source.Value), source);
-        using var ui = new UiSession(element, new HeadlessSurface(), new UiViewport(240, 140), null,
+        using var ui = IUiSessionFactory.Attach(element, new HeadlessSurface(), new UiViewport(240, 140), null,
             new UiDispatchOptions { Capacity = 1, ActionsPerUpdate = 1 });
         ui.Post(() => element.Width = 70);
         Assert.Throws<InvalidOperationException>(() => source.Value = "rejected");
@@ -543,7 +543,7 @@ public sealed class PropertyBindingTests
     public void NotificationFlood_CoalescesLatestValueWithoutConsumingTheCommandQueue()
     {
         var source = new Model { Value = "initial" }; var text = new Text().BindText(source, x => x.Value);
-        using var ui = new UiSession(text, new HeadlessSurface(), new UiViewport(240, 140), null,
+        using var ui = IUiSessionFactory.Attach(text, new HeadlessSurface(), new UiViewport(240, 140), null,
             new UiDispatchOptions { Capacity = 2, ActionsPerUpdate = 1 });
         ui.Update(); var reads = source.Reads; var commands = 0;
         RunOnWorker(() => { for (var i = 0; i < 20000; i++) source.Value = $"value {i}"; });
@@ -557,7 +557,7 @@ public sealed class PropertyBindingTests
     public void RejectedSynchronization_CanBeRequestedAgainAfterOverflow()
     {
         var source = new Model { Value = "initial" }; var text = new Text().BindText(source, x => x.Value);
-        using var ui = new UiSession(text, new HeadlessSurface(), new UiViewport(240, 140), null,
+        using var ui = IUiSessionFactory.Attach(text, new HeadlessSurface(), new UiViewport(240, 140), null,
             new UiDispatchOptions { Capacity = 1, ActionsPerUpdate = 1 });
         ui.Post(() => text.Width = 70);
         Assert.Throws<InvalidOperationException>(() => source.Value = "rejected");
@@ -570,7 +570,7 @@ public sealed class PropertyBindingTests
     {
         var source = new Model { Value = "initial" }; var text = new Text().BindText(source, x => x.Value);
         var root = new Panel().WithChildren(text);
-        using var first = new UiSession(root, new HeadlessSurface(), new UiViewport(240, 140), null,
+        using var first = IUiSessionFactory.Attach(root, new HeadlessSurface(), new UiViewport(240, 140), null,
             new UiDispatchOptions { Capacity = 4, ActionsPerUpdate = 1 });
         first.Post(() => root.Width = 90); source.Value = "old queued";
         first.Update(); Assert.Equal("initial", text.Value); Assert.True(first.NeedsUpdate);

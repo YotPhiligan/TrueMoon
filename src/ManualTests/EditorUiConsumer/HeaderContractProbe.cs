@@ -19,7 +19,7 @@ internal static class HeaderContractProbe
         using var original = new HeaderModel("Original", UiSymbol.Save);
         using var replacement = new HeaderModel("Replacement", UiSymbol.File);
         var header = new EditorHeaderView(original);
-        using var ui = UiSession.Create(header, new SkiaRasterRenderBackend(), new RasterUiTarget(), new UiViewport(1024, 100, 1));
+        using var ui = IUiSessionFactory.ForBackend(new SkiaRasterRenderBackend()).Create(header, new RasterUiTarget(), new UiViewport(1024, 100, 1));
         ui.Update();
 
         var save = header.SaveButton ?? throw new InvalidOperationException("The file group was not laid out.");

@@ -121,7 +121,7 @@ public sealed class EditorViewFactoryTests
         Assert.Equal(ControlTone.Neutral, red.Tone); Assert.Equal(ControlTone.Accent, green.Tone);
     }
 
-    private static UiSession Create(Element root) => new(root, new Surface(), new(1280, 800));
+    private static IUiSession Create(Element root) => IUiSessionFactory.Attach(root, new Surface(), new(1280, 800));
     private sealed class CountingStyle : IViewStyle<EditorView>
     {
         public int Configurations;

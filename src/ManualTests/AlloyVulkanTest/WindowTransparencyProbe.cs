@@ -266,7 +266,7 @@ internal static unsafe class WindowTransparencyProbe
                     Graphics = System.Text.Encoding.UTF8.GetString(properties.DeviceName, (int)Vk.MaxPhysicalDeviceNameSize).TrimEnd('\0') + $"; driverVersion={properties.DriverVersion}";
                     Presenter = appearance == null ? new VulkanWindowPresenter(_device, requestedAlpha)
                         : new VulkanWindowPresenter(_device, appearance.Transparency);
-                    Session = UiSession.Create(content ?? Scene, new SkiaVulkanRenderBackend(), SilkVulkanHost.CreateTarget(_device), Viewport(), null, new UiDispatchOptions(), configurePresenters: ConfigurePresenters);
+                    Session = IUiSessionFactory.ForBackend(new SkiaVulkanRenderBackend(), dispatchOptions: new UiDispatchOptions(), configurePresenters: ConfigurePresenters).Create(content ?? Scene, SilkVulkanHost.CreateTarget(_device), Viewport());
                 }
                 else
                 {
@@ -274,8 +274,7 @@ internal static unsafe class WindowTransparencyProbe
                     _gl.GetFramebufferAttachmentParameter(GLEnum.Framebuffer, GLEnum.BackLeft, GLEnum.FramebufferAttachmentAlphaSize, out int alphaBits);
                     Graphics = $"{_gl.GetStringS(StringName.Version)} / {_gl.GetStringS(StringName.Renderer)}; alphaBits={alphaBits}";
                     var context = Window.GLContext ?? throw new NotSupportedException("OpenGL context is required.");
-                    Session = UiSession.Create(content ?? Scene, new SkiaOpenGLRenderBackend(),
-                        new OpenGLUiTarget(name => context.TryGetProcAddress(name, out var address) ? address : 0, context.MakeCurrent), Viewport(), null, new UiDispatchOptions(), configurePresenters: ConfigurePresenters);
+                    Session = IUiSessionFactory.ForBackend(new SkiaOpenGLRenderBackend(), dispatchOptions: new UiDispatchOptions(), configurePresenters: ConfigurePresenters).Create(content ?? Scene, new OpenGLUiTarget(name => context.TryGetProcAddress(name, out var address) ? address : 0, context.MakeCurrent), Viewport());
                 }
                 if (_host != null && content != null) _host.Input += HandleInput;
             }

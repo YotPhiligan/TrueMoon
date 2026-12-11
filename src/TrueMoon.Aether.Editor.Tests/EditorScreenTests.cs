@@ -421,7 +421,7 @@ public sealed class EditorScreenTests
     public void DefaultFrame_LayoutUsesLogicalUnitsAndSettlesWithoutRedraw(float scale)
     {
         using var model = Model(); var view = new EditorView(model, new EditorViewStyle()); var frame = WindowFrame.CreateDefault("Editor", view); frame.ApplyWindowState(new(true, false, true, true, true));
-        using var ui = new UiSession(frame, new Surface(), new UiViewport((int)(1280 * scale), (int)(800 * scale), scale));
+        using var ui = IUiSessionFactory.Attach(frame, new Surface(), new UiViewport((int)(1280 * scale), (int)(800 * scale), scale));
         ui.Update(); Assert.Equal(new Rect(1, 37, 1278, 762), view.Bounds); Assert.Equal(0, view.CornerRadius);
         var snapshot = ui.CaptureSemantics();
         var toolbar = SemanticUiInput.Node(snapshot, "editor.toolbar");
@@ -439,7 +439,7 @@ public sealed class EditorScreenTests
     }
     private static EditorViewModel Model(EditorWorkspace? workspace = null) => new(workspace ?? new(EditorScene.Demo()),
         new EditorCommands((_, _) => Task.CompletedTask, CancellationToken.None));
-    private static UiSession Create(Element root) => new(root, new Surface(), new UiViewport(1280, 800));
+    private static IUiSession Create(Element root) => IUiSessionFactory.Attach(root, new Surface(), new UiViewport(1280, 800));
     private static IEnumerable<Element> Descendants(Element root) { foreach (var child in root.Children) { yield return child; foreach (var next in Descendants(child)) yield return next; } }
     private sealed class Box : Element { protected override Size MeasureCore(Size available, ITextLayoutService text) => new(10, 10); }
     private sealed class TextLayout : ITextLayoutService { public Size Measure(string text, float fontSize, string fontFamily) => new(text.Length * fontSize / 2, fontSize); }

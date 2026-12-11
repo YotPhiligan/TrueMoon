@@ -192,7 +192,7 @@ public sealed class EditorSemanticInputTests
         Assert.Equal(0, fixture.Owner.Document.Read().Content!.UndoCount);
     }
 
-    private static void Click(UiSession session, string id, Rect? point = null)
+    private static void Click(IUiSession session, string id, Rect? point = null)
     {
         var snapshot = session.CaptureSemantics();
         var bounds = point ?? Ready(session, snapshot, id).VisibleBounds;
@@ -204,7 +204,7 @@ public sealed class EditorSemanticInputTests
         session.Update();
     }
 
-    private static UiSemanticNode Ready(UiSession session, UiSemanticSnapshot snapshot, string id)
+    private static UiSemanticNode Ready(IUiSession session, UiSemanticSnapshot snapshot, string id)
     {
         var lookup = session.FindSemanticTarget(snapshot, id);
         Assert.Equal(UiSemanticTargetStatus.Ready, lookup.Status);

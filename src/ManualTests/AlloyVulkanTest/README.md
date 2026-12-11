@@ -98,7 +98,7 @@ Manual Silk callers используют `SilkVulkanHost` из сборки/name
 
 `VulkanWindowPresenter` и `VulkanPresentationResources` перенесены из сборки/namespace Rendering.Skia в Hosting. Обновите project references/imports/callers и пересоберите alpha consumers: прежняя binary compatibility не гарантируется. Алгоритмы probes, GPU handoff/retirement и владение ресурсами не меняются. Raw `VulkanHostContext` constructors и `new VulkanUiTarget(host)` сохраняются; вместо удалённого `target.Device` raw probe проверяет `ReferenceEquals(target.Host, host)`.
 
-Прямой renderer для raw Vulkan/raster/OpenGL через `UiSession.Create` не требует Platform.Silk/Hosting; после 2.1b нет и транзитивных TrueMoon.Core/Contracts/Windowing зависимостей через Alloy. Этот многоцелевой manual host использует оба модуля для Silk device/window и App-интеграции. Явные Vulkan bindings в renderer не равнозначны зависимости от Platform.Silk. [Контракты и примеры](../../TrueMoon.Alloy.Hosting/README.md#миграция-alpha-api-plan-21a).
+Прямой renderer для raw Vulkan/raster/OpenGL через `IUiSessionFactory.ForBackend(...).Create(...)` не требует Platform.Silk/Hosting; после 2.1b нет и транзитивных TrueMoon.Core/Contracts/Windowing зависимостей через Alloy. Этот многоцелевой manual host использует оба модуля для Silk device/window и App-интеграции. Явные Vulkan bindings в renderer не равнозначны зависимости от Platform.Silk. [Контракты и примеры](../../TrueMoon.Alloy.Hosting/README.md#миграция-alpha-api-plan-21a).
 
 ## Переход со старого окна
 

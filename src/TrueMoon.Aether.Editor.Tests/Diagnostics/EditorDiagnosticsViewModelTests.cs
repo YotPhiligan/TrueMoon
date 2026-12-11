@@ -152,7 +152,7 @@ public sealed class EditorDiagnosticsViewModelTests
         Assert.DoesNotContain('\n', Assert.Single(model.Entries).Label); Assert.Equal(1, model.PresentationTruncated);
         model.IsOpen = true;
         using var view = new EditorDiagnosticsView(model, new EditorDiagnosticsViewStyle());
-        using var ui = new TrueMoon.Alloy.Runtime.UiSession(view, new EditorDiagnosticsViewTests.Surface(), new(1280, 360)); ui.Update();
+        using var ui = TrueMoon.Alloy.Runtime.IUiSessionFactory.Attach(view, new EditorDiagnosticsViewTests.Surface(), new(1280, 360)); ui.Update();
         Assert.Equal(model.Details, view.Details.Text);
     }
 

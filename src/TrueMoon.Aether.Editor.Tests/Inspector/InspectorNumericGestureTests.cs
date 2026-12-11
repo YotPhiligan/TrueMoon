@@ -299,7 +299,7 @@ public sealed class InspectorNumericGestureTests
         public InspectorFixture Owner { get; }
         public EditorInspectorView View { get; }
         public Panel Root { get; } = new();
-        public UiSession Ui { get; }
+        public IUiSession Ui { get; }
         public TransformEditor Transform => TransformControl(View, DocumentData.Transform);
         public InspectorProperty[] Fields => new[] { Field("sx"), Field("sy"), Field("sz") };
         public NumericInspectorFixture(SceneDocument? scene = null)

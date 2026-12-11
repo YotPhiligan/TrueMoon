@@ -52,7 +52,7 @@ public class ControlFactoryTests
         expected.Measure(new Size(300, 200), new FixedTextLayout());
         Assert.Equal(expected.DesiredSize, first.DesiredSize);
         first.Width = 220;
-        using (var ui = new UiSession(first, new HeadlessSurface(), new UiViewport(300, 200)))
+        using (var ui = IUiSessionFactory.Attach(first, new HeadlessSurface(), new UiViewport(300, 200)))
         {
             ui.SetTheme(Theme.Light);
             Assert.True(first.IsAttached);
@@ -80,7 +80,7 @@ public class ControlFactoryTests
             ui.Text(value).Width(200),
             ui.Button(value),
             ui.CheckBox(value).Configure(control => control.IsChecked = true)));
-        using var session = new UiSession(view, new HeadlessSurface(), new UiViewport(300, 400));
+        using var session = IUiSessionFactory.Attach(view, new HeadlessSurface(), new UiViewport(300, 400));
         var stack = Assert.IsType<VStack>(view.Child);
         var text = Assert.IsType<Text>(stack.Items[0]);
         var button = Assert.IsType<Button>(stack.Items[1]);
@@ -102,7 +102,7 @@ public class ControlFactoryTests
         foreach (var factory in new Func<IUiBuildContext<object>, Element>[] { ui => ui.Text(null!), ui => ui.Button(null!), ui => ui.CheckBox(null!) })
         {
             using var view = new FactoryView(factory);
-            Assert.Throws<ArgumentOutOfRangeException>(() => new UiSession(view, surface, new UiViewport(300, 400)));
+            Assert.Throws<ArgumentOutOfRangeException>(() => IUiSessionFactory.Attach(view, surface, new UiViewport(300, 400)));
             Assert.Null(view.Child);
         }
     }
@@ -120,7 +120,7 @@ public class ControlFactoryTests
             new Text("Constructor label")).Width(240).Configure(stack => stack.Spacing = 8));
         VStack root;
         Element[] children;
-        using (var ui = new UiSession(view, new HeadlessSurface(), new UiViewport(300, 400)))
+        using (var ui = IUiSessionFactory.Attach(view, new HeadlessSurface(), new UiViewport(300, 400)))
         {
             root = Assert.IsType<VStack>(view.Child);
             children = root.Children.ToArray();
@@ -176,7 +176,7 @@ public class ControlFactoryTests
         });
 
         Button[] buttons;
-        using (var session = new UiSession(view, new HeadlessSurface(), new UiViewport(300, 400),
+        using (var session = IUiSessionFactory.Attach(view, new HeadlessSurface(), new UiViewport(300, 400),
             null, new UiDispatchOptions(), null, factories))
         {
             var stack = Assert.IsType<VStack>(view.Child);
@@ -206,7 +206,7 @@ public class ControlFactoryTests
             return ui.VStack();
         });
 
-        Assert.Throws<InvalidOperationException>(() => new UiSession(view, surface, new UiViewport(32, 32)));
+        Assert.Throws<InvalidOperationException>(() => IUiSessionFactory.Attach(view, surface, new UiViewport(32, 32)));
         Assert.True(first.IsDisposed);
         Assert.True(second.IsDisposed);
         Assert.Null(view.Child);
@@ -221,7 +221,7 @@ public class ControlFactoryTests
         using var surface = new HeadlessSurface();
         var clicks = 0;
         var owned = new Button("Owned").OnClick(() => clicks++);
-        using var owner = new UiSession(owned, new HeadlessSurface(), new UiViewport(120, 60));
+        using var owner = IUiSessionFactory.Attach(owned, new HeadlessSurface(), new UiViewport(120, 60));
         owner.Update();
         var returnedForeignProduct = false;
         using var view = new FactoryView(ui =>
@@ -233,7 +233,7 @@ public class ControlFactoryTests
             return product;
         });
 
-        Assert.Throws<InvalidOperationException>(() => new UiSession(view, surface, new UiViewport(32, 32)));
+        Assert.Throws<InvalidOperationException>(() => IUiSessionFactory.Attach(view, surface, new UiViewport(32, 32)));
         Assert.False(returnedForeignProduct);
         Assert.Null(view.Child);
         Assert.True(owned.IsAttached);
@@ -255,7 +255,7 @@ public class ControlFactoryTests
         other.Add(owned);
         UiControl<Panel, object> control = default;
         using var view = new FactoryView(ui => (control = ui.Create<Panel>()).Element);
-        using var session = new UiSession(view, new HeadlessSurface(), new UiViewport(300, 400));
+        using var session = IUiSessionFactory.Attach(view, new HeadlessSurface(), new UiViewport(300, 400));
         var panel = control.Element;
         var existing = new Text("Existing");
         panel.Add(existing);
@@ -281,7 +281,7 @@ public class ControlFactoryTests
         using var second = new Text("Second");
         UiControl<Panel, object> control = default;
         using var view = new FactoryView(ui => (control = ui.Create<Panel>()).Element);
-        using var session = new UiSession(view, new HeadlessSurface(), new UiViewport(300, 400));
+        using var session = IUiSessionFactory.Attach(view, new HeadlessSurface(), new UiViewport(300, 400));
         var panel = control.Element;
         var failure = new InvalidOperationException("First child observer failed.");
         var secondNotified = false;
@@ -317,7 +317,7 @@ public class ControlFactoryTests
             draft = ui.Create<Text>();
             return ui.Create<HStack>();
         });
-        Assert.Same(failure, Assert.Throws<InvalidOperationException>(() => new UiSession(view, surface,
+        Assert.Same(failure, Assert.Throws<InvalidOperationException>(() => IUiSessionFactory.Attach(view, surface,
             new UiViewport(32, 32), null, new UiDispatchOptions(), null, factories)));
         Assert.True(Assert.IsType<Text>(draft).IsDisposed);
         Assert.Null(view.Child);
@@ -326,7 +326,7 @@ public class ControlFactoryTests
         Assert.Equal(0, surface.Disposals);
     }
 
-    private static void Click(UiSession ui, Element element)
+    private static void Click(IUiSession ui, Element element)
     {
         var bounds = element.Bounds;
         Assert.True(bounds.Width > 0 && bounds.Height > 0);

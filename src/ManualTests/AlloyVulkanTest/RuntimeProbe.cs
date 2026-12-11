@@ -58,7 +58,7 @@ internal static class RuntimeProbe
             session.Resize(new UiViewport(640, 360)); Require(session.Update(), "Restored viewport must render.");
             app.StopAsync().GetAwaiter().GetResult();
             Require(session.IsDisposed && root.IsDisposed, "App registry must dispose the UI tree.");
-            using var next = UiSession.Create(new Panel(), new SkiaVulkanRenderBackend(), SilkVulkanHost.CreateTarget(device), new UiViewport(64, 64));
+            using var next = IUiSessionFactory.ForBackend(new SkiaVulkanRenderBackend()).Create(new Panel(), SilkVulkanHost.CreateTarget(device), new UiViewport(64, 64));
             Require(next.Update(), "Disposing a session must preserve the host device.");
         }
         Require(device.ValidationErrorCount == 0 && device.ValidationWarningCount == 0, "Runtime Vulkan validation failed.");

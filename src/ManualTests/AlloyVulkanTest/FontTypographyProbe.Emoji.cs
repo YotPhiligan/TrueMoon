@@ -135,7 +135,7 @@ internal static partial class FontTypographyProbe
         var editor = new TextBox { Value = EmojiSample, FontSize = EmojiFontSize, UseShapedText = true };
         var control = new TextBox { Value = EmojiControl, FontSize = EmojiFontSize, UseShapedText = true };
         stack.Add(editor); stack.Add(control); root.Add(stack);
-        using var ui = UiSession.Create(root, backend, target, viewport);
+        using var ui = IUiSessionFactory.ForBackend(backend).Create(root, target, viewport);
         ui.SetTheme(theme);
         Require(ui.Update(), "Expected the mixed TextBox to render.");
         var pixels = read(ui);

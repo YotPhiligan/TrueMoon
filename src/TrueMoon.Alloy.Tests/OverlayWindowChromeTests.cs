@@ -464,7 +464,7 @@ public sealed class OverlayWindowChromeTests
         var viewport = new UiViewport((int)(400 * scale), (int)(200 * scale), scale);
         var frame = new WindowFrame(title, new SplitScene()) { TitleBarOverContent = true };
         var surface = new SkiaRasterRenderBackend().CreateSurface(new RasterUiTarget(), viewport);
-        using var ui = new UiSession(frame, surface, viewport, null, new UiDispatchOptions(), time, configurePresenters: ConfigurePresenters);
+        using var ui = IUiSessionFactory.Attach(frame, surface, viewport, null, new UiDispatchOptions(), time, configurePresenters: ConfigurePresenters);
         ui.SetTheme(Theme.Dark with { PanelBackdrop = new(4, new(0, 0, 255, 64), new(30, 40, 50)) });
         ui.Update(); ui.HandleInput(new(InputKind.PointerMove, 20, 10));
         time.Advance(TimeSpan.FromMilliseconds(160)); ui.Update();
@@ -480,9 +480,9 @@ public sealed class OverlayWindowChromeTests
 
     private static void Arrange(Element root, float width = 400, float height = 200)
     { root.Measure(new(width, height), new FixedTextLayout()); root.Arrange(new(0, 0, width, height)); }
-    private static UiSession Create(Element root, ManualTime time) =>
-        new(root, new Surface(), new UiViewport(400, 200), null, new UiDispatchOptions(), time);
-    private static void Click(UiSession ui, Rect bounds)
+    private static IUiSession Create(Element root, ManualTime time) =>
+        IUiSessionFactory.Attach(root, new Surface(), new UiViewport(400, 200), null, new UiDispatchOptions(), time);
+    private static void Click(IUiSession ui, Rect bounds)
     {
         var x = bounds.X + bounds.Width / 2; var y = bounds.Y + bounds.Height / 2;
         Assert.True(ui.HandleInput(new(InputKind.PointerDown, x, y)).Handled);

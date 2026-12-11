@@ -22,7 +22,7 @@ public sealed class PointerTooltipTests
         var root = new Panel();
         var button = new Button { Tooltip = "Save changes", Width = 90, HorizontalAlignment = LayoutAlignment.Start };
         root.Add(button);
-        using var session = new UiSession(root, surface, new(200, 80), null, new(), clock,
+        using var session = IUiSessionFactory.Attach(root, surface, new(200, 80), null, new(), clock,
             configurePresenters: presenters => presenters.Register<Text>((label, _) => surface.Labels.Add(label.Value)));
         session.Update();
         session.Focus(button);
@@ -64,7 +64,7 @@ public sealed class PointerTooltipTests
         var root = new Panel();
         root.Add(target);
         var surface = new Surface();
-        using var session = new UiSession(root, surface, new(200, 80), null, new(), new Clock(),
+        using var session = IUiSessionFactory.Attach(root, surface, new(200, 80), null, new(), new Clock(),
             configurePresenters: presenters => presenters.Register<Text>((label, _) => surface.Labels.Add(label.Value)));
         session.SetTheme(root.Theme with { TooltipDelay = TimeSpan.Zero });
         session.Update();
@@ -84,7 +84,7 @@ public sealed class PointerTooltipTests
     {
         var clock = new Clock();
         var button = new Button { Tooltip = "Save" };
-        using var session = new UiSession(button, new Surface(), new(200, 80), null, new(), clock);
+        using var session = IUiSessionFactory.Attach(button, new Surface(), new(200, 80), null, new(), clock);
         session.Update();
         session.HandleInput(new(InputKind.PointerMove, 20, 20));
         Assert.True(clock.HasTimers);
@@ -104,7 +104,7 @@ public sealed class PointerTooltipTests
         var root = new Panel { TooltipContext = "first" };
         var button = new Button { Tooltip = "Edit selection" };
         root.Add(button);
-        using var session = new UiSession(root, surface, new(200, 80), null, new(), clock,
+        using var session = IUiSessionFactory.Attach(root, surface, new(200, 80), null, new(), clock,
             configurePresenters: presenters => presenters.Register<Text>((label, _) => surface.Labels.Add(label.Value)));
         session.Update();
         var delay = button.Theme.TooltipDelay;
@@ -133,7 +133,7 @@ public sealed class PointerTooltipTests
         var target = new Button { Tooltip = "Save" };
         var root = new OverlayHost(target);
         var surface = new Surface();
-        using var session = new UiSession(root, surface, new(200, 80), null, new(), new Clock(),
+        using var session = IUiSessionFactory.Attach(root, surface, new(200, 80), null, new(), new Clock(),
             configurePresenters: presenters => presenters.Register<Text>((label, _) => surface.Labels.Add(label.Value)));
         session.SetTheme(root.Theme with { TooltipDelay = TimeSpan.Zero });
         session.Update();

@@ -70,7 +70,7 @@ public sealed class EditorRuntimeObservationTests : IDisposable
         var source = new EditorPresentationSource();
         using var model = new EditorDiagnosticsViewModel(null, new(), new()) { ReadPresentation = source.Read };
         var surface = new Surface();
-        using var session = new UiSession(new Panel(), surface, new(1280, 360));
+        using var session = IUiSessionFactory.Attach(new Panel(), surface, new(1280, 360));
         Assert.Null(model.Snapshot().Presentation);
         source.Present(session);
         var snapshot = model.Snapshot();
@@ -97,7 +97,7 @@ public sealed class EditorRuntimeObservationTests : IDisposable
     {
         var source = new EditorPresentationSource();
         using var model = new EditorDiagnosticsViewModel(null, new(), new()) { ReadPresentation = source.Read };
-        using var first = new UiSession(new Panel(), new Surface(), new(1280, 360));
+        using var first = IUiSessionFactory.Attach(new Panel(), new Surface(), new(1280, 360));
         source.Present(first);
         first.Update();
 
@@ -107,7 +107,7 @@ public sealed class EditorRuntimeObservationTests : IDisposable
         Assert.False(first.NeedsUpdate);
 
         var secondSurface = new Surface();
-        using var second = new UiSession(new Panel(), secondSurface, new(960, 300, 1.5f));
+        using var second = IUiSessionFactory.Attach(new Panel(), secondSurface, new(960, 300, 1.5f));
         source.Present(second);
         second.Update();
         AssertViewport(960, 300, 1.5f);

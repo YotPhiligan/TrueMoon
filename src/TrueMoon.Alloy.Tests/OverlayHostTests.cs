@@ -133,7 +133,7 @@ public sealed class OverlayHostTests
     public void HostDetach_HidesPopupAndReattachmentDisposesItsRetainedTree()
     {
         var root = new Panel(); var owner = new Button("owner"); var host = new OverlayHost(owner); root.Add(host);
-        using var ui = new UiSession(root, new Surface(), new UiViewport(240, 180)); ui.Update();
+        using var ui = IUiSessionFactory.Attach(root, new Surface(), new UiViewport(240, 180)); ui.Update();
         var popup = new Button("popup"); host.Open(owner, popup, owner.Bounds, ui, owner); ui.Update();
         root.Items.Remove(host);
         Assert.Null(host.Popup); Assert.Null(host.PopupOwner); Assert.False(popup.IsVisible);
@@ -149,13 +149,13 @@ public sealed class OverlayHostTests
         public Button Owner { get; } = new("owner") { Height = 30 };
         public Button Background { get; } = new("background") { Height = 150 };
         public OverlayHost Host { get; }
-        public UiSession Ui { get; }
+        public IUiSession Ui { get; }
         public int BackgroundClicks { get; private set; }
         public Fixture()
         {
             Background.Click += () => BackgroundClicks++;
             Content.Add(Owner); Content.Add(Background); Host = new(Content);
-            Ui = new(Host, new Surface(), new UiViewport(240, 180)); Ui.Update();
+            Ui = IUiSessionFactory.Attach(Host, new Surface(), new UiViewport(240, 180)); Ui.Update();
         }
         public void Dispose() => Ui.Dispose();
     }

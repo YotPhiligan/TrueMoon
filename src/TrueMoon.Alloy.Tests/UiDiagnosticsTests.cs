@@ -8,8 +8,8 @@ namespace TrueMoon.Alloy.Tests;
 
 public sealed class UiDiagnosticsTests
 {
-    private static UiSession Create(Element? root = null, Surface? surface = null, int capacity = 4, int budget = 4) =>
-        new(root ?? new Panel(), surface ?? new Surface(), new UiViewport(100, 100), null,
+    private static IUiSession Create(Element? root = null, Surface? surface = null, int capacity = 4, int budget = 4) =>
+        IUiSessionFactory.Attach(root ?? new Panel(), surface ?? new Surface(), new UiViewport(100, 100), null,
             new UiDispatchOptions { Capacity = capacity, ActionsPerUpdate = budget });
 
     [Fact]

@@ -60,7 +60,7 @@ public sealed class OverlayPopupInsetsTests
         var body = new Border { Padding = new(0, 20, 0, 0), BorderWidth = 0 };
         body.SetContent(host);
         using var root = new WindowFrame(title, body) { TitleBarOverContent = true };
-        using var ui = new UiSession(root, new Surface(), new UiViewport(240, 180));
+        using var ui = IUiSessionFactory.Attach(root, new Surface(), new UiViewport(240, 180));
         ui.Update();
         var popup = new SizedElement(500, 300);
         host.Open(owner, popup, new Rect(0, 0, 1, 1), ui);
@@ -89,7 +89,7 @@ public sealed class OverlayPopupInsetsTests
     {
         var owner = new Button("owner");
         using var host = new OverlayHost(owner) { PopupInsets = new(left, top, 0, 0) };
-        using var ui = new UiSession(host, new Surface(), new UiViewport(width, height));
+        using var ui = IUiSessionFactory.Attach(host, new Surface(), new UiViewport(width, height));
         ui.Update();
         var popup = new SizedElement(100, 50);
         host.Open(owner, popup, new(0, 0, 10, 10), ui);
@@ -137,12 +137,12 @@ public sealed class OverlayPopupInsetsTests
         public VStack Content { get; } = new() { Spacing = 0 };
         public Button Owner { get; } = new("owner") { Height = 30 };
         public OverlayHost Host { get; }
-        public UiSession Ui { get; }
+        public IUiSession Ui { get; }
         public Fixture(Thickness insets)
         {
             Content.Add(Owner); Content.Add(new SizedElement(240, 150) { Height = 150 });
             Host = new(Content) { PopupInsets = insets };
-            Ui = new(Host, new Surface(), new UiViewport(240, 180)); Ui.Update();
+            Ui = IUiSessionFactory.Attach(Host, new Surface(), new UiViewport(240, 180)); Ui.Update();
         }
         public void Dispose() => Ui.Dispose();
     }

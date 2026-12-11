@@ -38,7 +38,7 @@ public sealed class SystemAccentBorderTests
         var frame = WindowFrame.CreateDefault("window", new Panel()); frame.UseSystemAccentBorder = true;
         var binding = new DefaultWindowFrameBinding(frame, new Commands());
         binding.Synchronize(false);
-        using var ui = new UiSession(frame, new Surface(), new(400, 200)); ui.Update();
+        using var ui = IUiSessionFactory.Attach(frame, new Surface(), new(400, 200)); ui.Update();
         Assert.Null(frame.SystemAccentColor);
         Assert.Equal(Dim(Theme.Dark.Border), frame.BorderColor);
         Assert.False(frame.NeedsFrame); Assert.False(ui.NeedsUpdate);
@@ -135,13 +135,13 @@ public sealed class SystemAccentBorderTests
         public TextBox Scene { get; } = new() { Value = "unchanged" };
         public WindowFrame Frame { get; }
         public DefaultWindowFrameBinding Binding { get; }
-        public UiSession Ui { get; }
+        public IUiSession Ui { get; }
         public Fixture()
         {
             Frame = WindowFrame.CreateDefault("window", Scene); Frame.UseSystemAccentBorder = true;
             Frame.TitleBarOverContent = true; Root.Add(Frame);
             Binding = new(Frame, Host); Binding.Synchronize(true);
-            Ui = new(Root, new Surface(), new(400, 200), null, new UiDispatchOptions(), Time);
+            Ui = IUiSessionFactory.Attach(Root, new Surface(), new(400, 200), null, new UiDispatchOptions(), Time);
         }
         public void Advance(int milliseconds) { Time.Advance(milliseconds); Ui.Update(); }
         public void Dispose() => Ui.Dispose();

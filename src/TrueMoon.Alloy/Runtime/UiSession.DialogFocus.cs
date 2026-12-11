@@ -3,7 +3,7 @@ using TrueMoon.Argentis.Input;
 
 namespace TrueMoon.Alloy.Runtime;
 
-public sealed partial class UiSession
+internal sealed partial class UiSession
 {
     private sealed record OpenDialog(Element Container, DialogFocus Policy, Element? Previous);
     private Element[] _dialogs = [];

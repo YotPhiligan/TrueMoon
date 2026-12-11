@@ -126,7 +126,7 @@ public sealed class EditorFullDiagnosticReportTests : IDisposable
     {
         var source = new EditorPresentationSource();
         var archive = new Archive([]) { Hold = true }; using var model = new EditorDiagnosticsViewModel(null, new(), new(archive, archive)) { ReadPresentation = source.Read, IsOpen = true, FollowTail = false, ExportPath = Path.Combine(_directory, "ui.json") };
-        using var view = new EditorDiagnosticsView(model, new EditorDiagnosticsViewStyle()); using var ui = new UiSession(view, new EditorDiagnosticsViewTests.Surface(), new(1280, 360)); ui.Update();
+        using var view = new EditorDiagnosticsView(model, new EditorDiagnosticsViewStyle()); using var ui = IUiSessionFactory.Attach(view, new EditorDiagnosticsViewTests.Surface(), new(1280, 360)); ui.Update();
         source.Present(ui);
         Assert.Equal(1280, model.Snapshot().Presentation!.Width); Assert.False(string.IsNullOrEmpty(model.Snapshot().Presentation!.Backend));
         Assert.False(view.IncludeText.IsChecked); Assert.True(view.IncludeHistory.IsChecked); Assert.False(view.CancelExport.IsEnabled);
@@ -151,7 +151,7 @@ public sealed class EditorFullDiagnosticReportTests : IDisposable
             IsOpen = true, FollowTail = false, ExportPath = Path.Combine(_directory, "narrow.json")
         };
         var view = new EditorDiagnosticsView(model, new EditorDiagnosticsViewStyle());
-        using var ui = UiSession.Create(view, new SkiaRasterRenderBackend(), new RasterUiTarget(), new(1280, 360));
+        using var ui = IUiSessionFactory.ForBackend(new SkiaRasterRenderBackend()).Create(view, new RasterUiTarget(), new(1280, 360));
         ui.Update();
         ui.Resize(new(720, 360));
         ui.Update();

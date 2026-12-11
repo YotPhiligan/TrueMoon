@@ -35,7 +35,7 @@ internal static partial class FontTypographyProbe
         var content = new Panel(); content.Add(canvas); content.Add(card);
         var frame = WindowFrame.CreateDefault("Alloy Editor", content);
         frame.TitleBarOverContent = true;
-        using var ui = UiSession.Create(frame, backend, target, viewport, null, new UiDispatchOptions(), configurePresenters: EditorPresenters.Register);
+        using var ui = IUiSessionFactory.ForBackend(backend, dispatchOptions: new UiDispatchOptions(), configurePresenters: EditorPresenters.Register).Create(frame, target, viewport);
         ui.SetTheme(theme);
         Require(ui.Update(), "The default window did not paint.");
         var windowPixels = read(ui);

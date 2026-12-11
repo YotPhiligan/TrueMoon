@@ -182,7 +182,7 @@ public sealed class StatusBarTests
         var group = new ContentControl(); group.SetContent(leaf);
         var details = new Part(24, true);
         var bar = new StatusBar(new Part(500), new Part(56), [group], details) { Padding = default };
-        using var ui = new UiSession(bar, new Surface(), new UiViewport(600, 28));
+        using var ui = IUiSessionFactory.Attach(bar, new Surface(), new UiViewport(600, 28));
         ui.Update(); ui.Focus(leaf);
         ui.Resize(new(216, 28)); ui.Update();
         Assert.Same(group, Assert.Single(bar.OverflowedItems));
@@ -299,12 +299,12 @@ public sealed class StatusBarTests
         public Part[] Parts => [Primary, Action, First, Second, Last, Details];
         public Panel Root { get; } = new();
         public StatusBar Bar { get; }
-        public UiSession Ui { get; }
+        public IUiSession Ui { get; }
         public Fixture()
         {
             Bar = new(Primary, Action, [First, Second, Last], Details) { Padding = default };
             Root.Add(Bar);
-            Ui = new(Root, new Surface(), new UiViewport(600, 28)); Ui.Update();
+            Ui = IUiSessionFactory.Attach(Root, new Surface(), new UiViewport(600, 28)); Ui.Update();
         }
         public void Resize(int width) { Ui.Resize(new(width, 28)); Ui.Update(); }
         public void Tab() => Ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.Tab));

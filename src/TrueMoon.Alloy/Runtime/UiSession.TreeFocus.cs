@@ -3,7 +3,7 @@ using TrueMoon.Argentis.Input;
 
 namespace TrueMoon.Alloy.Runtime;
 
-public sealed partial class UiSession
+internal sealed partial class UiSession
 {
     private sealed record FocusAddress(Element Scope, TreeFocus Policy, string Id, object? Context);
     private FocusAddress? _treeFocus;

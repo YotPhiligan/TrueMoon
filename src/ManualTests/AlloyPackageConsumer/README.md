@@ -141,7 +141,7 @@ pwsh -NoProfile -File ManualTests/AlloyPackageConsumer/RunPackageSmoke.ps1 -Pres
 
 Пример миграции с `DrawCore` — [PresenterScreen.cs](PresenterScreen.cs).
 Закрытый `SignalButton` сохраняет ввод `Button` и не ссылается на `Signal`,
-который его рисует. В `UiSession.Create(..., configurePresenters: ...)`
+который его рисует. В `IUiSessionFactory.ForBackend(..., configurePresenters: ...)`
 регистрация связывает точный
 тип контрола, захват `Bounds` и фабрику презентера; `RegisterIconButton` в той же
 сессии заменяет только штатный рисунок `IconButton`. Код сверяет конкретные пиксели

@@ -30,7 +30,7 @@ internal sealed class VisualHost
     private readonly IVisualViewModel _model;
     private readonly Controls _controls;
     private readonly TaskCompletionSource _shown=new(TaskCreationOptions.RunContinuationsAsynchronously);
-    private UiSession? _ui;
+    private IUiSession? _ui;
     private IVisualView? _view;
     private GpuOpenGlContext? _context;
     private Action? _current;
@@ -89,7 +89,7 @@ internal sealed class VisualHost
         if(error!=null)throw error;
         return 0;
     }
-    private void OnPresented(UiSession ui)
+    private void OnPresented(IUiSession ui)
     {
         _ui=ui;_view=(IVisualView)ui.Root;_shown.TrySetResult();
         if(_view.Canvas.Drawn==_version&&_ticket!=null&&_presentation?.Presented(_ticket)==true)_presented?.TrySetResult();

@@ -18,7 +18,7 @@ public sealed class RichTextContentHeightTests
     {
         var editor = new RichTextEditor(new() { WordWrap = true }) { Text = "one", FontSize = 12, MinHeight = 0, MinWidth = 0, Padding = new(4), MinimumContentHeight = 18, MaximumContentHeight = 70 };
         var row = new VStack().WithChildren(editor);
-        using var ui = UiSession.Create(row, new SkiaRasterRenderBackend(Fonts.Value), new RasterUiTarget(), new(500, 200)); ui.Update(); ui.Focus(editor);
+        using var ui = IUiSessionFactory.ForBackend(new SkiaRasterRenderBackend(Fonts.Value)).Create(row, new RasterUiTarget(), new(500, 200)); ui.Update(); ui.Focus(editor);
         Assert.Equal(26, editor.Bounds.Height); Assert.Equal(26, editor.DesiredSize.Height);
         editor.SelectAll(); editor.InsertText(string.Join("\n", Enumerable.Repeat("line", 12))); ui.Update();
         Assert.Equal(78, editor.Bounds.Height); Assert.True(editor.CanUndo); Assert.Equal(editor.Text.Length, editor.CaretIndex);
@@ -36,7 +36,7 @@ public sealed class RichTextContentHeightTests
     public void ContentCeilingAndAvailableSpace_TakePrecedenceOverMinimumAndExplicitHeightStillWins()
     {
         using var editor = new RichTextEditor { Text = "short", MinHeight = 0, Padding = new(4), MinimumContentHeight = 80, MaximumContentHeight = 18 };
-        using var ui = UiSession.Create(new VStack().WithChildren(editor), new SkiaRasterRenderBackend(Fonts.Value), new RasterUiTarget(), new(300, 200)); ui.Update();
+        using var ui = IUiSessionFactory.ForBackend(new SkiaRasterRenderBackend(Fonts.Value)).Create(new VStack().WithChildren(editor), new RasterUiTarget(), new(300, 200)); ui.Update();
         Assert.Equal(26, editor.DesiredSize.Height);
         editor.Height = 42; ui.Update(); Assert.Equal(42, editor.Bounds.Height); Assert.Equal("short", editor.Text);
         editor.Clear(UiProperties.Height); editor.Clear(RichTextEditor.MaximumContentHeightProperty);

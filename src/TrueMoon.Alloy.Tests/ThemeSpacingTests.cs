@@ -16,8 +16,8 @@ public sealed class ThemeSpacingTests
         var button = new Button();
         var first = new VStack().WithChildren(button);
         var second = new VStack();
-        using var a = new UiSession(first, new Surface(), new(240, 140));
-        using var b = new UiSession(second, new Surface(), new(240, 140));
+        using var a = IUiSessionFactory.Attach(first, new Surface(), new(240, 140));
+        using var b = IUiSessionFactory.Attach(second, new Surface(), new(240, 140));
         var custom = Theme.Light with { Id = "studio", FontSize = 23 };
         a.Themes.Register(custom);
         a.Themes.Select("studio");
@@ -63,7 +63,7 @@ public sealed class ThemeSpacingTests
         var theme = Theme.Light with { ButtonPadding = new Thickness(2, 3, 4, 5), EditorPadding = new Thickness(1, 2, 3, 4), StackSpacing = 7 };
         var button = new Button("AB"); var editor = new TextBox(); var check = new CheckBox("AB");
         var root = new VStack().WithChildren(button, editor, check);
-        using var ui = new UiSession(root, new Surface(), new UiViewport(240, 140)); ui.Update(); var oldY = editor.Bounds.Y;
+        using var ui = IUiSessionFactory.Attach(root, new Surface(), new UiViewport(240, 140)); ui.Update(); var oldY = editor.Bounds.Y;
         ui.SetTheme(theme); Assert.True(ui.Update());
         Assert.Equal(theme.ButtonPadding, button.Padding); Assert.Equal(theme.EditorPadding, editor.Padding); Assert.Equal(new Thickness(26, 3, 4, 5), check.Padding); Assert.Equal(7, root.Spacing);
         Assert.Equal(new Size(22, 24), button.DesiredSize); Assert.Equal(31, editor.Bounds.Y); Assert.NotEqual(oldY, editor.Bounds.Y);
@@ -93,7 +93,7 @@ public sealed class ThemeSpacingTests
     public void TypedSetAndClear_InvalidateLayoutOnceAndEqualAssignmentsKeepFrameStatic()
     {
         var child = new SizedElement(30, 20); var root = new VStack().WithChildren(child, new SizedElement(30, 20));
-        using var ui = new UiSession(root, new Surface(), new UiViewport(240, 140)); ui.Update(); var changes = new List<object>(); root.PropertyChanged += (_, p) => changes.Add(p);
+        using var ui = IUiSessionFactory.Attach(root, new Surface(), new UiViewport(240, 140)); ui.Update(); var changes = new List<object>(); root.PropertyChanged += (_, p) => changes.Add(p);
         root.Spacing = 9; Assert.True(ui.Update()); Assert.Equal(29, root.Items[1].Bounds.Y); Assert.Same(UiProperties.Spacing, Assert.Single(changes));
         root.Spacing = 9; Assert.False(ui.Update()); Assert.Single(changes);
         root.Padding = new Thickness(2, 3, 4, 5); ui.Update(); Assert.Equal(new Rect(2, 3, 234, 20), child.Bounds);

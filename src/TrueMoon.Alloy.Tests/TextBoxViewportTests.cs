@@ -42,7 +42,7 @@ public sealed class TextBoxViewportTests
     public void ResizeBeforeClick_UsesNewScrolledLineWithoutPainting(bool shaped, bool? editorSubpixel)
     {
         var field = new TextBox { Value = new string('M', 32), UseShapedText = shaped, SemanticId = "field", Height = 32 };
-        using var ui = UiSession.Create(field, new SkiaRasterRenderBackend { EditorSubpixelPositioning = editorSubpixel }, new RasterUiTarget(), new(800, 32));
+        using var ui = IUiSessionFactory.ForBackend(new SkiaRasterRenderBackend { EditorSubpixelPositioning = editorSubpixel }).Create(field, new RasterUiTarget(), new(800, 32));
         ui.Update(); ui.Focus(field);
         ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.End)); ui.Update();
         Assert.Equal(0, field.HorizontalOffset);
@@ -99,7 +99,7 @@ public sealed class TextBoxViewportTests
     public void DefaultAutoHeight_StillReservesFontLineAndConfiguredPadding()
     {
         var field = new TextBox { Value = "Agpqy дцру Йё" };
-        using var ui = UiSession.Create(new VStack().WithChildren(field), new SkiaRasterRenderBackend(), new RasterUiTarget(), new(400, 200));
+        using var ui = IUiSessionFactory.ForBackend(new SkiaRasterRenderBackend()).Create(new VStack().WithChildren(field), new RasterUiTarget(), new(400, 200));
         ui.Update();
         var line = ui.Rendering.TextLayout.Measure("Mg", field.FontSize, field.FontFamily, field.FontWeight, field.FontItalic).Height;
         Assert.Equal(line + field.Padding.Vertical, field.Bounds.Height);
@@ -113,7 +113,7 @@ public sealed class TextBoxViewportTests
         else { field = new TextBox { Width = 320, Height = height }; root = field; }
         field.Value = "Agpqy дцру Йё"; field.HasError = error; field.ErrorMessage = error ? "Rejected draft" : "";
         root.HorizontalAlignment = LayoutAlignment.Start; root.VerticalAlignment = LayoutAlignment.Start;
-        using var ui = UiSession.Create(root, new SkiaRasterRenderBackend(), new RasterUiTarget(), new((int)(380 * scale), (int)(80 * scale), scale));
+        using var ui = IUiSessionFactory.ForBackend(new SkiaRasterRenderBackend()).Create(root, new RasterUiTarget(), new((int)(380 * scale), (int)(80 * scale), scale));
         ui.SetTheme(light ? Theme.Light : Theme.Dark); ui.Update(); ui.Focus(field);
         if (selected) ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.A, Control: true));
         ui.Update();

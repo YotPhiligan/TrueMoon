@@ -190,7 +190,7 @@ internal static partial class FontTypographyProbe
         var rich = new RichTextEditor { Document = new([new("Rich Regular "), new("Semibold Привет", new() { FontWeight = 600 }),
             new(" Italic", new() { Italic = true })]), Height = 44 };
         root.Add(rich);
-        using var ui = UiSession.Create(root, backend, target, viewport);
+        using var ui = IUiSessionFactory.ForBackend(backend).Create(root, target, viewport);
         ui.SetTheme(theme); Require(ui.Update() && !ui.Update(), "Font fixture did not become idle.");
         ui.Focus(editor); ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.A, Control: true));
         editor.FontWeight = 600; ui.Update();

@@ -11,7 +11,7 @@ namespace TrueMoon.Alloy.Tests;
 public sealed class DeferredTreeSyncTests
 {
     [Flags] private enum Work { None = 0, Structure = 1, Present = 2 }
-    private static UiSession Create(Element root) => new(root, new HeadlessSurface(), new UiViewport(240, 140));
+    private static IUiSession Create(Element root) => IUiSessionFactory.Attach(root, new HeadlessSurface(), new UiViewport(240, 140));
 
     [Fact]
     public void RepeatedRequestsBeforeUpdate_RunOnePassWithTheCombinedRequest()
@@ -205,7 +205,7 @@ public sealed class DeferredTreeSyncTests
         var container = new Panel().Fill().WithChildren(action);
         var owner = new VStack(); owner.Add(container);
         using var root = new VStack(); root.Add(owner);
-        using var ui = new UiSession(root, new HeadlessSurface(), new UiViewport(240, 140), null,
+        using var ui = IUiSessionFactory.Attach(root, new HeadlessSurface(), new UiViewport(240, 140), null,
             new UiDispatchOptions { Capacity = 2 });
         ui.Update();
         var bounds = action.Bounds;

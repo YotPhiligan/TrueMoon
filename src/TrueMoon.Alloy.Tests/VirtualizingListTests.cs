@@ -12,7 +12,7 @@ public sealed class VirtualizingListTests
     private const int Rows = 2496;
     private const float RowHeight = 20;
 
-    private static UiSession Create(Element root) => new(root, new HeadlessSurface(), new UiViewport(240, 140));
+    private static IUiSession Create(Element root) => IUiSessionFactory.Attach(root, new HeadlessSurface(), new UiViewport(240, 140));
 
     private sealed record Item(int Id, string Name);
 

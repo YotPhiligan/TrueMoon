@@ -199,15 +199,15 @@ public sealed class CompactInspectorTests
         Assert.False(test.Owner.Commands.Read().Closed); Assert.False(test.Preview.Read().Busy); Assert.False(test.Preview.Read().Active);
     }
 
-    private static void Enter(UiSession ui, EditorInspectorView view, TextBox input, string value)
+    private static void Enter(IUiSession ui, EditorInspectorView view, TextBox input, string value)
     {
         Drain(ui); view.ScrollPart.BringIntoView(input.Bounds); Drain(ui); ui.Focus(input);
         ui.HandleInput(new(InputKind.KeyDown, Key: UiKey.A, Control: true));
         ui.HandleInput(value.Length == 0 ? new(InputKind.KeyDown, Key: UiKey.Backspace) : new(InputKind.Text, Text: value)); Drain(ui);
     }
-    private static void Click(UiSession ui, EditorInspectorView view, Button button)
+    private static void Click(IUiSession ui, EditorInspectorView view, Button button)
     { Drain(ui); view.ScrollPart.BringIntoView(button.Bounds); Drain(ui); DocumentUiFixture.Click(ui, button); Drain(ui); }
-    private static void Drain(UiSession ui) { ui.Update(); ui.Update(); }
+    private static void Drain(IUiSession ui) { ui.Update(); ui.Update(); }
     private static SceneDocument TransformLikeScene(ComponentTypeId type, int version)
     {
         var original = BuiltInComponents.Schemas.Single(schema => schema.TypeId == BuiltInComponents.TransformId);

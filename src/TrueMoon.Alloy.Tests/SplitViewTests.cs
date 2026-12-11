@@ -243,9 +243,9 @@ public sealed class SplitViewTests
         Assert.Equal(120, split.FirstPaneSize);
     }
 
-    private static UiSession Ui(SplitView split) => CompactControlHarness.Ui(split, 400, 400);
-    private static UiInputResult Down(UiSession ui, SplitView split) => ui.HandleInput(new(InputKind.PointerDown, X: split.Divider.Bounds.X + 2, Y: split.Divider.Bounds.Y + 2));
-    private static void Move(UiSession ui, SplitOrientation orientation, float coordinate) => ui.HandleInput(Input(orientation, InputKind.PointerMove, coordinate));
+    private static IUiSession Ui(SplitView split) => CompactControlHarness.Ui(split, 400, 400);
+    private static UiInputResult Down(IUiSession ui, SplitView split) => ui.HandleInput(new(InputKind.PointerDown, X: split.Divider.Bounds.X + 2, Y: split.Divider.Bounds.Y + 2));
+    private static void Move(IUiSession ui, SplitOrientation orientation, float coordinate) => ui.HandleInput(Input(orientation, InputKind.PointerMove, coordinate));
     private static UiInput Input(SplitOrientation orientation, InputKind kind, float coordinate) => orientation == SplitOrientation.Horizontal ? new(kind, X: coordinate, Y: 20) : new(kind, X: 20, Y: coordinate);
     private static Rect Slot(SplitOrientation orientation, float offset, float size) => orientation == SplitOrientation.Horizontal ? new(10 + offset, 20, size, 120) : new(10, 20 + offset, 120, size);
     private static void Arrange(SplitView split, float axis)
@@ -260,7 +260,7 @@ public sealed class SplitViewTests
         { split.FirstPane.MinWidth = min1; split.FirstPane.MaxWidth = max1; split.SecondPane.MinWidth = min2; split.SecondPane.MaxWidth = max2; }
         else { split.FirstPane.MinHeight = min1; split.FirstPane.MaxHeight = max1; split.SecondPane.MinHeight = min2; split.SecondPane.MaxHeight = max2; }
     }
-    private sealed class FailingCapture(UiSession ui) : IInputContext
+    private sealed class FailingCapture(IUiSession ui) : IInputContext
     {
         public int Releases;
         public Element? FocusedElement => ui.FocusedElement;
