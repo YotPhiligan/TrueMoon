@@ -14,7 +14,7 @@
 
 | Очередь | Ближайший результат | План владельца |
 | --- | --- | --- |
-| Alloy / штатное поведение Argentis | Контракт сессии проверен на пакетной форме. Заголовок Aether объявляет зависимость от ширины, viewport получает геометрию и контекст ввода. Подсказки и фокус диалога проверены на независимой форме и в Aether. Сценарии видеопроизводства перейдут в модуль «Видео» Tales Editor по мере миграции Studio | [UIA6](alloy/PLAN.md#uia6-runtime) |
+| Alloy / штатное поведение Argentis | Пакетная форма в двух хостах и панели Aether покрывают основные сценарии UIA6, включая декларативный контекст. В очереди — завершение границы `IUiSession` и `Resources`. Проверка модуля «Видео» зависит от миграции Studio в Tales Editor. | [Очередь UIA6](alloy/PLAN.md#uia6-open-work) |
 | Editor / свойства рендера | Texture и Mesh используют стабильные ID; свежий Build и committed Edit Preview разрешают exact keys. Пиксельный профиль Windows x64 проверяется отдельно от managed и от игровых настроек камеры | [Авторские ассеты](engine/EDITOR_PLAN.md#ed4i-authoring-assets), [очередь ED4i](engine/EDITOR_PLAN.md#ed4i-next) |
 | Alloy / качество текста | Отдельная настройка Skia для `TextBox` и `NumberBox` проверена локально, штатный режим прежний. До решения о включении проверить ввод и отсечение при реальном переходе между DPI. | [Очередь UI](alloy/PLAN.md#current-ui-queue), [PA8c.1a](alloy/PLAN.md#pa8c1a-positioning-rollout) |
 | Alloy / композиция View | UIA5 завершён на `1.2611.29.1-alpha`: завершена миграция, оба Editor-хоста, Game и Studio используют проверенный набор пакетов. Новая компоновка Aether — отдельное решение. | [Приёмка UIA5](alloy/HISTORY.md#uia55-acceptance), [композиция View](alloy/VIEW_COMPOSITION.md), [экраны Aether](engine/UI_PLAN.md) |

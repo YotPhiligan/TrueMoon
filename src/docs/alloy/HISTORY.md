@@ -1,5 +1,44 @@
 # Alloy / Argentis: история работ и проверок
 
+<a id="uia6-nested-texture-context"></a>
+## 2026-12-10 UTC — декларативный контекст вложенной модели
+
+`BindContext` связывает контекст поддерева с прямым свойством текущей ViewModel.
+Поле и список используют существующие двусторонние и ключевые привязки. На срок
+подключения отслеживаются как замена родителя, так и уведомления о смене
+свойства. Для `blockInputUntilUpdated: true` рантайм блокирует ввод до применения
+актуального контекста, сохраняя фокус на сохранённом контроле.
+
+На `1.2612.10.1-alpha` независимая форма прошла напрямую на Skia Raster и через
+Hosting/OpenGL. В обоих хостах один `Form.dll` сохранил строку, редактор и фокус
+при смене моделей, поглотил старый клик и клавиатурный ввод и направил новый
+ввод в новый черновик. Проверены пустой контекст, снятие подписок при замене
+или отсоединении с ожидающей работой и восстановление при повторном подключении.
+[Отчёт пакетной формы](../../TestResults/AlloyPackages/UIA6-NestedTextureContext-1.2612.10.1/summary.json) ·
+[Инспектор Aether](../engine/HISTORY.md#editor-texture-fluent-context-2026-12-10).
+
+В Release прошли 1453 теста Alloy и 247 тестов Hosting, без падений и пропусков.
+[TRX Alloy](../../TestResults/UIA6-NestedTextureContext-1.2612.10.1/Release/TrueMoon.Alloy.Tests.trx) ·
+[TRX Hosting](../../TestResults/UIA6-NestedTextureContext-1.2612.10.1/Release/TrueMoon.Alloy.Hosting.Tests.trx).
+
+<a id="uia6-text-history-key"></a>
+## 2026-12-08 UTC — сброс истории ввода по ключу
+
+`WithHistoryResetOnChange` подписывает `TextBox` и `RichTextEditor` на
+текущий контекст и свойства, от которых зависит ключ правки. Смена экземпляра
+модели или ключа очищает обе ветви локальной истории. При равном ключе в той же
+модели история сохраняется. Сброс сохраняет текст, документ rich text,
+выделение и фокус.
+
+Имя и RGB материала используют эту привязку с `SelectedMaterialId`.
+Проверки Aether охватывают одинаковый черновик при смене модели и перестановку
+строк в том же каталоге. [Результаты Aether](../engine/HISTORY.md#editor-material-history-key-2026-12-08).
+
+В Release на `1.2612.8.1-alpha` прошли 1453 теста Alloy.
+`TextHistoryResetsOnKeyChangeWithinTheSameContext` проверяет сохранение
+истории при равном ключе и её сброс при смене ключа в той же модели.
+[TRX Alloy](../../TestResults/UIA6-MaterialHistoryKey-1.2612.8.1-final/Alloy/alloy-release.trx).
+
 <a id="uia6-bind-items-input"></a>
 ## 2026-12-06 UTC — защита ввода при обновлении BindItems
 

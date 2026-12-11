@@ -9,7 +9,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="FormHost.cs;SaveScenario.cs;TwoFormScenario.cs;TooltipDeadlineScenario.cs;ConsumerFonts.cs" />
-    <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" Version="11.0.1" />
+    <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" Version="11.1.0" />
     <Reference Include="Form" HintPath="$(FormAssembly)" />
     <PackageReference Include="TrueMoon.Alloy.Rendering.Skia" Version="$(TrueMoonPackageVersion)" />
     <PackageReference Include="TrueMoon.Alloy.Hosting" Version="$(TrueMoonPackageVersion)" Condition="'$(HostedForm)' == 'true'" />

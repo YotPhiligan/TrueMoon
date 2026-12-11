@@ -14,6 +14,27 @@ namespace TrueMoon.Argentis.Views;
 /// <summary>Fluent composition and contextual bindings for deferred view content.</summary>
 public static class UiBuildExtensions
 {
+    /// <summary>Projects a notifying property of the current view model into a context for the control's subtree.</summary>
+    /// <remarks>Declare one projection per owner. The returned context is read-only and follows the owner attachment.
+    /// When input blocking is enabled, pending updates exclude the subtree from input without clearing its focus.</remarks>
+    public static IDataContext<TSource> BindContext<TControl, TData, TSource>(this UiControl<TControl, TData> control,
+        Expression<Func<TData, TSource?>> selector, bool blockInputUntilUpdated = false)
+        where TControl : Element where TData : class, INotifyPropertyChanged where TSource : class
+    {
+        ArgumentNullException.ThrowIfNull(selector);
+        if (selector.Body is not MemberExpression { Member: System.Reflection.PropertyInfo property, Expression: var receiver } ||
+            receiver != selector.Parameters[0])
+            throw new ArgumentException("Select a direct property of the data context, for example data => data.Details.", nameof(selector));
+
+        var owner = control.Element;
+        var parent = control.Context;
+        var read = selector.Compile(preferInterpretation: true);
+        ProjectedDataContext<TData, TSource> context = null!;
+        owner.OwnBinding(ProjectedDataContext.BindingKey, () =>
+            context = new(owner, parent, read, property.Name, blockInputUntilUpdated));
+        return context;
+    }
+
     /// <summary>Resets the scroll offset when the current model presents a different content key.</summary>
     /// <remarks>Select a direct notifying property. Equal keys preserve the offset across model replacement.
     /// A missing model retains the last key. The regular <see cref="Layout.ScrollViewer.Follow"/> policy still applies during layout.</remarks>

@@ -114,11 +114,7 @@ public sealed partial class EditorInspectorView : View<IEditorInspectorViewModel
     /// <inheritdoc />
     protected override void OnContentPrepared()
     {
-        PrepareMaterials();
-        PrepareTextures();
-        PrepareMeshes();
-        _tree.BlocksInput(this.MaterialName, this.MaterialRed, this.MaterialGreen, this.MaterialBlue,
-            this.TextureNamePart, this.TexturePathPart, this.MeshName);
+        _materialFields = [this.MaterialRed.Editor, this.MaterialGreen.Editor, this.MaterialBlue.Editor];
         SynchronizeContext();
         this.ObservePropertyChanged(this, (_, change) => ModelChanged(change), SynchronizeContext);
     }
@@ -129,7 +125,7 @@ public sealed partial class EditorInspectorView : View<IEditorInspectorViewModel
         // The list binding reconciles sections separately and protects input until its new snapshot is presented.
         var model = DataContext;
         var rebind = IsAttached && !ReferenceEquals(_boundContext, model);
-        RequestInspectorUpdate(InspectorUpdate.All, rebind);
+        _tree.Request(InspectorUpdate.All);
         if (rebind)
         {
             var components = model?.Components.ToDictionary(component => component.Id);
@@ -154,12 +150,9 @@ public sealed partial class EditorInspectorView : View<IEditorInspectorViewModel
                 nameof(IEditorInspectorViewModel.DiagnosticsText) or nameof(IEditorInspectorViewModel.CameraProjection) =>
                 InspectorUpdate.EditorState,
             nameof(IEditorInspectorViewModel.RenderAssets) => InspectorUpdate.RenderAssets,
-            nameof(IEditorInspectorViewModel.Materials) => InspectorUpdate.Materials,
-            nameof(IEditorInspectorViewModel.Textures) => InspectorUpdate.Textures,
-            nameof(IEditorInspectorViewModel.Meshes) => InspectorUpdate.Meshes,
             _ => InspectorUpdate.None
         };
-        RequestInspectorUpdate(update);
+        _tree.Request(update);
     }
 
     private void Synchronize(InspectorUpdate update)
@@ -173,9 +166,6 @@ public sealed partial class EditorInspectorView : View<IEditorInspectorViewModel
         if ((update & InspectorUpdate.RenderAssets) != 0)
             SynchronizeRenderAssets(model?.RenderAssets, replaced);
         if ((update & InspectorUpdate.ComponentDisclosures) != 0) PruneComponentDisclosures(model);
-        if ((update & InspectorUpdate.AssetPanels) != 0) BindAssetModels(model);
-        if ((update & InspectorUpdate.Textures) != 0) SynchronizeTextures();
-        if ((update & InspectorUpdate.Meshes) != 0) SynchronizeMeshes();
         _presentedContext = model;
 
         if (model == null)
@@ -652,11 +642,7 @@ public sealed partial class EditorInspectorView : View<IEditorInspectorViewModel
         ComponentDisclosures = 1,
         EditorState = 2,
         RenderAssets = 4,
-        Materials = 16,
-        Textures = 32,
-        Meshes = 64,
-        AssetPanels = Materials | Textures | Meshes,
-        All = ComponentDisclosures | EditorState | RenderAssets | AssetPanels
+        All = ComponentDisclosures | EditorState | RenderAssets
     }
 
     // Keep the existing public part handles inspectable after disposal.

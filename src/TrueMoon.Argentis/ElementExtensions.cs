@@ -14,6 +14,18 @@ namespace TrueMoon.Argentis;
 /// <summary>Fluent composition and configuration helpers.</summary>
 public static partial class ElementExtensions
 {
+    /// <summary>Clears local undo and redo when the bound model or edit key changes.</summary>
+    /// <remarks>Equal keys in the same model preserve history. Only the listed properties can update the key within a model.</remarks>
+    public static TextBox WithHistoryResetOnChange<TData, TKey>(this TextBox editor, IDataContext<TData> context,
+        Func<TData, TKey> key, params string[] dependencies) where TData : class, INotifyPropertyChanged =>
+        TextHistoryReset.Bind(editor, context, key, dependencies);
+
+    /// <summary>Clears local undo and redo when the bound model or edit key changes, preserving the rich document and selection.</summary>
+    /// <remarks>Equal keys in the same model preserve history. Only the listed properties can update the key within a model.</remarks>
+    public static RichTextEditor WithHistoryResetOnChange<TData, TKey>(this RichTextEditor editor, IDataContext<TData> context,
+        Func<TData, TKey> key, params string[] dependencies) where TData : class, INotifyPropertyChanged =>
+        TextHistoryReset.Bind(editor, context, key, dependencies);
+
     /// <summary>Executes an admitted inline-edit command and requests focus for the configured editor after layout.</summary>
     public static bool TryBeginInlineEdit(this TextBox editor, IUiCommand command)
     {

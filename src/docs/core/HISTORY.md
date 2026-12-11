@@ -1,5 +1,30 @@
 # Core: история проверок и ревью
 
+<a id="dependency-refresh-2026-12-09"></a>
+## 2026-12-09 — обновление зависимостей решения
+
+В поставке `1.2612.9.2-alpha` обновлены
+[Topten.RichTextKit до 0.7.178](https://www.nuget.org/packages/Topten.RichTextKit/0.7.178),
+[Microsoft.Extensions.DependencyInjection до 11.0.1](https://www.nuget.org/packages/Microsoft.Extensions.DependencyInjection/11.0.1)
+и [Microsoft.NET.Test.Sdk до 18.13.0](https://www.nuget.org/packages/Microsoft.NET.Test.Sdk/18.13.0).
+Пакетная форма Alloy использует
+[Microsoft.Extensions.TimeProvider.Testing 11.1.0](https://www.nuget.org/packages/Microsoft.Extensions.TimeProvider.Testing/11.1.0).
+SkiaSharp остаётся на актуальной стабильной версии 4.159.0.
+[NuGet](https://www.nuget.org/packages/SkiaSharp/4.159.0).
+
+Восстановление `TrueMoon.slnx` с `NuGetAuditMode=all` прошло без предупреждений
+NuGet. В графах
+проектов подтверждены новые версии RichTextKit, Microsoft DI и TestHost.
+
+В Release-прогоне решения прошли 10 324 теста, 16 тестов Aether пропущены,
+падений нет. Среди прошедших — 1838 тестов редактора, 1453 Alloy и 247 Hosting.
+[Отчёты TRX](../../TestResults/DependencyRefresh-1.2612.9.2/Release).
+
+Независимая форма Alloy собрана из свежих пакетов и прошла напрямую и через
+Hosting. Оба графа разрешили `Microsoft.Extensions.TimeProvider.Testing 11.1.0`
+и `Topten.RichTextKit 0.7.178`, граф Hosting также разрешил Microsoft DI 11.0.1.
+[Отчёт пакетной формы](../../TestResults/AlloyPackages/DependencyRefresh-1.2612.9.2/summary.json).
+
 <a id="dependency-refresh-2026-11-26"></a>
 ## 2026-11-26 — обновление зависимостей решения
 

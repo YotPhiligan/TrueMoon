@@ -196,6 +196,7 @@ static IEnumerable<bool> Exercise(IUiSession session, DocumentForm view, SaveSce
     foreach (var frame in VerifyScrollFollow(session, view)) yield return frame;
     foreach (var frame in VerifyModelessPopup(session, view)) yield return frame;
     foreach (var frame in VerifyBlockedItems(session, view, first, second)) yield return frame;
+    foreach (var frame in VerifyNestedContext(session, view, first, second)) yield return frame;
 
     void Tab(Button expected, bool backward)
     {
@@ -257,6 +258,79 @@ static IEnumerable<bool> VerifyBlockedItems(IUiSession session, DocumentForm vie
     if (firstActivations != 0 || secondActivations != 1 || reconnectActivations != 1 || session.FocusedElement != row)
         throw new InvalidOperationException("The reattached row did not accept input exactly once.");
     Console.WriteLine("KEYED_ITEMS_BLOCK_STALE_INPUT_AND_RECONNECT_PASSED");
+}
+
+static IEnumerable<bool> VerifyNestedContext(IUiSession session, DocumentForm view, DocumentModel first, DocumentModel second)
+{
+    var oldActions = 0;
+    var newActions = 0;
+    var original = new DocumentDetails("Original draft", new DocumentAction("detail.keep", "Original action", () => oldActions++));
+    var replacement = new DocumentDetails("Replacement draft", new DocumentAction("detail.keep", "Replacement action", () => newActions++));
+    var nested = new DocumentDetails("Nested draft", new DocumentAction("detail.keep", "Nested action", () => newActions++));
+    first.Details = original;
+    second.Details = replacement;
+    view.DataContext = first;
+    view.DocumentActionArea.IsVisible = false;
+    var panel = view.DetailsPanel;
+    var rows = view.DetailsActions;
+    var editor = view.DetailsDraft;
+    panel.IsVisible = true;
+    yield return true;
+
+    var row = (Button)rows.Items.Single();
+    session.Focus(row);
+    original.Draft = "Queued old draft";
+    view.DataContext = second;
+    if (!panel.IsInputBlocked || !rows.IsInputBlocked || original.Subscribers != 0 || replacement.Subscribers == 0)
+        throw new InvalidOperationException("Replacing the parent did not disconnect the old details and protect its pending subtree.");
+    Click(session, row);
+    session.HandleInput(new(InputKind.KeyDown, Key: UiKey.Enter));
+    session.HandleInput(new(InputKind.KeyUp, Key: UiKey.Enter));
+    if (oldActions != 0 || newActions != 0 || session.FocusedElement != row)
+        throw new InvalidOperationException("A stale action received input or lost focus during parent replacement.");
+    yield return true;
+
+    if (panel.IsInputBlocked || rows.Items.Single() != row || session.FocusedElement != row ||
+        row.Value != "Replacement action" || editor.Value != "Replacement draft")
+        throw new InvalidOperationException("The retained row, editor or focus did not follow the new parent.");
+    Click(session, row);
+    if (oldActions != 0 || newActions != 1)
+        throw new InvalidOperationException("The retained row did not execute the replacement action once.");
+
+    session.Focus(editor);
+    second.Details = nested;
+    session.HandleInput(new(InputKind.Text, Text: "stale"));
+    if (!panel.IsInputBlocked || replacement.Draft != "Replacement draft" || nested.Draft != "Nested draft")
+        throw new InvalidOperationException("Typing before the nested update modified a draft.");
+    yield return true;
+    if (replacement.Subscribers != 0 || nested.Subscribers == 0 || view.DetailsDraft != editor ||
+        session.FocusedElement != editor || editor.Value != "Nested draft" || rows.Items.Single() != row || row.Value != "Nested action")
+        throw new InvalidOperationException("The nested property replacement did not retain the controls and focus or release the old subscriptions.");
+    editor.SelectAll();
+    session.HandleInput(new(InputKind.Text, Text: "Edited nested draft"));
+    if (nested.Draft != "Edited nested draft" || replacement.Draft != "Replacement draft")
+        throw new InvalidOperationException("The retained editor wrote to the wrong model.");
+
+    second.Details = null;
+    yield return true;
+    if (nested.Subscribers != 0 || rows.Items.Count != 0 || panel.IsInputBlocked)
+        throw new InvalidOperationException("A null nested context retained rows, subscriptions or the input block.");
+    second.Details = nested;
+    yield return true;
+    if (nested.Subscribers == 0 || editor.Value != "Edited nested draft")
+        throw new InvalidOperationException("The existing editor did not reconnect after an empty context.");
+    var parent = (ElementList)panel.Parent!;
+    second.Details = replacement;
+    if (!panel.IsInputBlocked || !parent.Items.Remove(panel) || nested.Subscribers != 0 || panel.IsInputBlocked)
+        throw new InvalidOperationException("Detaching the panel did not cancel its pending input block and release the details.");
+    yield return true;
+    if (replacement.Subscribers != 0)
+        throw new InvalidOperationException("Queued work connected a detached panel.");
+    parent.Add(panel);
+    yield return true;
+    if (replacement.Subscribers == 0 || editor.Value != "Replacement draft")
+        throw new InvalidOperationException("Reattachment did not read the latest nested source.");
+    Console.WriteLine("NESTED_CONTEXT_REBINDS_AND_PROTECTS_INPUT_PASSED");
 }
 
 static IEnumerable<bool> VerifyDeferredFocus(IUiSession session, DocumentForm view)

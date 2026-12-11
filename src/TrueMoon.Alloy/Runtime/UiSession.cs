@@ -515,7 +515,7 @@ public sealed partial class UiSession : IUiSession
         // A non-consuming preview may have moved or replaced the target.
         if (semantic == null && _windowInputOwners.Length != 0) PrepareInputLayout();
         if (_inputLayers.Length != 0 || _participantsDirty) ClearDetachedInput();
-        var target = CurrentInputTarget(input, pointer, includePendingItems: semantic == null);
+        var target = CurrentInputTarget(input, pointer, includePendingBindings: semantic == null);
         // Consume a pointer event over stale rows so it cannot clear their focus or hit a control behind them.
         if (semantic == null && pointer && target != null && !Eligible(target, forInput: true))
             return InputResult(true);
@@ -618,8 +618,8 @@ public sealed partial class UiSession : IUiSession
     }
 
     private static bool IsPointer(UiInput input) => input.Kind is InputKind.PointerMove or InputKind.PointerDown or InputKind.PointerUp or InputKind.Wheel;
-    private Element? CurrentInputTarget(UiInput input, bool pointer, bool includePendingItems = false) =>
-        pointer ? _capture ?? Hit(Root, input.X, input.Y, includePendingItems) : _focus;
+    private Element? CurrentInputTarget(UiInput input, bool pointer, bool includePendingBindings = false) =>
+        pointer ? _capture ?? Hit(Root, input.X, input.Y, includePendingBindings) : _focus;
     private UiInputResult InputResult(bool handled)
     {
         if (_inputLayers.Length != 0 || _participantsDirty) ClearDetachedInput();
@@ -627,31 +627,31 @@ public sealed partial class UiSession : IUiSession
     }
     private static IEnumerable<Element> Descendants(Element root)
     { yield return root; foreach (var child in root.Children) foreach (var item in Descendants(child)) yield return item; }
-    private bool Eligible(Element element, bool forInput = false, bool allowUnavailable = false, bool ignorePendingItems = false)
+    private bool Eligible(Element element, bool forInput = false, bool allowUnavailable = false, bool ignorePendingBindings = false)
     {
         if (element.IsDisposed || !element.IsAttached) return false;
         for (Element? node = element; node != null; node = node.Parent)
         {
             if ((!allowUnavailable && (!node.IsVisible || !node.IsEnabled)) ||
-                forInput && (node.IsExplicitlyInputBlocked || !ignorePendingItems && node.HasPendingItemsInputBlock)) return false;
+                forInput && (node.IsExplicitlyInputBlocked || !ignorePendingBindings && node.HasPendingBindingInputBlock)) return false;
             if (node == Root) return !forInput || !LayerBlocksInput(element);
         }
         return false;
     }
-    private Element? Hit(Element element, float x, float y, bool includePendingItems = false)
+    private Element? Hit(Element element, float x, float y, bool includePendingBindings = false)
     {
-        if (!Eligible(element, forInput: true, ignorePendingItems: includePendingItems) || !element.Bounds.Contains(x, y)) return null;
+        if (!Eligible(element, forInput: true, ignorePendingBindings: includePendingBindings) || !element.Bounds.Contains(x, y)) return null;
         if (element.ChildClipBounds.Contains(x, y))
             for (var i = element.Children.Count - 1; i >= 0; i--)
             {
-                var hit = Hit(element.Children[i], x, y, includePendingItems);
+                var hit = Hit(element.Children[i], x, y, includePendingBindings);
                 if (hit != null) return hit;
             }
         return element;
     }
     private void ClearDetachedInput()
     {
-        if (_focus != null && !Eligible(_focus, forInput: true, ignorePendingItems: true)) SetFocus(null);
+        if (_focus != null && !Eligible(_focus, forInput: true, ignorePendingBindings: true)) SetFocus(null);
         if (_capture is { } capture && !Eligible(capture, forInput: true))
         {
             _capture = null;
@@ -724,7 +724,7 @@ public sealed partial class UiSession : IUiSession
         get
         {
             VerifyRendering();
-            return _focus is { Focusable: true } focus && Eligible(focus, forInput: true, ignorePendingItems: true) ? focus : null;
+            return _focus is { Focusable: true } focus && Eligible(focus, forInput: true, ignorePendingBindings: true) ? focus : null;
         }
     }
 

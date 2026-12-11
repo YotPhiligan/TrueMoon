@@ -11,7 +11,6 @@ namespace TrueMoon.Aether.Editor.UI.Editing;
 public sealed partial class EditorInspectorView
 {
     private const string MaterialPrefix = "editor.materials";
-    private readonly AssetPanelContext<IEditorMaterialsModel> _materialContext = new();
     private Guid? _shownMaterialId;
     private TextBox[] _materialFields = [];
 
@@ -22,128 +21,138 @@ public sealed partial class EditorInspectorView
     private static readonly RichTextEditorOptions MaterialNameReadOnly = new() { WordWrap = true, IsReadOnly = true };
 
 
-    private Element BuildMaterials(IUiBuildContext<IEditorInspectorViewModel> ui) => ui.Border(ui.VStack(
-        ui.Create<ComponentHeader>().Named("MaterialsHeader")
-            .WithRole(EditorInspectorViewStyle.InspectorHeader).SemanticId(MaterialPrefix).Value("Материалы")
-            .OnClick(() => { if (CurrentMaterials is { } model) model.IsOpen = !model.IsOpen; }),
-        ui.RichTextEditor(new() { IsReadOnly = true, WordWrap = true }).Named("MaterialsStatus")
-            .WithRole(MaterialStatusRole).SemanticId(MaterialPrefix + ".status")
-            .Configure(status =>
-            {
-                status.MinWidth = 0;
-                status.MinHeight = 0;
-                status.Bind(RichTextEditor.TextProperty, _materialContext, model => model.StatusText,
-                    static text => text.ReplaceLineEndings("\n"));
-            }),
-        ui.VStack(
-            ui.HStack(
-                MaterialCommand(ui, "Создать материал", "new", model => model.CanCreate, model =>
+    private Element BuildMaterials(IUiBuildContext<IEditorInspectorViewModel> ui)
+    {
+        var panel = ui.Border().Named("MaterialsPanel").WithRole(EditorInspectorViewRoles.Section).IsVisible(false);
+        var context = panel.BindContext(static model => model.Materials, blockInputUntilUpdated: true);
+        return panel.Content(ui.VStack(
+            ui.Create<ComponentHeader>().Named("MaterialsHeader")
+                .WithRole(EditorInspectorViewStyle.InspectorHeader).SemanticId(MaterialPrefix).Value("Материалы")
+                .OnClick(() => { if (CurrentMaterials is { } model) model.IsOpen = !model.IsOpen; }),
+            ui.RichTextEditor(new() { IsReadOnly = true, WordWrap = true }).Named("MaterialsStatus")
+                .WithRole(MaterialStatusRole).SemanticId(MaterialPrefix + ".status")
+                .Configure(status =>
                 {
-                    model.New();
-                    if (model.HasDocument && model.CanEditFields) RequestMaterialFocus(model);
-                }).Fill(),
-                MaterialCommand(ui, "Обновить материалы", "reload", model => model.CanReload, model => model.Reload()).Fill())
-                .WithRole(EditorInspectorViewRoles.Row),
-            ui.Text("Нет авторских материалов").Named("MaterialsEmpty").WithRole(EditorInspectorViewRoles.Metadata),
-            ui.ScrollViewer(ui.VStack().Named("MaterialsItems").WithRole(EditorInspectorViewRoles.Stack)
-                .BindItems(_materialContext, static model => model.Items, CreateMaterialRow, static item => item.Id,
-                    blockInputUntilUpdated: true, rebind: (row, item) => ((AssetActionRow)row)
-                        .Present(MaterialDisplayName(item), item.Id == _materialContext.DataContext?.SelectedMaterialId))
-                .WithFocusRecovery(() => this.MaterialsHeader))
-                .Named("MaterialsList").WithRole(MaterialListRole).Configure(ConfigureMaterialList),
+                    status.MinWidth = 0;
+                    status.MinHeight = 0;
+                    status.Bind(RichTextEditor.TextProperty, context, model => model.StatusText,
+                        static text => text.ReplaceLineEndings("\n"));
+                }),
             ui.VStack(
-                ui.Text("Имя").WithRole(EditorInspectorViewRoles.Metadata),
-                ui.RichTextEditor(MaterialNameReadOnly).Named("MaterialName").WithRole(MaterialNameRole).SemanticId(MaterialPrefix + ".name")
-                    .Configure(input =>
-                    {
-                        input.AccessibleName = "Имя материала";
-                        input.ColorRole = EditorColorRole.Text;
-                        input.MinWidth = 0;
-                        input.MinHeight = 0;
-                        input.BindTwoWay(RichTextEditor.TextProperty, _materialContext, model => model.Name, MaterialNameConverter.Instance);
-                    }),
-                ui.Text("Модель: Unlit · цвет sRGB (0–1)").WithRole(EditorInspectorViewRoles.Metadata),
                 ui.HStack(
-                    MaterialNumber(ui, "R", "r", model => model.Red).Named("MaterialRed").Fill(),
-                    MaterialNumber(ui, "G", "g", model => model.Green).Named("MaterialGreen").Fill(),
-                    MaterialNumber(ui, "B", "b", model => model.Blue).Named("MaterialBlue").Fill()).WithRole(EditorInspectorViewRoles.Row),
-                ui.Text("Текстура").WithRole(EditorInspectorViewRoles.Metadata),
-                ui.Button().Named("MaterialTexture").WithRole(EditorInspectorViewRoles.Action).SemanticId(MaterialPrefix + ".texture")
-                    .Bind(UiProperties.Enabled, _materialContext, model => model.CanEditFields).OnClick(ToggleMaterialTextures),
-                ui.ScrollViewer(ui.VStack(
-                    ui.Button("Без текстуры").WithRole(EditorInspectorViewRoles.Action).SemanticId(MaterialPrefix + ".texture.none")
-                        .OnClick(() => SelectMaterialTexture(null)),
-                    ui.VStack().Named("MaterialTextureItems").WithRole(EditorInspectorViewRoles.Stack)
-                        .BindItems(_materialContext, static model => model.Textures, CreateTextureRow, static item => item.Id,
-                            blockInputUntilUpdated: true, rebind: static (row, item) => ((AssetActionRow)row).Present(item.Name, false)))
-                    .WithRole(EditorInspectorViewRoles.Stack))
-                    .Named("MaterialTextureList").WithRole(MaterialListRole)
-                    .Configure(list => { ConfigureMaterialList(list); list.IsVisible = false; }),
-                MaterialCommand(ui, "Сохранить материал", "save", model => model.CanSave, model => model.Save()),
-                MaterialCommand(ui, "Отменить правку материала", "cancel", model => model.CanCancel, model => model.Cancel()),
-                MaterialCommand(ui, "Отменить изменение материала", "undo", model => model.CanUndo, model => model.Undo()),
-                MaterialCommand(ui, "Повторить изменение материала", "redo", model => model.CanRedo, model => model.Redo()))
-                .Named("MaterialEditor").WithRole(EditorInspectorViewRoles.Stack)
-                .WithFocusRecovery(() => this.MaterialsHeader, () => _materialContext.DataContext?.SelectedMaterialId)
-                .Bind(UiProperties.Visible, _materialContext, model => model.HasDocument))
-            .Named("MaterialsBody").WithRole(EditorInspectorViewRoles.Stack).Bind(UiProperties.Visible, _materialContext, model => model.IsOpen))
-        .WithRole(EditorInspectorViewRoles.Stack)).Named("MaterialsPanel").WithRole(EditorInspectorViewRoles.Section).Configure(panel => panel.IsVisible = false);
+                    MaterialCommand(ui, context, "Создать материал", "new", model => model.CanCreate, model =>
+                    {
+                        model.New();
+                        if (model.HasDocument && model.CanEditFields) RequestMaterialFocus(model);
+                    }).Fill(),
+                    MaterialCommand(ui, context, "Обновить материалы", "reload", model => model.CanReload, model => model.Reload()).Fill())
+                    .WithRole(EditorInspectorViewRoles.Row),
+                ui.Text("Нет авторских материалов").Named("MaterialsEmpty").WithRole(EditorInspectorViewRoles.Metadata),
+                ui.ScrollViewer(ui.VStack().Named("MaterialsItems").WithRole(EditorInspectorViewRoles.Stack)
+                    .BindItems(context, static model => model.Items, item => CreateMaterialRow(item, context.DataContext?.SelectedMaterialId), static item => item.Id,
+                        blockInputUntilUpdated: true, rebind: (row, item) => ((AssetActionRow)row)
+                            .Present(MaterialDisplayName(item), item.Id == context.DataContext?.SelectedMaterialId))
+                    .WithFocusRecovery(() => this.MaterialsHeader))
+                    .Named("MaterialsList").WithRole(MaterialListRole).Configure(ConfigureMaterialList),
+                ui.VStack(
+                    ui.Text("Имя").WithRole(EditorInspectorViewRoles.Metadata),
+                    ui.RichTextEditor(MaterialNameReadOnly).Named("MaterialName").WithRole(MaterialNameRole).SemanticId(MaterialPrefix + ".name")
+                        .Configure(input =>
+                        {
+                            input.AccessibleName = "Имя материала";
+                            input.ColorRole = EditorColorRole.Text;
+                            input.MinWidth = 0;
+                            input.MinHeight = 0;
+                            input.BindTwoWay(RichTextEditor.TextProperty, context, model => model.Name, MaterialNameConverter.Instance);
+                            input.WithHistoryResetOnChange(context, static model => model.SelectedMaterialId,
+                                nameof(IEditorMaterialsModel.SelectedMaterialId));
+                        }),
+                    ui.Text("Модель: Unlit · цвет sRGB (0–1)").WithRole(EditorInspectorViewRoles.Metadata),
+                    ui.HStack(
+                        MaterialNumber(ui, context, "R", "r", model => model.Red).Named("MaterialRed").Fill(),
+                        MaterialNumber(ui, context, "G", "g", model => model.Green).Named("MaterialGreen").Fill(),
+                        MaterialNumber(ui, context, "B", "b", model => model.Blue).Named("MaterialBlue").Fill()).WithRole(EditorInspectorViewRoles.Row),
+                    ui.Text("Текстура").WithRole(EditorInspectorViewRoles.Metadata),
+                    ui.Button().Named("MaterialTexture").WithRole(EditorInspectorViewRoles.Action).SemanticId(MaterialPrefix + ".texture")
+                        .Bind(UiProperties.Enabled, context, model => model.CanEditFields).OnClick(ToggleMaterialTextures),
+                    ui.ScrollViewer(ui.VStack(
+                        ui.Button("Без текстуры").WithRole(EditorInspectorViewRoles.Action).SemanticId(MaterialPrefix + ".texture.none")
+                            .OnClick(() => SelectMaterialTexture(null)),
+                        ui.VStack().Named("MaterialTextureItems").WithRole(EditorInspectorViewRoles.Stack)
+                            .BindItems(context, static model => model.Textures, CreateTextureRow, static item => item.Id,
+                                blockInputUntilUpdated: true, rebind: static (row, item) => ((AssetActionRow)row).Present(item.Name, false)))
+                        .WithRole(EditorInspectorViewRoles.Stack))
+                        .Named("MaterialTextureList").WithRole(MaterialListRole)
+                        .Configure(list => { ConfigureMaterialList(list); list.IsVisible = false; }),
+                    MaterialCommand(ui, context, "Сохранить материал", "save", model => model.CanSave, model => model.Save()),
+                    MaterialCommand(ui, context, "Отменить правку материала", "cancel", model => model.CanCancel, model => model.Cancel()),
+                    MaterialCommand(ui, context, "Отменить изменение материала", "undo", model => model.CanUndo, model => model.Undo()),
+                    MaterialCommand(ui, context, "Повторить изменение материала", "redo", model => model.CanRedo, model => model.Redo()))
+                    .Named("MaterialEditor").WithRole(EditorInspectorViewRoles.Stack)
+                    .WithFocusRecovery(() => this.MaterialsHeader, () => context.DataContext?.SelectedMaterialId)
+                    .Bind(UiProperties.Visible, context, model => model.HasDocument))
+                .Named("MaterialsBody").WithRole(EditorInspectorViewRoles.Stack).Bind(UiProperties.Visible, context, model => model.IsOpen))
+            .WithRole(EditorInspectorViewRoles.Stack))
+            .Configure(owner => ObserveMaterialPresentation(owner, context));
+    }
 
     private static void ConfigureMaterialList(ScrollViewer list) => list.MaxHeight = EditorInspectorViewStyle.MaterialListMaxHeight;
 
     private UiControl<Button, IEditorInspectorViewModel> MaterialCommand(IUiBuildContext<IEditorInspectorViewModel> ui,
-        string label, string suffix, Expression<Func<IEditorMaterialsModel, bool>> enabled, Action<IEditorMaterialsModel> action) =>
+        IDataContext<IEditorMaterialsModel> context, string label, string suffix, Expression<Func<IEditorMaterialsModel, bool>> enabled, Action<IEditorMaterialsModel> action) =>
         ui.Button(label).WithRole(EditorInspectorViewRoles.Action).SemanticId(MaterialPrefix + "." + suffix)
-            .Bind(UiProperties.Enabled, _materialContext, enabled)
+            .Bind(UiProperties.Enabled, context, enabled)
             .OnClick(() => { if (CurrentMaterials is { } model) action(model); });
 
     private UiControl<NumberBox, IEditorInspectorViewModel> MaterialNumber(IUiBuildContext<IEditorInspectorViewModel> ui,
-        string prefix, string suffix, Expression<Func<IEditorMaterialsModel, string>> value) =>
+        IDataContext<IEditorMaterialsModel> context, string prefix, string suffix, Expression<Func<IEditorMaterialsModel, string>> value) =>
         ui.Create<NumberBox, string>(prefix).Configure(box =>
         {
-            box.Editor.WithRole(EditorInspectorViewStyle.InspectorInput).BindTwoWay(TextBox.ValueProperty, _materialContext, value);
+            box.Editor.WithRole(EditorInspectorViewStyle.InspectorInput).BindTwoWay(TextBox.ValueProperty, context, value);
             box.Editor.UndoLimit = 100;
+            box.Editor.WithHistoryResetOnChange(context, static model => model.SelectedMaterialId,
+                nameof(IEditorMaterialsModel.SelectedMaterialId));
             box.Editor.SemanticId = MaterialPrefix + "." + suffix;
             box.Editor.AccessibleName = $"Материал · цвет sRGB · {prefix}";
             box.Prefix.WithRole(EditorInspectorViewStyle.InspectorVectorLabel);
         });
 
-    private IEditorMaterialsModel? CurrentMaterials =>
-        ReferenceEquals(DataContext, _presentedContext) && _materialContext.DataContext is { IsAvailable: true } model &&
-        ReferenceEquals(DataContext?.Materials, model) ? model : null;
+    private IEditorMaterialsModel? CurrentMaterials => IsAttached && !this.MaterialsPanel.IsInputBlocked &&
+        DataContext?.Materials is { IsAvailable: true } model ? model : null;
 
-    private void PrepareMaterials()
+    private void ObserveMaterialPresentation(Border panel, IDataContext<IEditorMaterialsModel> context)
     {
-        _materialFields = [this.MaterialRed.Editor, this.MaterialGreen.Editor, this.MaterialBlue.Editor];
-        this.MaterialsPanel.ObservePropertyChanged(_materialContext, (_, change) =>
+        panel.ObservePropertyChanged(context, (_, change) =>
         {
             if (change.PropertyName is null or "" or nameof(IEditorMaterialsModel.IsAvailable) or nameof(IEditorMaterialsModel.IsOpen) or
                 nameof(IEditorMaterialsModel.StatusText) or nameof(IEditorMaterialsModel.Items) or nameof(IEditorMaterialsModel.Textures) or
                 nameof(IEditorMaterialsModel.SelectedMaterialId) or nameof(IEditorMaterialsModel.CanEditFields) or
                 nameof(IEditorMaterialsModel.TextureId))
-                SynchronizeMaterials();
-        }, SynchronizeMaterials, UiSynchronization.AfterTreeChange);
+                SynchronizeMaterials(context.DataContext);
+        }, () =>
+        {
+            this.MaterialTextureList.IsVisible = false;
+            SynchronizeMaterials(context.DataContext);
+        }, UiSynchronization.AfterTreeChange);
     }
 
     private static string MaterialDisplayName(InspectorRenderAssetChoice item) =>
         $"{item.Name.ReplaceLineEndings(" ")} · {item.Id.ToString("N")[..8]}";
 
-    private Element CreateMaterialRow(InspectorRenderAssetChoice item) =>
-        CreateAssetRow(item.Id, MaterialPrefix + ".item", MaterialDisplayName(item), _materialContext.DataContext?.SelectedMaterialId, OpenMaterial);
+    private Element CreateMaterialRow(InspectorRenderAssetChoice item, Guid? selectedId) =>
+        CreateAssetRow(item.Id, MaterialPrefix + ".item", MaterialDisplayName(item), selectedId, OpenMaterial);
 
     private Element CreateTextureRow(InspectorRenderAssetChoice item) => new AssetActionRow(item.Name,
         $"{MaterialPrefix}.texture.{item.Id:N}", () => SelectMaterialTexture(item.Id));
 
-    private void SynchronizeMaterials()
+    private void SynchronizeMaterials(IEditorMaterialsModel? model)
     {
-        var model = _materialContext.DataContext;
         this.MaterialsPanel.IsVisible = model?.IsAvailable == true;
         this.MaterialsHeader.Expanded = model?.IsOpen == true;
         this.MaterialsStatus.IsVisible = !string.IsNullOrEmpty(model?.StatusText);
         if (_shownMaterialId != model?.SelectedMaterialId)
         {
             _shownMaterialId = model?.SelectedMaterialId;
-            foreach (var field in _materialFields) field.ClearHistory();
             HighlightAssetRows(this.MaterialsItems, _shownMaterialId);
         }
         var hasItems = model?.Items.Count > 0;
@@ -188,10 +197,10 @@ public sealed partial class EditorInspectorView
     {
         if (inspector.Materials is not { IsAvailable: true } materials) return;
         bool IsCurrent() => ReferenceEquals(DataContext, inspector) && ReferenceEquals(inspector.RenderAssets, selection) &&
-            ReferenceEquals(CurrentMaterials, materials);
+            ReferenceEquals(inspector.Materials, materials);
         rows.Add(new AssetActionRow("Редактировать материал", $"editor.inspector.material.edit.{slotId:N}", () =>
         {
-            if (!IsCurrent()) return;
+            if (!IsCurrent() || this.MaterialsPanel.IsInputBlocked) return;
             CloseRenderChoices(host);
             var wasDirty = materials.HasDraft;
             materials.OpenSlot(selection, slotId);
@@ -200,7 +209,7 @@ public sealed partial class EditorInspectorView
         }));
         rows.Add(new AssetActionRow("Создать копию и назначить", $"editor.inspector.material.copy.{slotId:N}", () =>
         {
-            if (!IsCurrent() || !materials.CanCopySlot(selection, slotId)) return;
+            if (!IsCurrent() || this.MaterialsPanel.IsInputBlocked || !materials.CanCopySlot(selection, slotId)) return;
             CloseRenderChoices(host);
             materials.CopyForSlot(selection, slotId);
         }, button =>

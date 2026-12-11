@@ -1,5 +1,6 @@
 using TrueMoon.Argentis.Bindings;
 using TrueMoon.Argentis.Editors;
+using TrueMoon.Argentis.Input;
 using TrueMoon.Argentis.Layout;
 using TrueMoon.Argentis.Painting;
 using TrueMoon.Argentis.Views;
@@ -14,6 +15,35 @@ namespace TrueMoon.Alloy.Tests;
 public sealed class PropertyBindingTests
 {
     private static UiSession Create(Element root) => new(root, new HeadlessSurface(), new UiViewport(240, 140));
+
+    [Fact]
+    public void TextHistoryResetsOnKeyChangeWithinTheSameContext()
+    {
+        var model = new Model { Number = 1 };
+        var context = new BindingContext { DataContext = model };
+        var editor = new TextBox { Value = "start", UndoLimit = 5 }
+            .WithHistoryResetOnChange(context, static data => data.Number, nameof(Model.Number));
+        using var session = Create(editor);
+        session.Update();
+        session.Focus(editor);
+        Press(UiKey.A);
+        Assert.True(session.HandleInput(new(InputKind.Text, Text: "draft")).Handled);
+
+        model.Number = 1;
+        session.Update();
+        Press(UiKey.Z);
+        Assert.Equal("start", editor.Value);
+        Press(UiKey.Y);
+        Assert.Equal("draft", editor.Value);
+
+        model.Number = 2;
+        session.Update();
+        Assert.Same(editor, session.FocusedElement);
+        Press(UiKey.Z);
+        Assert.Equal("draft", editor.Value);
+
+        void Press(UiKey key) => Assert.True(session.HandleInput(new(InputKind.KeyDown, Key: key, Control: true)).Handled);
+    }
 
     [Fact]
     public void RevealBinding_InitializesBeforeAttachmentAndFollowsTheCurrentContext()

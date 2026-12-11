@@ -93,6 +93,14 @@ public sealed class RichTextEditor : Element
     protected override void OnPropertyChanged(object property)
     {
         base.OnPropertyChanged(property);
+        if (ReferenceEquals(property, TextHistoryReset.KeyProperty))
+        {
+            if (_undo.Count == 0 && _redo.Count == 0) return;
+            _undo.Clear();
+            _redo.Clear();
+            StateChanged?.Invoke();
+            return;
+        }
         if (_syncing)
         {
             if (ReferenceEquals(property, DocumentProperty)) { _caret = Clamp(_caret); _anchor = Clamp(_anchor); }

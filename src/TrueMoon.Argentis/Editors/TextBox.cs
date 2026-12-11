@@ -83,6 +83,8 @@ public sealed class TextBox : Element
             Trim(_undo);
             Trim(_redo);
         }
+        else if (ReferenceEquals(property, TextHistoryReset.KeyProperty))
+            ClearHistory();
         else if (ReferenceEquals(property, UiProperties.Foreground) && _shapedLine != null)
             GetShapedLine(); // The shaped run carries its own color; its metrics have not changed.
     }

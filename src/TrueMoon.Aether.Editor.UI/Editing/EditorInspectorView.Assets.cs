@@ -1,7 +1,4 @@
-using System.ComponentModel;
 using TrueMoon.Argentis;
-using TrueMoon.Argentis.Bindings;
-using TrueMoon.Argentis.Editors;
 using TrueMoon.Argentis.Layout;
 using TrueMoon.Argentis.Styling;
 using TrueMoon.Argentis.Views;
@@ -10,37 +7,6 @@ namespace TrueMoon.Aether.Editor.UI.Editing;
 
 public sealed partial class EditorInspectorView
 {
-    private void RequestInspectorUpdate(InspectorUpdate update, bool contextChanged = false)
-    {
-        var model = DataContext;
-        var rebindAssets = IsAttached && (update & InspectorUpdate.AssetPanels) != 0 &&
-            (!ReferenceEquals(_materialContext.DataContext, model?.Materials) ||
-             !ReferenceEquals(_textureContext.DataContext, model?.Textures) ||
-             !ReferenceEquals(_meshContext.DataContext, model?.Meshes));
-        if (contextChanged || rebindAssets) _tree.BlockInput();
-        _tree.Request(update);
-        if (rebindAssets) BindAssetModels(model);
-    }
-
-    private void BindAssetModels(IEditorInspectorViewModel? model)
-    {
-        if (_materialContext.Set(model?.Materials))
-        {
-            foreach (var field in _materialFields) field.ClearHistory();
-            this.MaterialTextureList.IsVisible = false;
-            ResetAssetTextHistory(this.MaterialName);
-        }
-        if (_textureContext.Set(model?.Textures))
-        {
-            ResetAssetTextHistory(this.TextureNamePart);
-            ResetAssetTextHistory(this.TexturePathPart);
-        }
-        if (_meshContext.Set(model?.Meshes)) ResetAssetTextHistory(this.MeshName);
-    }
-
-    private static void ResetAssetTextHistory(RichTextEditor editor) =>
-        editor.Document = RichTextDocument.FromText(editor.Text);
-
     private static AssetActionRow CreateAssetRow(Guid id, string prefix, string label, Guid? selectedId, Action<Guid> select) =>
         new(label, $"{prefix}.{id:N}", () => select(id), selected: id == selectedId) { AssetId = id };
 
@@ -85,18 +51,4 @@ public sealed partial class EditorInspectorView
         }
     }
 
-    private sealed class AssetPanelContext<TModel> : IDataContext<TModel> where TModel : class, INotifyPropertyChanged
-    {
-        public TModel? DataContext { get; private set; }
-        TModel? IDataContext<TModel>.DataContext { get => DataContext; set => Set(value); }
-        public event Action? DataContextChanged;
-
-        internal bool Set(TModel? model)
-        {
-            if (ReferenceEquals(DataContext, model)) return false;
-            DataContext = model;
-            DataContextChanged?.Invoke();
-            return true;
-        }
-    }
 }

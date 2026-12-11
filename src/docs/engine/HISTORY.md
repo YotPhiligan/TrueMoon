@@ -1,3 +1,69 @@
+<a id="editor-material-mesh-fluent-context-2026-12-11"></a>
+## 2026-12-11 UTC — Fluent-привязка контекстов материалов и мешей
+
+Панели материалов и мешей объявляют `BindContext` с защитой ввода до
+обновления. Тот же контекст получают каталоги, редакторы, кнопки и правила
+сброса истории. Список текстур материала закрывается при смене контекста.
+Строки источников и геометрии меша по-прежнему передают модели запись
+из актуального списка по ID.
+
+`CatalogRowsKeepFocusAndSelectReplacementModelWhenAssetOrderChanges` проверяет
+блокировку старого клика и Enter и сохранение строки с фокусом.
+`MatchingAssetAndFieldRetainEditorFocusAndSwitchDraftSubscriptions` проверяет
+замену модели инспектора и сохранение редактора, в том числе для полей RGB.
+`ReplacingAssetPanelWithinSameInspectorKeepsEditorAndUnsubscribesOnDetach`
+проверяет замену вложенной модели для имени и канала R материала и имени меша,
+старый ввод, новый черновик, пустой контекст, снятие подписок и переподключение.
+
+На `1.2612.11.1-alpha` прошли 1842 Release-теста Editor, без падений и пропусков.
+[TRX редактора](../../TestResults/UIA6-MaterialMeshContext-1.2612.11.1/editor-release.trx).
+
+<a id="editor-texture-fluent-context-2026-12-10"></a>
+## 2026-12-10 UTC — Fluent-привязка контекста панели текстур
+
+`EditorInspectorView` объявляет `BindContext(model => model.Textures)` в
+композиции панели. Список по ID, поля имени и пути, состояние кнопок и сброс
+истории получают тот же контекст. Блокировкой ввода при его замене управляет
+Argentis. Проверка Aether охватывает смену целой модели инспектора и подмену
+одного свойства `Textures`, старый клик и клавиатурный ввод, сохранение строки
+и редактора с фокусом, изменение черновика новой модели, пустой контекст,
+снятие подписок и повторное подключение.
+[Пакетная форма, проверенная перед интеграцией](../alloy/HISTORY.md#uia6-nested-texture-context).
+
+На `1.2612.10.1-alpha` прошли 330 целевых тестов инспектора и полный набор
+из 1839 Release-тестов редактора, без падений и пропусков.
+Проверка вложенной замены — `ReplacingTexturesWithinSameInspectorKeepsEditorAndUnsubscribesOnDetach`.
+[TRX инспектора](../../TestResults/UIA6-NestedTextureContext-1.2612.10.1/Inspector/inspector-release.trx) ·
+[TRX редактора](../../TestResults/UIA6-NestedTextureContext-1.2612.10.1/Release/TrueMoon.Aether.Editor.Tests.trx).
+
+<a id="editor-texture-mesh-history-key-2026-12-09"></a>
+## 2026-12-09 UTC — локальная история текстур и мешей
+
+Имя и путь текстуры и имя меша используют `WithHistoryResetOnChange`
+с контекстом панели и ID выбранного ассета. Смена модели с тем же текстом
+очищает Undo и Redo, сохраняя редактор, документ rich text, выделение и фокус.
+Перестановка строк при том же выбранном ассете сохраняет возможность отменить
+и повторить правку.
+
+На `1.2612.9.1-alpha` прошли 1838 Release-тестов редактора. Шесть новых случаев
+добавлены в `ReplacingAssetModelWithIdenticalDraftClearsRetainedFieldHistory`
+и `ReorderingAssetCatalogKeepsEditorFocusAndLocalHistory`.
+[TRX редактора](../../TestResults/UIA6-TextureMeshHistoryKey-1.2612.9.1/Editor/editor-release.trx).
+
+<a id="editor-material-history-key-2026-12-08"></a>
+## 2026-12-08 UTC — локальная история имени и RGB материала
+
+Редакторы имени и RGB объявляют `WithHistoryResetOnChange` с моделью панели и
+ID выбранного материала. Оба сценария проверены для всех четырёх полей.
+Смена модели с тем же текстом очищает Undo и Redo, сохраняя экземпляр
+редактора, фокус и выделение. Перестановка строк при том же выбранном
+материале сохраняет редактор, фокус и возможность отменить и повторить правку.
+
+В Release на `1.2612.8.1-alpha` прошли все 1832 теста редактора, в том числе
+восемь случаев `ReplacingMaterialModelWithIdenticalDraftClearsRetainedFieldHistory`
+и `ReorderingMaterialCatalogKeepsEditorFocusAndLocalHistory`.
+[TRX редактора](../../TestResults/UIA6-MaterialHistoryKey-1.2612.8.1-final/Editor/editor-release.trx).
+
 <a id="editor-inspector-asset-bind-items-2026-12-06"></a>
 ## 2026-12-06 UTC — прямые привязки списков ассетов инспектора
 

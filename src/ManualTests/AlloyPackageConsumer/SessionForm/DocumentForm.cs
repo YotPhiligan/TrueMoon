@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using TrueMoon.Argentis;
 using TrueMoon.Argentis.Bindings;
 using TrueMoon.Argentis.Editors;
@@ -21,6 +22,7 @@ public class DocumentModel : ViewModel
     private string _saveStatus = "";
     private bool _confirmClose;
     private IReadOnlyList<DocumentAction> _actions = [];
+    private DocumentDetails? _details;
 
     public DocumentModel(string fileName, Func<string, CancellationToken, Task> write, Func<Action, Task> onOwner)
     {
@@ -44,6 +46,7 @@ public class DocumentModel : ViewModel
     public Task PendingSave { get; private set; } = Task.CompletedTask;
     public IReadOnlyList<MenuGroup> MenuGroups { get; }
     public IReadOnlyList<DocumentAction> Actions { get => _actions; set => SetProperty(ref _actions, value); }
+    public DocumentDetails? Details { get => _details; set => SetProperty(ref _details, value); }
 
     private void StartSave()
     {
@@ -92,6 +95,24 @@ public class DocumentModel : ViewModel
 
 public sealed record DocumentAction(string Id, string Title, Action Execute);
 
+public sealed class DocumentDetails(string draft, params DocumentAction[] actions) : Bindable, INotifyPropertyChanged
+{
+    private string _draft = draft;
+    private PropertyChangedEventHandler? _subscribers;
+    public int Subscribers => _subscribers?.GetInvocationList().Length ?? 0;
+    public string Draft { get => _draft; set => SetProperty(ref _draft, value); }
+    public IReadOnlyList<DocumentAction> Actions { get; } = actions;
+
+    event PropertyChangedEventHandler? INotifyPropertyChanged.PropertyChanged
+    {
+        add => _subscribers += value;
+        remove => _subscribers -= value;
+    }
+
+    protected override void OnPropertyChanged(string? propertyName = null) =>
+        _subscribers?.Invoke(this, new(propertyName));
+}
+
 public sealed class DocumentForm : View<DocumentModel>
 {
     private readonly Dictionary<string, DocumentModel> _documents;
@@ -104,6 +125,13 @@ public sealed class DocumentForm : View<DocumentModel>
         Content(first, ui =>
         {
             var body = ui.VStack();
+            var details = ui.Border().Named("DetailsPanel").IsVisible(false);
+            var detailsContext = details.BindContext(static data => data.Details, blockInputUntilUpdated: true);
+            details.Content(ui.VStack(
+                ui.VStack().Named("DetailsActions").BindItems(detailsContext, static data => data.Actions,
+                    static action => new ActionButton(action), static action => action.Id,
+                    blockInputUntilUpdated: true, rebind: static (element, action) => ((ActionButton)element).Present(action)),
+                ui.TextBox().Named("DetailsDraft").BindTwoWay(TextBox.ValueProperty, detailsContext, static data => data.Draft)));
             var drag = ui.Create<FormDragTarget>().Named("DragTarget").IsVisible(false);
             var prompt = ui.Text("Input prompt").Named("InputBlockPrompt").IsVisible(false)
                 .WithInputBlock(drag.Element, whileDismissalIsActive: true);
@@ -146,6 +174,7 @@ public sealed class DocumentForm : View<DocumentModel>
                         static action => action.Id, blockInputUntilUpdated: true,
                         rebind: static (element, action) => ((ActionButton)element).Present(action)))
                     .Named("DocumentActionArea").IsVisible(false),
+                details,
                 ui.HStack(ui.Button("Discard").Named("Discard").OnClick(() =>
                     {
                         if (DataContext is { } data) { data.Name = data.SavedName ?? ""; data.ShowConfirmation(false); }

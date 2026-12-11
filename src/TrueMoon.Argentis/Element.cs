@@ -78,7 +78,7 @@ public abstract class Element : PropertiesBase, IElement, IDisposable
     /// <summary>Temporarily excludes this subtree from input routing and focus navigation, independently of styled enablement.</summary>
     public bool IsInputBlocked
     {
-        get => IsExplicitlyInputBlocked || HasPendingItemsInputBlock;
+        get => IsExplicitlyInputBlocked || HasPendingBindingInputBlock;
         set
         {
             VerifyAccess();
@@ -88,6 +88,8 @@ public abstract class Element : PropertiesBase, IElement, IDisposable
         }
     }
     internal bool IsExplicitlyInputBlocked => _inputBlocked || Parent?.BlocksChildInput == true;
+    internal bool HasPendingBindingInputBlock => HasPendingItemsInputBlock || PendingContextInput?.Invoke() == true;
+    internal Func<bool>? PendingContextInput { get; set; }
     internal virtual bool HasPendingItemsInputBlock => false;
     internal virtual bool BlocksChildInput => false;
     /// <summary>Explicit width; NaN selects automatic sizing.</summary>
