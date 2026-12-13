@@ -3,6 +3,7 @@ using TrueMoon.Aether.Editor.UI.Documents;
 using TrueMoon.Aether.Editor.UI.Editing;
 using TrueMoon.Argentis.Bindings;
 using TrueMoon.Argentis.Input;
+using TrueMoon.Argentis.Localization;
 using TrueMoon.Argentis.Menus;
 using TrueMoon.Argentis.Painting;
 
@@ -92,7 +93,12 @@ public sealed class EditorHeaderViewModel : ViewModel, IEditorHeaderViewModel
         Runtime(EditorCommand.Cancel, "Отменить операцию", UiSymbol.Close);
         Document(DocumentCommand.New, "Новая сцена", UiSymbol.File);
         Document(DocumentCommand.Open, "Открыть сцену по пути", UiSymbol.Folder);
-        Document(DocumentCommand.Save, "Сохранить сцену", UiSymbol.Save, Gestures.Save);
+        _documents.Add(DocumentCommand.Save, CreateDocumentAction(DocumentCommand.Save, "Сохранить сцену", UiSymbol.Save, Gestures.Save) with
+        {
+            LabelKey = EditorUiResources.SaveScene,
+            HintKey = EditorUiResources.SaveHint,
+            DisabledHintKey = EditorUiResources.SaveDisabledHint
+        });
         Document(DocumentCommand.SaveAs, "Сохранить сцену как", UiSymbol.Save, Gestures.SaveAs);
         Document(DocumentCommand.Close, "Закрыть сцену", UiSymbol.Close, EditorGestures.CloseDocument);
         Document(DocumentCommand.OpenProject, "Открыть проект по пути", UiSymbol.Folder);
@@ -119,7 +125,9 @@ public sealed class EditorHeaderViewModel : ViewModel, IEditorHeaderViewModel
         void Runtime(EditorCommand code, string label, UiSymbol icon) =>
             _runtime.Add(code, new(label, icon, Command(() => simulation.Execute(code), () => simulation.IsAvailable(code))));
         void Document(DocumentCommand code, string label, UiSymbol icon, UiKeyGesture gesture = default) =>
-            _documents.Add(code, new(label, icon, Command(() => documents.Request(code), () => documents.IsAvailable(code)), gesture));
+            _documents.Add(code, CreateDocumentAction(code, label, icon, gesture));
+        EditorUiAction CreateDocumentAction(DocumentCommand code, string label, UiSymbol icon, UiKeyGesture gesture) =>
+            new(label, icon, Command(() => documents.Request(code), () => documents.IsAvailable(code)), gesture);
     }
 
     /// <summary>Current caption displayed in the window header.</summary>
@@ -221,14 +229,15 @@ public sealed class EditorHeaderViewModel : ViewModel, IEditorHeaderViewModel
         [
             new("file", "Файл",
             [
-                File(DocumentCommand.New),
-                File(DocumentCommand.Open),
+                File(DocumentCommand.New, EditorUiResources.NewScene),
+                File(DocumentCommand.Open, EditorUiResources.OpenScene),
                 File(DocumentCommand.Save),
-                File(DocumentCommand.SaveAs),
-                File(DocumentCommand.Close),
-                new("file.cancel", "Отменить операцию", Command(_documentService.Cancel, () => _documentService.CanCancel)),
-                new("file.exit", "Выход", Command(requestClose), UiSymbol.Close)
-            ]),
+                File(DocumentCommand.SaveAs, EditorUiResources.SaveSceneAs),
+                File(DocumentCommand.Close, EditorUiResources.CloseScene),
+                new("file.cancel", "Отменить операцию", Command(_documentService.Cancel, () => _documentService.CanCancel))
+                    { TextKey = EditorUiResources.CancelFileOperation },
+                new("file.exit", "Выход", Command(requestClose), UiSymbol.Close) { TextKey = EditorUiResources.Exit }
+            ]) { LabelKey = EditorUiResources.File },
             new("edit", "Правка",
             [
                 Undo.Menu("edit.undo"),
@@ -258,7 +267,11 @@ public sealed class EditorHeaderViewModel : ViewModel, IEditorHeaderViewModel
         ];
 
         MenuAction Runtime(EditorCommand command) => _runtime[command].Menu("runtime." + command);
-        MenuAction File(DocumentCommand command) => _documents[command].Menu("document." + command);
+        MenuAction File(DocumentCommand command, UiTextKey? key = null)
+        {
+            var action = _documents[command].Menu("document." + command);
+            return key is { } text ? action with { TextKey = text } : action;
+        }
     }
 
     private DelegateUiCommand Command(Action action, Func<bool>? available = null)

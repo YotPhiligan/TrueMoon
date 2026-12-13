@@ -1,5 +1,6 @@
 using TrueMoon.Argentis.Input;
 using TrueMoon.Argentis.Painting;
+using TrueMoon.Argentis.Localization;
 using TrueMoon.Argentis.Styling;
 using TrueMoon.Argentis.Windows;
 
@@ -22,6 +23,11 @@ public sealed class MenuItem : Button
         _action = action; _dismiss = dismiss; _canActivate = canActivate; AccessibleName = action.Text; WindowRegion = WindowRegionRole.Client;
         Command = action.Command is ThemeToggleCommand ? new ThemeToggleCommand(this) : action.Command;
         IsEnabled = Command.CanExecute;
+        if (action.TextKey is { } key)
+        {
+            LocalizedPropertyBinding.BindLabel(this, ValueProperty, key, action.Text);
+            LocalizedPropertyBinding.BindLabel(this, UiProperties.AccessibleName, key, action.Text);
+        }
         Command.CanExecuteChanged += Availability;
     }
     /// <summary>Gets stable action identity.</summary>

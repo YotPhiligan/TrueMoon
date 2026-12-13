@@ -1,5 +1,6 @@
 using TrueMoon.Argentis.Input;
 using TrueMoon.Argentis.Layout;
+using TrueMoon.Argentis.Localization;
 using TrueMoon.Argentis.Menus;
 using TrueMoon.Argentis.Resources;
 using TrueMoon.Argentis.Styling;
@@ -113,10 +114,12 @@ internal sealed partial class UiSession : IUiSession
         _transitions = new(_time);
         _tooltip = new(root, _time, _posted.SignalUpdate, () => Invalidated(Invalidation.Render));
         _presenters = UiPresenters.Create(configurePresenters);
-        _resources = new(resources ?? UiResourceCatalog.Stock, rendering as IUiResourceDecoder);
+        resources ??= UiResourceCatalog.Stock;
+        _resources = new(resources, rendering as IUiResourceDecoder);
+        var language = new UiLanguage(resources.Localization, VerifyAccess);
         try
         {
-            Root.Attach(VerifyAccess, Post, ElementDetaching, controlFactories ?? new UiControlFactories(), Themes, _transitions, _resources);
+            Root.Attach(VerifyAccess, Post, ElementDetaching, controlFactories ?? new UiControlFactories(), Themes, _transitions, _resources, language);
             Root.Invalidated += Invalidated;
         }
         catch (Exception error) { UiCleanup.Complete(error, Root.Detach, _presenters.Dispose, _resources.Dispose); throw; }

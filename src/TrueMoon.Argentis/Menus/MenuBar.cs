@@ -1,5 +1,6 @@
 ﻿using TrueMoon.Argentis.Input;
 using TrueMoon.Argentis.Layout;
+using TrueMoon.Argentis.Localization;
 using TrueMoon.Argentis.Painting;
 using TrueMoon.Argentis.Styling;
 using TrueMoon.Argentis.Windows;
@@ -47,6 +48,7 @@ public sealed class MenuBar : ElementList, IMenu, IUiFrameParticipant, IUiInputO
         foreach (var group in _groups)
         {
             var button = new Heading(this, group.Id, group.Label);
+            button.Present(group);
             _headings.Add(group.Id, button);
             Add(button);
         }
@@ -102,7 +104,7 @@ public sealed class MenuBar : ElementList, IMenu, IUiFrameParticipant, IUiInputO
             });
             _more.IsEnabled = _groups.Length != 0;
             if (_groups.Length == 0) Expand(false, true);
-            foreach (var group in _groups) _headings[group.Id].Value = group.Label;
+            foreach (var group in _groups) ((Heading)_headings[group.Id]).Present(group);
         }
         catch (Exception original)
         {
@@ -127,7 +129,8 @@ public sealed class MenuBar : ElementList, IMenu, IUiFrameParticipant, IUiInputO
     private static bool SameGroup(MenuGroup previous, MenuGroup current)
     {
         if (ReferenceEquals(previous, current)) return true;
-        if (previous.Id != current.Id || previous.Label != current.Label || previous.Actions.Count != current.Actions.Count)
+        if (previous.Id != current.Id || previous.Label != current.Label || previous.LabelKey != current.LabelKey ||
+            previous.Actions.Count != current.Actions.Count)
             return false;
         for (var index = 0; index < previous.Actions.Count; index++)
         {
@@ -320,6 +323,15 @@ public sealed class MenuBar : ElementList, IMenu, IUiFrameParticipant, IUiInputO
     }
     private sealed class Heading(MenuBar bar, string id, string label) : Button(label)
     {
+        private LocalizedPropertyBinding? _label;
+
+        internal void Present(MenuGroup group)
+        {
+            if (_label != null) _label.PresentLabel(group.LabelKey, group.Label);
+            else if (group.LabelKey is { } key) _label = LocalizedPropertyBinding.BindLabel(this, ValueProperty, key, group.Label);
+            else Value = group.Label;
+        }
+
         public override bool Focusable => bar.IsExpanded;
         protected override float ThemeBorderWidth => 0;
         protected override Thickness ThemePadding => new(9, 6, 9, 6);

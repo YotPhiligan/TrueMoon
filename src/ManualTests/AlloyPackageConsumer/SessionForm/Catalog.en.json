@@ -1,0 +1,16 @@
+{
+  "form.locale.save": "Save",
+  "form.locale.saveHint": "Save the document name",
+  "form.locale.saveAccessible": "Save document",
+  "form.locale.russian": "Russian",
+  "form.locale.english": "English",
+  "form.locale.fallback": "Available in English",
+  "form.locale.documents": {
+    "one": "{0} document",
+    "other": "{0} documents"
+  },
+  "form.locale.archived": {
+    "one": "{0} archived document",
+    "other": "{0} archived documents"
+  }
+}

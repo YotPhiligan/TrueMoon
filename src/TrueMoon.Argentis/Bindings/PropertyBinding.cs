@@ -1,6 +1,7 @@
 ﻿using System.ComponentModel;
 using System.Linq.Expressions;
 using System.Reflection;
+using TrueMoon.Argentis.Localization;
 
 namespace TrueMoon.Argentis.Bindings;
 
@@ -17,6 +18,8 @@ internal sealed class PropertyBinding<TSource, TSourceValue, TValue> : IDisposab
     private readonly Action<TSource, TSourceValue>? _write;
     private readonly ITwoWayValueConverter<TSourceValue, TValue>? _back;
     private readonly string _sourceProperty;
+    private readonly bool _refreshOnLanguageChange;
+    private UiLanguage? _language;
     private Connection? _connection;
     private bool _observingContext;
     private bool _disposed;
@@ -32,7 +35,7 @@ internal sealed class PropertyBinding<TSource, TSourceValue, TValue> : IDisposab
         Func<TSourceValue, TValue>? convert = null,
         ITwoWayValueConverter<TSourceValue, TValue>? back = null,
         IDataContext<TSource>? context = null,
-        Func<TValue>? fallback = null, bool initializeDetached = false)
+        Func<TValue>? fallback = null, bool initializeDetached = false, bool refreshOnLanguageChange = false)
     {
         Expression body = selector.Body;
         while (!twoWay && body is UnaryExpression { NodeType: ExpressionType.Convert or ExpressionType.ConvertChecked, Method: null } conversion)
@@ -44,6 +47,7 @@ internal sealed class PropertyBinding<TSource, TSourceValue, TValue> : IDisposab
         _source = source;
         _context = context;
         _fallback = fallback;
+        _refreshOnLanguageChange = refreshOnLanguageChange;
         _read = selector.Compile(preferInterpretation: true);
         _sourceProperty = member.Member.Name;
         if (convert == null && back == null && typeof(TSourceValue) != typeof(TValue))
@@ -91,8 +95,15 @@ internal sealed class PropertyBinding<TSource, TSourceValue, TValue> : IDisposab
             _observingContext = true;
             _context.DataContextChanged += Reconnect;
         }
+        if (_refreshOnLanguageChange && _language == null && _element.AttachedLanguage is { } language)
+        {
+            _language = language;
+            _language.Changed += RefreshLanguage;
+        }
         Reconnect();
     }
+
+    private void RefreshLanguage() => _connection?.Synchronize();
 
     private void Reconnect()
     {
@@ -124,6 +135,11 @@ internal sealed class PropertyBinding<TSource, TSourceValue, TValue> : IDisposab
 
     private void Disconnect()
     {
+        if (_language is { } language)
+        {
+            _language = null;
+            language.Changed -= RefreshLanguage;
+        }
         var previous = _connection;
         _connection = null;
         try { previous?.Dispose(); }

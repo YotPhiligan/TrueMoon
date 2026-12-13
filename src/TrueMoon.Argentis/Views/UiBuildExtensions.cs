@@ -2,6 +2,7 @@ using TrueMoon.Argentis.Bindings;
 using TrueMoon.Argentis.Editors;
 using TrueMoon.Argentis.Input;
 using TrueMoon.Argentis.Layout;
+using TrueMoon.Argentis.Localization;
 using TrueMoon.Argentis.Menus;
 using TrueMoon.Argentis.Painting;
 using TrueMoon.Argentis.Resources;
@@ -15,6 +16,18 @@ namespace TrueMoon.Argentis.Views;
 /// <summary>Fluent composition and contextual bindings for deferred view content.</summary>
 public static class UiBuildExtensions
 {
+    private static UiControl<TControl, TData> BindLocalized<TControl, TData, TSource, TValue>(
+        UiControl<TControl, TData> control, UiProperty<TValue> property, Expression<Func<TData, TSource>> selector,
+        Func<TSource, TValue> convert, TValue fallback)
+        where TControl : Element where TData : class, INotifyPropertyChanged
+    {
+        var element = control.Element;
+        var context = control.Context;
+        element.OwnBinding(property, () => new PropertyBinding<TData, TSource, TValue>(element, property, null, selector,
+            convert: convert, context: context, fallback: () => fallback, refreshOnLanguageChange: true));
+        return control;
+    }
+
     /// <summary>Projects a notifying property of the current view model into a context for the control's subtree.</summary>
     /// <remarks>Declare one projection per owner. The returned context is read-only and follows the owner attachment.
     /// When input blocking is enabled, pending updates exclude the subtree from input without clearing its focus.</remarks>
@@ -207,8 +220,14 @@ public static class UiBuildExtensions
         /// <summary>Creates a text label through the registered factory.</summary>
         public UiControl<Text, TData> Text(string text = "") => ui.Create<Text>().Value(text);
 
+        /// <summary>Creates a label whose text follows the language of its attached window.</summary>
+        public UiControl<Text, TData> Text(UiTextKey key) => ui.Create<Text>().LocalizedValue(key);
+
         /// <summary>Creates a text button.</summary>
         public UiControl<Button, TData> Button(string text = "") => ui.Create<Button>().Value(text);
+
+        /// <summary>Creates a button whose label follows the language of its attached window.</summary>
+        public UiControl<Button, TData> Button(UiTextKey key) => ui.Create<Button>().LocalizedValue(key);
 
         /// <summary>Creates a checkbox with the supplied label.</summary>
         public UiControl<CheckBox, TData> CheckBox(string text = "") => ui.Create<CheckBox>().Value(text);
@@ -375,6 +394,20 @@ public static class UiBuildExtensions
 
         /// <summary>Sets the pointer hint independently of the accessible name.</summary>
         public UiControl<TControl, TData> Tooltip(string value) => control.SetValue(UiProperties.Tooltip, value);
+
+        /// <summary>Sets a pointer hint that follows the language of the attached window.</summary>
+        public UiControl<TControl, TData> Tooltip(UiTextKey key)
+        {
+            LocalizedPropertyBinding.Bind(control.Element, UiProperties.Tooltip, key);
+            return control;
+        }
+
+        /// <summary>Sets an accessible name that follows the language of the attached window.</summary>
+        public UiControl<TControl, TData> AccessibleName(UiTextKey key)
+        {
+            LocalizedPropertyBinding.Bind(control.Element, UiProperties.AccessibleName, key);
+            return control;
+        }
 
         /// <summary>Handles input that reaches this element and was declined by its built-in handler.</summary>
         /// <remarks>Return true to consume the event. A subsequent declaration replaces the handler.</remarks>
@@ -592,6 +625,30 @@ public static class UiBuildExtensions
         public UiControl<TControl, TData> Bind<TValue>(UiProperty<TValue> property, Expression<Func<TData, TValue>> selector) =>
             control.Bind(property, control.Context, selector);
 
+        /// <summary>Binds a required string to an optional translation key and a literal supplied by the current model.</summary>
+        public UiControl<TControl, TData> BindLocalizedText<TSource>(UiProperty<string> property,
+            Expression<Func<TData, TSource>> selector, Func<TSource, (UiTextKey? Key, string Fallback)> selectText)
+        {
+            ArgumentNullException.ThrowIfNull(selectText);
+            return BindLocalized(control, property, selector, source =>
+            {
+                var (key, fallback) = selectText(source);
+                return key is { } text ? control.Element.AttachedLanguage?.Resolve(text, null, fallback) ?? fallback : fallback;
+            }, "");
+        }
+
+        /// <summary>Binds an optional string to an optional translation key and a literal supplied by the current model.</summary>
+        public UiControl<TControl, TData> BindOptionalLocalizedText<TSource>(UiProperty<string?> property,
+            Expression<Func<TData, TSource>> selector, Func<TSource, (UiTextKey? Key, string? Fallback)> selectText)
+        {
+            ArgumentNullException.ThrowIfNull(selectText);
+            return BindLocalized(control, property, selector, source =>
+            {
+                var (key, fallback) = selectText(source);
+                return key is { } text ? control.Element.AttachedLanguage?.Resolve(text, null, fallback) ?? fallback : fallback;
+            }, fallback: null);
+        }
+
         /// <summary>Binds to the current context and applies a fallback while attached with a null context.</summary>
         public UiControl<TControl, TData> Bind<TValue>(UiProperty<TValue> property, Expression<Func<TData, TValue>> selector,
             TValue fallback)
@@ -679,6 +736,13 @@ public static class UiBuildExtensions
             control.Element.Value = value;
             return control;
         }
+
+        /// <summary>Sets text that follows the language of the attached window.</summary>
+        public UiControl<TControl, TData> LocalizedValue(UiTextKey key)
+        {
+            LocalizedPropertyBinding.Bind(control.Element, global::TrueMoon.Argentis.Text.ValueProperty, key);
+            return control;
+        }
     }
 
     extension<TControl, TData>(UiControl<TControl, TData> control)
@@ -687,6 +751,14 @@ public static class UiBuildExtensions
         /// <summary>Binds text from the view's current context.</summary>
         public UiControl<TControl, TData> BindText(Expression<Func<TData, string>> selector) =>
             control.Bind(global::TrueMoon.Argentis.Text.ValueProperty, selector);
+
+        /// <summary>Displays a localized plural message using a quantity from the current view model.</summary>
+        public UiControl<TControl, TData> BindText(UiTextKey key, Expression<Func<TData, decimal>> quantity)
+        {
+            LocalizedPropertyBinding.Bind(control.Element, global::TrueMoon.Argentis.Text.ValueProperty, key, plural: true);
+            return control.Bind(LocalizedPropertyBinding.Quantity, quantity,
+                static value => (LocalizedPropertyBinding.Count?)new LocalizedPropertyBinding.Count(value, value.Scale), fallback: null);
+        }
 
         /// <summary>Binds text built by a converter from a property of the view's current context.</summary>
         public UiControl<TControl, TData> BindText<TSourceValue>(Expression<Func<TData, TSourceValue>> selector,
@@ -910,6 +982,17 @@ public static class UiBuildExtensions
         /// <summary>Switches between light and dark in the session containing this button.</summary>
         public UiControl<TControl, TData> WithThemeToggle() =>
             control.WithCommand(new ThemeToggleCommand(control.Element));
+
+        /// <summary>Selects a language for the attached window by activating the button or pressing its optional window shortcut.</summary>
+        public UiControl<TControl, TData> WithLanguage(string cultureName, UiKeyGesture? shortcut = null)
+        {
+            var culture = UiLocalizationCatalog.GetCulture(cultureName);
+            var command = new SelectLanguageCommand(control.Element, culture.Name);
+            control.WithCommand(command);
+            if (shortcut is { } gesture)
+                WindowShortcuts.Add(control.Element, gesture, command.AsShortcut, closeMenus: false);
+            return control;
+        }
 
         /// <summary>Connects a command selected from an explicit context.</summary>
         public UiControl<TControl, TData> WithCommand<TSource>(IDataContext<TSource> context, Func<TSource, IUiCommand?> selector)

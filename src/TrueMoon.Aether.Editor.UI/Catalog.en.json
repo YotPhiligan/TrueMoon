@@ -1,0 +1,12 @@
+{
+  "editor.menu.file": "File",
+  "editor.document.new": "New scene",
+  "editor.document.open": "Open scene by path",
+  "editor.document.save": "Save scene",
+  "editor.document.saveAs": "Save scene as",
+  "editor.document.close": "Close scene",
+  "editor.menu.file.cancel": "Cancel operation",
+  "editor.menu.file.exit": "Exit",
+  "editor.document.save.hint": "Save scene · Ctrl+S",
+  "editor.document.save.disabledHint": "Save scene · Ctrl+S · currently unavailable"
+}

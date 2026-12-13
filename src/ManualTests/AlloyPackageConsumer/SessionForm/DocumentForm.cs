@@ -4,6 +4,7 @@ using TrueMoon.Argentis.Bindings;
 using TrueMoon.Argentis.Editors;
 using TrueMoon.Argentis.Input;
 using TrueMoon.Argentis.Layout;
+using TrueMoon.Argentis.Localization;
 using TrueMoon.Argentis.Menus;
 using TrueMoon.Argentis.Painting;
 using TrueMoon.Argentis.Resources;
@@ -18,6 +19,7 @@ public class DocumentModel : ViewModel
     private readonly DelegateUiCommand _save, _cancelSave;
     private CancellationTokenSource? _active;
     private string _name = "Untitled";
+    private decimal _documentCount = 1;
     private int? _nameFieldRevision = 0;
     private string? _savedName;
     private string _saveStatus = "";
@@ -37,6 +39,16 @@ public class DocumentModel : ViewModel
     }
     public string FileName { get; }
     public string Name { get => _name; set => SetProperty(ref _name, value); }
+    public decimal DocumentCount
+    {
+        get => _documentCount;
+        set
+        {
+            if (_documentCount == value && _documentCount.Scale == value.Scale) return;
+            _documentCount = value;
+            OnPropertyChanged(nameof(DocumentCount));
+        }
+    }
     public int? NameFieldRevision { get => _nameFieldRevision; set => SetProperty(ref _nameFieldRevision, value); }
     public string? SavedName { get => _savedName; private set => SetProperty(ref _savedName, value); }
     public string SaveStatus { get => _saveStatus; private set => SetProperty(ref _saveStatus, value); }
@@ -123,6 +135,27 @@ public static class DocumentResources
     public static readonly UiIconKey InvalidIcon = new("form.icon.invalid");
     public static readonly UiImageKey MissingImage = new("form.image.missing");
     public static readonly UiImageKey InvalidImage = new("form.image.invalid");
+
+    public static readonly UiTextKey Save = new("form.locale.save");
+    public static readonly UiTextKey SaveHint = new("form.locale.saveHint");
+    public static readonly UiTextKey SaveAccessible = new("form.locale.saveAccessible");
+    public static readonly UiTextKey Russian = new("form.locale.russian");
+    public static readonly UiTextKey English = new("form.locale.english");
+    public static readonly UiTextKey Documents = new("form.locale.documents");
+    public static readonly UiTextKey Archived = new("form.locale.archived");
+    public static readonly UiTextKey Fallback = new("form.locale.fallback");
+    public static readonly UiTextKey MissingText = new("form.locale.missing");
+
+    public static UiLocalizationCatalog LoadLocalization() =>
+        UiLocalizationCatalog.FromJson("en", ("en", Read("en")), ("ru", Read("ru")));
+
+    private static string Read(string language)
+    {
+        using var stream = typeof(DocumentForm).Assembly.GetManifestResourceStream($"Form.Catalog.{language}.json")
+            ?? throw new InvalidOperationException($"Missing embedded catalog '{language}'.");
+        using var reader = new StreamReader(stream);
+        return reader.ReadToEnd();
+    }
 }
 
 public sealed class DocumentForm : View<DocumentModel>
@@ -197,6 +230,7 @@ public sealed class DocumentForm : View<DocumentModel>
                     .Bind(UiProperties.Visible, data => data.ConfirmClose)
                     .WithDialogFocus(() => this.GetRequiredPart<Button>("Cancel"), () => DataContext?.ShowConfirmation(false)));
             if (showResources)
+            {
                 body.Element.Add(ui.HStack(
                     ui.Icon(DocumentResources.Mark).Named("CustomIcon").Foreground(new Color(250, 12, 210)).Width(20).Height(20),
                     ui.Icon(DocumentResources.MissingIcon).Named("MissingIcon").Width(20).Height(20),
@@ -206,6 +240,19 @@ public sealed class DocumentForm : View<DocumentModel>
                     ui.Image(DocumentResources.MissingImage).Named("MissingImage").Width(20).Height(20),
                     ui.Image(DocumentResources.InvalidImage).Named("InvalidImage").Width(20).Height(20),
                     ui.Image(DocumentResources.MissingImage, DocumentResources.Picture).Named("AlternateImage").Width(20).Height(20)).Element);
+                body.Element.Add(ui.VStack(
+                    ui.HStack(
+                        ui.Button(DocumentResources.Save).Named("LocalizedSave").SemanticId("document.localized-save")
+                            .Tooltip(DocumentResources.SaveHint).AccessibleName(DocumentResources.SaveAccessible)
+                            .WithCommand(data => data.Save),
+                        ui.Button(DocumentResources.Russian).WithLanguage("ru-RU", new(UiKey.D, Control: true, Shift: true)),
+                        ui.Button(DocumentResources.English).WithLanguage("en", new(UiKey.E, Control: true, Shift: true))),
+                    ui.HStack(ui.Text().BindText(DocumentResources.Documents, data => data.DocumentCount).Named("DocumentCount"),
+                        ui.Text().BindText(DocumentResources.Archived, data => data.DocumentCount).Named("ArchivedCount")),
+                    ui.HStack(ui.Text(DocumentResources.Fallback).Named("FallbackText"),
+                        ui.Text(DocumentResources.MissingText).Tooltip(DocumentResources.MissingText).Named("MissingText")))
+                    .Named("LocalizedControls").Element);
+            }
             return overlays.Element;
         });
     }

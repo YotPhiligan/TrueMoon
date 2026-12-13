@@ -1,4 +1,5 @@
 using System.Collections.Frozen;
+using TrueMoon.Argentis.Localization;
 using TrueMoon.Argentis.Painting;
 
 namespace TrueMoon.Argentis.Resources;
@@ -8,6 +9,7 @@ public sealed class UiResourceCatalog
 {
     private readonly FrozenDictionary<UiIconKey, UiIconResource> _icons;
     private readonly FrozenDictionary<UiImageKey, byte[]> _images;
+    internal UiLocalizationCatalog Localization { get; }
 
     /// <summary>A catalog containing only the stock resources.</summary>
     public static UiResourceCatalog Stock { get; } = new(new UiResourceBuilder());
@@ -16,6 +18,7 @@ public sealed class UiResourceCatalog
     {
         _icons = builder.Icons.ToFrozenDictionary();
         _images = builder.Images.ToFrozenDictionary();
+        Localization = builder.Localization;
     }
 
     /// <summary>Builds a catalog from application definitions and stock resources.</summary>

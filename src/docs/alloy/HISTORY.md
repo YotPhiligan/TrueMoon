@@ -1,5 +1,43 @@
 # Alloy / Argentis: история работ и проверок
 
+<a id="uia6-localized-menu-2026-12-11"></a>
+## 2026-12-11 UTC — живые переводы меню и Fluent-привязок
+
+`MenuGroup.LabelKey` и `MenuAction.TextKey` обновляют подписи открытого меню
+с сохранением контролов и команд. `BindLocalizedText` и
+`BindOptionalLocalizedText` следуют за текущей моделью и языком окна. Проверено
+на меню «Файл» и подсказках сохранения Aether.
+На `1.2612.11.5-alpha` прошли 1453 Release-теста Alloy и 247 тестов Hosting.
+[TRX Alloy](../../TestResults/UIA6-EditorHeaderLocalization-1.2612.11.5/Alloy/release.trx) ·
+[TRX Hosting](../../TestResults/UIA6-EditorHeaderLocalization-1.2612.11.5/Alloy.Hosting/release.trx) ·
+[Проверки заголовка Aether](../engine/HISTORY.md#editor-header-localization-2026-12-11).
+
+<a id="uia6-localization-2026-12-11"></a>
+## 2026-12-11 UTC — первый срез локализации окна
+
+Argentis разрешает типизированный `UiTextKey` из неизменяемых JSON-каталогов.
+Каталоги добавляются через `UseResources` и `UseLocalization`. `WithLanguage`
+переключает язык текущей сессии из Fluent-композиции. Подпись, подсказка,
+доступное имя и количественный текст обновляются в существующих контролах.
+Поиск идёт по культуре окна, её родителям и каталогу по умолчанию. Отсутствующий
+во всей цепочке ключ виден в заглушке и диагностике сессии. Язык найденной
+фразы определяет форму количества, а культура окна форматирует число.
+[Публичный API](../../TrueMoon.Alloy.Hosting/PACKAGE.md#window-localization) ·
+[Дальнейшие задачи](PLAN.md#uia6-localization).
+
+Свежие пакеты `1.2612.11.4-alpha` прошли профиль `SessionFormOnly` с одним
+`Form.dll` напрямую на Skia Raster и через Hosting/OpenGL. В каждом хосте два
+окна одновременно подтвердили смену языка `en → ru-RU → en` в одном окне,
+обновление подписи, подсказки и доступного имени, резервный английский перевод
+и заглушку, количественные формы для целых и дробных чисел, сохранение
+редактора, фокуса, выделения и черновика. Отсоединённая кнопка не получала
+переводы, а при подключении отобразила текущий язык.
+[Отчёт пакетной формы](../../TestResults/AlloyPackages/UIA6-Localization-1.2612.11.4-Verified/summary.json).
+
+В Release прошли 1453 теста Alloy и 247 тестов Hosting, без пропусков.
+[TRX Alloy](../../TestResults/UIA6-Localization-1.2612.11.4/Alloy/release.trx) ·
+[TRX Hosting](../../TestResults/UIA6-Localization-1.2612.11.4/Alloy.Hosting/release.trx).
+
 <a id="uia6-resources-2026-12-11"></a>
 ## 2026-12-11 UTC — первый срез Resources
 

@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Globalization;
 using SessionForm;
 using SkiaSharp;
 using TrueMoon.Alloy.Rendering.Skia;
@@ -6,6 +7,7 @@ using TrueMoon.Alloy.Runtime;
 using TrueMoon.Argentis;
 using TrueMoon.Argentis.Editors;
 using TrueMoon.Argentis.Input;
+using TrueMoon.Argentis.Layout;
 using TrueMoon.Argentis.Menus;
 using TrueMoon.Argentis.Painting;
 using TrueMoon.Argentis.Resources;
@@ -44,6 +46,7 @@ internal sealed class TwoFormScenario(IUiSession first, IUiSession second, Docum
         _releasedPicture = CheckResources(first, closing);
         _livePicture = CheckResources(second, surviving);
         Require(!ReferenceEquals(_releasedPicture, _livePicture), "Two windows shared a decoded resource.");
+        VerifyLocalization();
         VerifyInputBlock();
         first.Themes.Register(_paper);
         second.Themes.Register(_ink);
@@ -126,6 +129,89 @@ internal sealed class TwoFormScenario(IUiSession first, IUiSession second, Docum
                 element.Bounds.Y + element.Bounds.Height / 2));
     }
 
+    private void VerifyLocalization()
+    {
+        var ambient = CultureInfo.CurrentCulture;
+        var ambientUi = CultureInfo.CurrentUICulture;
+        var firstEditor = closing.GetRequiredPart<TextBox>("NameEditor");
+        var save = closing.GetRequiredPart<Button>("LocalizedSave");
+        var otherSave = surviving.GetRequiredPart<Button>("LocalizedSave");
+        const string firstDraft = "Черновик 1";
+        const string secondDraft = "Other draft";
+        Require(first.Language.Current.Name == "en" && second.Language.Current.Name == "en" &&
+            save.Value == "Save" && otherSave.Value == "Save", "The forms did not start in the configured default language.");
+
+        first.Focus(firstEditor);
+        firstEditor.SelectAll();
+        first.HandleInput(new(InputKind.Text, Text: firstDraft));
+        first.HandleInput(new(InputKind.KeyDown, Key: UiKey.Left, Shift: true));
+        var selection = (firstEditor.SelectionStart, firstEditor.SelectionLength);
+        second.Focus(_editor);
+        _editor.SelectAll();
+        second.HandleInput(new(InputKind.Text, Text: secondDraft));
+
+        Switch(UiKey.D);
+        Require(first.Language.Current.Name == "ru-RU" && save.Value == "Сохранить" &&
+            save.Tooltip == "Сохранить имя документа", "The window did not resolve Russian using its parent culture.");
+        first.HandleInput(new(InputKind.PointerMove, -1, -1));
+        var semanticSave = first.CaptureSemantics(includeAccessibleNames: true).Nodes.Single(node => node.Id == "document.localized-save");
+        Require(semanticSave.AccessibleName == "Сохранить документ" &&
+            ReferenceEquals(save, closing.GetRequiredPart<Button>("LocalizedSave")), "Accessible text did not update on the retained control.");
+        Require(ReferenceEquals(first.FocusedElement, firstEditor) && _firstModel.Name == firstDraft &&
+            firstEditor.Value == firstDraft && selection == (firstEditor.SelectionStart, firstEditor.SelectionLength),
+            "Changing language displaced the editor, focus, selection or draft.");
+        Require(ReferenceEquals(second.FocusedElement, _editor) && _secondModel.Name == secondDraft &&
+            _editor.Value == secondDraft && otherSave.Value == "Save" && second.Language.Current.Name == "en",
+            "Changing the first window touched the second window.");
+        Require(CultureInfo.CurrentCulture == ambient && CultureInfo.CurrentUICulture == ambientUi,
+            "Changing a window language changed the shared UI thread culture.");
+
+        var fallback = closing.GetRequiredPart<Text>("FallbackText");
+        var missing = closing.GetRequiredPart<Text>("MissingText");
+        Require(fallback.Value == "Available in English" && missing.Value == "⟦form.locale.missing⟧" &&
+            missing.Tooltip == missing.Value, "The default-language fallback or missing-key placeholder was not applied.");
+        var issues = first.Language.CaptureMissingKeys();
+        Require(issues.Count == 2 && issues.Contains(("en", DocumentResources.MissingText)) &&
+            issues.Contains(("ru-RU", DocumentResources.MissingText)) && second.Language.CaptureMissingKeys().Count == 1,
+            "The missing-key diagnostics were not deduplicated and scoped to each window.");
+
+        var count = closing.GetRequiredPart<Text>("DocumentCount");
+        var archived = closing.GetRequiredPart<Text>("ArchivedCount");
+        foreach (var (quantity, expected) in new (decimal, string)[]
+        {
+            (0, "0 документов"), (1, "1 документ"), (2, "2 документа"), (5, "5 документов"),
+            (11, "11 документов"), (12, "12 документов"), (21, "21 документ"),
+            (24, "24 документа"), (1.5m, "1,5 документа"), (1.0m, "1,0 документа")
+        })
+        {
+            closing.DataContext = new ObservedDocument { DocumentCount = quantity };
+            Require(count.Value == expected, $"Unexpected Russian plural for {quantity}: '{count.Value}'.");
+            if (quantity == 21)
+                Require(archived.Value == "21 archived documents", "An English fallback used Russian plural rules.");
+        }
+        closing.DataContext = _firstModel;
+        Require(count.Value == "1 документ", "The original quantity was not restored after rebinding.");
+
+        var saveRow = (HStack)save.Parent!;
+        saveRow.Items.Remove(save);
+        Switch(UiKey.E);
+        Require(save.Value == "Сохранить", "The detached control kept receiving window language changes.");
+        saveRow.Items.Insert(0, save);
+        Require(save.Value == "Save" && count.Value == "1 document" && first.Language.Current.Name == "en" &&
+            issues.Count == first.Language.CaptureMissingKeys().Count,
+            "Switching back or reattaching a control did not restore English.");
+        first.Focus(firstEditor);
+        firstEditor.SelectAll();
+        first.HandleInput(new(InputKind.Text, Text: "After switch"));
+        Require(ReferenceEquals(first.FocusedElement, firstEditor) && _firstModel.Name == "After switch" &&
+            _secondModel.Name == secondDraft, "Input after switching language reached the wrong document.");
+        Console.WriteLine("LOCALIZATION_FALLBACK_PLURALS_AND_WINDOW_FOCUS_PASSED");
+
+        void Switch(UiKey key) =>
+            Require(first.HandleInput(new(InputKind.KeyDown, Key: key, Control: true, Shift: true)).Handled,
+                "The Fluent window language shortcut did not activate.");
+    }
+
     private void PrepareClose()
     {
         var editor = closing.GetRequiredPart<TextBox>("NameEditor");
@@ -160,11 +246,14 @@ internal sealed class TwoFormScenario(IUiSession first, IUiSession second, Docum
         second.HandleInput(new(InputKind.KeyDown, Key: UiKey.Escape));
         Require(!_secondMenu.IsMenuOpen && _secondMenu.MoreButton.IsFocused, "Escape did not work in the surviving form.");
         _secondModel.Name = "Survivor";
+        _secondModel.DocumentCount = 2;
     }
 
     private void CheckNextFrame()
     {
         CheckResourcePixels(second, surviving);
+        Require(surviving.GetRequiredPart<Text>("DocumentCount").Value == "2 documents",
+            "A quantity edit did not update the surviving form in English.");
         Require(_editor.Value == "Survivor", "The surviving model stopped updating its editor.");
         second.Focus(_editor);
         second.HandleInput(new(InputKind.KeyDown, Key: UiKey.A, Control: true));
@@ -182,7 +271,8 @@ internal sealed class TwoFormScenario(IUiSession first, IUiSession second, Docum
         resources.AddIcon(DocumentResources.Mark, VectorIcon.FromPath("M2 2H22V22H2Z"))
             .AddIcon(DocumentResources.InvalidIcon, VectorIcon.FromPath("invalid"))
             .AddImage(DocumentResources.Picture, buffer)
-            .AddImage(DocumentResources.InvalidImage, [1, 2, 3]);
+            .AddImage(DocumentResources.InvalidImage, [1, 2, 3])
+            .UseLocalization(DocumentResources.LoadLocalization());
         Array.Clear(buffer);
     }
 

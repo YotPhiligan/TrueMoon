@@ -1,4 +1,5 @@
 using TrueMoon.Argentis.Painting;
+using TrueMoon.Argentis.Localization;
 
 namespace TrueMoon.Argentis.Resources;
 
@@ -10,8 +11,17 @@ public sealed class UiResourceBuilder
         [UiResourceKeys.TrueMoon] = new(UiSymbol.TrueMoon, null)
     };
     internal Dictionary<UiImageKey, byte[]> Images { get; } = [];
+    internal UiLocalizationCatalog Localization { get; private set; } = UiLocalizationCatalog.Empty;
 
     internal UiResourceBuilder() { }
+
+    /// <summary>Shares the immutable message catalogs with every window using these resources.</summary>
+    public UiResourceBuilder UseLocalization(UiLocalizationCatalog catalog)
+    {
+        ArgumentNullException.ThrowIfNull(catalog);
+        Localization = catalog;
+        return this;
+    }
 
     /// <summary>Registers an alias for a stock symbol.</summary>
     public UiResourceBuilder AddIcon(UiIconKey key, UiSymbol symbol)

@@ -1,0 +1,13 @@
+{
+  "form.locale.save": "Сохранить",
+  "form.locale.saveHint": "Сохранить имя документа",
+  "form.locale.saveAccessible": "Сохранить документ",
+  "form.locale.russian": "Русский",
+  "form.locale.english": "Английский",
+  "form.locale.documents": {
+    "one": "{0} документ",
+    "few": "{0} документа",
+    "many": "{0} документов",
+    "other": "{0} документа"
+  }
+}

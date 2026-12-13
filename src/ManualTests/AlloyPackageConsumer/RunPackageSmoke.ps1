@@ -174,6 +174,7 @@ function Invoke-SessionForm {
         if ($mode -eq 'form') {
             $projectName = 'Form'
             $code = 'DocumentForm.cs'
+            Copy-Item -LiteralPath (Join-Path $formSources 'Catalog.en.json'), (Join-Path $formSources 'Catalog.ru.json') -Destination $directory
         } else {
             $projectName = 'FormHost'
             $code = 'FormHost.cs'
@@ -208,6 +209,7 @@ function Invoke-SessionForm {
         if (!(Select-String -LiteralPath $log -Pattern '^SCROLL_FOLLOW_START_END_PAUSE_IDLE_PASSED$' -Quiet)) { throw "Scroll follow and idle rendering did not pass in $mode host." }
         if (!(Select-String -LiteralPath $log -Pattern '^TWO_FORMS_ISOLATION_AND_CLOSE_PASSED$' -Quiet)) { throw "Two-form isolation and close did not complete in $mode host." }
         if (!(Select-String -LiteralPath $log -Pattern '^RESOURCES_FALLBACK_AND_WINDOW_RELEASE_PASSED$' -Quiet)) { throw "Resource fallbacks and window release did not pass in $mode host." }
+        if (!(Select-String -LiteralPath $log -Pattern '^LOCALIZATION_FALLBACK_PLURALS_AND_WINDOW_FOCUS_PASSED$' -Quiet)) { throw "Localization did not pass in $mode host." }
         if (!(Select-String -LiteralPath $log -Pattern '^INPUT_BLOCK_CAPTURE_DISMISSAL_TOOLTIP_ISOLATION_PASSED$' -Quiet)) { throw "Input blocking did not pass in $mode host." }
         if (!(Select-String -LiteralPath $log -Pattern '^TOOLTIP_DEADLINE_IDLE_PASSED$' -Quiet)) { throw "Tooltip deadline and idle rendering did not pass in $mode host." }
         if (!(Select-String -LiteralPath $log -Pattern '^DOCUMENT_LIST_DRAFTS_PASSED$' -Quiet)) { throw "Document row selection and drafts did not pass in $mode host." }

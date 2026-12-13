@@ -59,7 +59,8 @@ public static class EditorWindowConfigurationExtensions
             var contract = resolver.Resolve<IFactory<IEditorMainWindow, EditorMainWindowArguments>>().Create(arguments)
                 ?? throw new InvalidOperationException("Editor window factory returned null.");
             return contract is Window root ? root : throw new InvalidOperationException("Editor window factory must return a Window.");
-        }, presentation => presentation.ConfigurePresenters(EditorPresenters.Register).UseSkiaOpenGL(fonts).UseSilkWindow(window =>
+        }, presentation => presentation.ConfigurePresenters(EditorPresenters.Register)
+            .UseResources(resources => resources.UseLocalization(EditorUiResources.Localization)).UseSkiaOpenGL(fonts).UseSilkWindow(window =>
         {
             window.Width = 1280; window.Height = 800; window.Title = "TrueMoon Aether Editor";
             window.Appearance = new WindowAppearance { Decorated = false };

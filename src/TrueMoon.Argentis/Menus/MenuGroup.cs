@@ -18,6 +18,8 @@ public sealed class MenuGroup
     public string Id { get; }
     /// <summary>Gets its visible heading.</summary>
     public string Label { get; }
+    /// <summary>Optional translation for the heading. The literal label supplies its fallback.</summary>
+    public Localization.UiTextKey? LabelKey { get; init; }
     /// <summary>Gets frozen action declarations.</summary>
     public IReadOnlyList<MenuAction> Actions { get; }
 }

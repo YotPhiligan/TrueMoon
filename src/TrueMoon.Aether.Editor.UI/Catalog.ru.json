@@ -1,0 +1,12 @@
+{
+  "editor.menu.file": "Файл",
+  "editor.document.new": "Новая сцена",
+  "editor.document.open": "Открыть сцену по пути",
+  "editor.document.save": "Сохранить сцену",
+  "editor.document.saveAs": "Сохранить сцену как",
+  "editor.document.close": "Закрыть сцену",
+  "editor.menu.file.cancel": "Отменить операцию",
+  "editor.menu.file.exit": "Выход",
+  "editor.document.save.hint": "Сохранить сцену · Ctrl+S",
+  "editor.document.save.disabledHint": "Сохранить сцену · Ctrl+S · сейчас недоступно"
+}

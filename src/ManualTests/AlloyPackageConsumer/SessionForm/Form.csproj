@@ -7,6 +7,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="DocumentForm.cs" />
+    <EmbeddedResource Include="Catalog.*.json" LogicalName="Form.%(Filename)%(Extension)" WithCulture="false" />
     <PackageReference Include="TrueMoon.Argentis" Version="$(TrueMoonPackageVersion)" />
   </ItemGroup>
 </Project>

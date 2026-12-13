@@ -102,9 +102,10 @@ public sealed class EditorHeaderView : View<IEditorHeaderViewModel>, IEditorHead
         return ui.IconButton(initial?.Icon ?? UiSymbol.Info, initial?.AccessibleLabel ?? "Действие редактора")
             .Height(float.NaN).WithRole(EditorHeaderViewStyle.EditorHeaderAction)
             .Bind(IconButton.SymbolProperty, select, static action => action.Icon)
-            .Bind(UiProperties.AccessibleName, select, static action => action.AccessibleLabel, fallback: "")
-            .Bind(UiProperties.Tooltip, select, static action => action.Hint, fallback: "")
-            .Bind(UiProperties.DisabledTooltip, select, static action => $"{action.Hint} · сейчас недоступно", fallback: null)
+            .BindLocalizedText(UiProperties.AccessibleName, select, static action => (action.AccessibleLabelKey, action.AccessibleLabel))
+            .BindLocalizedText(UiProperties.Tooltip, select, static action => (action.HintKey, action.Hint))
+            .BindOptionalLocalizedText(UiProperties.DisabledTooltip, select,
+                static action => (action.DisabledHintKey, $"{action.Hint} · сейчас недоступно"))
             .WithCommand(data => readAction(data).Command);
     }
 

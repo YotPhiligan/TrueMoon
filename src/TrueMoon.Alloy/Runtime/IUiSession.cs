@@ -1,6 +1,7 @@
 using TrueMoon.Alloy.Runtime.Semantics;
 using TrueMoon.Argentis;
 using TrueMoon.Argentis.Input;
+using TrueMoon.Argentis.Localization;
 using TrueMoon.Argentis.Styling;
 
 namespace TrueMoon.Alloy.Runtime;
@@ -14,6 +15,8 @@ public interface IUiSession : IDisposable, IInputContext, IUiViewportGeometry
     Element Root { get; }
     /// <summary>Named theme selection for this session on its owner thread.</summary>
     IUiThemeManager Themes => Root.Themes ?? throw new NotSupportedException("The session root has no theme manager.");
+    /// <summary>Language selection and missing-key diagnostics for this session on its owner thread.</summary>
+    IUiLanguage Language => Root.AttachedLanguage ?? throw new NotSupportedException("The session root has no language manager.");
     /// <summary>Captures resource resolution issues on the owner thread, including after disposal.</summary>
     IReadOnlyList<UiResourceIssue> ResourceIssues => [];
     /// <summary>Surface used by the host to present or acquire rendered output.</summary>

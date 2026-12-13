@@ -175,6 +175,31 @@ windows can share the immutable catalog and decode their own images. Hosts can
 read `IUiSession.ResourceIssues` on the owner thread to see the resolution
 reason once per kind and key.
 
+### Window localization
+
+Load the application translations with
+`UiLocalizationCatalog.FromJson("en", ("en", englishJson), ("ru", russianJson))`
+from `TrueMoon.Argentis.Localization`. Register the catalog with
+`options.UseResources(resources => resources.UseLocalization(catalog))`.
+Direct hosts pass equivalent definitions through
+`IUiSessionFactory.ForBackendWithResources`.
+
+The default catalog culture is the initial window language. Use
+`ui.Button(MyText.Save).Tooltip(MyText.SaveHint)` for static keys,
+`ui.Text().BindText(MyText.DocumentCount, data => data.DocumentCount)` for a plural
+message, and `ui.Button("Русский").WithLanguage("ru-RU")` to change the language
+in the current window. Hosts can also select a culture through `session.Language`.
+The runtime updates localized properties before the next layout and keeps the
+existing controls and data context.
+
+A catalog is a JSON object with case-sensitive message keys and literal strings.
+Plural messages contain `one` and `other` for English and `one`, `few`,
+`many` and `other` for Russian. In a plural template, `{0}` is the quantity.
+The lookup visits the selected culture and its parents, then the default catalog.
+The resolved message's language selects the plural form. The window culture
+formats the number. If the key is absent throughout the chain, the control shows
+`⟦key⟧` and the session reports the key through `Language.CaptureMissingKeys()`.
+
 ### Frame scheduling and diagnostics
 
 `HostedUiWindow.RequestFrame()` and `IUiSession.RequestFrame()` coalesce dynamic

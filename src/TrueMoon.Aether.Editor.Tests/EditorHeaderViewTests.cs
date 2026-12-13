@@ -3,6 +3,7 @@ using TrueMoon.Argentis.Input;
 using TrueMoon.Argentis.Layout;
 using TrueMoon.Argentis.Menus;
 using TrueMoon.Argentis.Painting;
+using TrueMoon.Argentis.Resources;
 using TrueMoon.Argentis.Styling;
 using TrueMoon.Argentis.Views;
 using TrueMoon.Argentis.Windows;
@@ -860,6 +861,115 @@ public sealed class EditorHeaderViewTests
     }
 
     [Theory]
+    [InlineData(1280, true)]
+    [InlineData(340, false)]
+    public void FileMenu_ChangingLanguageWhileOpenKeepsTheSaveRowAndReturnsFocusAfterSaving(int width, bool hasSaveButton)
+    {
+        using var test = new HeaderFixture(openDocument: true);
+        using var ui = test.Ui(width);
+        test.Transform.Fields[0].Value = "42";
+        test.Transform.Apply();
+        Settle(ui);
+        var input = new SemanticUiInput(ui);
+        Assert.Equal(hasSaveButton ? UiSemanticTargetStatus.Ready : UiSemanticTargetStatus.NotFound, input.Target(SaveButtonId));
+        Assert.Equal("ru", ui.Language.Current.Name);
+
+        OpenFile();
+        var heading = test.Header.Menu.Headings["file"];
+        var popup = Assert.IsAssignableFrom<Element>(test.Overlays.Popup);
+        var save = test.Row("document.Save");
+        var command = test.Header.DataContext!.DocumentCommands[DocumentCommand.Save];
+        ui.Focus(save);
+        Assert.Equal("Файл", heading.Value);
+        Assert.Equal("Сохранить сцену", save.Value);
+
+        ui.Language.Select("en-US");
+        Settle(ui);
+        Assert.Same(heading, test.Header.Menu.Headings["file"]);
+        Assert.Same(popup, test.Overlays.Popup);
+        Assert.Same(save, test.Row("document.Save"));
+        Assert.Same(save, ui.FocusedElement);
+        Assert.Same(command, save.Command);
+        Assert.Equal("File", heading.Value);
+        Assert.Equal("Save scene", save.AccessibleName);
+        Assert.Equal(new[]
+        {
+            "New scene", "Open scene by path", "Save scene", "Save scene as", "Close scene", "Cancel operation", "Exit"
+        }, popup.Children.OfType<MenuItem>().Select(row => row.Value).ToArray());
+        if (hasSaveButton)
+        {
+            var button = Assert.IsType<IconButton>(input.Control(SaveButtonId));
+            Assert.Equal("Save scene", input.Node(SaveButtonId).AccessibleName);
+            Assert.Equal("Save scene · Ctrl+S", button.Tooltip);
+        }
+
+        input.Send(new(InputKind.KeyDown, Key: UiKey.Enter));
+        input.Send(new(InputKind.KeyUp, Key: UiKey.Enter));
+        test.Owner.Complete();
+        test.Documents.Refresh();
+        test.Clock.Advance(180);
+        Settle(ui);
+        Assert.Null(test.Overlays.Popup);
+        Assert.True(popup.IsDisposed);
+        Assert.True(input.IsFocused(MenuButtonId));
+        var write = Assert.Single(test.Owner.Store.Writes);
+        Assert.Equal(test.Owner.Files.ScenePath, write.Path);
+        Assert.Equal(42, DocumentData.X(test.Owner.Document.Read().Content!));
+        Assert.False(test.Owner.Document.Read().IsDirty);
+
+        OpenFile();
+        var reopened = Assert.IsAssignableFrom<Element>(test.Overlays.Popup);
+        ui.Language.Select("ru");
+        Settle(ui);
+        Assert.Same(reopened, test.Overlays.Popup);
+        Assert.Equal("Файл", heading.Value);
+        Assert.Equal("Сохранить сцену", test.Row("document.Save").Value);
+        input.Send(new(InputKind.KeyDown, Key: UiKey.Escape));
+        Assert.True(reopened.IsDisposed);
+        Assert.Null(test.Overlays.Popup);
+        Assert.True(input.IsFocused(MenuButtonId));
+        Assert.Single(test.Owner.Store.Writes);
+
+        void OpenFile()
+        {
+            input.Send(new(InputKind.KeyDown, Key: UiKey.F10));
+            input.Send(new(InputKind.KeyDown, Key: UiKey.Down));
+            Assert.True(test.Header.Menu.IsMenuOpen);
+        }
+    }
+
+    [Theory]
+    [InlineData(false, "Сохранить сцену · Ctrl+S · сейчас недоступно", "Save scene · Ctrl+S · currently unavailable")]
+    [InlineData(true, "Сохранить сцену · Ctrl+S", "Save scene · Ctrl+S")]
+    public void SaveHint_ChangingLanguageRefreshesTheVisibleHintAndKeepsFocus(bool canSave, string russian, string english)
+    {
+        using var test = new HeaderFixture(hasProject: canSave, openDocument: canSave);
+        using var ui = test.Ui();
+        if (canSave)
+        {
+            test.Transform.Fields[0].Value = "42";
+            test.Transform.Apply();
+        }
+        ui.SetTheme(Theme.Dark with { TooltipDelay = TimeSpan.Zero });
+        Settle(ui);
+        var input = new SemanticUiInput(ui);
+        var button = Assert.IsType<IconButton>(input.Control(SaveButtonId));
+        Assert.Equal(canSave, button.IsEnabled);
+        ui.Focus(test.Header.Menu.MoreButton);
+        ui.HandleInput(new(InputKind.PointerMove, button.Bounds.X + 3, button.Bounds.Y + 3));
+        Settle(ui);
+        var label = Assert.IsType<Text>(Assert.IsType<Border>(VisibleTooltip(ui)).Child);
+        Assert.Equal(russian, label.Value);
+
+        ui.Language.Select("en");
+        Settle(ui);
+        Assert.Same(button, input.Control(SaveButtonId));
+        Assert.Same(label, Assert.IsType<Border>(VisibleTooltip(ui)).Child);
+        Assert.Equal(english, label.Value);
+        Assert.True(input.IsFocused(MenuButtonId));
+    }
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public void FileTooltip_ResizeHidingItsButtonCancelsThePendingHint(bool delayExpiresWithResize)
@@ -1230,6 +1340,8 @@ public sealed class EditorHeaderViewTests
 
 internal sealed class HeaderFixture : IDisposable
 {
+    private static readonly UiResourceCatalog Resources =
+        UiResourceCatalog.Create(builder => builder.UseLocalization(EditorUiResources.Localization));
     /// <summary>The laid-out header width from which the file group joins the strip; the view owns this boundary.</summary>
     internal const float WideHeaderWidth = 368;
     public DocumentUiFixture Owner { get; }
@@ -1277,8 +1389,14 @@ internal sealed class HeaderFixture : IDisposable
     public void Refresh(SessionState state, bool candidate = false) => Model.Refresh(new(state), EditorWorkspaceTests.Status(GameEditorOperation.Idle, candidate));
     public MenuItem Row(string id) => DocumentUiFixture.Tree(Overlays.Popup!).OfType<MenuItem>().Single(row => row.ActionId == id);
     public IUiSession Ui(int width = 1280, int height = 800, IUiControlFactories? controlFactories = null) =>
-        IUiSessionFactory.Attach(Frame, new HeaderSurface(), new(width, height), null, new UiDispatchOptions(), Clock, controlFactories);
+        IUiSessionFactory.ForBackendWithResources(new HeaderBackend(), Resources, controlFactories: controlFactories, timeProvider: Clock)
+            .Create(Frame, new HeaderTarget(), new(width, height));
     public void Dispose() { Frame.Dispose(); Model.Dispose(); Transform.Dispose(); Documents.Dispose(); Preview.Dispose(); Owner.Dispose(); }
+    private sealed class HeaderTarget : UiRenderTarget;
+    private sealed class HeaderBackend : IRenderBackend
+    {
+        public IUiRenderSurface CreateSurface(UiRenderTarget target, UiViewport viewport) => new HeaderSurface();
+    }
     private sealed class HeaderSurface : IUiRenderSurface
     {
         public ITextLayoutService TextLayout { get; } = new HeaderTextLayout();
