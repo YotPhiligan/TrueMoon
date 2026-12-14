@@ -1,5 +1,10 @@
 # AetherEditorHost
 
+The language selected in the View menu is saved to
+`%LOCALAPPDATA%/TrueMoon/AetherEditor/settings.json`. New windows and launches
+start in the saved language. Smoke runs use the settings file in their report
+directory.
+
 Directed acceptance consumer of `TrueMoon.Aether.Editor`. Main/CLI, App composition,
 diagnostics paths, process environment and directed smoke checks live here.
 The reusable package owns View/Data/styles and its App registrations.

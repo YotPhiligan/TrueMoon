@@ -8,6 +8,7 @@ using TrueMoon.Argentis;
 using TrueMoon.Argentis.Editors;
 using TrueMoon.Argentis.Input;
 using TrueMoon.Argentis.Layout;
+using TrueMoon.Argentis.Localization;
 using TrueMoon.Argentis.Menus;
 using TrueMoon.Argentis.Painting;
 using TrueMoon.Argentis.Resources;
@@ -136,10 +137,14 @@ internal sealed class TwoFormScenario(IUiSession first, IUiSession second, Docum
         var firstEditor = closing.GetRequiredPart<TextBox>("NameEditor");
         var save = closing.GetRequiredPart<Button>("LocalizedSave");
         var otherSave = surviving.GetRequiredPart<Button>("LocalizedSave");
+        var message = closing.GetRequiredPart<Text>("OpenDocumentMessage");
         const string firstDraft = "Черновик 1";
         const string secondDraft = "Other draft";
         Require(first.Language.Current.Name == "en" && second.Language.Current.Name == "en" &&
-            save.Value == "Save" && otherSave.Value == "Save", "The forms did not start in the configured default language.");
+            save.Value == "Save" && otherSave.Value == "Save" &&
+            _firstMenu.MoreButton.AccessibleName == "Menu · F10" && _secondMenu.MoreButton.AccessibleName == "Menu · F10",
+            "The application and framework catalogs did not start in the configured default language.");
+        Require(message.Value == $"Open {_firstModel.Name} in Aether.", "The English message did not format both named arguments.");
 
         first.Focus(firstEditor);
         firstEditor.SelectAll();
@@ -152,7 +157,9 @@ internal sealed class TwoFormScenario(IUiSession first, IUiSession second, Docum
 
         Switch(UiKey.D);
         Require(first.Language.Current.Name == "ru-RU" && save.Value == "Сохранить" &&
-            save.Tooltip == "Сохранить имя документа", "The window did not resolve Russian using its parent culture.");
+            save.Tooltip == "Сохранить имя документа" && _firstMenu.MoreButton.AccessibleName == "Меню · F10",
+            "The window did not resolve Russian in both catalogs using its parent culture.");
+        Require(message.Value == "В Aether откройте документ Черновик 1.", "The Russian message did not reorder the named arguments.");
         first.HandleInput(new(InputKind.PointerMove, -1, -1));
         var semanticSave = first.CaptureSemantics(includeAccessibleNames: true).Nodes.Single(node => node.Id == "document.localized-save");
         Require(semanticSave.AccessibleName == "Сохранить документ" &&
@@ -161,7 +168,8 @@ internal sealed class TwoFormScenario(IUiSession first, IUiSession second, Docum
             firstEditor.Value == firstDraft && selection == (firstEditor.SelectionStart, firstEditor.SelectionLength),
             "Changing language displaced the editor, focus, selection or draft.");
         Require(ReferenceEquals(second.FocusedElement, _editor) && _secondModel.Name == secondDraft &&
-            _editor.Value == secondDraft && otherSave.Value == "Save" && second.Language.Current.Name == "en",
+            _editor.Value == secondDraft && otherSave.Value == "Save" && second.Language.Current.Name == "en" &&
+            _secondMenu.MoreButton.AccessibleName == "Menu · F10",
             "Changing the first window touched the second window.");
         Require(CultureInfo.CurrentCulture == ambient && CultureInfo.CurrentUICulture == ambientUi,
             "Changing a window language changed the shared UI thread culture.");
@@ -200,12 +208,23 @@ internal sealed class TwoFormScenario(IUiSession first, IUiSession second, Docum
         Require(save.Value == "Save" && count.Value == "1 document" && first.Language.Current.Name == "en" &&
             issues.Count == first.Language.CaptureMissingKeys().Count,
             "Switching back or reattaching a control did not restore English.");
+        Require(message.Value == "Open Черновик 1 in Aether." &&
+            ReferenceEquals(message, closing.GetRequiredPart<Text>("OpenDocumentMessage")),
+            "Switching back did not format the same draft in English on the retained control.");
         first.Focus(firstEditor);
         firstEditor.SelectAll();
         first.HandleInput(new(InputKind.Text, Text: "After switch"));
         Require(ReferenceEquals(first.FocusedElement, firstEditor) && _firstModel.Name == "After switch" &&
             _secondModel.Name == secondDraft, "Input after switching language reached the wrong document.");
+
+        first.Language.Select("fr-CA");
+        Require(_firstMenu.MoreButton.AccessibleName == "Menu · F10" && save.Value == "Save" &&
+            fallback.Value == "Available in English" && message.Value == "Open After switch in Aether.",
+            "The combined catalog did not fall back for both sources.");
+        Switch(UiKey.E);
         Console.WriteLine("LOCALIZATION_FALLBACK_PLURALS_AND_WINDOW_FOCUS_PASSED");
+        Console.WriteLine("LOCALIZATION_CATALOG_COMPOSITION_PASSED");
+        Console.WriteLine("LOCALIZATION_NAMED_ARGUMENTS_PASSED");
 
         void Switch(UiKey key) =>
             Require(first.HandleInput(new(InputKind.KeyDown, Key: key, Control: true, Shift: true)).Handled,
@@ -254,6 +273,8 @@ internal sealed class TwoFormScenario(IUiSession first, IUiSession second, Docum
         CheckResourcePixels(second, surviving);
         Require(surviving.GetRequiredPart<Text>("DocumentCount").Value == "2 documents",
             "A quantity edit did not update the surviving form in English.");
+        Require(surviving.GetRequiredPart<Text>("OpenDocumentMessage").Value == "Open Survivor in Aether.",
+            "A document name edit did not update the surviving localized message.");
         Require(_editor.Value == "Survivor", "The surviving model stopped updating its editor.");
         second.Focus(_editor);
         second.HandleInput(new(InputKind.KeyDown, Key: UiKey.A, Control: true));
@@ -264,6 +285,8 @@ internal sealed class TwoFormScenario(IUiSession first, IUiSession second, Docum
 
     private static void ConfigureResources(UiResourceBuilder resources)
     {
+        VerifyCatalogConflict();
+        VerifyNamedTemplateDiagnostics();
         using var bitmap = new SKBitmap(2, 2);
         bitmap.Erase(new SKColor(61, 190, 35));
         using var encoded = bitmap.Encode(SKEncodedImageFormat.Png, 100);
@@ -272,8 +295,54 @@ internal sealed class TwoFormScenario(IUiSession first, IUiSession second, Docum
             .AddIcon(DocumentResources.InvalidIcon, VectorIcon.FromPath("invalid"))
             .AddImage(DocumentResources.Picture, buffer)
             .AddImage(DocumentResources.InvalidImage, [1, 2, 3])
-            .UseLocalization(DocumentResources.LoadLocalization());
+            .UseLocalization(UiLocalizationCatalog.Compose("en", ("Argentis", UiTextResources.Framework),
+                ("DocumentForm", DocumentResources.LoadLocalization())));
         Array.Clear(buffer);
+    }
+
+    private static void VerifyCatalogConflict()
+    {
+        var conflict = UiLocalizationCatalog.FromJson("en",
+            ("en", """{ "argentis.menu.disclosure": "Conflict" }"""));
+        try
+        {
+            UiLocalizationCatalog.Compose("en", ("Argentis", UiTextResources.Framework), ("ConflictingModule", conflict));
+        }
+        catch (ArgumentException error)
+        {
+            Require(error.Message.Contains("'argentis.menu.disclosure'", StringComparison.Ordinal) &&
+                error.Message.Contains("'en'", StringComparison.Ordinal) &&
+                error.Message.Contains("'Argentis'", StringComparison.Ordinal) &&
+                error.Message.Contains("'ConflictingModule'", StringComparison.Ordinal),
+                "The conflict diagnostic did not identify the key, culture and both sources.");
+            return;
+        }
+        throw new InvalidOperationException("The combined catalog accepted the same key and culture from two sources.");
+    }
+
+    private static void VerifyNamedTemplateDiagnostics()
+    {
+        const string english = """{ "form.locale.openDocument": { "template": "Open {document} in {workspace}." } }""";
+        const string wrongNames = """{ "form.locale.openDocument": { "template": "В {workspace} откройте {doc}." } }""";
+        ExpectFormatError(() => UiLocalizationCatalog.FromJson("en",
+            ("en", """{ "form.locale.openDocument": { "template": "Open {document" } }""")),
+            "'en'", "Unclosed argument at position 6");
+        ExpectFormatError(() => UiLocalizationCatalog.FromJson("en", ("en", english), ("ru", wrongNames)),
+            "'ru'", "Expected named arguments [document, workspace], found [workspace, doc]");
+
+        static void ExpectFormatError(Action load, string culture, string detail)
+        {
+            try { load(); }
+            catch (FormatException error)
+            {
+                Require(error.Message.Contains("'form.locale.openDocument'", StringComparison.Ordinal) &&
+                    error.Message.Contains(culture, StringComparison.Ordinal) &&
+                    error.Message.Contains(detail, StringComparison.Ordinal),
+                    $"The named message diagnostic lacked its key, culture or detail. Actual: {error.Message}");
+                return;
+            }
+            throw new InvalidOperationException("The catalog accepted an invalid named message.");
+        }
     }
 
     private static IImageSource CheckResources(IUiSession session, DocumentForm view)

@@ -1,5 +1,71 @@
 # Alloy / Argentis: история работ и проверок
 
+<a id="uia6-language-preference-2026-12-14"></a>
+## 2026-12-14 UTC — язык новых окон из настроек приложения
+
+`UseUiLanguagePreference` подключает `Alloy:Language` из общего профиля
+конфигурации. Хост задаёт writable JSON source. Выбор языка успешно завершает
+запись перед обновлением текущего окна. Новый `UiLanguage` берёт предпочтение
+при создании, а каждое открытое окно хранит свой текущий язык.
+Hosting заимствует предпочтение из DI, прямой хост передаёт его в ресурсы.
+[Подключение](../../TrueMoon.Alloy.Hosting/PACKAGE.md#window-localization).
+
+Свежие пакеты `1.2612.14.2-alpha` прошли `SessionFormOnly` с одним `Form.dll`
+на Skia Raster и через Hosting/OpenGL. В каждом пути переключение языка
+сохранило язык второго окна и задало язык третьего. Повторный выбор уже
+активного в окне языка изменил предпочтение для следующего окна. Отдельный
+процесс использовал сохранённый `ru-RU` на первом показе формы, а файл
+сохранил прежний хеш.
+[Отчёт](../../TestResults/AlloyPackages/UIA6-LanguagePreference-1.2612.14.2-Verified/summary.json).
+
+В Release прошли 1453 теста Alloy, 247 тестов Hosting и 84 теста
+заголовка и композиции окна Aether. `AetherEditorHost` собран в Release.
+[TRX Alloy](../../TestResults/UIA6-LanguagePreference-1.2612.14.2/alloy-release.trx) ·
+[TRX Hosting](../../TestResults/UIA6-LanguagePreference-1.2612.14.2/hosting-release.trx) ·
+[TRX Aether](../../TestResults/UIA6-LanguagePreference-1.2612.14.2/editor-header-release.trx) ·
+[Сборка хоста](../../TestResults/UIA6-LanguagePreference-1.2612.14.2/aether-host.binlog).
+
+<a id="uia6-named-messages-2026-12-14"></a>
+## 2026-12-14 UTC — именованные аргументы локализации
+
+JSON-объект с полем `template` задаёт сообщение с именованными аргументами.
+`BindMessage` получает значения из свойства текущей ViewModel и обновляет
+текст при изменении свойства или языка окна. Переводы одного ключа используют
+одинаковый набор имён и могут менять их порядок. Ошибка синтаксиса указывает
+ключ, культуру и позицию, а несовпадение имён показывает ожидаемый и фактический
+наборы. [Публичный пример](../../TrueMoon.Alloy.Hosting/PACKAGE.md#window-localization).
+
+На `1.2612.14.1-alpha` один пакетный `Form.dll` прошёл `SessionFormOnly`
+на Skia Raster и через Hosting/OpenGL. Фраза с одним именем документа
+показала оба порядка аргументов, сохранила редактор, черновик и фокус,
+обновилась после изменения имени и использовала английский шаблон при fallback.
+В обоих путях диагностика указала незакрытый аргумент и несовпадающие имена.
+[Отчёт пакетной формы](../../TestResults/AlloyPackages/UIA6-NamedMessages-1.2612.14.1/summary.json).
+
+В Release прошли 1453 теста Alloy, 247 тестов Hosting и 84 теста
+`EditorHeaderViewTests` и `EditorWindowCompositionTests` без пропусков.
+[TRX Alloy](../../TestResults/UIA6-NamedMessages-1.2612.14.1/alloy-release.trx) ·
+[TRX Hosting](../../TestResults/UIA6-NamedMessages-1.2612.14.1/hosting-release.trx) ·
+[TRX Aether](../../TestResults/UIA6-NamedMessages-1.2612.14.1/editor-header-release.trx).
+
+<a id="uia6-composed-localization-2026-12-13"></a>
+## 2026-12-13 UTC — композиция каталогов локализации
+
+`UiLocalizationCatalog.Compose` объединяет именованные каталоги Argentis и
+приложения в один неизменяемый каталог. Приложение явно выбирает культуру по
+умолчанию. Дублирование ключа в одной культуре отклоняется при конфигурации.
+Диагностика указывает культуру, ключ и оба источника. Для одного ключа в
+разных культурах сохраняется единый вид сообщения.
+
+На `1.2612.13.2-alpha` профиль `SessionFormOnly` прошёл с одним `Form.dll`
+на Skia Raster и через Hosting/OpenGL. В каждом хосте проверены конфликт,
+переход к родительской культуре и резервному языку для общего и прикладного
+текста, а также изоляция двух окон с сохранением фокуса и черновика.
+В Release прошли 1453 теста Alloy.
+[Отчёт пакетной формы](../../TestResults/AlloyPackages/UIA6-LocalizationCatalogs-1.2612.13.2/summary.json) ·
+[TRX Alloy](../../TestResults/UIA6-LocalizationCatalogs-1.2612.13.2/alloy-release.trx) ·
+[Заголовок Aether](../engine/HISTORY.md#editor-header-composed-localization-2026-12-13).
+
 <a id="uia6-localized-menu-2026-12-11"></a>
 ## 2026-12-11 UTC — живые переводы меню и Fluent-привязок
 
@@ -1059,6 +1125,11 @@ TRX: Editor — 1666, Argentis Generator — 46, Alloy — 1359, Hosting — 225
 
 | Закрыто | ID | Результат и проверенный объём |
 |---|---|---|
+| 11.12.2026 | UIA6 Resources | Типизированные ключи, `ui.Icon` и `ui.Image`, заглушки и владение декодированными ресурсами. Пакетная форма прошла в обоих хостах, `BrandIcon` использует штатный ключ. [Проверки](#uia6-resources-2026-12-11). |
+| 11.12.2026 | UIA6 Локализация формы | `UiTextKey`, каталоги `en`/`ru`, Fluent-переключение, резервный перевод и количественные формы. В обоих пакетных хостах проверены два окна, сохранение редактора, фокуса, выделения и черновика. [Проверки](#uia6-localization-2026-12-11). |
+| 11.12.2026 | UIA6 Локализация заголовка | Меню «Файл», сохранение и подсказки. В обеих раскладках проверены смена языка при открытом popup, однократное сохранение и возврат фокуса после сохранения и Escape. [Проверки Aether](../engine/HISTORY.md#editor-header-localization-2026-12-11). |
+| 13.12.2026 | UIA6 Выбор языка | В меню «Вид» доступны русский и английский через `MenuAction.SelectLanguage`. В обеих раскладках проверены закрытие меню, возврат фокуса и изоляция другого окна. [Проверки Aether](../engine/HISTORY.md#editor-view-menu-language-2026-12-13). |
+| 13.12.2026 | UIA6 Композиция каталогов | Конфликт, резервные переводы и изоляция окон прошли в обоих пакетных хостах. Заголовок Aether использует общий каталог. [Проверки](#uia6-composed-localization-2026-12-13). |
 | 27.11.2026 | UIA4.1 | Keyed `BindItems` и первые четыре группы строк инспектора. [Замеры и прикладные проверки](#uia4-completed). |
 | 27.11.2026 | UIA4.2 | Воспроизводимая [база стоимости View-слоя](PERFORMANCE_BASELINE.md#uia42-view-cost-2026-11-27). |
 | 27.11.2026 | UIA4.3 | Кэш measure/arrange и адресная инвалидация; [контроль повторного layout и правки листа](PERFORMANCE_BASELINE.md#uia43-addressable-layout-2026-11-27). |

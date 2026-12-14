@@ -192,13 +192,67 @@ in the current window. Hosts can also select a culture through `session.Language
 The runtime updates localized properties before the next layout and keeps the
 existing controls and data context.
 
+To keep a language choice across windows and launches, register
+`UiLanguageSettings.Schema` and an application-owned writable JSON source in
+the configuration profile, then call `UseUiLanguagePreference`.
+
+```csharp
+context.UseConfiguration(ConfigurationProfiles.Create(profile =>
+{
+    profile.AddSchema(UiLanguageSettings.Schema);
+    profile.AddJsonFile("user-settings", settingsPath, optional: true);
+}));
+context.UseUiLanguagePreference("user-settings");
+```
+
+Provide an absolute `settingsPath` with an existing parent directory. Hosting
+borrows the registered preference. A direct host passes the same
+`IUiLanguagePreference` through `UiResourceBuilder.UseLanguagePreference` when
+building the resources for its session factory. A preference explicitly supplied
+with resources also takes precedence in Hosting.
+
+Choosing a language commits `Alloy:Language` to the JSON source before updating that
+window. New windows start with the saved language. Open windows keep the
+language they already have until a selection is made in them. When the setting
+is missing or its culture name is invalid, the window uses the catalog's default.
+
 A catalog is a JSON object with case-sensitive message keys and literal strings.
+Use a `template` object for a named message. Each translation can order the same
+names differently. For example, an English catalog can contain
+`"document.open": { "template": "Open {document} in {workspace}." }`, while a
+Russian catalog can use `"В {workspace} откройте документ {document}."`.
+
+```csharp
+ui.Text().BindMessage(new UiTextKey("document.open"), static data => data.Name,
+    static name => new Dictionary<string, object?> { ["document"] = name, ["workspace"] = "Aether" });
+```
+
+In a named template, `{{` and `}}` display literal braces. The catalog reports the
+key, culture and problem if it encounters an invalid template or different names
+in a translation. The binding reports a missing argument with its name.
+
 Plural messages contain `one` and `other` for English and `one`, `few`,
 `many` and `other` for Russian. In a plural template, `{0}` is the quantity.
 The lookup visits the selected culture and its parents, then the default catalog.
 The resolved message's language selects the plural form. The window culture
 formats the number. If the key is absent throughout the chain, the control shows
 `⟦key⟧` and the session reports the key through `Language.CaptureMissingKeys()`.
+
+To share framework and application translations, pass the composed catalog to
+`UseLocalization`.
+
+```csharp
+var catalog = UiLocalizationCatalog.Compose("en",
+    ("Argentis", UiTextResources.Framework),
+    ("MyApplication", applicationCatalog));
+options.UseResources(resources => resources.UseLocalization(catalog));
+```
+
+Composition takes its default culture from the first argument. A conflict over
+the same culture and key identifies both sources during configuration. A key
+can have translations in different sources for different cultures, with the
+same message kind throughout. `WithDisclosureAccessibleName(UiTextResources.MenuDisclosure)`
+uses the framework text for a menu's disclosure button.
 
 ### Frame scheduling and diagnostics
 

@@ -1,5 +1,6 @@
 {
   "editor.menu.file": "Файл",
+  "editor.menu.view": "Вид",
   "editor.document.new": "Новая сцена",
   "editor.document.open": "Открыть сцену по пути",
   "editor.document.save": "Сохранить сцену",

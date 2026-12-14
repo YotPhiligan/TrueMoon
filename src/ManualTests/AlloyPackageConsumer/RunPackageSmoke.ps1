@@ -136,7 +136,7 @@ function Copy-Consumer([string] $Destination) {
     Write-NuGetConfig $Destination
     Remember (Join-Path $Destination 'NuGet.Config')
 }
-function Verify-Assets([string] $Consumer, [bool] $Direct = $false, [switch] $Form) {
+function Verify-Assets([string] $Consumer, [bool] $Direct = $false, [switch] $Form, [switch] $WithAppSettings) {
     $assetsPath = Join-Path $Consumer 'obj/project.assets.json'
     $assets = Get-Content -LiteralPath $assetsPath -Raw | ConvertFrom-Json -AsHashtable
     if (@($assets.libraries.Values | Where-Object type -ne 'package').Count) { throw 'Consumer has non-package dependencies.' }
@@ -146,6 +146,7 @@ function Verify-Assets([string] $Consumer, [bool] $Direct = $false, [switch] $Fo
     $expected = if ($Form) { @('TrueMoon.Argentis', 'TrueMoon.Contracts') } elseif ($Direct) { $directPackages } else {
         $directPackages + @('TrueMoon', 'TrueMoon.Cobalt', 'TrueMoon.Extensions.DependencyInjection', 'TrueMoon.Alloy.Hosting', 'TrueMoon.Alloy.Platform.Silk')
     }
+    if ($Direct -and $WithAppSettings) { $expected += @('TrueMoon', 'TrueMoon.Cobalt') }
     if (@(Compare-Object $expected @($local | ForEach-Object { ($_ -split '/')[0] })).Count) {
         throw "Expected local package graph: $($expected -join ', '); got $($local -join ', ')."
     }
@@ -181,6 +182,7 @@ function Invoke-SessionForm {
             Copy-Item -LiteralPath (Join-Path $formSources 'SaveScenario.cs') -Destination $directory
             Copy-Item -LiteralPath (Join-Path $formSources 'TwoFormScenario.cs') -Destination $directory
             Copy-Item -LiteralPath (Join-Path $formSources 'TooltipDeadlineScenario.cs') -Destination $directory
+            Copy-Item -LiteralPath (Join-Path $formSources 'LanguagePreferenceScenario.cs') -Destination $directory
             $properties += "-p:FormAssembly=$formAssembly"
             if ($mode -eq 'hosted') { $properties += '-p:HostedForm=true' }
             Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'ConsumerFonts.cs') -Destination $directory
@@ -190,7 +192,7 @@ function Invoke-SessionForm {
         Copy-Item -LiteralPath (Join-Path $formSources "$projectName.csproj") -Destination $project
         Copy-Item -LiteralPath (Join-Path $formSources $code) -Destination $directory
         Invoke-DotNet "restore-$mode" (@('restore', $project, '--configfile', (Join-Path $directory 'NuGet.Config'), '--packages', $cache) + $properties) | Out-Null
-        Verify-Assets $directory ($mode -eq 'direct') -Form:($mode -eq 'form')
+        Verify-Assets $directory ($mode -eq 'direct') -Form:($mode -eq 'form') -WithAppSettings
         Invoke-DotNet "build-$mode" (@('build', $project, '-c', 'Release', '--no-restore') + $properties) | Out-Null
         $output = Join-Path $directory "bin/Release/$($trueMoonBuildProfile.Framework)"
         $assembly = Join-Path $output "$projectName.dll"
@@ -210,6 +212,9 @@ function Invoke-SessionForm {
         if (!(Select-String -LiteralPath $log -Pattern '^TWO_FORMS_ISOLATION_AND_CLOSE_PASSED$' -Quiet)) { throw "Two-form isolation and close did not complete in $mode host." }
         if (!(Select-String -LiteralPath $log -Pattern '^RESOURCES_FALLBACK_AND_WINDOW_RELEASE_PASSED$' -Quiet)) { throw "Resource fallbacks and window release did not pass in $mode host." }
         if (!(Select-String -LiteralPath $log -Pattern '^LOCALIZATION_FALLBACK_PLURALS_AND_WINDOW_FOCUS_PASSED$' -Quiet)) { throw "Localization did not pass in $mode host." }
+        if (!(Select-String -LiteralPath $log -Pattern '^LOCALIZATION_CATALOG_COMPOSITION_PASSED$' -Quiet)) { throw "Localization catalog composition did not pass in $mode host." }
+        if (!(Select-String -LiteralPath $log -Pattern '^LOCALIZATION_NAMED_ARGUMENTS_PASSED$' -Quiet)) { throw "Localized named arguments did not pass in $mode host." }
+        if (!(Select-String -LiteralPath $log -Pattern '^LANGUAGE_PREFERENCE_NEW_WINDOWS_AND_ISOLATION_PASSED$' -Quiet)) { throw "Language preference and window isolation did not pass in $mode host." }
         if (!(Select-String -LiteralPath $log -Pattern '^INPUT_BLOCK_CAPTURE_DISMISSAL_TOOLTIP_ISOLATION_PASSED$' -Quiet)) { throw "Input blocking did not pass in $mode host." }
         if (!(Select-String -LiteralPath $log -Pattern '^TOOLTIP_DEADLINE_IDLE_PASSED$' -Quiet)) { throw "Tooltip deadline and idle rendering did not pass in $mode host." }
         if (!(Select-String -LiteralPath $log -Pattern '^DOCUMENT_LIST_DRAFTS_PASSED$' -Quiet)) { throw "Document row selection and drafts did not pass in $mode host." }
@@ -228,7 +233,18 @@ function Invoke-SessionForm {
         Remember (Join-Path $documents 'first.txt')
         Remember (Join-Path $documents 'second.txt')
         Remember $log
-        $summary.Cases += @{ Name = $mode; ProcessId = $casePid; FormSha256 = (Get-FileHash $formCopy).Hash }
+        $settings = Join-Path $documents 'settings.json'
+        if ((Get-Content -LiteralPath $settings -Raw | ConvertFrom-Json).Alloy.Language -cne 'ru-RU') {
+            throw "Language preference was not written to the $mode application's JSON settings."
+        }
+        $settingsHash = (Get-FileHash -LiteralPath $settings).Hash
+        $restartPid = Invoke-DotNet "restart-$mode" @($assembly, '--verify-language-restart', $documents) 30
+        $restartLog = Join-Path $logs "restart-$mode.stdout.log"
+        if (!(Select-String -LiteralPath $restartLog -Pattern '^LANGUAGE_PREFERENCE_PROCESS_RESTART_PASSED$' -Quiet)) { throw "Saved language was not used after restart in $mode host." }
+        if ((Get-FileHash -LiteralPath $settings).Hash -ne $settingsHash) { throw "The $mode restart rewrote the language setting." }
+        Remember $settings
+        Remember $restartLog
+        $summary.Cases += @{ Name = $mode; ProcessId = $casePid; RestartProcessId = $restartPid; FormSha256 = (Get-FileHash $formCopy).Hash }
     }
 }
 function Verify-Generation([string] $Consumer, [string] $Configuration, [bool] $Cobalt) {

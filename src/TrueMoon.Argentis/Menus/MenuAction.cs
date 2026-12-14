@@ -15,4 +15,9 @@ public sealed record MenuAction(string Id, string Text, IUiCommand Command, UiSy
     /// <summary>Declares a switch between light and dark in the session presenting this menu.</summary>
     /// <remarks>The action needs an attached menu item to supply its session.</remarks>
     public static MenuAction ToggleTheme(string id, string text) => new(id, text, ThemeToggleCommand.Unbound, UiSymbol.Theme);
+
+    /// <summary>Declares a language selection for the window presenting this menu.</summary>
+    /// <remarks>The action needs an attached menu item to supply its session.</remarks>
+    public static MenuAction SelectLanguage(string id, string text, string cultureName) =>
+        new(id, text, new SelectLanguageCommand(null, UiLocalizationCatalog.GetCulture(cultureName).Name));
 }

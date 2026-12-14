@@ -21,7 +21,7 @@ public sealed class MenuItem : Button
     {
         ArgumentNullException.ThrowIfNull(action.Command); ArgumentNullException.ThrowIfNull(dismiss);
         _action = action; _dismiss = dismiss; _canActivate = canActivate; AccessibleName = action.Text; WindowRegion = WindowRegionRole.Client;
-        Command = action.Command is ThemeToggleCommand ? new ThemeToggleCommand(this) : action.Command;
+        Command = action.Command is IMenuSessionCommand sessionCommand ? sessionCommand.Bind(this) : action.Command;
         IsEnabled = Command.CanExecute;
         if (action.TextKey is { } key)
         {
@@ -36,7 +36,7 @@ public sealed class MenuItem : Button
     public IUiCommand Command { get; }
     private void Availability()
     {
-        if (Command is ThemeToggleCommand) IsEnabled = Command.CanExecute;
+        if (Command is IMenuSessionCommand) IsEnabled = Command.CanExecute;
         else Dispatch(() => IsEnabled = Command.CanExecute);
     }
     /// <inheritdoc />
@@ -61,7 +61,7 @@ public sealed class MenuItem : Button
     protected override void Activate(IInputContext context)
     {
         if (_canActivate?.Invoke() == false || !Command.CanExecute) return;
-        Action? execute = Command is ThemeToggleCommand theme ? theme.Prepare() : Command.Execute;
+        Action? execute = Command is IMenuSessionCommand sessionCommand ? sessionCommand.Prepare() : Command.Execute;
         _dismiss();
         if (_canActivate?.Invoke() != false) execute?.Invoke();
     }

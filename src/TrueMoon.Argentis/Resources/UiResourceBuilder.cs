@@ -12,6 +12,7 @@ public sealed class UiResourceBuilder
     };
     internal Dictionary<UiImageKey, byte[]> Images { get; } = [];
     internal UiLocalizationCatalog Localization { get; private set; } = UiLocalizationCatalog.Empty;
+    internal IUiLanguagePreference? LanguagePreference { get; private set; }
 
     internal UiResourceBuilder() { }
 
@@ -20,6 +21,14 @@ public sealed class UiResourceBuilder
     {
         ArgumentNullException.ThrowIfNull(catalog);
         Localization = catalog;
+        return this;
+    }
+
+    /// <summary>Borrows the application's language preference for sessions created with these resources.</summary>
+    public UiResourceBuilder UseLanguagePreference(IUiLanguagePreference preference)
+    {
+        ArgumentNullException.ThrowIfNull(preference);
+        LanguagePreference = preference;
         return this;
     }
 

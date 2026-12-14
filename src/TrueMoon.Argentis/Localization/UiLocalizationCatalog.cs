@@ -19,27 +19,28 @@ public sealed class UiLocalizationCatalog
         _translations = translations.ToFrozenDictionary(StringComparer.OrdinalIgnoreCase);
     }
 
-    /// <summary>Loads message catalogs from JSON objects. Strings are literal messages and objects contain plural forms.</summary>
-    /// <remarks>Plural forms for English and Russian are composite format strings. The quantity is argument zero.</remarks>
+    /// <summary>Loads literal messages, named templates and plural forms from JSON objects.</summary>
+    /// <remarks>A named template uses a <c>template</c> property with placeholders such as <c>{document}</c>.
+    /// Plural forms for English and Russian use composite format strings with the quantity at argument zero.</remarks>
     public static UiLocalizationCatalog FromJson(string defaultCulture, params (string Culture, string Json)[] catalogs)
     {
         var fallback = GetCulture(defaultCulture);
         ArgumentNullException.ThrowIfNull(catalogs);
         var translations = new Dictionary<string, FrozenDictionary<UiTextKey, Message>>(StringComparer.OrdinalIgnoreCase);
-        var kinds = new Dictionary<UiTextKey, bool>();
+        var signatures = new Dictionary<UiTextKey, Message>();
         foreach (var (cultureName, json) in catalogs)
         {
             var culture = GetCulture(cultureName);
             if (translations.ContainsKey(culture.Name))
                 throw new ArgumentException($"Translations for '{culture.Name}' are already registered.", nameof(catalogs));
-            translations.Add(culture.Name, ReadCatalog(culture, json, kinds));
+            translations.Add(culture.Name, ReadCatalog(culture, json, signatures));
         }
         if (!translations.ContainsKey(fallback.Name))
             throw new ArgumentException("The default culture needs a catalog.", nameof(defaultCulture));
         return new(fallback, translations);
     }
 
-    private static FrozenDictionary<UiTextKey, Message> ReadCatalog(CultureInfo culture, string json, Dictionary<UiTextKey, bool> kinds)
+    private static FrozenDictionary<UiTextKey, Message> ReadCatalog(CultureInfo culture, string json, Dictionary<UiTextKey, Message> signatures)
     {
         using var document = JsonDocument.Parse(json);
         if (document.RootElement.ValueKind != JsonValueKind.Object)
@@ -48,18 +49,66 @@ public sealed class UiLocalizationCatalog
         foreach (var entry in document.RootElement.EnumerateObject())
         {
             var key = new UiTextKey(entry.Name);
-            var message = entry.Value.ValueKind == JsonValueKind.String
-                ? new Message(entry.Value.GetString(), null)
-                : new Message(null, ReadPlural(culture, key, entry.Value));
-            var plural = message.Forms != null;
-            if (kinds.TryGetValue(key, out var previous) && previous != plural)
-                throw new FormatException($"Text key '{key.Name}' must have the same kind in all catalogs.");
-            kinds[key] = plural;
+            var message = ReadMessage(culture, key, entry.Value);
             if (!messages.TryAdd(key, message))
                 throw new FormatException($"Duplicate text key '{key.Name}' in '{culture.Name}'.");
+            if (signatures.TryGetValue(key, out var previous) && message.SignatureError(previous) is { } problem)
+                throw new FormatException($"Text key '{key.Name}' in '{culture.Name}': {problem}");
+            signatures.TryAdd(key, message);
         }
         return messages.ToFrozenDictionary();
     }
+
+    /// <summary>Combines named, immutable catalogs and selects a default culture for the result.</summary>
+    /// <remarks>A culture and key may have only one source. A key must keep its message kind across cultures.</remarks>
+    public static UiLocalizationCatalog Compose(string defaultCulture, params (string Source, UiLocalizationCatalog Catalog)[] catalogs)
+    {
+        var fallback = GetCulture(defaultCulture);
+        ArgumentNullException.ThrowIfNull(catalogs);
+        var translations = new Dictionary<string, Dictionary<UiTextKey, (Message Message, string Source)>>(StringComparer.OrdinalIgnoreCase);
+        var signatures = new Dictionary<UiTextKey, (Message Message, string Source)>();
+        foreach (var (source, catalog) in catalogs)
+        {
+            ArgumentException.ThrowIfNullOrWhiteSpace(source);
+            ArgumentNullException.ThrowIfNull(catalog);
+            foreach (var (culture, messages) in catalog._translations)
+            {
+                if (!translations.TryGetValue(culture, out var combined))
+                    translations.Add(culture, combined = []);
+                foreach (var (key, message) in messages)
+                {
+                    if (combined.TryGetValue(key, out var existing))
+                        throw new ArgumentException($"Text key '{key.Name}' in '{culture}' is defined by both '{existing.Source}' and '{source}'.", nameof(catalogs));
+                    if (signatures.TryGetValue(key, out var prior) && message.SignatureError(prior.Message) is { } problem)
+                        throw new ArgumentException($"Text key '{key.Name}' in '{culture}' differs between '{prior.Source}' and '{source}': {problem}", nameof(catalogs));
+                    signatures.TryAdd(key, (message, source));
+                    combined.Add(key, (message, source));
+                }
+            }
+        }
+        if (!translations.ContainsKey(fallback.Name))
+            throw new ArgumentException("The default culture needs a catalog.", nameof(defaultCulture));
+
+        return new(fallback, translations.ToDictionary(culture => culture.Key,
+            culture => culture.Value.ToFrozenDictionary(entry => entry.Key, entry => entry.Value.Message)));
+    }
+
+    private static Message ReadMessage(CultureInfo culture, UiTextKey key, JsonElement value)
+    {
+        if (value.ValueKind == JsonValueKind.String) return new(Text: value.GetString());
+        if (value.ValueKind != JsonValueKind.Object || !value.TryGetProperty("template", out var template))
+            return new(Forms: ReadPlural(culture, key, value));
+        try
+        {
+            if (template.ValueKind != JsonValueKind.String || value.EnumerateObject().Count() != 1)
+                throw new FormatException("Expected a single string property named 'template'.");
+            return new(Named: NamedMessageTemplate.Parse(template.GetString()!));
+        }
+        catch (FormatException error) { throw TemplateError(key, culture, error); }
+    }
+
+    private static FormatException TemplateError(UiTextKey key, CultureInfo culture, FormatException error) =>
+        new($"Invalid message template '{key.Name}' in '{culture.Name}': {error.Message}", error);
 
     private static FrozenDictionary<string, CompositeFormat> ReadPlural(CultureInfo culture, UiTextKey key, JsonElement value)
     {
@@ -91,11 +140,11 @@ public sealed class UiLocalizationCatalog
         return CultureInfo.GetCultureInfo(cultureName);
     }
 
-    internal string? Find(UiTextKey key, CultureInfo culture, decimal? count)
+    internal string? Find(UiTextKey key, CultureInfo culture, decimal? count, IReadOnlyDictionary<string, object?>? arguments)
     {
         for (var candidate = culture; candidate.Name.Length > 0; candidate = candidate.Parent)
-            if (TryFind(key, candidate, out var message)) return message.Format(candidate, culture, count);
-        return TryFind(key, DefaultCulture, out var fallback) ? fallback.Format(DefaultCulture, culture, count) : null;
+            if (TryFind(key, candidate, out var message)) return message.Format(key, candidate, culture, count, arguments);
+        return TryFind(key, DefaultCulture, out var fallback) ? fallback.Format(key, DefaultCulture, culture, count, arguments) : null;
     }
 
     private bool TryFind(UiTextKey key, CultureInfo candidate, out Message message)
@@ -104,10 +153,26 @@ public sealed class UiLocalizationCatalog
         return _translations.TryGetValue(candidate.Name, out var messages) && messages.TryGetValue(key, out message);
     }
 
-    private readonly record struct Message(string? Text, FrozenDictionary<string, CompositeFormat>? Forms)
+    private readonly record struct Message(string? Text = null, FrozenDictionary<string, CompositeFormat>? Forms = null,
+        NamedMessageTemplate? Named = null)
     {
-        internal string Format(CultureInfo language, CultureInfo formatCulture, decimal? count)
+        internal string? SignatureError(Message previous)
         {
+            if ((Forms == null) != (previous.Forms == null) || (Named == null) != (previous.Named == null))
+                return "Expected the same message kind in all catalogs.";
+            if (Named is { } current && previous.Named is { } old && !current.HasSameArguments(old))
+                return $"Expected named arguments [{old.ArgumentList}], found [{current.ArgumentList}].";
+            return null;
+        }
+
+        internal string Format(UiTextKey key, CultureInfo language, CultureInfo formatCulture, decimal? count,
+            IReadOnlyDictionary<string, object?>? arguments)
+        {
+            if (Named is { } named)
+            {
+                try { return named.Format(formatCulture, arguments); }
+                catch (FormatException error) { throw TemplateError(key, language, error); }
+            }
             if (Forms == null) return Text!;
             if (count is not { } quantity) throw new InvalidOperationException("A plural message requires a quantity.");
             return string.Format(formatCulture, Forms[PluralForm(language, quantity)], quantity);

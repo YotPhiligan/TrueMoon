@@ -1,5 +1,6 @@
 using TrueMoon.Argentis.Input;
 using TrueMoon.Argentis.Layout;
+using TrueMoon.Argentis.Localization;
 using TrueMoon.Argentis.Painting;
 using TrueMoon.Argentis.Resources;
 using TrueMoon.Argentis.Styling;
@@ -73,6 +74,7 @@ public sealed class EditorHeaderView : View<IEditorHeaderViewModel>, IEditorHead
                     .Element.Named<Element>("BrandIcon"),
                 ui.MenuBar()
                     .BindGroups(static data => data.MenuGroups)
+                    .WithDisclosureAccessibleName(UiTextResources.MenuDisclosure)
                     .WithTitleBarActivity()
                     .Named("Menu").Height(MenuStripHeight)
                     .Configure(static menu =>

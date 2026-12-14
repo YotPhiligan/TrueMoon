@@ -39,6 +39,12 @@ internal static class EditorApplication
         if (smoke != null && Directory.Exists(smoke)) throw new IOException("Use a new smoke directory.");
         var directory = Path.GetFullPath(smoke ?? Path.Combine(Path.GetTempPath(), "TrueMoon", "Editor", Guid.NewGuid().ToString("N")));
         Directory.CreateDirectory(directory);
+        var settingsDirectory = smoke == null
+            ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TrueMoon", "AetherEditor")
+            : directory;
+        Directory.CreateDirectory(settingsDirectory);
+        const string userSettingsSource = "editor-user";
+        var settingsPath = Path.Combine(settingsDirectory, "settings.json");
         var sandbox = options.Sandbox ? new EditorSandbox(Path.Combine(directory, "Sandbox")) : null;
         if (sandbox != null) options = options with { ProjectPath = sandbox.ProjectPath };
         var buildDirectory=options.AcceptanceSmoke?Path.Combine(Path.GetTempPath(),"TrueMoon","ViewportAcceptance",Guid.NewGuid().ToString("N")):null;
@@ -53,6 +59,8 @@ internal static class EditorApplication
                 profile.AddSchema(AetherConfigurationSchemas.Engine); profile.AddSchema(AetherConfigurationSchemas.Authoring);
                 profile.AddSchema(EditorConfigurationSchemas.Options); profile.AddSchema(EditorConfigurationSchemas.Diagnostics);
                 profile.AddSchema(EditorConfigurationSchemas.Window);
+                profile.AddSchema(UiLanguageSettings.Schema);
+                profile.AddJsonFile(userSettingsSource, settingsPath, optional: true);
                 profile.Override("App:Name", "TrueMoon Aether Editor");
                 profile.Override("Diagnostics:JsonDirectory", smoke == null ? Path.Combine(Path.GetTempPath(), "TrueMoon", "Diagnostics", "Editor") : Path.Combine(directory, "diagnostics", "editor"));
                 profile.Override("Diagnostics:JsonUseRunDirectories", true);
@@ -61,7 +69,7 @@ internal static class EditorApplication
                 profile.Override("Editor:ProjectPath", options.LegacyProject ? null : options.ProjectPath);
                 profile.Override("Editor:Window:Title", "TrueMoon Aether Editor · " + (options.ProjectPath == null ? "No project" : Path.GetFileNameWithoutExtension(options.ProjectPath)));
             }));
-            context.UseCoreConfiguration().UseConfiguredDiagnostics();
+            context.UseCoreConfiguration().UseConfiguredDiagnostics().UseUiLanguagePreference(userSettingsSource);
             if (options.LegacyProject) context.Services(services => services
                 .Singleton<EditorWorkspace>(_ => new(EditorScene.Demo()))
                 .ViewFactory<IEditorView>(r => new Factory<IEditorView>(() =>

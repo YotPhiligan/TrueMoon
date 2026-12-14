@@ -5,6 +5,7 @@
   "form.locale.russian": "Russian",
   "form.locale.english": "English",
   "form.locale.fallback": "Available in English",
+  "form.locale.openDocument": { "template": "Open {document} in {workspace}." },
   "form.locale.documents": {
     "one": "{0} document",
     "other": "{0} documents"

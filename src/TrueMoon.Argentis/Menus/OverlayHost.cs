@@ -111,7 +111,7 @@ public sealed partial class OverlayHost : ElementList, IOverlayHost, IUiInputObs
 
     internal bool OpenContextMenu(TreeView owner, IEnumerable<MenuAction> actions, Rect anchor, IInputContext input, Func<bool> isCurrent)
     {
-        var items = actions.Take(MenuPopup.MaximumActions + 1).Select(action => action?.Command is { } command && command is not ThemeToggleCommand
+        var items = actions.Take(MenuPopup.MaximumActions + 1).Select(action => action?.Command is { } command && command is not IMenuSessionCommand
             ? action with { Command = new ContextCommand(command, isCurrent) } : action!).ToArray();
         if (items.Length == 0 || !isCurrent()) return false;
         MenuPopup? popup = null;

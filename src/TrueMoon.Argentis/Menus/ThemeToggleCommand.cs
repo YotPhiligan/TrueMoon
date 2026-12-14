@@ -2,7 +2,7 @@ using TrueMoon.Argentis.Input;
 
 namespace TrueMoon.Argentis.Menus;
 
-internal sealed class ThemeToggleCommand(Element? owner) : IUiCommand
+internal sealed class ThemeToggleCommand(Element? owner) : IMenuSessionCommand
 {
     internal static ThemeToggleCommand Unbound { get; } = new(null);
 
@@ -15,8 +15,10 @@ internal sealed class ThemeToggleCommand(Element? owner) : IUiCommand
 
     public void Execute() => owner?.Themes?.ToggleLightDark();
 
+    IUiCommand IMenuSessionCommand.Bind(Element element) => new ThemeToggleCommand(element);
+
     // The popup is removed before the command executes. Retain the identity of its window across dismissal.
-    internal Action? Prepare()
+    Action? IMenuSessionCommand.Prepare()
     {
         if (owner?.Themes is not { } themes) return null;
         var root = owner.TreeRoot;

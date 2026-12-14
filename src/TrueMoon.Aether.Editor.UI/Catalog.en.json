@@ -1,5 +1,6 @@
 {
   "editor.menu.file": "File",
+  "editor.menu.view": "View",
   "editor.document.new": "New scene",
   "editor.document.open": "Open scene by path",
   "editor.document.save": "Save scene",

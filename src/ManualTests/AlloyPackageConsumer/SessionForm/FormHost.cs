@@ -19,6 +19,12 @@ using TrueMoon.Extensions.DependencyInjection;
 if (typeof(IUiSession).Assembly.GetType("TrueMoon.Alloy.Runtime.UiSession") is not { IsVisible: false })
     throw new InvalidOperationException("The concrete session must be internal to Alloy.");
 
+if (args is ["--verify-language-restart", var settingsDirectory])
+{
+    await LanguagePreferenceScenario.RunAsync(ConsumerFonts.Load(), settingsDirectory, restarted: true);
+    return;
+}
+
 var saves = new SaveScenario(args.Single());
 IUiSession? observed = null;
 Task OnOwner(Action action) => observed!.InvokeAsync(action);
@@ -79,6 +85,7 @@ await TooltipDeadlineScenario.RunHostedAsync(fonts, HintStrip);
 TwoFormScenario.RunDirect(fonts);
 TooltipDeadlineScenario.RunDirect(fonts, HintStrip);
 #endif
+await LanguagePreferenceScenario.RunAsync(fonts, args[0], restarted: false);
 Console.WriteLine("SESSION_FORM_PASSED");
 
 static IEnumerable<bool> Exercise(IUiSession session, DocumentForm view, SaveScenario saves, DocumentModel second)

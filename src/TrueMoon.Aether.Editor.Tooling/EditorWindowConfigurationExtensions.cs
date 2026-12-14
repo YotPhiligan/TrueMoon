@@ -60,7 +60,7 @@ public static class EditorWindowConfigurationExtensions
                 ?? throw new InvalidOperationException("Editor window factory returned null.");
             return contract is Window root ? root : throw new InvalidOperationException("Editor window factory must return a Window.");
         }, presentation => presentation.ConfigurePresenters(EditorPresenters.Register)
-            .UseResources(resources => resources.UseLocalization(EditorUiResources.Localization)).UseSkiaOpenGL(fonts).UseSilkWindow(window =>
+            .UseResources(resources => resources.UseLocalization(EditorUiResources.WindowLocalization)).UseSkiaOpenGL(fonts).UseSilkWindow(window =>
         {
             window.Width = 1280; window.Height = 800; window.Title = "TrueMoon Aether Editor";
             window.Appearance = new WindowAppearance { Decorated = false };

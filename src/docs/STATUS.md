@@ -1,9 +1,15 @@
 # TrueMoon: общий статус
 
-**UI, 11.12.2026.** На `1.2612.11.4-alpha` независимая форма подтвердила русский
-и английский языки в двух окнах напрямую и через Hosting. На `1.2612.11.5-alpha`
-пилот в заголовке Aether подтвердил смену языка при открытом меню и возврат фокуса.
-[Статус UI](alloy/STATUS.md#current-ui-baseline) · [Очередь UIA6](alloy/PLAN.md#uia6-localization).
+**UI, 14.12.2026.** На `1.2612.14.2-alpha` пакетная форма напрямую и через
+Hosting проверила язык новых окон и первого окна после перезапуска.
+Открытые окна сохранили собственный язык.
+[Результаты](alloy/HISTORY.md#uia6-language-preference-2026-12-14) · [Очередь UIA6](alloy/PLAN.md#uia6-open-work).
+
+**UI, сверка 13.12.2026.** Первый срез `Resources` и локализация прошли на
+пакетной форме напрямую и через Hosting на `1.2612.11.3-alpha` и
+`1.2612.11.4-alpha` соответственно. На `1.2612.13.1-alpha` исходники Aether
+подтвердили выбор языка из меню «Вид» и возврат фокуса в обеих раскладках.
+[Статус UI](alloy/STATUS.md#current-ui-baseline) · [Очередь UIA6](alloy/PLAN.md#uia6-open-work).
 
 **UI, 11.12.2026.** Хосты получили сессию через `IUiSessionFactory` на свежих
 пакетах `1.2612.11.2-alpha`. Прошли независимая форма напрямую и через Hosting
@@ -84,7 +90,7 @@ headless Player совпали по вводу и игровым наблюде�
 | [Kton](physics/STATUS.md) | PHYS0–6 и PHYS8.1–3 проверены. В PHYS8.4 прошла автоматическая приёмка визуального consumer | [10 000 тел и воркеры](physics/PLAN.md#phys8). Ручной Win32 input/close открыт |
 | [Kul](audio/STATUS.md) | AUD1 и ARCH1h.2a проверены на Windows x64. Принятый аудио backend и ECS bridge покрыты своими профилями | [AUD2–3](audio/PLAN.md#current-audio-queue) |
 | [Nom](nom/STATUS.md) | NOM6.1 в `main`. Прошли чистая сборка, по 874 теста Nom в Debug/Release, backup/restore и пакетные проверки | [Приёмка NOM6.1](nom/PLAN.md#nom6-1-clean-checkout). VM-приёмка отложена |
-| [Alloy / Argentis](alloy/STATUS.md#current-ui-baseline) | На `1.2612.10.1-alpha` прошли 1453 Release-теста Alloy, 247 Hosting и пакетная форма в обоих хостах. | [Очередь UI](alloy/PLAN.md#current-ui-queue): UIA6, физический переход DPI на двух мониторах и итоговая alpha-приёмка. |
+| [Alloy / Argentis](alloy/STATUS.md#current-ui-baseline) | На `1.2612.13.2-alpha` композиция каталогов проверена в обоих пакетных хостах. Прошли 1453 теста Alloy и 149 тестов заголовка и композиции окна Aether в Release. | [Очередь UI](alloy/PLAN.md#current-ui-queue): локализация, приёмка общего UI, физический переход DPI на двух мониторах и итоговая alpha-приёмка. |
 | [Core](core/STATUS.md), [Cobalt](cobalt/STATUS.md), [Enerit](enerit/STATUS.md), [Mithril](mithril/STATUS.md) | CORE7 и CORE8 завершены в своих профилях. Последняя общая launch-регрессия — ENG7b.3 от 16.11.2026. ENE6e прошёл отдельную приёмку для consumer со строгими XML docs | [Core](core/PLAN.md), [Cobalt](cobalt/PLAN.md), [Enerit](enerit/PLAN.md), [Mithril](mithril/PLAN.md) |
 
 <a id="общие-проверки--датированные-сведения"></a>

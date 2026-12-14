@@ -715,6 +715,113 @@ public sealed class EditorHeaderViewTests
         Assert.NotSame(firstDark, firstLight);
     }
 
+    [Theory]
+    [InlineData(1280)]
+    [InlineData(340)]
+    public void ViewMenu_SelectsLanguageInItsWindowAndReturnsFocus(int width)
+    {
+        using var first = new HeaderFixture();
+        using var second = new HeaderFixture();
+        second.Header.DataContext = first.Header.DataContext;
+        using var firstUi = first.Ui(width);
+        using var secondUi = second.Ui();
+        var input = new SemanticUiInput(firstUi);
+        Settle(firstUi);
+        Settle(secondUi);
+
+        first.Header.Menu.OpenGroup("view", firstUi);
+        second.Header.Menu.OpenGroup("view", secondUi);
+        Settle(firstUi);
+        Settle(secondUi);
+        var firstPopup = Assert.IsAssignableFrom<Element>(first.Overlays.Popup);
+        var otherPopup = Assert.IsAssignableFrom<Element>(second.Overlays.Popup);
+        var otherFocus = secondUi.FocusedElement;
+        Assert.NotNull(otherFocus);
+        var english = first.Row("view.language.en");
+        Assert.Equal("English", english.AccessibleName);
+        Assert.Equal("Русский", first.Row("view.language.ru").AccessibleName);
+        Assert.Equal("ru", firstUi.Language.Current.Name);
+        Assert.Equal("Меню · F10", input.Node(MenuButtonId).AccessibleName);
+
+        input.Send(new(InputKind.KeyDown, Key: UiKey.End));
+        Assert.Same(english, firstUi.FocusedElement);
+        input.Send(new(InputKind.KeyDown, Key: UiKey.Enter));
+        input.Send(new(InputKind.KeyUp, Key: UiKey.Enter));
+        Assert.Equal("en", firstUi.Language.Current.Name);
+        Assert.Equal("File", first.Header.Menu.Headings["file"].Value);
+        Assert.Equal("Menu · F10", input.Node(MenuButtonId).AccessibleName);
+        Assert.True(firstPopup.IsDisposed);
+        Assert.Null(first.Overlays.Popup);
+        Assert.True(input.IsFocused(MenuButtonId));
+        Assert.Equal("ru", secondUi.Language.Current.Name);
+        Assert.Equal("Файл", second.Header.Menu.Headings["file"].Value);
+        Assert.Equal("Меню · F10", second.Header.Menu.MoreButton.AccessibleName);
+        Assert.Same(otherPopup, second.Overlays.Popup);
+        Assert.Same(otherFocus, secondUi.FocusedElement);
+
+        first.Header.Menu.OpenGroup("view", firstUi);
+        Settle(firstUi);
+        var russian = first.Row("view.language.ru");
+        DocumentUiFixture.Click(firstUi, russian);
+        Assert.Equal("ru", firstUi.Language.Current.Name);
+        Assert.Equal("Файл", first.Header.Menu.Headings["file"].Value);
+        Assert.Equal("Меню · F10", input.Node(MenuButtonId).AccessibleName);
+        Assert.True(russian.IsDisposed);
+        Assert.Null(first.Overlays.Popup);
+        Assert.True(input.IsFocused(MenuButtonId));
+
+        english.Command.Execute();
+        Assert.Equal("ru", firstUi.Language.Current.Name);
+        Assert.Same(otherPopup, second.Overlays.Popup);
+        Assert.Same(otherFocus, secondUi.FocusedElement);
+    }
+
+    [Theory]
+    [InlineData(1280)]
+    [InlineData(340)]
+    public void ViewMenu_ChangingLanguageWhileOpenPreservesTheRowAndReturnsFocusOnEscape(int width)
+    {
+        using var test = new HeaderFixture();
+        using var ui = test.Ui(width);
+        Settle(ui);
+        var input = new SemanticUiInput(ui);
+        var disclosure = input.Control(MenuButtonId);
+        var disclosureId = input.Node(MenuButtonId).Id;
+        var heading = test.Header.Menu.Headings["view"];
+
+        test.Header.Menu.OpenGroup("view", ui);
+        Settle(ui);
+        var popup = Assert.IsAssignableFrom<Element>(test.Overlays.Popup);
+        input.Send(new(InputKind.KeyDown, Key: UiKey.End));
+        var row = test.Row("view.language.en");
+        Assert.Same(row, ui.FocusedElement);
+        Assert.Equal("Вид", heading.Value);
+
+        ui.Language.Select("en");
+        CheckOpenMenu("View");
+        ui.Language.Select("ru");
+        CheckOpenMenu("Вид");
+
+        input.Send(new(InputKind.KeyDown, Key: UiKey.Escape));
+        Assert.Null(test.Overlays.Popup);
+        Assert.True(popup.IsDisposed);
+        Assert.True(input.IsFocused(MenuButtonId));
+        Assert.Same(disclosure, ui.FocusedElement);
+
+        void CheckOpenMenu(string expectedHeading)
+        {
+            Settle(ui);
+            Assert.Equal(expectedHeading, heading.Value);
+            Assert.Same(heading, test.Header.Menu.Headings["view"]);
+            Assert.Equal(disclosureId, input.Node(MenuButtonId).Id);
+            Assert.Same(disclosure, input.Control(MenuButtonId));
+            Assert.True(test.Header.Menu.IsMenuOpen);
+            Assert.Same(popup, test.Overlays.Popup);
+            Assert.Same(row, test.Row("view.language.en"));
+            Assert.Same(row, ui.FocusedElement);
+        }
+    }
+
     [Fact]
     public void CaptionEllipsis_UsesTheStyledFaceAndKeepsTheSameVerticalAlignment()
     {
@@ -1341,7 +1448,7 @@ public sealed class EditorHeaderViewTests
 internal sealed class HeaderFixture : IDisposable
 {
     private static readonly UiResourceCatalog Resources =
-        UiResourceCatalog.Create(builder => builder.UseLocalization(EditorUiResources.Localization));
+        UiResourceCatalog.Create(builder => builder.UseLocalization(EditorUiResources.WindowLocalization));
     /// <summary>The laid-out header width from which the file group joins the strip; the view owns this boundary.</summary>
     internal const float WideHeaderWidth = 368;
     public DocumentUiFixture Owner { get; }

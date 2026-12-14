@@ -143,6 +143,7 @@ public static class DocumentResources
     public static readonly UiTextKey English = new("form.locale.english");
     public static readonly UiTextKey Documents = new("form.locale.documents");
     public static readonly UiTextKey Archived = new("form.locale.archived");
+    public static readonly UiTextKey OpenDocument = new("form.locale.openDocument");
     public static readonly UiTextKey Fallback = new("form.locale.fallback");
     public static readonly UiTextKey MissingText = new("form.locale.missing");
 
@@ -194,6 +195,7 @@ public sealed class DocumentForm : View<DocumentModel>
                 .Cell(0, 1, body)).WithInputBlock(drag.Element);
             body.WithChildren(
                 ui.MenuBar().BindGroups(data => data.MenuGroups).Named("DocumentMenu")
+                    .WithDisclosureAccessibleName(UiTextResources.MenuDisclosure)
                     .Configure(menu => menu.HorizontalAlignment = LayoutAlignment.Start),
                 ui.Text("Document name"),
                 ui.Create<ConditionalContent<int?>>(UiArgument.Named("state", 0),
@@ -250,7 +252,10 @@ public sealed class DocumentForm : View<DocumentModel>
                     ui.HStack(ui.Text().BindText(DocumentResources.Documents, data => data.DocumentCount).Named("DocumentCount"),
                         ui.Text().BindText(DocumentResources.Archived, data => data.DocumentCount).Named("ArchivedCount")),
                     ui.HStack(ui.Text(DocumentResources.Fallback).Named("FallbackText"),
-                        ui.Text(DocumentResources.MissingText).Tooltip(DocumentResources.MissingText).Named("MissingText")))
+                        ui.Text(DocumentResources.MissingText).Tooltip(DocumentResources.MissingText).Named("MissingText")),
+                    ui.Text().BindMessage(DocumentResources.OpenDocument, static data => data.Name,
+                        static name => new Dictionary<string, object?> { ["document"] = name, ["workspace"] = "Aether" })
+                        .Named("OpenDocumentMessage"))
                     .Named("LocalizedControls").Element);
             }
             return overlays.Element;

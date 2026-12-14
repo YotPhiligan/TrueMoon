@@ -224,7 +224,11 @@ public sealed class EditorHeaderViewModel : ViewModel, IEditorHeaderViewModel
 
     private MenuGroup[] CreateGroups(Action requestClose, IEditorDiagnosticsVisibility? diagnostics)
     {
-        var themeToggle = MenuAction.ToggleTheme("view.theme", "Сменить тему");
+        var viewActions = new List<MenuAction> { MenuAction.ToggleTheme("view.theme", "Сменить тему") };
+        if (diagnostics != null)
+            viewActions.Add(new("view.diagnostics", "Диагностика", Command(diagnostics.Toggle), UiSymbol.Info));
+        viewActions.Add(MenuAction.SelectLanguage("view.language.ru", "Русский", "ru"));
+        viewActions.Add(MenuAction.SelectLanguage("view.language.en", "English", "en"));
         return
         [
             new("file", "Файл",
@@ -243,9 +247,7 @@ public sealed class EditorHeaderViewModel : ViewModel, IEditorHeaderViewModel
                 Undo.Menu("edit.undo"),
                 Redo.Menu("edit.redo")
             ]),
-            new("view", "Вид", diagnostics == null
-                ? [themeToggle]
-                : [themeToggle, new("view.diagnostics", "Диагностика", Command(diagnostics.Toggle), UiSymbol.Info)]),
+            new("view", "Вид", viewActions) { LabelKey = EditorUiResources.View },
             new("project", "Проект",
             [
                 File(DocumentCommand.OpenProject),

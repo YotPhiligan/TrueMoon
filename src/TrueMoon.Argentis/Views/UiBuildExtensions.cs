@@ -294,6 +294,15 @@ public static class UiBuildExtensions
 
     extension<TData>(UiControl<MenuBar, TData> menu)
     {
+        /// <summary>Localizes the disclosure button's accessible name in its attached window.</summary>
+        public UiControl<MenuBar, TData> WithDisclosureAccessibleName(UiTextKey key)
+        {
+            ArgumentException.ThrowIfNullOrWhiteSpace(key.Name, nameof(key));
+            var button = menu.Element.MoreButton;
+            LocalizedPropertyBinding.BindLabel(button, UiProperties.AccessibleName, key, button.AccessibleName);
+            return menu;
+        }
+
         /// <summary>Keeps the containing overlay title bar active while this menu is expanded or open.</summary>
         public UiControl<MenuBar, TData> WithTitleBarActivity() =>
             menu.SetValue(global::TrueMoon.Argentis.Menus.MenuBar.TitleBarActivityProperty, true);
@@ -751,6 +760,17 @@ public static class UiBuildExtensions
         /// <summary>Binds text from the view's current context.</summary>
         public UiControl<TControl, TData> BindText(Expression<Func<TData, string>> selector) =>
             control.Bind(global::TrueMoon.Argentis.Text.ValueProperty, selector);
+
+        /// <summary>Displays a named message using arguments projected from a property of the current view model.</summary>
+        public UiControl<TControl, TData> BindMessage<TSource>(UiTextKey key, Expression<Func<TData, TSource>> selector,
+            Func<TSource, IReadOnlyDictionary<string, object?>> arguments)
+        {
+            ArgumentException.ThrowIfNullOrWhiteSpace(key.Name, nameof(key));
+            ArgumentNullException.ThrowIfNull(arguments);
+            return BindLocalized(control, global::TrueMoon.Argentis.Text.ValueProperty, selector,
+                value => control.Element.AttachedLanguage?.Resolve(key, count: null, arguments: arguments(value)) ??
+                    UiLanguage.Placeholder(key), "");
+        }
 
         /// <summary>Displays a localized plural message using a quantity from the current view model.</summary>
         public UiControl<TControl, TData> BindText(UiTextKey key, Expression<Func<TData, decimal>> quantity)

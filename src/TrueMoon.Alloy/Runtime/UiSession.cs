@@ -116,9 +116,9 @@ internal sealed partial class UiSession : IUiSession
         _presenters = UiPresenters.Create(configurePresenters);
         resources ??= UiResourceCatalog.Stock;
         _resources = new(resources, rendering as IUiResourceDecoder);
-        var language = new UiLanguage(resources.Localization, VerifyAccess);
         try
         {
+            var language = new UiLanguage(resources.Localization, VerifyAccess, resources.LanguagePreference);
             Root.Attach(VerifyAccess, Post, ElementDetaching, controlFactories ?? new UiControlFactories(), Themes, _transitions, _resources, language);
             Root.Invalidated += Invalidated;
         }

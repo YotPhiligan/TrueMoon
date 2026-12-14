@@ -1,11 +1,13 @@
 # TrueMoon.Aether.Editor.UI
 
-The standard editor window registers `EditorUiResources.Localization` for the
-File menu and Save button. A host that composes its own editor header can add
-the same catalog through `resources.UseLocalization(EditorUiResources.Localization)`
-and select the window language through `IUiSession.Language`. The built-in
-catalog starts in Russian and includes English. An open File menu updates
-its existing rows when the language changes.
+The standard editor window registers `EditorUiResources.WindowLocalization`
+for the menu disclosure button, File menu, and Save button. Hosts can use
+`resources.UseLocalization(EditorUiResources.WindowLocalization)` or compose
+their own catalog from `UiTextResources.Framework`, `EditorUiResources.Localization`
+and their application's translations. `IUiSession.Language` selects the window
+language. The standard catalog starts in Russian and includes English. An open File menu updates
+its existing rows when the language changes. The editor's «Вид» menu offers
+«Русский» and «English» for the current window.
 
 `EditorView` no longer exposes `Header` or `IEditorView.SetHeader`. Window hosts
 compose the header in `WindowTitleBar` and select document controls when creating

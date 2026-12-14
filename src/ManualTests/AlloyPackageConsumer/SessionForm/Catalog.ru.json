@@ -4,6 +4,7 @@
   "form.locale.saveAccessible": "Сохранить документ",
   "form.locale.russian": "Русский",
   "form.locale.english": "Английский",
+  "form.locale.openDocument": { "template": "В {workspace} откройте документ {document}." },
   "form.locale.documents": {
     "one": "{0} документ",
     "few": "{0} документа",
