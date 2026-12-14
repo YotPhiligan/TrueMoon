@@ -10,7 +10,7 @@ public sealed class UiResourceBuilder
     {
         [UiResourceKeys.TrueMoon] = new(UiSymbol.TrueMoon, null)
     };
-    internal Dictionary<UiImageKey, byte[]> Images { get; } = [];
+    internal Dictionary<UiImageKey, List<UiImageVariant>> Images { get; } = [];
     internal UiLocalizationCatalog Localization { get; private set; } = UiLocalizationCatalog.Empty;
     internal IUiLanguagePreference? LanguagePreference { get; private set; }
 
@@ -54,12 +54,20 @@ public sealed class UiResourceBuilder
     }
 
     /// <summary>Registers an encoded image. The catalog takes a copy of the encoded bytes.</summary>
-    public UiResourceBuilder AddImage(UiImageKey key, ReadOnlySpan<byte> encoded)
+    public UiResourceBuilder AddImage(UiImageKey key, ReadOnlySpan<byte> encoded) => AddImageVariant(key, encoded);
+
+    /// <summary>Registers encoded pixels for a density and optional exact theme ID. Null matches any theme.</summary>
+    /// <remarks>The catalog copies the bytes. A key, scale and theme combination can be registered once.</remarks>
+    public UiResourceBuilder AddImageVariant(UiImageKey key, ReadOnlySpan<byte> encoded, float scale = 1, string? themeId = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(key.Name, nameof(key));
         if (encoded.IsEmpty) throw new ArgumentException("Image data is empty.", nameof(encoded));
-        if (Images.ContainsKey(key)) throw new ArgumentException($"Image '{key.Name}' is already registered.", nameof(key));
-        Images.Add(key, encoded.ToArray());
+        if (!float.IsFinite(scale) || scale <= 0) throw new ArgumentOutOfRangeException(nameof(scale));
+        if (themeId != null) ArgumentException.ThrowIfNullOrWhiteSpace(themeId);
+        if (!Images.TryGetValue(key, out var variants)) Images.Add(key, variants = []);
+        if (variants.Any(variant => variant.Scale == scale && variant.ThemeId == themeId))
+            throw new ArgumentException($"Image '{key.Name}' already has a variant for scale {scale} and theme '{themeId ?? "any"}'.", nameof(key));
+        variants.Add(new(scale, themeId, encoded.ToArray()));
         return this;
     }
 }

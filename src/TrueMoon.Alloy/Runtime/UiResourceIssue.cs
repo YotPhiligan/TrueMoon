@@ -12,7 +12,7 @@ public enum UiResourceKind
 /// <summary>The reason the session used a fallback for a catalog resource.</summary>
 public enum UiResourceFailure
 {
-    /// <summary>The key has no definition in the catalog.</summary>
+    /// <summary>The catalog has no eligible definition for the key.</summary>
     Missing,
     /// <summary>The renderer cannot prepare this kind of resource.</summary>
     Unsupported,

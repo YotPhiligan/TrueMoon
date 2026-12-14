@@ -26,6 +26,7 @@ public class DocumentModel : ViewModel
     private bool _confirmClose;
     private IReadOnlyList<DocumentAction> _actions = [];
     private DocumentDetails? _details;
+    private UiImageKey? _previewKey;
 
     public DocumentModel(string fileName, Func<string, CancellationToken, Task> write, Func<Action, Task> onOwner)
     {
@@ -60,6 +61,7 @@ public class DocumentModel : ViewModel
     public IReadOnlyList<MenuGroup> MenuGroups { get; }
     public IReadOnlyList<DocumentAction> Actions { get => _actions; set => SetProperty(ref _actions, value); }
     public DocumentDetails? Details { get => _details; set => SetProperty(ref _details, value); }
+    public UiImageKey? PreviewKey { get => _previewKey; set => SetProperty(ref _previewKey, value); }
 
     private void StartSave()
     {
@@ -131,6 +133,8 @@ public static class DocumentResources
     // Sharing a name across kinds makes the typed key part of the proof.
     public static readonly UiIconKey Mark = new("form.mark");
     public static readonly UiImageKey Picture = new("form.mark");
+    public static readonly UiImageKey ResponsivePicture = new("form.image.responsive");
+    public static readonly UiImageKey DarkPicture = new("form.image.dark-only");
     public static readonly UiIconKey MissingIcon = new("form.icon.missing");
     public static readonly UiIconKey InvalidIcon = new("form.icon.invalid");
     public static readonly UiImageKey MissingImage = new("form.image.missing");
@@ -241,7 +245,12 @@ public sealed class DocumentForm : View<DocumentModel>
                     ui.Image(DocumentResources.Picture).Named("SamePicture").Width(20).Height(20),
                     ui.Image(DocumentResources.MissingImage).Named("MissingImage").Width(20).Height(20),
                     ui.Image(DocumentResources.InvalidImage).Named("InvalidImage").Width(20).Height(20),
-                    ui.Image(DocumentResources.MissingImage, DocumentResources.Picture).Named("AlternateImage").Width(20).Height(20)).Element);
+                    ui.Image(DocumentResources.MissingImage, DocumentResources.Picture).Named("AlternateImage").Width(20).Height(20),
+                    ui.Image(DocumentResources.ResponsivePicture).Named("ResponsiveImage"),
+                    ui.Image(DocumentResources.ResponsivePicture).Named("SameResponsiveImage"),
+                    ui.Image().BindImageKey(static data => data.PreviewKey, fallback: DocumentResources.ResponsivePicture)
+                        .Named("BoundImage"),
+                    ui.Image(DocumentResources.DarkPicture, DocumentResources.ResponsivePicture).Named("ThemeFallbackImage").Width(20).Height(20)).Element);
                 body.Element.Add(ui.VStack(
                     ui.HStack(
                         ui.Button(DocumentResources.Save).Named("LocalizedSave").SemanticId("document.localized-save")

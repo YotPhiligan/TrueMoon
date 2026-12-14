@@ -175,6 +175,37 @@ windows can share the immutable catalog and decode their own images. Hosts can
 read `IUiSession.ResourceIssues` on the owner thread to see the resolution
 reason once per kind and key.
 
+```csharp
+options.UseResources(resources => resources
+    .AddImage(logoKey, logo1x)
+    .AddImageVariant(logoKey, logo2x, scale: 2)
+    .AddImageVariant(logoKey, darkLogo2x, scale: 2, themeId: Theme.Dark.Id));
+```
+
+`AddImage` registers a theme-neutral variant at scale 1. `AddImageVariant`
+accepts a positive finite scale and an optional case-sensitive theme ID.
+Argentis tries variants for the current theme first, followed by theme-neutral
+variants. In each group it tries the smallest scale at or above the viewport
+scale first. It then tries smaller scales in descending order if no adequate
+variant can be decoded. If the key has no usable variant, Argentis tries the
+optional fallback key and then draws the placeholder.
+
+An attached image follows scale and theme changes. A variant's natural size is
+its pixel size divided by its registered scale, so a 64-pixel image at scale 2
+has the same natural size as a 32-pixel image at scale 1. A window reuses each
+decoded variant until close, including variants it has switched away from.
+
+Use the current view model's image key with `BindImageKey`.
+
+```csharp
+ui.Image().BindImageKey(static data => data.PreviewKey, fallback: placeholderKey);
+```
+
+The same control resolves each new key against the attached window's theme and
+scale. An empty key, an empty data context or a key with no usable variant uses
+the fallback key when supplied. After reattachment, the binding reads the current
+data context before resolving the image.
+
 ### Window localization
 
 Load the application translations with

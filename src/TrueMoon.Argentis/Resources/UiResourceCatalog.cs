@@ -8,7 +8,7 @@ namespace TrueMoon.Argentis.Resources;
 public sealed class UiResourceCatalog
 {
     private readonly FrozenDictionary<UiIconKey, UiIconResource> _icons;
-    private readonly FrozenDictionary<UiImageKey, byte[]> _images;
+    private readonly FrozenDictionary<UiImageKey, UiImageVariant[]> _images;
     internal UiLocalizationCatalog Localization { get; }
     internal IUiLanguagePreference? LanguagePreference { get; }
 
@@ -18,7 +18,7 @@ public sealed class UiResourceCatalog
     private UiResourceCatalog(UiResourceBuilder builder)
     {
         _icons = builder.Icons.ToFrozenDictionary();
-        _images = builder.Images.ToFrozenDictionary();
+        _images = builder.Images.ToFrozenDictionary(entry => entry.Key, entry => entry.Value.OrderBy(variant => variant.Scale).ToArray());
         Localization = builder.Localization;
         LanguagePreference = builder.LanguagePreference;
     }
@@ -44,7 +44,13 @@ public sealed class UiResourceCatalog
     }
 
     internal bool TryGetIcon(UiIconKey key, out UiIconResource icon) => _icons.TryGetValue(key, out icon);
-    internal bool TryGetImage(UiImageKey key, out byte[]? bytes) => _images.TryGetValue(key, out bytes);
+    internal ReadOnlySpan<UiImageVariant> GetImageVariants(UiImageKey key) => _images.GetValueOrDefault(key);
 }
 
 internal readonly record struct UiIconResource(UiSymbol? Symbol, VectorIcon? Vector);
+internal sealed class UiImageVariant(float scale, string? themeId, byte[] encoded)
+{
+    internal float Scale { get; } = scale;
+    internal string? ThemeId { get; } = themeId;
+    internal ReadOnlySpan<byte> Encoded => encoded;
+}

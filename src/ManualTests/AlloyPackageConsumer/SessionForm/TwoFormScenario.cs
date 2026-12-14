@@ -34,8 +34,19 @@ internal sealed class TwoFormScenario(IUiSession first, IUiSession second, Docum
     private readonly UiDiagnostics _diagnostics = first.EnableDiagnostics();
     private readonly Image _closingPicture = closing.GetRequiredPart<Image>("Picture");
     private readonly Image _survivingPicture = surviving.GetRequiredPart<Image>("Picture");
+    private readonly Image _closingVariant = closing.GetRequiredPart<Image>("ResponsiveImage");
+    private readonly Image _survivingVariant = surviving.GetRequiredPart<Image>("ResponsiveImage");
+    private readonly Image _closingThemeFallback = closing.GetRequiredPart<Image>("ThemeFallbackImage");
+    private readonly Image _boundImage = closing.GetRequiredPart<Image>("BoundImage");
+    private static readonly SKColor Neutral1X = new(70, 180, 90);
+    private static readonly SKColor Neutral2X = new(35, 155, 205);
+    private static readonly SKColor Light1X = new(215, 164, 40);
+    private static readonly SKColor Light3X = new(222, 90, 45);
+    private static readonly SKColor Dark1X = new(142, 52, 200);
+    private readonly HashSet<IImageSource> _closingVariants = new(ReferenceEqualityComparer.Instance);
     private IImageSource? _releasedPicture;
     private IImageSource? _livePicture;
+    private IImageSource? _liveVariant;
     private Element? _secondPopupFocus;
     private int _survivingSubscriptions;
     private bool _postedActionRan;
@@ -53,6 +64,7 @@ internal sealed class TwoFormScenario(IUiSession first, IUiSession second, Docum
         second.Themes.Register(_ink);
         second.Themes.Select("document");
         first.Themes.Select("document");
+        _liveVariant = _survivingVariant.Source ?? throw new InvalidOperationException("The second window did not resolve its image variant.");
         Require(closing.Theme == _paper && surviving.Theme == _ink && _editor.Theme == _ink,
             "The same theme ID did not resolve independently in each form.");
 
@@ -76,6 +88,130 @@ internal sealed class TwoFormScenario(IUiSession first, IUiSession second, Docum
         _survivingSubscriptions = _secondModel.Subscribers;
         Require(_firstModel.Subscribers > 0 && _survivingSubscriptions > 0, "Expected live form bindings.");
     }
+
+    private void VerifyImageVariants()
+    {
+        var viewport = first.Viewport;
+        var theme = first.Themes.Current;
+        var duplicate = closing.GetRequiredPart<Image>("SameResponsiveImage");
+
+        SetLogicalScale(first, viewport, 1);
+        first.Themes.Select(Theme.Dark.Id!);
+        var neutral = CheckVariant(4, Neutral1X);
+        _closingVariants.Add(_closingThemeFallback.Source ?? throw new InvalidOperationException("The dark-only image was absent in Dark."));
+        CheckImagePixel(first, _closingThemeFallback, Dark1X);
+
+        SetLogicalScale(first, viewport, 1.5f);
+        var dense = CheckVariant(8, Neutral2X);
+        SetLogicalScale(first, viewport, 2.5f);
+        Require(ReferenceEquals(dense, CheckVariant(8, Neutral2X)), "The largest lower-density source was not reused.");
+
+        first.Themes.Select(Theme.Light.Id!);
+        var light = CheckVariant(12, Light3X);
+        SetLogicalScale(first, viewport, 2);
+        Require(ReferenceEquals(light, CheckVariant(12, Light3X)),
+            "The corrupt exact variant did not fall back to the next usable Light variant.");
+        Require(first.ResourceIssues.Contains(new(UiResourceKind.Image, DocumentResources.ResponsivePicture.Name, UiResourceFailure.InvalidData)),
+            "The corrupt variant did not produce an image diagnostic.");
+        Require(ReferenceEquals(_closingThemeFallback.Source, light), "A key without a matching theme did not use its explicit fallback.");
+
+        SetLogicalScale(first, viewport, 1);
+        var light1X = CheckVariant(4, Light1X);
+        Require(!ReferenceEquals(light1X, neutral), "Two theme variants at the same density shared a decoded source.");
+
+        var panel = (HStack)_closingVariant.Parent!;
+        var index = panel.Items.IndexOf(_closingVariant);
+        panel.Items.RemoveAt(index);
+        first.SetTheme(theme);
+        SetLogicalScale(first, viewport, 1.5f);
+        Require(_closingVariant.Source == null, "A detached image retained or acquired a decoded variant.");
+        panel.Items.Insert(index, _closingVariant);
+        Require(ReferenceEquals(_closingVariant.Source, dense), "Reattachment did not resolve the current theme and scale.");
+
+        first.Resize(viewport);
+        Require(ReferenceEquals(_liveVariant, _survivingVariant.Source) &&
+            _closingVariants.All(source => !ReferenceEquals(source, _liveVariant)),
+            "The first window changed or shared the second window's decoded source.");
+
+        IImageSource CheckVariant(int pixels, SKColor color)
+        {
+            if (first.NeedsUpdate) first.Update();
+            var source = _closingVariant.Source;
+            Require(source?.Size == new Size(pixels, pixels) && ReferenceEquals(source, duplicate.Source) &&
+                _closingVariant.DesiredSize == new Size(4, 4), $"Expected {pixels}px at a stable logical size and one decoded source.");
+            CheckImagePixel(first, _closingVariant, color);
+            _closingVariants.Add(source!);
+            return source!;
+        }
+    }
+
+    private void VerifyBoundImage()
+    {
+        var viewport = first.Viewport;
+        var theme = first.Themes.Current;
+        var panel = (HStack)_boundImage.Parent!;
+        first.Themes.Select(Theme.Dark.Id!);
+        SetLogicalScale(first, viewport, 1);
+        CheckBoundImage(_closingVariant, Neutral1X);
+
+        _firstModel.PreviewKey = DocumentResources.DarkPicture;
+        CheckBoundImage(_closingThemeFallback, Dark1X);
+
+        _firstModel.PreviewKey = DocumentResources.ResponsivePicture;
+        first.Themes.Select(Theme.Light.Id!);
+        SetLogicalScale(first, viewport, 2);
+        CheckBoundImage(_closingVariant, Light3X);
+
+        _firstModel.PreviewKey = DocumentResources.MissingImage;
+        CheckBoundImage(_closingVariant, Light3X);
+
+        var staleKey = new UiImageKey("form.image.bound-stale");
+        var replacement = new ObservedDocument { PreviewKey = DocumentResources.Picture };
+        _firstModel.PreviewKey = staleKey;
+        closing.DataContext = replacement;
+        Require(_firstModel.Subscribers == 0 && replacement.Subscribers > 0, "Replacing the model left stale image bindings.");
+        CheckBoundImage(_closingPicture, new SKColor(61, 190, 35));
+
+        closing.DataContext = null;
+        Require(replacement.Subscribers == 0, "Clearing the context left model subscriptions.");
+        CheckBoundImage(_closingVariant, Light3X);
+        closing.DataContext = replacement;
+        CheckBoundImage(_closingPicture, new SKColor(61, 190, 35));
+
+        var index = panel.Items.IndexOf(_boundImage);
+        var subscribers = replacement.Subscribers;
+        replacement.PreviewKey = staleKey;
+        panel.Items.RemoveAt(index);
+        Require(replacement.Subscribers == subscribers - 1, "Detaching the image left its model subscription.");
+        replacement.PreviewKey = DocumentResources.DarkPicture;
+        first.Themes.Select(Theme.Dark.Id!);
+        SetLogicalScale(first, viewport, 1);
+        if (first.NeedsUpdate) first.Update();
+        Require(_boundImage.Source == null, "A detached binding resolved its old or new image key.");
+        panel.Items.Insert(index, _boundImage);
+        Require(replacement.Subscribers == subscribers, "Reattaching did not reconnect the image to the model.");
+        CheckBoundImage(_closingThemeFallback, Dark1X);
+        Require(first.ResourceIssues.All(issue => issue.Key != staleKey.Name), "A stale key reached the resource resolver.");
+
+        _firstModel.PreviewKey = null;
+        closing.DataContext = _firstModel;
+        first.SetTheme(theme);
+        first.Resize(viewport);
+        if (first.NeedsUpdate) first.Update();
+
+        void CheckBoundImage(Image expected, SKColor color)
+        {
+            if (first.NeedsUpdate) first.Update();
+            Require(ReferenceEquals(_boundImage, closing.GetRequiredPart<Image>("BoundImage")) &&
+                _boundImage.Source != null && ReferenceEquals(_boundImage.Source, expected.Source),
+                "The retained image did not resolve the key from the current context.");
+            CheckImagePixel(first, _boundImage, color);
+        }
+    }
+
+    private static void SetLogicalScale(IUiSession session, UiViewport viewport, float scale) => session.Resize(new(
+        (int)MathF.Round(viewport.Width / viewport.Scale * scale),
+        (int)MathF.Round(viewport.Height / viewport.Scale * scale), scale));
 
     private void VerifyInputBlock()
     {
@@ -251,8 +387,12 @@ internal sealed class TwoFormScenario(IUiSession first, IUiSession second, Docum
     {
         Require(_closingPicture.Source == null, "The closed image control retained the decoded resource.");
         CheckReleased(_releasedPicture!);
+        Require(_closingVariant.Source == null && _closingThemeFallback.Source == null && _boundImage.Source == null,
+            "The closed window's themed images retained a decoded source.");
+        foreach (var source in _closingVariants) CheckReleased(source);
         Require(ReferenceEquals(_livePicture, _survivingPicture.Source) && _livePicture!.Size == new Size(2, 2),
             "Closing the first window changed or freed the surviving image.");
+        Require(ReferenceEquals(_liveVariant, _survivingVariant.Source), "Closing the first window changed the surviving variant.");
 
         var queue = _diagnostics.Snapshot.Queue;
         Require(first.IsDisposed && closing.IsDisposed && !closing.IsAttached && _firstMenu.IsDisposed &&
@@ -271,6 +411,7 @@ internal sealed class TwoFormScenario(IUiSession first, IUiSession second, Docum
     private void CheckNextFrame()
     {
         CheckResourcePixels(second, surviving);
+        CheckImagePixel(second, _survivingVariant, second.Viewport.Scale <= 1 ? Neutral1X : Neutral2X);
         Require(surviving.GetRequiredPart<Text>("DocumentCount").Value == "2 documents",
             "A quantity edit did not update the surviving form in English.");
         Require(surviving.GetRequiredPart<Text>("OpenDocumentMessage").Value == "Open Survivor in Aether.",
@@ -298,6 +439,20 @@ internal sealed class TwoFormScenario(IUiSession first, IUiSession second, Docum
             .UseLocalization(UiLocalizationCatalog.Compose("en", ("Argentis", UiTextResources.Framework),
                 ("DocumentForm", DocumentResources.LoadLocalization())));
         Array.Clear(buffer);
+        resources.AddImage(DocumentResources.ResponsivePicture, EncodeSquare(4, Neutral1X))
+            .AddImageVariant(DocumentResources.ResponsivePicture, EncodeSquare(8, Neutral2X), scale: 2)
+            .AddImageVariant(DocumentResources.ResponsivePicture, EncodeSquare(4, Light1X), themeId: Theme.Light.Id)
+            .AddImageVariant(DocumentResources.ResponsivePicture, [1, 2, 3], scale: 2, themeId: Theme.Light.Id)
+            .AddImageVariant(DocumentResources.ResponsivePicture, EncodeSquare(12, Light3X), scale: 3, themeId: Theme.Light.Id)
+            .AddImageVariant(DocumentResources.DarkPicture, EncodeSquare(4, Dark1X), themeId: Theme.Dark.Id);
+    }
+
+    private static byte[] EncodeSquare(int pixels, SKColor color)
+    {
+        using var bitmap = new SKBitmap(pixels, pixels);
+        bitmap.Erase(color);
+        using var encoded = bitmap.Encode(SKEncodedImageFormat.Png, 100);
+        return encoded.ToArray();
     }
 
     private static void VerifyCatalogConflict()
@@ -395,6 +550,17 @@ internal sealed class TwoFormScenario(IUiSession first, IUiSession second, Docum
         throw new InvalidOperationException("Closing a window left its decoded image alive.");
     }
 
+    private static void CheckImagePixel(IUiSession session, Image image, SKColor expected)
+    {
+        using var frame = session.Rendering is SkiaOpenGLSurface openGl
+            ? openGl.ReadbackImage() : session.SnapshotRasterImage();
+        using var bitmap = SKBitmap.FromImage(frame);
+        var bounds = image.Bounds;
+        var scale = session.Viewport.Scale;
+        var actual = bitmap.GetPixel((int)((bounds.X + bounds.Width / 2) * scale), (int)((bounds.Y + bounds.Height / 2) * scale));
+        Require(actual == expected, $"Expected variant pixel {expected}, got {actual} at scale {scale}.");
+    }
+
     private void CheckSurvivingPopup() =>
         Require(!second.IsDisposed && surviving.IsAttached && surviving.Theme == _ink && _secondMenu.IsMenuOpen &&
             _secondPopupFocus is { IsFocused: true, IsAttached: true } && second.FocusedElement == _secondPopupFocus,
@@ -457,6 +623,19 @@ internal sealed class TwoFormScenario(IUiSession first, IUiSession second, Docum
             pair = new(first, second, (DocumentForm)first.Root, (DocumentForm)second.Root);
             pair.Exercise();
         }, token);
+        // Run logical-scale changes with the first window's GL context current.
+        var variants = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        firstWindow.PostWindow(_ =>
+        {
+            try
+            {
+                pair!.VerifyImageVariants();
+                pair.VerifyBoundImage();
+                variants.SetResult();
+            }
+            catch (Exception error) { variants.SetException(error); }
+        });
+        await variants.Task.WaitAsync(token);
         Task<bool> PrepareClose(UiCloseReason reason) { pair!.PrepareClose(); return Task.FromResult(true); }
         firstWindow.Closing += PrepareClose;
         try { Require(await firstWindow.RequestCloseAsync(token), "The first window did not close."); }
@@ -473,8 +652,12 @@ internal sealed class TwoFormScenario(IUiSession first, IUiSession second, Docum
         Require(await secondWindow.RequestCloseAsync(token), "The surviving window did not close.");
         Require(pair!._survivingPicture.Source == null, "The surviving image retained the decoded resource on close.");
         CheckReleased(pair!._livePicture!);
+        Require(pair._survivingVariant.Source == null, "The second window retained its image variant after close.");
+        CheckReleased(pair._liveVariant!);
         await app.StopAsync(token);
         Console.WriteLine("RESOURCES_FALLBACK_AND_WINDOW_RELEASE_PASSED");
+        Console.WriteLine("RESOURCE_IMAGE_VARIANTS_SCALE_THEME_FALLBACK_AND_RELEASE_PASSED");
+        Console.WriteLine("RESOURCE_IMAGE_KEY_BINDING_REBINDS_AND_RECONNECTS_PASSED");
         Console.WriteLine("TWO_FORMS_ISOLATION_AND_CLOSE_PASSED");
     }
 #else
@@ -489,6 +672,8 @@ internal sealed class TwoFormScenario(IUiSession first, IUiSession second, Docum
         Require(first.Update() && second.Update(), "Expected an initial frame from each raster session.");
         var pair = new TwoFormScenario(first, second, closing, surviving);
         pair.Exercise();
+        pair.VerifyImageVariants();
+        pair.VerifyBoundImage();
         pair.PrepareClose();
         first.Dispose();
         pair.AfterClose();
@@ -497,7 +682,11 @@ internal sealed class TwoFormScenario(IUiSession first, IUiSession second, Docum
         second.Dispose();
         Require(pair._survivingPicture.Source == null, "The surviving image retained the decoded resource on close.");
         CheckReleased(pair._livePicture!);
+        Require(pair._survivingVariant.Source == null, "The second window retained its image variant after close.");
+        CheckReleased(pair._liveVariant!);
         Console.WriteLine("RESOURCES_FALLBACK_AND_WINDOW_RELEASE_PASSED");
+        Console.WriteLine("RESOURCE_IMAGE_VARIANTS_SCALE_THEME_FALLBACK_AND_RELEASE_PASSED");
+        Console.WriteLine("RESOURCE_IMAGE_KEY_BINDING_REBINDS_AND_RECONNECTS_PASSED");
         Console.WriteLine("TWO_FORMS_ISOLATION_AND_CLOSE_PASSED");
     }
 #endif

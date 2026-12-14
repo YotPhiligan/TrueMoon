@@ -211,6 +211,8 @@ function Invoke-SessionForm {
         if (!(Select-String -LiteralPath $log -Pattern '^SCROLL_FOLLOW_START_END_PAUSE_IDLE_PASSED$' -Quiet)) { throw "Scroll follow and idle rendering did not pass in $mode host." }
         if (!(Select-String -LiteralPath $log -Pattern '^TWO_FORMS_ISOLATION_AND_CLOSE_PASSED$' -Quiet)) { throw "Two-form isolation and close did not complete in $mode host." }
         if (!(Select-String -LiteralPath $log -Pattern '^RESOURCES_FALLBACK_AND_WINDOW_RELEASE_PASSED$' -Quiet)) { throw "Resource fallbacks and window release did not pass in $mode host." }
+        if (!(Select-String -LiteralPath $log -Pattern '^RESOURCE_IMAGE_VARIANTS_SCALE_THEME_FALLBACK_AND_RELEASE_PASSED$' -Quiet)) { throw "Image variant selection and release did not pass in $mode host." }
+        if (!(Select-String -LiteralPath $log -Pattern '^RESOURCE_IMAGE_KEY_BINDING_REBINDS_AND_RECONNECTS_PASSED$' -Quiet)) { throw "Image key binding did not pass in $mode host." }
         if (!(Select-String -LiteralPath $log -Pattern '^LOCALIZATION_FALLBACK_PLURALS_AND_WINDOW_FOCUS_PASSED$' -Quiet)) { throw "Localization did not pass in $mode host." }
         if (!(Select-String -LiteralPath $log -Pattern '^LOCALIZATION_CATALOG_COMPOSITION_PASSED$' -Quiet)) { throw "Localization catalog composition did not pass in $mode host." }
         if (!(Select-String -LiteralPath $log -Pattern '^LOCALIZATION_NAMED_ARGUMENTS_PASSED$' -Quiet)) { throw "Localized named arguments did not pass in $mode host." }

@@ -662,8 +662,10 @@ public abstract class Element : PropertiesBase, IElement, IDisposable
         for (var index = 0; index < pending.Count; index++)
         {
             var (node, style) = pending[index];
+            var oldId = node.Theme.Id;
             node.Theme = theme;
             node._viewStyle = style;
+            if (node.IsAttached && oldId != theme.Id) node.OnThemeIdChanged(change);
             if (theme.ReduceMotion) node.TransitionClock?.Complete(node, change);
         }
 
@@ -671,6 +673,8 @@ public abstract class Element : PropertiesBase, IElement, IDisposable
         // Release the borrowed buffer: it must not outlive the change and keep disposed nodes alive.
         pending.Clear();
     }
+    internal virtual void OnThemeIdChanged(TreeChange change) { }
+
     private void ResolveThemeStyles(Theme theme, View? inherited, List<(Element Node, Style? Style)> pending)
     {
         var scope = OwnedScope ?? inherited;

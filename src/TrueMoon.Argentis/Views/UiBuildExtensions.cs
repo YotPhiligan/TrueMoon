@@ -283,6 +283,9 @@ public static class UiBuildExtensions
         public UiControl<Icon, TData> Icon(UiIconKey key, UiSymbol fallback = UiSymbol.Warning) =>
             ui.Create<Icon>(UiArgument.Named("key", key), UiArgument.Named("fallback", fallback));
 
+        /// <summary>Creates an image for a caller-owned source or a Fluent resource binding.</summary>
+        public UiControl<Image, TData> Image() => ui.Create<Image>();
+
         /// <summary>Creates an image that resolves catalog keys when attached.</summary>
         public UiControl<Image, TData> Image(UiImageKey key, UiImageKey? fallback = null) =>
             ui.Create<Image>(UiArgument.Named("key", key), UiArgument.Named("fallback", fallback));
@@ -290,6 +293,17 @@ public static class UiBuildExtensions
         /// <summary>Creates an icon button with the supplied semantic name.</summary>
         public UiControl<IconButton, TData> IconButton(UiSymbol symbol, string name) =>
             ui.Create<IconButton, (UiSymbol Symbol, string Name)>((symbol, name));
+    }
+
+    extension<TData>(UiControl<Image, TData> image) where TData : class, INotifyPropertyChanged
+    {
+        /// <summary>Binds the catalog key to a property of the current view model.</summary>
+        /// <remarks>A missing context, empty key or unavailable resource uses the optional fallback key.</remarks>
+        public UiControl<Image, TData> BindImageKey(Expression<Func<TData, UiImageKey?>> selector, UiImageKey? fallback = null)
+        {
+            image.Element.BindKey(image.Context, selector, fallback);
+            return image;
+        }
     }
 
     extension<TData>(UiControl<MenuBar, TData> menu)

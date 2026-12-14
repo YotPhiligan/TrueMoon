@@ -115,7 +115,7 @@ internal sealed partial class UiSession : IUiSession
         _tooltip = new(root, _time, _posted.SignalUpdate, () => Invalidated(Invalidation.Render));
         _presenters = UiPresenters.Create(configurePresenters);
         resources ??= UiResourceCatalog.Stock;
-        _resources = new(resources, rendering as IUiResourceDecoder);
+        _resources = new(resources, rendering as IUiResourceDecoder, viewport.Scale);
         try
         {
             var language = new UiLanguage(resources.Localization, VerifyAccess, resources.LanguagePreference);
@@ -354,9 +354,13 @@ internal sealed partial class UiSession : IUiSession
     public void Resize(UiViewport viewport)
     {
         VerifyRendering(); viewport.Validate(); if (viewport == Viewport) return;
-        try { Rendering.VerifyAvailable(); Rendering.Resize(viewport); }
+        try
+        {
+            Rendering.VerifyAvailable(); Rendering.Resize(viewport);
+            Viewport = viewport; _tooltip.Cancel(); Invalidated(Invalidation.Layout);
+            _resources.SetScale(viewport.Scale);
+        }
         catch (UiRenderingException error) { ReportRenderingFailure(error); throw; }
-        Viewport = viewport; _tooltip.Cancel(); Invalidated(Invalidation.Layout);
         SetDiagnosticState(_diagnostics);
         ViewportChanged?.Invoke(viewport);
     }
