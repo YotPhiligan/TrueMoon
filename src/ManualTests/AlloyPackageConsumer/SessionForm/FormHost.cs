@@ -25,6 +25,12 @@ if (args is ["--verify-language-restart", var settingsDirectory])
     return;
 }
 
+if (args is ["--pa6-catalog", var reportDirectory])
+{
+    await CatalogScenario.RunAsync(ConsumerFonts.Load(), reportDirectory);
+    return;
+}
+
 var saves = new SaveScenario(args.Single());
 IUiSession? observed = null;
 Task OnOwner(Action action) => observed!.InvokeAsync(action);

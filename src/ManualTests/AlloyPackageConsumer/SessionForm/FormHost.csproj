@@ -8,7 +8,7 @@
     <DefineConstants Condition="'$(HostedForm)' == 'true'">$(DefineConstants);HOSTED_FORM</DefineConstants>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="FormHost.cs;SaveScenario.cs;TwoFormScenario.cs;TooltipDeadlineScenario.cs;LanguagePreferenceScenario.cs;ConsumerFonts.cs" />
+    <Compile Include="FormHost.cs;SaveScenario.cs;TwoFormScenario.cs;TooltipDeadlineScenario.cs;LanguagePreferenceScenario.cs;CatalogScenario.cs;ConsumerFonts.cs" />
     <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" Version="11.1.0" />
     <Reference Include="Form" HintPath="$(FormAssembly)" />
     <PackageReference Include="TrueMoon.Alloy.Rendering.Skia" Version="$(TrueMoonPackageVersion)" />

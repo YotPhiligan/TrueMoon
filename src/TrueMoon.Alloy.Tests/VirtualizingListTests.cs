@@ -266,6 +266,29 @@ public sealed class VirtualizingListTests
     }
 
     [Fact]
+    public void RealizingRowsCompletesInOneDrawPerUpdate()
+    {
+        var (scroll, list, _, _) = Scene();
+        using var ui = Create(scroll);
+        var diagnostics = ui.EnableDiagnostics();
+
+        Assert.True(ui.Update());
+        Assert.False(ui.NeedsRender);
+        Assert.False(ui.Update());
+        Assert.False(ui.NeedsUpdate);
+        Assert.Equal(1, diagnostics.Snapshot.Render.Completed);
+
+        scroll.Offset = 4000;
+        Assert.True(ui.Update());
+        Assert.False(ui.NeedsRender);
+        Assert.False(ui.Update());
+        Assert.False(ui.NeedsUpdate);
+        Assert.Equal(2, diagnostics.Snapshot.Render.Completed);
+        Assert.True(list.WindowStart > 100);
+        Assert.Equal(list.WindowStart, Assert.IsType<Row>(list.Items[0]).Item.Id);
+    }
+
+    [Fact]
     public void FocusedRowReleasesFocusWhenTheWindowMovesPastIt()
     {
         var (scroll, list, _, _) = Scene();

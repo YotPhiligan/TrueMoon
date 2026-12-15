@@ -1,12 +1,14 @@
 [CmdletBinding()]
-param([string] $RunDirectory, [string] $PackageVersion, [switch] $PresentersOnly, [switch] $ViewCompositionOnly, [switch] $SessionFormOnly)
+param([string] $RunDirectory, [string] $PackageVersion, [switch] $PresentersOnly, [switch] $ViewCompositionOnly,
+      [switch] $SessionFormOnly, [switch] $CatalogOnly)
 . (Join-Path $PSScriptRoot '../BuildProfile.ps1')
 $trueMoonBuildProfile = Get-TrueMoonBuildProfile -Workspace ([IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../..')))
 
 
 
 $ErrorActionPreference = 'Stop'
-if (([int]$PresentersOnly.IsPresent + [int]$ViewCompositionOnly.IsPresent + [int]$SessionFormOnly.IsPresent) -gt 1) { throw 'Select only one package smoke profile.' }
+if (([int]$PresentersOnly.IsPresent + [int]$ViewCompositionOnly.IsPresent + [int]$SessionFormOnly.IsPresent + [int]$CatalogOnly.IsPresent) -gt 1) { throw 'Select only one package smoke profile.' }
+if ($CatalogOnly) { $SessionFormOnly = $true }
 $workspace = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../..'))
 $allowedRoot = [IO.Path]::GetFullPath((Join-Path $workspace 'TestResults/AlloyPackages')) + [IO.Path]::DirectorySeparatorChar
 $run = if ($RunDirectory) { [IO.Path]::GetFullPath($RunDirectory) } else {
@@ -25,7 +27,7 @@ $logs = Join-Path $run 'logs'
 foreach ($directory in @($run, $feed, $cache, $logs)) { [IO.Directory]::CreateDirectory($directory) | Out-Null }
 $summary = [ordered]@{
     Completed = $false; Version = $PackageVersion; RunDirectory = $run
-    Profile = $(if ($SessionFormOnly) { 'session-form' } elseif ($ViewCompositionOnly) { 'view-composition' } elseif ($PresentersOnly) { 'presenters-raster' } else { 'full' })
+    Profile = $(if ($CatalogOnly) { 'pa6-catalog' } elseif ($SessionFormOnly) { 'session-form' } elseif ($ViewCompositionOnly) { 'view-composition' } elseif ($PresentersOnly) { 'presenters-raster' } else { 'full' })
     TimestampUtc = [DateTime]::UtcNow.ToString('O'); Sdk = (& dotnet --version).Trim()
     OS = [Environment]::OSVersion.VersionString
     Architecture = [Runtime.InteropServices.RuntimeInformation]::ProcessArchitecture.ToString()
@@ -175,6 +177,7 @@ function Invoke-SessionForm {
         if ($mode -eq 'form') {
             $projectName = 'Form'
             $code = 'DocumentForm.cs'
+            Copy-Item -LiteralPath (Join-Path $formSources 'CatalogView.cs') -Destination $directory
             Copy-Item -LiteralPath (Join-Path $formSources 'Catalog.en.json'), (Join-Path $formSources 'Catalog.ru.json') -Destination $directory
         } else {
             $projectName = 'FormHost'
@@ -183,6 +186,7 @@ function Invoke-SessionForm {
             Copy-Item -LiteralPath (Join-Path $formSources 'TwoFormScenario.cs') -Destination $directory
             Copy-Item -LiteralPath (Join-Path $formSources 'TooltipDeadlineScenario.cs') -Destination $directory
             Copy-Item -LiteralPath (Join-Path $formSources 'LanguagePreferenceScenario.cs') -Destination $directory
+            Copy-Item -LiteralPath (Join-Path $formSources 'CatalogScenario.cs') -Destination $directory
             $properties += "-p:FormAssembly=$formAssembly"
             if ($mode -eq 'hosted') { $properties += '-p:HostedForm=true' }
             Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'ConsumerFonts.cs') -Destination $directory
@@ -202,6 +206,18 @@ function Invoke-SessionForm {
         $formCopy = Join-Path $output 'Form.dll'
         if ((Get-FileHash $formCopy).Hash -ne (Get-FileHash $formAssembly).Hash) { throw "Different form in $mode host." }
         Remember $formCopy
+        if ($CatalogOnly) {
+            $catalogPid = Invoke-DotNet "pa6-$mode" @($assembly, '--pa6-catalog', $directory) 75
+            $catalogLog = Join-Path $logs "pa6-$mode.stdout.log"
+            $catalogReport = Join-Path $directory 'pa6-catalog.json'
+            if (!(Select-String -LiteralPath $catalogLog -Pattern '^PA6_VIRTUAL_CATALOG_SELECTION_FOCUS_REBIND_AND_METRICS_PASSED$' -Quiet) -or
+                !(Test-Path -LiteralPath $catalogReport)) { throw "PA6 catalog did not complete in $mode host." }
+            Remember $catalogReport
+            Remember $catalogLog
+            $summary.Cases += @{ Name = $mode; ProcessId = $catalogPid; FormSha256 = (Get-FileHash $formCopy).Hash
+                CatalogReport = [IO.Path]::GetRelativePath($run, $catalogReport) }
+            continue
+        }
         $documents = Join-Path $directory 'documents'
         [IO.Directory]::CreateDirectory($documents) | Out-Null
         $casePid = Invoke-DotNet "run-$mode" @($assembly, $documents) 45

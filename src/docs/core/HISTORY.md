@@ -1,5 +1,40 @@
 # Core: история проверок и ревью
 
+<a id="dependency-refresh-2026-12-15"></a>
+## 2026-12-15 — обновление анализаторов Roslyn
+
+В `1.2612.15.2-alpha` обновлён
+[Microsoft.CodeAnalysis.Analyzers до 5.13.0](https://www.nuget.org/packages/Microsoft.CodeAnalysis.Analyzers/5.13.0).
+Проверка NuGet показала, что SkiaSharp 4.159.0 уже является актуальной
+стабильной версией. [SkiaSharp на NuGet](https://www.nuget.org/packages/SkiaSharp/4.159.0).
+
+`Microsoft.CodeAnalysis.CSharp` закреплён на 5.12.0 для генераторов Argentis,
+Cobalt и Enerit. Компилятор SDK 11.0.101 использует Roslyn 5.12.0.0.
+Изолированный потребитель, подключивший инкрементальный генератор, собранный
+с CSharp 5.13.0, получил CS9057 и не нашёл сгенерированный тип (CS0246).
+Отдельная сборка с Analyzers 5.13.0 и CSharp 5.12.0 прошла.
+[Проверка загрузки генератора](../../TestResults/DependencyRefresh-20261215/RoslynProbe/Consumer-incremental.log) ·
+[Проверка Analyzers](../../TestResults/DependencyRefresh-20261215/RoslynProbe/Analyzers-incremental.log).
+
+Восстановление решения с `NuGetAuditMode=all` прошло без предупреждений NuGet.
+Во всех трёх графах генераторов разрешены Analyzers 5.13.0 и CSharp/Common
+5.12.0. [Журнал восстановления](../../TestResults/DependencyRefresh-20261215/restore-audit.log).
+
+В Release завершились 16 тестовых проектов, всего 6 496 тестов без падений.
+Среди них генераторы Argentis (64), Cobalt (96) и Enerit (118), редактор
+Aether (1 850), Alloy (1 454) и Hosting (247). Расширенный прогон
+`TrueMoon.Aether.Tests` остановлен после 10 минут 39 секунд. До остановки
+зарегистрированы 3 823 пройденных и 16 пропущенных тестов.
+[Журнал Release](../../TestResults/DependencyRefresh-20261215/release.log) ·
+[TRX](../../TestResults/DependencyRefresh-20261215/Release).
+
+Из свежей локальной поставки `1.2612.15.2-alpha` прошли шесть проверок
+пакетной композиции Argentis/Cobalt на Raster и OpenGL с Cobalt и Microsoft DI.
+Пакетный потребитель Enerit прошёл Debug и Release, включая отрицательную
+проверку отсутствующей XML-документации.
+[Argentis и Cobalt](../../TestResults/AlloyPackages/DependencyRefresh-1.2612.15.2/summary.json) ·
+[Enerit](../../TestResults/DependencyRefresh-20261215/EneritPackageConsumer/summary.json).
+
 <a id="dependency-refresh-2026-12-09"></a>
 ## 2026-12-09 — обновление зависимостей решения
 

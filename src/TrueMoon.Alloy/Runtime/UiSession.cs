@@ -31,6 +31,7 @@ internal sealed partial class UiSession : IUiSession
     private List<(OverlayHost Host, Element Popup)>? _detachedPopups;
     private const Invalidation Geometry = Invalidation.Layout | Invalidation.Tree;
     private Invalidation _dirty = Invalidation.Tree | Invalidation.Layout | Invalidation.Render;
+    private bool _treeSynchronizationPending;
     private volatile bool _disposed;
     private bool _updating, _layingOut, _disposing, _reportingFailure;
     private long _treeGeneration = 1, _layoutGeneration;
@@ -72,7 +73,7 @@ internal sealed partial class UiSession : IUiSession
     {
         get
         {
-            if (_dirty != 0 || _posted.HasPending || _tooltip.NeedsUpdate || _transitions.NeedsFrame) return true;
+            if (_dirty != 0 || _treeSynchronizationPending || _posted.HasPending || _tooltip.NeedsUpdate || _transitions.NeedsFrame) return true;
             foreach (var participant in _participants) if (CanAdvance(participant)) return true;
             return false;
         }
@@ -384,12 +385,25 @@ internal sealed partial class UiSession : IUiSession
             AdvanceParticipants();
             SynchronizeDialogs();
             ClearDetachedInput();
-            if (_dirty != 0 && Root.PendingFocus == null) RestoreTreeFocus();
+            if ((_dirty != 0 || _treeSynchronizationPending) && Root.PendingFocus == null) RestoreTreeFocus();
+            _treeSynchronizationPending = false;
             if (Viewport.IsEmpty || _dirty == 0 && !_tooltip.NeedsUpdate) { completed = true; return false; }
             var work = _dirty; _dirty = 0;
             try
             {
-                if ((work & Geometry) != 0) Layout(diagnostics);
+                if ((work & Geometry) != 0)
+                {
+                    Layout(diagnostics);
+                    // A virtualized window can change the tree during measure. Settle that structure before drawing,
+                    // and still run the next update's tree synchronization for participants and input.
+                    if ((_dirty & Invalidation.Tree) != 0)
+                    {
+                        work |= _dirty;
+                        _dirty = 0;
+                        _treeSynchronizationPending = true;
+                        Layout(diagnostics);
+                    }
+                }
                 ApplyDeferredFocus();
                 var hintChanged = _tooltip.Update(new(Viewport.Width / Viewport.Scale, Viewport.Height / Viewport.Scale), Rendering.TextLayout);
                 if (work == 0 && !hintChanged) { completed = true; return false; }

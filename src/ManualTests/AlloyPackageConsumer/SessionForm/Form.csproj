@@ -6,7 +6,7 @@
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="DocumentForm.cs" />
+    <Compile Include="DocumentForm.cs;CatalogView.cs" />
     <EmbeddedResource Include="Catalog.*.json" LogicalName="Form.%(Filename)%(Extension)" WithCulture="false" />
     <PackageReference Include="TrueMoon.Argentis" Version="$(TrueMoonPackageVersion)" />
   </ItemGroup>
