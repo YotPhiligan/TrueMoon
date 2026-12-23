@@ -3,6 +3,19 @@ namespace TrueMoon.Configuration;
 /// <summary>Connects opt-in configuration to App composition.</summary>
 public static class ConfigurationAppExtensions
 {
+    /// <summary>Uses the unified profile and projects its public keys into App IConfiguration after binding.</summary>
+    /// <param name="context">App setup context.</param><param name="profile">Layered startup and reload profile.</param>
+    /// <returns>The same context.</returns>
+    public static IAppConfigurationContext UseLayeredConfiguration(this IAppConfigurationContext context, IConfigurationProfile profile)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        if (context is not AppConfigurationContext app)
+            throw new NotSupportedException("Layered IConfiguration requires the standard App configuration context.");
+        context.UseConfiguration(profile);
+        app.ProjectConfiguration = true;
+        return context;
+    }
+
     /// <summary>Selects one profile without loading sources or activating services.</summary>
     /// <param name="context">App setup context with stage support.</param><param name="profile">Profile to load after setup.</param>
     /// <returns>The same context.</returns>

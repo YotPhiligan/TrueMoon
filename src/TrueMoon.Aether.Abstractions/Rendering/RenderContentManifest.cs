@@ -38,7 +38,9 @@ public sealed class RenderContentManifest
         Entries = snapshot.OrderBy(static entry => entry.Key.AssetId.ToString("N"), StringComparer.Ordinal).ToImmutableArray();
         foreach (var entry in Entries)
         {
-            if (entry.Definition is OpaqueUnlitMaterialDefinition { BaseColorTexture: { } texture }) Resolve(texture);
+            if (entry.Definition is OpaqueMaterialDefinition { BaseColorTexture: { } texture }) Resolve(texture);
+            if (entry.Definition is OpaqueMaterialDefinition { NormalTexture: { } normal }) Resolve(normal);
+            if (entry.Definition is OpaqueMaterialDefinition { Surface.Texture: { } surface }) Resolve(surface);
             if (entry.Definition is MaterialBindingSetDefinition bindings)
             {
                 var entryMesh = Resolve(bindings.Mesh);
@@ -46,7 +48,7 @@ public sealed class RenderContentManifest
                 bindings.ValidateAgainst(entryMesh.Key, mesh);
                 foreach (var binding in bindings.Bindings)
                 {
-                    var material = (OpaqueUnlitMaterialDefinition)Resolve(binding.Material).Definition;
+                    var material = (OpaqueMaterialDefinition)Resolve(binding.Material).Definition;
                     ContentValidation.Require(!material.BaseColorTexture.HasValue || !mesh.Uv0.IsEmpty,
                         RenderContentError.UnsupportedLayout, "A textured material requires a mesh UV0 stream.");
                 }

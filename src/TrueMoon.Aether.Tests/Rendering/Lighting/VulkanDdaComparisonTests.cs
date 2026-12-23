@@ -41,6 +41,24 @@ public sealed class VulkanDdaComparisonTests(ITestOutputHelper output)
         Assert.Equal(hit.TriangleIndex, gpu.TriangleIndex);
     }
 
+    [VulkanDdaTheory]
+    [InlineData(68288)]
+    public async Task OnlyHitBeyondSixteenBitIndexMatchesCpuBvh(int count)
+    {
+        GiTriangle offRay = new(new(2, 0, 0), new(3, 0, 0), new(2, 1, 0), 1);
+        GiTriangle target = new(Vector3.Zero, Vector3.UnitX, Vector3.UnitY, 7);
+        var scene = await TraceAsync(new("Dense",
+            [.. Enumerable.Repeat(offRay, count - 1), target],
+            [new("Last", new(new(.25f, .25f, 1), -Vector3.UnitZ, 2), 0, null)]));
+        var (actual, expected) = scene.Hits["Last"];
+        var cpu = Assert.IsType<GiHit>(expected);
+        var gpu = Assert.IsType<DdaHit>(actual);
+        Assert.Equal(count - 1, cpu.TriangleIndex);
+        Assert.Equal(cpu.TriangleIndex, gpu.TriangleIndex);
+        Assert.Equal(cpu.Material, gpu.Material);
+        Assert.Equal(cpu.Distance, gpu.Distance);
+    }
+
     private static async Task<SceneHits> TraceAsync(GiRayScene scene)
     {
         var triangles = scene.Triangles.Select(triangle => new DdaTriangle(triangle.A, triangle.B, triangle.C, triangle.Material)).ToArray();

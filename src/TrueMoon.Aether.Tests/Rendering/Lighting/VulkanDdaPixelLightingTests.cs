@@ -10,6 +10,21 @@ namespace TrueMoon.Aether.Tests.Rendering.Lighting;
 public sealed class VulkanDdaPixelLightingTests
 {
     [Fact]
+    public void MaskOrderPreservesTiesAndOpaqueSlotsAcrossFrames()
+    {
+        var order = new VulkanMaskOrder();
+        order.Begin(7);
+        order.Add(1, new(Vector3.Zero, Vector3.One), Matrix4x4.Identity);
+        order.Add(3, new(Vector3.Zero, Vector3.Zero), Matrix4x4.Identity);
+        order.Add(5, new(Vector3.Zero, Vector3.Zero), Matrix4x4.Identity);
+        Assert.Equal(3, order.Sort());
+        Assert.Equal(new[] { 0, 3, 2, 5, 4, 1, 6 }, Enumerable.Range(0, 7).Select(i => order[i]));
+        order.Begin(6);
+        Assert.Equal(0, order.Sort());
+        Assert.Equal(Enumerable.Range(0, 6), Enumerable.Range(0, 6).Select(i => order[i]));
+    }
+
+    [Fact]
     public void ReprojectionCountsTheSharedBoundsOfMovedMaterialSlotsOnce()
     {
         var oldBounds = new RenderBounds(new(-3, 0, 0), new(-2, 2, 1));
@@ -77,7 +92,8 @@ public sealed class VulkanDdaPixelLightingTests
         Assert.Equal(perspective ? camera.Translation : new(camera.M31, camera.M32, camera.M33), Read(config + 16));
         Assert.Equal(perspective ? 1u : 0u, packed[config + 19]);
         Assert.Equal(1.75f, BitConverter.UInt32BitsToSingle(packed[config + 20]));
-        var first = config + 29;
+        Assert.All(packed.AsSpan(config + 29, 6).ToArray(), value => Assert.Equal(0u, value));
+        var first = config + 35;
         Assert.Equal(positions[0], Read(first));
         Assert.All(packed.AsSpan(first + 3, 18).ToArray(), value => Assert.Equal(0u, value));
         var second = first + 21;

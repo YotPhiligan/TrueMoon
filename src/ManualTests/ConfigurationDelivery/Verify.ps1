@@ -26,14 +26,25 @@ $version = if ($PackageVersion) { $PackageVersion } else { $trueMoonBuildProfile
 if ($version -notmatch '^[0-9A-Za-z][0-9A-Za-z.+-]*$' -or !$version.StartsWith($trueMoonBuildProfile.Version + '.', [StringComparison]::Ordinal)) {
     throw 'Use a unique local prerelease derived from the current framework version.'
 }
-$packages = @('TrueMoon.Contracts','TrueMoon.Core','TrueMoon.Cobalt','TrueMoon','TrueMoon.Extensions.DependencyInjection',
-    'TrueMoon.Enerit.Generator','TrueMoon.Enerit','TrueMoon.Mithril','TrueMoon.Argentis','TrueMoon.Alloy',
-    'TrueMoon.Alloy.Rendering.Skia','TrueMoon.Alloy.Platform.Silk','TrueMoon.Alloy.Hosting','TrueMoon.Aether.Abstractions','TrueMoon.Aether.Runtime','TrueMoon.Aether.Tooling','TrueMoon.Aether.Editor.UI','TrueMoon.Aether.Editor.Tooling','TrueMoon.Nom')
+. (Join-Path $PSScriptRoot '../DeliveryInputs.ps1')
+. (Join-Path $PSScriptRoot '../PackageDelivery.ps1')
+$packages = @(Get-ConfigurationPackageIds)
 $requiredModulePackages=$packages
 foreach($id in $AdditionalPackages){if($id -notmatch '^TrueMoon[.A-Za-z0-9]+$' -or !(Test-Path -LiteralPath (Join-Path $workspace "$id/$id.csproj"))){throw 'Invalid additional package project.'};if($id -notin $packages){$packages+=$id}}
 $report = [ordered]@{ Completed=$false; Version=$version; BuildProfile=$trueMoonBuildProfile; RunDirectory=$run; Commands=@(); Packages=@();
     ExternalPackages=@(); Sources=@(); Graphs=@(); Profiles=@(); Failure=$null; GpuRun=$false; WindowRun=$false }
-function Save-Report { $report | ConvertTo-Json -Depth 15 | Set-Content -LiteralPath (Join-Path $evidence 'verification.json') -Encoding utf8 }
+function Save-Report {
+    $target = Join-Path $evidence 'verification.json'
+    $pending = Join-Path $evidence ('verification-' + [guid]::NewGuid().ToString('N') + '.partial')
+    [IO.File]::WriteAllText($pending, ($report | ConvertTo-Json -Depth 15))
+    for ($retry=0; ; $retry++) {
+        try { [IO.File]::Move($pending,$target,$true); return }
+        catch [IO.IOException] {
+            if ($retry -ge 20 -or ($_.Exception.HResult -band 65535) -notin 32,33) { throw }
+            Start-Sleep -Milliseconds 100
+        }
+    }
+}
 function Invoke-Delivery([string]$name, [string[]]$arguments, [string]$workingDirectory=$workspace, [string]$cache='') {
     $info = [Diagnostics.ProcessStartInfo]::new($dotnet)
     $info.WorkingDirectory=$workingDirectory; $info.UseShellExecute=$false; $info.CreateNoWindow=$true
@@ -173,9 +184,9 @@ try {
                 if (Test-Path -LiteralPath $candidate) { $cached=$candidate; break }
             }
             if (!$cached) { throw "Exact cached package missing: $($library.Key)" }
-            Copy-Item -LiteralPath $cached -Destination (Join-Path $feed $file)
+            $copied=Copy-TrueMoonExternalArchive -Source $cached -Destination $feed
             $external[$library.Key]=$cached
-            $report.ExternalPackages+=@{Identity=$library.Key;Source=$cached;Sha256=(Get-FileHash -LiteralPath $cached).Hash}
+            $report.ExternalPackages+=@{Identity=$library.Key;Source=$cached;Sha256=$copied.Sha256;Reused=$copied.Reused}
         }
     }
     foreach ($id in $packages) {

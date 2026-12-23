@@ -1,6 +1,6 @@
 namespace TrueMoon.Aether.Runtime.Ecs;
 
-/// <summary>A sequential system whose factory result is exclusively owned by one scheduler.</summary>
+/// <summary>A system whose factory result is exclusively owned by one scheduler.</summary>
 public interface IEcsSystem : IDisposable
 {
     /// <summary>Executes synchronously with declared access. Do not retain borrowed refs or schedule concurrent World access.</summary>

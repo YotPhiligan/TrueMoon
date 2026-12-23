@@ -5,6 +5,12 @@ param(
     [string]$EvidenceDirectory,
     [string]$RunDirectory
 )
+$localLauncher = Join-Path $PSScriptRoot '../../../../Scripts/Retention/Invoke-AetherRun.ps1'
+if (!$EvidenceDirectory -and !$RunDirectory -and !$env:CI -and !$env:TRUEMOON_RUN_WORK -and (Test-Path -LiteralPath $localLauncher)) {
+    & $localLauncher -Mode Framework -Options $PSBoundParameters
+    return
+}
+. (Join-Path $PSScriptRoot '../DeliveryInputs.ps1')
 $ErrorActionPreference='Stop'
 Set-StrictMode -Version Latest
 $workspace=[IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../..'))
@@ -46,8 +52,8 @@ function Add-Stage([string]$name,[string]$path){
     return $result
 }
 try{
-    $inputPaths=@(& git -C $workspace ls-files --cached --others --exclude-standard -- '*.cs' '*.csproj' '*.props' '*.targets' '*.ps1' '*.runsettings' '*.md' 'global.json' 'NuGet.Config')
-    if($LASTEXITCODE){throw 'Cannot enumerate source inputs.'}
+    $inventory=Get-DeliveryInputs $workspace
+    $inputPaths=$inventory.Sources
     $inputPaths=@($inputPaths | Where-Object {$_ -notmatch '^(docs|\.codex|\.agents)/' -and $_ -ne 'AGENTS.md'} | ForEach-Object {Join-Path $workspace $_})
     $inputPaths+=@((Join-Path $workspace '../README.md'),(Join-Path $workspace '../LICENSE'),(Join-Path $workspace '../materials/icon.png'))
     foreach($path in $inputPaths|Sort-Object -Unique){$report.Sources+=@{Path=$path;Sha256=(Get-FileHash -LiteralPath $path).Hash}}
@@ -62,7 +68,7 @@ try{
     $configEvidence=Join-Path $evidence 'configuration'
     & (Join-Path $workspace 'ManualTests/ConfigurationDelivery/Verify.ps1') -EvidenceDirectory $configEvidence -RunDirectory (Join-Path $run 'configuration') -PackageVersion $version
     $configurationProof=Add-Stage 'configuration' (Join-Path $configEvidence 'verification.json')
-    if($configurationProof.Version -ne $version -or $configurationProof.Packages.Count -ne 16 -or $configurationProof.Profiles.Count -ne 15){throw 'Incomplete common delivery.'}
+    if($configurationProof.Version -ne $version -or (Compare-Object (Get-ConfigurationPackageIds) @($configurationProof.Packages.Id) -CaseSensitive) -or $configurationProof.Profiles.Count -ne 15){throw 'Incomplete common delivery.'}
     foreach($package in $configurationProof.Packages){
         $zip=[IO.Compression.ZipFile]::OpenRead($package.Path)
         try{
@@ -94,8 +100,7 @@ try{
     & (Join-Path $workspace 'ManualTests/AetherPackageConsumer/VerifyViewport.ps1') -PackageVerification (Join-Path $gameEvidence 'verification.json') -ValidationDirectory $validation -EvidenceDirectory $viewportEvidence -RunDirectory (Join-Path $run 'viewport') -DependencyFeed $gameProof.Feed
     $viewportProof=Add-Stage 'viewport' (Join-Path $viewportEvidence 'verification.json')
     if($viewportProof.PackageVersion -ne $version -or $viewportProof.Cases.Count -ne 2){throw 'Incomplete fresh native matrix.'}
-    $testProjects=@(& git -C $workspace ls-files -- '*.Tests.csproj' | Sort-Object)
-    if($LASTEXITCODE -or $testProjects.Count -ne 11){throw 'Unexpected test project discovery.'}
+    $testProjects=$inventory.Tests
     foreach($project in $testProjects){
         foreach($configuration in @('Debug','Release')){
             $name=[IO.Path]::GetFileNameWithoutExtension($project)+'-'+$configuration

@@ -9,7 +9,7 @@ using TrueMoon.Nom.Retention;
 namespace TrueMoon.Aether.Nom;
 
 /// <summary>Publishes canonical model render resources into Nom and captures exact build inputs.</summary>
-public sealed class NomModelContent
+public sealed partial class NomModelContent
 {
     private const int MaximumRoots = 256;
     private const int MaximumSnapshots = 32;
@@ -96,7 +96,10 @@ public sealed class NomModelContent
             foreach (var member in members)
             {
                 token.ThrowIfCancellationRequested();
-                var maximum = member.KindId == RenderContentProfile.MeshKindId || member.KindId == RenderContentProfile.BaseColorTextureKindId
+                var maximum = member.KindId == RenderContentProfile.MeshKindId ||
+                    member.KindId == RenderContentProfile.BaseColorTextureKindId ||
+                    member.KindId == RenderContentProfile.NormalTextureKindId ||
+                    member.KindId == RenderContentProfile.SurfaceTextureKindId
                     ? RenderContentProfile.MaximumMeshBytes : RenderContentProfile.MaximumSmallAssetBytes;
                 if (member.Length is <= 0 || member.Length > maximum)
                     throw new InvalidDataException("Invalid render snapshot member length.");

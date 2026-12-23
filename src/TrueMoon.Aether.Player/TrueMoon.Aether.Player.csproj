@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <TargetFramework>$(TF)</TargetFramework>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <Description>Standalone local Aether Player window, input and presentation App integration without Editor services.</Description>
     <PackageReadmeFile>PACKAGE.md</PackageReadmeFile>
     <PackageTags>$(PackageTags);aether;player;game;window</PackageTags>

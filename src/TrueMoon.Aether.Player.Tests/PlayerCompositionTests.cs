@@ -59,10 +59,21 @@ public sealed class PlayerCompositionTests
         var profile=ConfigurationProfiles.Create(builder=>
         {
             builder.AddSchema(PlayerOptions.Schema);
+            builder.Override("Aether:Player:FrameRateMode", "Monitor");
+            builder.Override("Aether:Player:OverlapFrames", "false");
+            builder.Override("Aether:Player:InterpolateMotion", "true");
+            builder.Override("Aether:Player:LateInput", "true");
             builder.Override(PlayerOptions.Schema.Keys.Single(key=>key.Path.EndsWith(":Title",StringComparison.Ordinal)).Path,"from profile");
         });
         await using var configured=App.Builder(configuration=>{if(microsoft)configuration.UseDI();}).Setup(context=>
-            context.UseConfiguration(profile).UseConfiguredAetherPlayer(start,SkiaFontCatalog.SystemDefault,options=>options.Title+=" plus explicit")).Build();
+            context.UseConfiguration(profile).UseConfiguredAetherPlayer(start,SkiaFontCatalog.SystemDefault,options =>
+            {
+                Assert.Equal(PlayerFrameRateMode.Monitor, options.FrameRateMode);
+                Assert.False(options.OverlapFrames);
+                Assert.True(options.InterpolateMotion);
+                Assert.True(options.LateInput);
+                options.Title += " plus explicit";
+            })).Build();
         Assert.Equal("from profile plus explicit",configured.Services.Resolve<IPlayerViewModel>()!.Title);
         Assert.Equal(PlayerState.Created,configured.Services.Resolve<PlayerSession>()!.Status.State);
     }

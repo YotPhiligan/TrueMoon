@@ -15,7 +15,7 @@ public static class SurfaceRenderingConfigurationExtensions
             if (services.Exist<RuntimeMeshRenderHost>()) throw new InvalidOperationException("Required surface rendering is already registered.");
             services.Singleton<IFactory<RenderResourceHost, IFactory<IRenderResourceBackend, RenderDeviceRequest>>>(_ =>
                 new Factory<RenderResourceHost, IFactory<IRenderResourceBackend, RenderDeviceRequest>>(backends => new(new RenderContentCatalog(limits), backends, limits)));
-            services.Singleton<RuntimeMeshRenderHost>(resolver => new(resolver.Resolve<IFactory<RenderResourceHost, IFactory<IRenderResourceBackend, RenderDeviceRequest>>>()));
+            services.Singleton<RuntimeMeshRenderHost>(resolver => new(resolver.Resolve<IFactory<RenderResourceHost, IFactory<IRenderResourceBackend, RenderDeviceRequest>>>(), resolver.TryResolve<Execution.AetherWorkers>()));
         });
         return context;
     }

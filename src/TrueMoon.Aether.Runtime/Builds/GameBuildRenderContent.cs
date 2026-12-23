@@ -15,7 +15,8 @@ public sealed class GameBuildRenderContent
 
     /// <summary>Exact canonical resource identities in this frozen payload.</summary>
     public ImmutableArray<RenderAssetKey> AssetKeys { get; }
-    internal ImmutableArray<RenderAssetEntry> Entries => _entries;
+    /// <summary>Frozen CPU definitions in canonical order, for authoring and exact asset publication.</summary>
+    public ImmutableArray<RenderAssetEntry> Entries => _entries;
     internal int EncodedLength => _bytes.Length;
     internal ReadOnlySpan<byte> EncodedBytes => _bytes.Span;
 
@@ -28,7 +29,7 @@ public sealed class GameBuildRenderContent
 
     internal static GameBuildRenderContent ReadOwned(ReadOnlyMemory<byte> bytes, RenderContentHash buildId, out RenderContentManifest manifest)
     {
-        manifest = Read(bytes.Span, buildId);
+        manifest = Decode(bytes, buildId, null, default);
         return new(bytes, manifest.Entries);
     }
 
@@ -75,10 +76,12 @@ public sealed class GameBuildRenderContent
 
     internal void WriteTo(Stream output) => output.Write(_bytes.Span);
 
-    internal static RenderContentManifest Read(byte[] bytes, RenderContentHash buildId) => Read(bytes.AsSpan(), buildId);
+    internal static RenderContentManifest Read(byte[] bytes, RenderContentHash buildId) => Decode(bytes, buildId, null, default);
 
-    private static RenderContentManifest Read(ReadOnlySpan<byte> bytes, RenderContentHash buildId)
+    internal static RenderContentManifest Decode(ReadOnlyMemory<byte> payload, RenderContentHash buildId,
+        Execution.FramePreparation? preparation, CancellationToken token)
     {
+        var bytes = payload.Span;
         if (bytes.Length is < 24 or > MaximumBytes || BinaryPrimitives.ReadInt32LittleEndian(bytes) != Magic)
             throw new InvalidDataException("Unsupported game build render payload.");
         var project = new Guid(bytes.Slice(4, 16));
@@ -86,7 +89,7 @@ public sealed class GameBuildRenderContent
         bytes = bytes[24..];
         if (count is < 1 or > RenderContentProfile.MaximumManifestEntries)
             throw new InvalidDataException("Game build render entry count exceeds its budget.");
-        var entries = ImmutableArray.CreateBuilder<RenderAssetEntry>(count);
+        var slices = new (Guid Asset, ReadOnlyMemory<byte> Bytes)[count];
         Guid? previous = null;
         for (var i = 0; i < count; i++)
         {
@@ -100,11 +103,23 @@ public sealed class GameBuildRenderContent
             bytes = bytes[20..];
             if (length is < 1 or > RenderContentProfile.MaximumMeshBytes || length > bytes.Length)
                 throw new InvalidDataException("Invalid game build render entry length.");
-            var definition = RenderContentCodec.Decode(bytes[..length]);
+            slices[i] = (asset, payload.Slice(payload.Length - bytes.Length, length));
             bytes = bytes[length..];
-            entries.Add(new(new(project, asset, definition.KindId, definition.SchemaVersion, definition.Revision), definition));
         }
         if (!bytes.IsEmpty) throw new InvalidDataException("Unexpected trailing game build render bytes.");
-        return new(project, buildId, Guid.NewGuid(), entries.MoveToImmutable());
+        var entries = new RenderAssetEntry[count];
+        Execution.FramePreparation.Run(preparation, count, (first, end) =>
+        {
+            for (int i = first; i < end; i++)
+            {
+                token.ThrowIfCancellationRequested();
+                var (asset, data) = slices[i];
+                var definition = RenderContentCodec.Decode(data.Span);
+                entries[i] = new(new(project, asset, definition.KindId, definition.SchemaVersion, definition.Revision), definition);
+            }
+        }, token, decode: true);
+        var manifest = new RenderContentManifest(project, buildId, Guid.NewGuid(), ImmutableArray.Create(entries));
+        preparation?.Decoded(count);
+        return manifest;
     }
 }

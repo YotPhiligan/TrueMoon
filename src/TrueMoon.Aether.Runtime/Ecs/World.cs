@@ -191,7 +191,13 @@ public sealed partial class World : IDisposable
         if (!Matches(entity)) throw new ArgumentException("The entity is not alive in this World generation.", nameof(entity));
     }
 
-    private void ThrowIfDisposed() => ObjectDisposedException.ThrowIf(IsDisposed, this);
+    internal bool ComputingSnapshot { get; set; }
+    internal bool CapturingSnapshot { get; set; }
+    private void ThrowIfDisposed()
+    {
+        ObjectDisposedException.ThrowIf(IsDisposed, this);
+        if (ComputingSnapshot) throw new InvalidOperationException("Snapshot jobs cannot access World.");
+    }
     private static KeyNotFoundException MissingComponent<T>() => new($"The entity has no component of type {typeof(T).FullName}.");
 
     private void EnsureEntityCapacity(int required)

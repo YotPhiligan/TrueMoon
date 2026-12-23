@@ -1,6 +1,6 @@
 namespace TrueMoon.Aether.Runtime.Ecs;
 
-/// <summary>Caller-owned sequential system graph. Borrows an exclusive World lease, never its disposal ownership.</summary>
+/// <summary>Caller-owned graph with opt-in detached parallel computation. Borrows an exclusive World lease, never its disposal ownership.</summary>
 /// <remarks>Tick/Stop/Dispose require serialized owner access; only RequestStop may be called concurrently.</remarks>
 public sealed partial class EcsScheduler : IDisposable
 {
@@ -11,12 +11,21 @@ public sealed partial class EcsScheduler : IDisposable
     private bool _ticking;
     private bool _attached;
     internal EntityCommandBuffer Commands { get; }
-    private EcsScheduler(World world, EcsSystemRegistration[] ordered, EcsSchedulerOptions options)
+    /// <summary>Frozen task graph and opt-in per-tick measurements for this scheduler generation.</summary>
+    public EcsTaskTrace TaskTrace { get; }
+    private EcsScheduler(World world, EcsSystemRegistration[] registrations, EcsTaskGraph graph, EcsSchedulerOptions options)
     {
         _world = world;
         Commands = new(world, options.MaximumCommandsPerPhase);
-        _entries = new Entry[ordered.Length];
-        for (var i = 0; i < ordered.Length; i++) _entries[i] = new(ordered[i], new(this, world, ordered[i].Plan));
+        _workers = options.Workers;
+        Snapshots = new(options.RangeSize, _workers?.WorkerCount ?? 0);
+        TaskTrace = new(graph) { Snapshots = Snapshots };
+        _entries = new Entry[graph.Nodes.Length];
+        for (var i = 0; i < _entries.Length; i++)
+        {
+            var registration = registrations[graph.Nodes[i].Registration];
+            _entries[i] = new(registration, new(this, world, registration.Plan));
+        }
     }
     /// <summary>Gets the lifecycle state.</summary>
     public EcsSchedulerState State { get => (EcsSchedulerState)Volatile.Read(ref _state); private set => Volatile.Write(ref _state, (int)value); }
@@ -40,9 +49,8 @@ public sealed partial class EcsScheduler : IDisposable
             if (registrations.Count == limits.MaximumSystems) throw new ArgumentException("System count limit exceeded.", nameof(systems));
             registrations.Add(registration);
         }
-        var order = SystemGraph.Order(registrations.Select(r => r.Plan).ToArray());
-        var ordered = order.Select(i => registrations[i]).ToArray();
-        var scheduler = new EcsScheduler(world, ordered, limits);
+        var graph = SystemGraph.Compile(registrations.Select(r => r.Plan).ToArray());
+        var scheduler = new EcsScheduler(world, registrations.ToArray(), graph, limits);
         world.ClaimScheduler(scheduler);
         scheduler._attached = true;
         try
@@ -83,18 +91,25 @@ public sealed partial class EcsScheduler : IDisposable
         _ticking = true; State = EcsSchedulerState.Running;
         try
         {
+            TaskTrace.BeginTick(targetTick);
             for (var i = 0; i < _entries.Length; i++)
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 if (Volatile.Read(ref _stopRequested) != 0) { CompleteStop(); return false; }
                 var entry = _entries[i];
-                _world.BeginSystem(this, entry.Registration.Plan);
-                try
+                if (entry.System is EcsSnapshotSystem)
+                    i = RunSnapshots(i, targetTick, deltaTime, cancellationToken) - 1;
+                else
                 {
-                    entry.Context.Activate(targetTick, deltaTime, cancellationToken);
-                    entry.System!.Execute(entry.Context);
+                    TaskTrace.BeginTask();
+                    _world.BeginSystem(this, entry.Registration.Plan);
+                    try
+                    {
+                        entry.Context.Activate(targetTick, deltaTime, cancellationToken);
+                        entry.System!.Execute(entry.Context);
+                    }
+                    finally { entry.Context.Deactivate(); _world.EndSystem(); TaskTrace.EndTask(); }
                 }
-                finally { entry.Context.Deactivate(); _world.EndSystem(); }
                 cancellationToken.ThrowIfCancellationRequested();
                 if (Volatile.Read(ref _stopRequested) != 0) { CompleteStop(); return false; }
                 if (i + 1 == _entries.Length || _entries[i + 1].Registration.Plan.Phase != entry.Registration.Plan.Phase)
@@ -119,7 +134,7 @@ public sealed partial class EcsScheduler : IDisposable
             if (cleanup.Count != 0) throw new AggregateException([error, .. cleanup]);
             throw;
         }
-        finally { _ticking = false; }
+        finally { TaskTrace.EndTick(TickNumber == targetTick); _ticking = false; }
     }
 
     /// <summary>Requests cooperative terminal stop. Thread-safe; it does not abort arbitrary user code.</summary>
@@ -182,6 +197,9 @@ public sealed partial class EcsScheduler : IDisposable
         internal EcsSystemRegistration Registration { get; } = registration;
         internal EcsSystemContext Context { get; } = context;
         internal IEcsSystem? System;
+        internal int Rows = -1;
+        internal Partition[] Parts = [];
+        internal Execution.WorkerJob[] Jobs = [];
         internal bool Stopped, Disposed;
     }
 }

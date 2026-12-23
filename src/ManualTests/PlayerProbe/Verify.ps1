@@ -1,17 +1,24 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)][string]$ValidationDirectory,
-    [Parameter(Mandatory)][string]$EvidenceDirectory,
+    [string]$EvidenceDirectory,
     [string]$PackageVerification,
     [switch]$RepositoryVersion
 )
+$localLauncher = Join-Path $PSScriptRoot '../../../../Scripts/Retention/Invoke-AetherRun.ps1'
+if (!$EvidenceDirectory -and !$env:CI -and !$env:TRUEMOON_RUN_WORK -and (Test-Path -LiteralPath $localLauncher)) {
+    & $localLauncher -Mode Player -Options $PSBoundParameters
+    return
+}
+if (!$EvidenceDirectory) { throw 'Specify EvidenceDirectory outside the local workspace.' }
 $ErrorActionPreference='Stop'
 Set-StrictMode -Version Latest
 . (Join-Path $PSScriptRoot '../BuildProfile.ps1')
 . (Join-Path $PSScriptRoot '../PackageDelivery.ps1')
 $workspace=[IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../..'))
 $evidence=[IO.Path]::GetFullPath($EvidenceDirectory)
-$run=Join-Path ([IO.Path]::GetTempPath()) ('TrueMoon-PlayerDelivery-'+[Guid]::NewGuid().ToString('N'))
+$basePath=if($env:TRUEMOON_RUN_WORK){$env:TRUEMOON_RUN_WORK}else{[IO.Path]::GetTempPath()}
+$run=Join-Path $basePath ('TrueMoon-PlayerDelivery-'+[Guid]::NewGuid().ToString('N'))
 if(Test-Path -LiteralPath $evidence){throw 'Use a fresh evidence directory.'}
 $validation=[IO.Path]::GetFullPath($ValidationDirectory)
 foreach($file in @('VkLayer_khronos_validation.json','VkLayer_khronos_validation.dll')){if(!(Test-Path -LiteralPath (Join-Path $validation $file))){throw 'Existing validation layer is required.'}}
@@ -20,7 +27,7 @@ $profile=Get-TrueMoonBuildProfile -Workspace $workspace -EvidenceDirectory $evid
 $sharedDelivery=Import-TrueMoonPackageDelivery -Manifest $PackageVerification -Profile $profile
 $version=if($sharedDelivery){$sharedDelivery.Version}elseif($RepositoryVersion){$profile.Version}else{$profile.Version+'.player.'+(Get-Date -Format 'yyyyMMddHHmmss')}
 $packages=@('TrueMoon.Contracts','TrueMoon.Core','TrueMoon.Cobalt','TrueMoon','TrueMoon.Extensions.DependencyInjection','TrueMoon.Enerit.Generator','TrueMoon.Enerit','TrueMoon.Mithril','TrueMoon.Argentis','TrueMoon.Alloy','TrueMoon.Alloy.Rendering.Skia','TrueMoon.Alloy.Platform.Silk','TrueMoon.Alloy.Hosting','TrueMoon.Aether.Abstractions','TrueMoon.Aether.Runtime','TrueMoon.Aether.Tooling','TrueMoon.Aether.Player')
-$report=[ordered]@{Completed=$false;Stage='ARCH3.3 Player';Version=$version;BuildProfile=$profile;RunDirectory=$run;Commands=@();Packages=@();Graphs=@();Profiles=@();Sources=@();Failure=$null}
+$report=[ordered]@{Completed=$false;Stage='ARCH3.3 Player';Version=$version;BuildProfile=$profile;RunDirectory=$run;Commands=@();Packages=@();ExternalPackages=@();Graphs=@();Profiles=@();Sources=@();Failure=$null}
 function Save-Report{$report | ConvertTo-Json -Depth 14 | Set-Content -LiteralPath "$evidence/verification.json" -Encoding utf8}
 function Invoke-Proof([string]$name,[string[]]$arguments,[string]$cwd=$workspace,[switch]$isolated){
     if($arguments[0] -in @('build','publish','pack','restore')){$arguments+="-bl:$evidence/$name-{}.binlog"}
@@ -72,7 +79,10 @@ try{
             if($library.Value.type -ne 'package' -or $external.ContainsKey($library.Key)){continue}
             $relative=$library.Key.ToLowerInvariant();$parts=$relative.Split('/');$cached=$null
             foreach($folder in $assets.packageFolders.Keys){$candidate=Join-Path $folder "$relative/$($parts[0]).$($parts[1]).nupkg";if(Test-Path -LiteralPath $candidate){$cached=$candidate;break}}
-            if(!$cached){throw "Missing exact external package $($library.Key)"};Copy-Item -LiteralPath $cached -Destination "$run/feed";$external[$library.Key]=$cached
+            if(!$cached){throw "Missing exact external package $($library.Key)"}
+            $copied=Copy-TrueMoonExternalArchive -Source $cached -Destination "$run/feed"
+            $external[$library.Key]=$cached
+            $report.ExternalPackages+=@{Identity=$library.Key;Source=$cached;Sha256=$copied.Sha256;Reused=$copied.Reused}
         }
     }
     $fresh="$run/fresh";Write-TrueMoonConsumerBuildProfile -Profile $profile -Directory $fresh

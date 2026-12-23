@@ -165,7 +165,8 @@ try {
         }
         Assert-ManagedResources $deploymentProfile $editor
         # The runtime shares Aether's embedded shaders without loading the Editor assembly.
-        Assert-DeploymentFile $deploymentProfile "$runtime/TrueMoon.Aether.Tooling.dll" "$editor/TrueMoon.Aether.Tooling.dll"
+        Assert-DeploymentFile $deploymentProfile "$runtime/TrueMoon.Aether.Runtime.dll" "$editor/TrueMoon.Aether.Runtime.dll"
+        if (Test-Path -LiteralPath "$runtime/TrueMoon.Aether.Tooling.dll") { throw 'Tooling leaked into runtime output.' }
         $text = Invoke-DeploymentProcess "$deploymentProfile-help" "$editor/AetherEditor.exe" @('--help')
         if ($text -notmatch 'AetherEditor --runtime') { throw 'Missing editor CLI help.' }
         foreach ($mode in @('missing-runtime', 'unknown', 'missing-value', 'duplicate', 'invalid-project')) {

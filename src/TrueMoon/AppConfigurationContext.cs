@@ -11,6 +11,7 @@ public class AppConfigurationContext : IAppConfigurationContext, IAppConfigurati
     private readonly List<Action<IConfiguration>> _configurationActions = [];
     private readonly ConfigurationStage _configurationStage = new();
     private bool _configurationComplete;
+    internal bool ProjectConfiguration { get; set; }
     
     public IReadOnlyList<Action<IConfiguration,IServicesRegistrationContext>> GetServicesRegistrations() => _servicesRegistrationsActions;
     public IReadOnlyList<Action<IConfiguration>> GetConfigurations() => _configurationActions;
@@ -67,8 +68,15 @@ public class AppConfigurationContext : IAppConfigurationContext, IAppConfigurati
         }
         if (!_configurationStage.HasRequests) { _configurationStage.Freeze(); return false; }
         Drain();
-        var prepared = _configurationStage.Prepare();
-        foreach (var registration in prepared.Registrations) registration(this);
+        var (snapshot, registrations) = _configurationStage.Prepare();
+        ConfigurationRuntime? runtime = null;
+        if (ProjectConfiguration)
+        {
+            if (configuration is not CommonConfiguration common)
+                throw new NotSupportedException("Layered configuration requires CommonConfiguration.");
+            common.Project(_configurationStage.Keys, () => runtime?.CurrentSnapshot ?? snapshot);
+        }
+        foreach (var registration in registrations) registration(this);
         Drain();
         // Start the borrowed lifetime before application services so failed-start rollback also closes it.
         _servicesRegistrationsActions.Insert(0, (_, services) => services.Singleton<IStartable>(resolver => resolver.Resolve<ConfigurationLifetime>()));
@@ -77,7 +85,7 @@ public class AppConfigurationContext : IAppConfigurationContext, IAppConfigurati
             if (services.Exist<IConfigurationReader>() || services.Exist<IConfigurationReloader>() ||
                 services.Exist<IConfigurationWriter>() || services.Exist<IConfigurationChanges>() || services.Exist<ConfigurationRuntime>())
                 throw new InvalidOperationException("Configuration reader registrations belong to the App stage.");
-            services.Singleton<ConfigurationRuntime>(_ => new ConfigurationRuntime(_configurationStage, prepared.Snapshot));
+            services.Singleton<ConfigurationRuntime>(_ => runtime = new ConfigurationRuntime(_configurationStage, snapshot));
             services.Singleton<IConfigurationReader>(resolver => new ConfigurationReader(resolver.Resolve<ConfigurationRuntime>()));
             services.Singleton<IConfigurationReloader>(resolver => new ConfigurationReader(resolver.Resolve<ConfigurationRuntime>()));
             services.Singleton<IConfigurationWriter>(resolver => new ConfigurationReader(resolver.Resolve<ConfigurationRuntime>()));

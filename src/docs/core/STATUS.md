@@ -1,5 +1,20 @@
 # Core: состояние и точка продолжения
 
+23.12.2026 UTC · [FrameworkDelivery](../../ManualTests/FrameworkDelivery/README.md)
+сверяет тесты в решении и исходниках, поддерживает снимок без Git.
+Debug и Release собраны. Полная проверка остановилась из-за требования
+Tooling в runtime. После исправления пройдены отдельные этапы ExampleHosts
+(4 случая) и ConfigurationDelivery (19 пакетов, 15 профилей, 690 проверок).
+Новый цикл целиком и все 34 тестовых запуска не подтверждены.
+
+18.12.2026 UTC — в `1.2612.18.1-alpha` добавлены
+[клиентский уровень и проекция IConfiguration](CONFIGURATION_GUIDE.md#layered-configuration).
+`dotnet test TrueMoon.Tests/TrueMoon.Tests.csproj -c Release --no-restore` —
+681 тест прошёл, без пропусков. На Cobalt и Microsoft DI проверены JSON,
+окружение, аргументы, клиентский источник, возврат к CLI после удаления
+значения и сохранение снимка при ошибке и требовании перезапуска.
+Следующий контроль — повторить на упакованном потребителе.
+
 15.12.2026 UTC — в `1.2612.15.2-alpha` обновлён Roslyn Analyzers до 5.13.0.
 CSharp 5.12.0 соответствует компилятору SDK 11.0.101. Восстановление с NuGet
 Audit, Release-тесты генераторов и пакетные потребители Argentis, Cobalt

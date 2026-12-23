@@ -6,7 +6,26 @@ public class CommonConfiguration : IConfiguration, IConfigurationBootstrapInputs
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly IConfigurationProvider[] _providers;
     private IConfigurationSection[] _sections = [];
+    private readonly Dictionary<string, ProfileSection> _profile = new(StringComparer.OrdinalIgnoreCase);
     private IReadOnlyDictionary<string, IConfigurationSection> _bootstrap = new Dictionary<string, IConfigurationSection>();
+
+    internal void Project(IReadOnlyList<ConfigurationKey> keys, Func<BoundConfigurationSnapshot> current)
+    {
+        var root = new ProfileSection(ConfigurationSectionNames.Default, current);
+        _profile.Add(root.Name, root);
+        for (var index = 0; index < keys.Count; index++)
+        {
+            var key = keys[index];
+            if (key.Field.Sensitive) continue;
+            root.Add(key.Path, key, index);
+            var split = key.Path.LastIndexOf(':');
+            if (split < 0) continue;
+            var name = key.Path[..split];
+            if (!_profile.TryGetValue(name, out var section))
+                _profile.Add(name, section = new ProfileSection(name, current));
+            section.Add(key.Path[(split + 1)..], key, index);
+        }
+    }
 
     public CommonConfiguration(IEnumerable<IConfigurationProvider> configurationProviders)
     {
@@ -19,6 +38,7 @@ public class CommonConfiguration : IConfiguration, IConfigurationBootstrapInputs
     {
         name = string.IsNullOrWhiteSpace(name) ? ConfigurationSectionNames.Default : name;
         var matches = _sections.Where(section => section.Name == name).ToArray();
+        if (_profile.TryGetValue(name, out var profile)) matches = [profile, .. matches];
         return matches.Length switch
         {
             0 => null,
@@ -59,7 +79,12 @@ public class CommonConfiguration : IConfiguration, IConfigurationBootstrapInputs
     public IConfigurationSection[] GetSections()
     {
         _gate.Wait();
-        try { return _sections.ToArray(); }
+        try
+        {
+            // Only canonical paths participate in unqualified lookup, never unrelated leaf names.
+            return _profile.TryGetValue(ConfigurationSectionNames.Default, out var root)
+                ? [root, .. _sections] : _sections.ToArray();
+        }
         finally { _gate.Release(); }
     }
 
@@ -105,7 +130,11 @@ public class CommonConfiguration : IConfiguration, IConfigurationBootstrapInputs
         public string Name => name;
         private IConfigurationSection? Find(string key) => sections.FirstOrDefault(section => section.Exist(key));
         public bool Exist(string key) => Find(key) is not null;
-        public void Set<T>(string key, T? value) => sections[0].Set(key, value);
+        public void Set<T>(string key, T? value)
+        {
+            var target = sections[0] is ProfileSection profile && !profile.Contains(key) ? sections[1] : sections[0];
+            target.Set(key, value);
+        }
         public T? Get<T>(string key) => Find(key) is { } section ? section.Get<T>(key) : default;
         public Task<T?> GetAsync<T>(string key, CancellationToken cancellationToken = default)
         {

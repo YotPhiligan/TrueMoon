@@ -28,6 +28,7 @@ public readonly record struct RenderCameraSource(EntityHandle Entity, Matrix4x4 
 /// <param name="SurfaceGeneration">Nonzero monotonic extent/surface generation; changed extent requires a new value.</param>
 public sealed record RenderViewConfiguration(RenderCameraSource Camera, int Width, int Height, ulong CameraRevision = 1, ulong SurfaceGeneration = 1)
 {
+    internal RenderPose? Pose { get; init; }
     internal bool Suspended => Width == 0 && Height == 0;
     internal void Validate()
     {
@@ -49,6 +50,10 @@ public sealed class RenderSnapshotOptions
     public int MaximumSnapshots { get; set; } = 7;
     /// <summary>Accepted backend uses, including completed uses not yet collected.</summary>
     public int MaximumSubmissions { get; set; } = 3;
+    /// <summary>Omit wholly offscreen camera draws. Validation and GI still see all objects.</summary>
+    public bool FrustumCulling { get; set; }
+    /// <summary>Borrowed App worker pool for CPU-only preparation. No native calls run on workers.</summary>
+    public Execution.AetherWorkers? Workers { get; set; }
     internal bool CaptureGiGeometry { get; set; }
     internal bool ExtendedDirectLights { get; set; }
     internal RenderSnapshotOptions Snapshot()
@@ -58,7 +63,7 @@ public sealed class RenderSnapshotOptions
             throw new ArgumentOutOfRangeException(nameof(RenderSnapshotOptions));
         return new() { MaximumDrawRanges = MaximumDrawRanges, MaximumPayloadBytes = MaximumPayloadBytes,
             MaximumRetainedBytes = MaximumRetainedBytes, MaximumSnapshots = MaximumSnapshots, MaximumSubmissions = MaximumSubmissions,
-            CaptureGiGeometry = CaptureGiGeometry, ExtendedDirectLights = ExtendedDirectLights };
+            Workers = Workers, FrustumCulling = FrustumCulling, CaptureGiGeometry = CaptureGiGeometry, ExtendedDirectLights = ExtendedDirectLights };
     }
 }
 

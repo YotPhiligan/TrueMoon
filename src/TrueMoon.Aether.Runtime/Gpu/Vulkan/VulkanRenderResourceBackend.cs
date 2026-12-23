@@ -57,6 +57,10 @@ public sealed class VulkanRenderResourceBackend : IRenderResourceBackend, IFacto
     internal Device Device;
     internal PhysicalDevice Physical;
     internal Queue Queue;
+    internal VulkanSubmissionThread? Submission { get; init; }
+    internal Execution.VulkanWork? Statistics { get; init; }
+    internal Result Submit(CommandBuffer command, Fence fence)
+        => new VulkanSubmission(Api!, Queue, command, fence, Statistics: Statistics).Submit(Submission);
     internal CommandPool Pool;
     internal uint TimestampValidBits { get; private set; }
     internal List<DdaDispatchMeasurement>? DdaMeasurements { get; init; }
@@ -123,8 +127,8 @@ public sealed class VulkanRenderResourceBackend : IRenderResourceBackend, IFacto
 
     IRenderTextureUpload IFactory<IRenderTextureUpload, RenderTextureUploadRequest>.Create(RenderTextureUploadRequest request)
     {
-        request.Texture.Key.Validate(RenderContentProfile.BaseColorTextureKindId);
-        ResourceGuard.Require(request.Texture.Definition is BaseColorTextureDefinition && request.Texture.Key.Revision == request.Texture.Definition.Revision,
+        request.Texture.Key.Validate(request.Texture.Definition.KindId);
+        ResourceGuard.Require(request.Texture.Definition is RgbaTextureDefinition && request.Texture.Key.Revision == request.Texture.Definition.Revision,
             RenderResourceError.InvalidIdentity, "Upload requires matching base-color texels.");
         lock (_ownersGate)
         {
@@ -238,7 +242,7 @@ public sealed class VulkanRenderResourceBackend : IRenderResourceBackend, IFacto
             if (Device.Handle != 0)
             {
                 var idle = Api.DeviceWaitIdle(Device);
-                ResourceGuard.Require(idle == Result.Success, RenderResourceError.UnknownOutcome, "Resource device idle is unconfirmed: " + idle);
+                ResourceGuard.Require(idle is Result.Success or Result.ErrorDeviceLost, RenderResourceError.UnknownOutcome, "Resource device idle is unconfirmed: " + idle);
                 if (Pool.Handle != 0) { Api.DestroyCommandPool(Device, Pool, null); Pool = default; }
                 Api.DestroyDevice(Device, null); Device = default; Interlocked.Increment(ref _devicesReleased);
             }

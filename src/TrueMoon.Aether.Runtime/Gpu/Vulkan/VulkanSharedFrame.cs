@@ -18,6 +18,8 @@ namespace TrueMoon.Aether.Runtime.Gpu.Vulkan;
 /// <summary>App-owned dedicated one-frame Vulkan exporter. No queue waits are submitted before peer CPU completion.</summary>
 public sealed partial class VulkanSharedFrame : IGpuResource
 {
+    internal Execution.AetherWorkers? Workers { get; init; }
+    internal VulkanSubmissionThread? Submission { get; init; }
     private readonly SessionIdentity _identity;
     private readonly GpuAdapterId _adapter;
     private readonly int _width, _height;
@@ -47,7 +49,14 @@ public sealed partial class VulkanSharedFrame : IGpuResource
     private readonly List<VulkanRenderResourceBackend> _renderBackends = [];
     private readonly Lock _renderOwnersGate = new();
     private IFactory<IRenderResourceBackend, RenderDeviceRequest>? _renderFactory;
-    internal VulkanResourceDiagnostics[] ResourceDiagnostics { get { lock (_renderOwnersGate) return _renderBackends.Select(backend => backend.Diagnostics).ToArray(); } }
+    internal VulkanResourceDiagnostics[] ResourceDiagnostics
+    {
+        get
+        {
+            lock (_renderOwnersGate)
+                return _renderBackends.Select(backend => backend.Diagnostics with { DeviceName = DeviceObservation?.Name }).ToArray();
+        }
+    }
     internal IFactory<IRenderResourceBackend, RenderDeviceRequest> RenderBackends => _deviceOwner?.RenderBackends ??
         (_renderFactory ??= new Factory<IRenderResourceBackend, RenderDeviceRequest>(CreateRenderBackend));
     private IRenderResourceBackend CreateRenderBackend(RenderDeviceRequest request)
@@ -55,7 +64,8 @@ public sealed partial class VulkanSharedFrame : IGpuResource
         EnsureOpen();
         if (_offer == null || request.Identity.SessionId != _identity.SessionId || request.DeviceGeneration != _stamp.SurfaceGeneration)
             throw new InvalidDataException("Render resources require the active surface/session generation.");
-        var backend = new VulkanRenderResourceBackend(request, _vk!, _physical, _device, _queue, _family, _timestampValidBits, NativeGate, EnsureOpen);
+        var backend = new VulkanRenderResourceBackend(request, _vk!, _physical, _device, _queue, _family, _timestampValidBits, NativeGate, EnsureOpen)
+            { Submission = Submission, Statistics = Workers?.Vulkan };
         lock (_renderOwnersGate) { EnsureOpen(); _renderBackends.Add(backend); } return backend;
     }
     private GpuNtHandle? _memoryHandle, _readyHandle, _returnHandle;
@@ -65,6 +75,7 @@ public sealed partial class VulkanSharedFrame : IGpuResource
     private readonly bool _validation;
     private readonly bool _requireCompute;
     private readonly bool _requireTimestamps;
+    private readonly bool _countSky;
     private GCHandle _callbackRoot;
     private ulong _messenger;
     private int _validationErrors, _validationWarnings;
@@ -82,8 +93,8 @@ public sealed partial class VulkanSharedFrame : IGpuResource
     internal VulkanSharedFrame(SessionIdentity identity, GpuAdapterId adapter, int width, int height, bool validation)
         : this(new(identity), adapter, width, height, validation, null) { }
     internal VulkanSharedFrame(GpuFrameStamp stamp, GpuAdapterId adapter, int width, int height, bool validation, VulkanSharedFrame? deviceOwner,
-        bool requireCompute = false, bool requireTimestamps = false)
-    { _stamp = stamp; _identity = stamp.Identity; _adapter = adapter; _width = width; _height = height; _validation = validation; _deviceOwner = deviceOwner; _reusable = stamp.Version == 2; _requireCompute = requireCompute; _requireTimestamps = requireTimestamps; }
+        bool requireCompute = false, bool requireTimestamps = false, bool countSky = false)
+    { _stamp = stamp; _identity = stamp.Identity; _adapter = adapter; _width = width; _height = height; _validation = validation; _deviceOwner = deviceOwner; _reusable = stamp.Version == 2; _requireCompute = requireCompute; _requireTimestamps = requireTimestamps; _countSky = countSky; }
     internal async Task InitializeAsync(CancellationToken token)
     {
         await WaitGatesAsync(token).ConfigureAwait(false);
@@ -149,6 +160,28 @@ public sealed partial class VulkanSharedFrame : IGpuResource
         using var extensions = SilkMarshal.StringArrayToMemory(["VK_KHR_external_memory_win32", "VK_KHR_external_semaphore_win32"]);
         var deviceInfo = new DeviceCreateInfo { SType = StructureType.DeviceCreateInfo, QueueCreateInfoCount = 1, PQueueCreateInfos = &queueInfo,
             EnabledExtensionCount = 2, PpEnabledExtensionNames = (byte**)extensions.Handle };
+        var features = new PhysicalDeviceFeatures();
+        if (_countSky)
+        {
+            _vk.GetPhysicalDeviceFeatures(_physical, out var supported);
+            if (!supported.FragmentStoresAndAtomics)
+                throw new NotSupportedException("Sky counters require Vulkan fragmentStoresAndAtomics.");
+            features.FragmentStoresAndAtomics = true;
+            deviceInfo.PEnabledFeatures = &features;
+        }
+        bool needsPrimitiveId = SkyProfile.Visibility() || SkyProfile.IdControl();
+        if (needsPrimitiveId || SkyProfile.MeasureMasks())
+        {
+            _vk.GetPhysicalDeviceFeatures(_physical, out var supported);
+            // Reading gl_PrimitiveID in the fragment stage requires the Geometry capability.
+            if (needsPrimitiveId && !supported.GeometryShader)
+                throw new NotSupportedException("Visibility IDs require geometryShader.");
+            if (SkyProfile.MeasureMasks() && (!supported.PipelineStatisticsQuery || !supported.OcclusionQueryPrecise))
+                throw new NotSupportedException("Mask counters require pipeline statistics and precise occlusion queries.");
+            features.GeometryShader = needsPrimitiveId;
+            features.PipelineStatisticsQuery = features.OcclusionQueryPrecise = SkyProfile.MeasureMasks();
+            deviceInfo.PEnabledFeatures = &features;
+        }
         Check(_vk.CreateDevice(_physical, in deviceInfo, null, out _device), "CreateDevice"); DeviceCreations++; _vk.GetDeviceQueue(_device, _family, 0, out _queue);
         DeviceObservation = selectedDevice;
         }
@@ -262,7 +295,8 @@ public sealed partial class VulkanSharedFrame : IGpuResource
     }
     private unsafe void Submit(bool returned, PrimitiveScene? scene = null, RenderSnapshotData? snapshot = null,
         RenderSnapshotResources? resources = null, ImmutableArray<RenderPrimitive> overlay = default, VulkanProbeLightingData? lighting = null,
-        VulkanTimestampQuery? timestamps = null, VulkanShadowHistory? shadowHistory = null)
+        VulkanTimestampQuery? timestamps = null, VulkanShadowHistory? shadowHistory = null,
+        Surfaces.GpuFrameWork? timing = null)
     {
         Check(_vk!.ResetFences(_device, 1, in _fence), "ResetFences"); Check(_vk.ResetCommandBuffer(_command, 0), "ResetCommandBuffer");
         var begin = new CommandBufferBeginInfo { SType = StructureType.CommandBufferBeginInfo, Flags = CommandBufferUsageFlags.OneTimeSubmitBit };
@@ -281,7 +315,7 @@ public sealed partial class VulkanSharedFrame : IGpuResource
                 var copy = new BufferImageCopy { ImageSubresource = new(ImageAspectFlags.ColorBit, 0, 0, 1), ImageExtent = new((uint)_width, (uint)_height, 1) };
                 _vk.CmdCopyBufferToImage(_command, _staging, _image, ImageLayout.TransferDstOptimal, 1, &copy);
             }
-            else if (snapshot != null) _meshRenderer!.DrawSnapshot(_command, snapshot, resources!, overlay, lighting, timestamps, shadowHistory);
+            else if (snapshot != null) _meshRenderer!.DrawSnapshot(_command, snapshot, resources!, overlay, lighting, timestamps, shadowHistory, Workers, _family, timing);
             else _renderer!.Draw(_command, scene!);
             barrier.OldLayout = drawWork ? ImageLayout.ColorAttachmentOptimal : ImageLayout.TransferDstOptimal; barrier.NewLayout = ImageLayout.General;
             barrier.SrcAccessMask = drawWork ? AccessFlags.ColorAttachmentWriteBit : AccessFlags.TransferWriteBit; barrier.DstAccessMask = 0;
@@ -289,23 +323,34 @@ public sealed partial class VulkanSharedFrame : IGpuResource
             _vk.CmdPipelineBarrier(_command, writeStage, PipelineStageFlags.BottomOfPipeBit, 0, 0, null, 0, null, 1, &barrier);
         }
         Check(_vk.EndCommandBuffer(_command), "EndCommandBuffer");
-        var command = _command; var ready = _ready; var wait = _returned; var stage = PipelineStageFlags.AllCommandsBit;
-        var submit = new SubmitInfo { SType = StructureType.SubmitInfo, CommandBufferCount = 1, PCommandBuffers = &command,
-            SignalSemaphoreCount = returned ? 0u : 1u, PSignalSemaphores = returned ? null : &ready,
-            WaitSemaphoreCount = returned ? 1u : 0u, PWaitSemaphores = returned ? &wait : null, PWaitDstStageMask = returned ? &stage : null };
-        _submitted = true; // Retain ownership even when submit's outcome is unknown.
-        Check(_vk.QueueSubmit(_queue, 1, in submit, _fence), "QueueSubmit");
+        if (timing != null) timing.Recorded = Stopwatch.GetTimestamp();
+        var packet = new VulkanSubmission(_vk, _queue, _command, _fence, returned ? default : _ready,
+            returned ? _returned : default, timing, Workers?.Vulkan);
+        _submitted = true;
+        var result = packet.Submit(Submission);
+        if (result == Result.ErrorDeviceLost) _submitted = false;
+        Check(result, "QueueSubmit");
     }
-    private async Task FenceAsync(CancellationToken token)
+    private async Task FenceAsync(CancellationToken token, bool cleanup = false, Surfaces.GpuFrameWork? timing = null)
     {
         var clock = Stopwatch.StartNew();
+        // Avoid rounding a short GPU wait up to an OS timer tick. Never wait
+        // on a window thread, and recheck cancellation between bounded waits.
+        if (!Thread.CurrentThread.IsThreadPoolThread)
+            await Task.CompletedTask.ConfigureAwait(ConfigureAwaitOptions.ForceYielding);
         while (true)
         {
-            var result = _vk!.GetFenceStatus(_device, _fence);
+            token.ThrowIfCancellationRequested();
+            var result = _vk!.WaitForFences(_device, 1, in _fence, true, 2_000_000);
             if (result == Result.Success) { _submitted = false; return; }
-            if (result != Result.NotReady) Check(result, "GetFenceStatus");
+            if (result == Result.ErrorDeviceLost)
+            {
+                _submitted = false;
+                if (cleanup) return;
+            }
+            if (result != Result.Timeout) Check(result, "WaitForFences");
+            if (timing is { ScenarioTiming: true }) timing.FenceTimeouts++;
             if (clock.Elapsed > TimeSpan.FromSeconds(5)) throw new TimeoutException("Vulkan fence completion remains unconfirmed.");
-            await Task.Delay(2, token).ConfigureAwait(false);
         }
     }
     private void EnsureOpen() => ObjectDisposedException.ThrowIf(Volatile.Read(ref _closing) != 0, this);
@@ -325,7 +370,7 @@ public sealed partial class VulkanSharedFrame : IGpuResource
             if (IsReleased) return;
             lock (_renderOwnersGate)
                 if (_renderBackends.Any(static backend => !backend.IsReleased)) throw new InvalidOperationException("Release surface mesh resources before their borrowed Vulkan context.");
-            if (_submitted) await FenceAsync(CancellationToken.None).ConfigureAwait(false); Destroy(); IsReleased = true;
+            if (_submitted) await FenceAsync(CancellationToken.None, cleanup: true).ConfigureAwait(false); Destroy(); IsReleased = true;
         }
         finally { ReleaseGates(); }
     }

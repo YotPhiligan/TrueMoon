@@ -43,7 +43,12 @@ public sealed class GameBuildArtifact
 
     /// <summary>Validates the manifest, managed dependency set and optional render payload before returning a build.</summary>
     public static GameBuildArtifact Open(string directory, string hostContractId, string? expectedBuildId = null)
+        => OpenAsync(directory, hostContractId, expectedBuildId).GetAwaiter().GetResult();
+
+    internal static async Task<GameBuildArtifact> OpenAsync(string directory, string hostContractId,
+        string? expectedBuildId = null, Execution.FramePreparation? preparation = null, CancellationToken token = default)
     {
+        token.ThrowIfCancellationRequested();
         ArgumentException.ThrowIfNullOrWhiteSpace(directory); ValidateIdentity(hostContractId);
         var path = Path.TrimEndingDirectorySeparator(Path.GetFullPath(directory)); RejectLink(path);
         var manifestPath = Path.Combine(path, ManifestFile); RejectLink(manifestPath);
@@ -57,7 +62,8 @@ public sealed class GameBuildArtifact
                 throw new InvalidDataException("Unsupported game manifest schema. Rebuild the game for the layered Runtime.");
         var manifest = JsonSerializer.Deserialize<Manifest>(bytes, Json) ?? throw new InvalidDataException("Missing game manifest.");
         if (manifest.HostContractId != hostContractId) throw new InvalidDataException("Game build belongs to another host.");
-        var content = ValidateManifest(path, manifest, id);
+        var content = await ValidateManifestAsync(path, manifest, id, preparation, token).ConfigureAwait(false);
+        token.ThrowIfCancellationRequested();
         return new(path, id, manifest, content);
     }
 
@@ -86,6 +92,10 @@ public sealed class GameBuildArtifact
             throw new InvalidDataException("Declare 1..16 distinct private managed DLL names; framework/Aether copies are forbidden.");
     }
     internal static RenderContentManifest? ValidateManifest(string directory, Manifest manifest, string id)
+        => ValidateManifestAsync(directory, manifest, id, null, default).GetAwaiter().GetResult();
+
+    private static async Task<RenderContentManifest?> ValidateManifestAsync(string directory, Manifest manifest, string id,
+        Execution.FramePreparation? preparation, CancellationToken token)
     {
         if (manifest.TargetFramework != GameBuildProfile.TargetFramework)
             throw new InvalidDataException($"Game manifest targets '{manifest.TargetFramework}'; expected {GameBuildProfile.TargetFramework}. Rebuild the game artifact.");
@@ -121,13 +131,15 @@ public sealed class GameBuildArtifact
         if (manifest.Content is not { } payload) return null;
         var contentPath = Path.Combine(directory, RenderContentFile);
         RejectLink(contentPath);
-        using var input = new FileStream(contentPath, FileMode.Open, FileAccess.Read, FileShare.Read);
+        using var input = new FileStream(contentPath, FileMode.Open, FileAccess.Read, FileShare.Read, 4096,
+            FileOptions.Asynchronous | FileOptions.SequentialScan);
         if (payload.Length is <= 0 or > GameBuildRenderContent.MaximumBytes || input.Length != payload.Length)
             throw new InvalidDataException("Game build render payload length mismatch.");
         var bytes = new byte[(int)payload.Length];
-        input.ReadExactly(bytes);
+        await input.ReadExactlyAsync(bytes, token).ConfigureAwait(false);
+        token.ThrowIfCancellationRequested();
         if (Hash(bytes) != payload.Sha256) throw new InvalidDataException("Game build render payload hash mismatch.");
-        return GameBuildRenderContent.Read(bytes, RenderContentHash.Parse(id));
+        return GameBuildRenderContent.Decode(bytes, RenderContentHash.Parse(id), preparation, token);
     }
     internal static void ValidateIdentity(string value)
     { if (value is not { Length: 64 } || !value.All(Uri.IsHexDigit)) throw new InvalidDataException("Expected SHA256 host identity."); }

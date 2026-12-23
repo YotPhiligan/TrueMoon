@@ -1,5 +1,10 @@
 [CmdletBinding()]
 param([string]$RunDirectory, [string]$EvidenceDirectory, [string]$PackageVerification)
+$localLauncher = Join-Path $PSScriptRoot '../../../../Scripts/Retention/Invoke-AetherRun.ps1'
+if (!$EvidenceDirectory -and !$RunDirectory -and !$env:CI -and !$env:TRUEMOON_RUN_WORK -and (Test-Path -LiteralPath $localLauncher)) {
+    & $localLauncher -Mode Packages -Options $PSBoundParameters
+    return
+}
 . (Join-Path $PSScriptRoot '../BuildProfile.ps1')
 $trueMoonBuildProfile = Get-TrueMoonBuildProfile -Workspace ([IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../..')))
 
@@ -9,7 +14,8 @@ $trueMoonBuildProfile = Get-TrueMoonBuildProfile -Workspace ([IO.Path]::GetFullP
 $ErrorActionPreference = 'Stop'
 $packageWorkspace = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../..'))
 $packageRun = if ($RunDirectory) { [IO.Path]::GetFullPath($RunDirectory) } else {
-    Join-Path ([IO.Path]::GetTempPath()) ('TrueMoon-ARCH2e-' + [Guid]::NewGuid().ToString('N'))
+    $basePath = if ($env:TRUEMOON_RUN_WORK) { $env:TRUEMOON_RUN_WORK } else { [IO.Path]::GetTempPath() }
+    Join-Path $basePath ('TrueMoon-ARCH2e-' + [Guid]::NewGuid().ToString('N'))
 }
 if ($packageRun -eq $packageWorkspace -or $packageRun.StartsWith($packageWorkspace + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase)) {
     throw 'RunDirectory must be outside the checkout.'

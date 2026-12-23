@@ -10,7 +10,7 @@ internal sealed class VulkanTextureUpload(VulkanRenderResourceBackend backend, R
     private readonly Lock _gate = new();
     private Task? _job;
     private VulkanTextureImage? _image, _optionalMipImage;
-    private const int SamplerCount = 4;
+    private const int SamplerCount = 5;
     private readonly Sampler[] _samplers = new Sampler[SamplerCount];
     private readonly DescriptorSet[] _descriptors = new DescriptorSet[SamplerCount];
     private bool _linearFilterSupported;
@@ -33,6 +33,7 @@ internal sealed class VulkanTextureUpload(VulkanRenderResourceBackend backend, R
         RenderTextureSampler.LinearClamp => 1,
         RenderTextureSampler.NearestRepeat => 2,
         RenderTextureSampler.LinearClampMip => 3,
+        RenderTextureSampler.LinearRepeat => 4,
         _ => throw new ArgumentOutOfRangeException(nameof(sampler))
     };
 
@@ -49,9 +50,9 @@ internal sealed class VulkanTextureUpload(VulkanRenderResourceBackend backend, R
         {
             if (!IsReady || IsReleased) throw new InvalidOperationException("Texture upload is not live.");
             if (_descriptors[index].Handle != 0) return;
-            var linear = sampler is RenderTextureSampler.LinearClamp or RenderTextureSampler.LinearClampMip;
+            var linear = sampler is RenderTextureSampler.LinearRepeat or RenderTextureSampler.LinearClamp or RenderTextureSampler.LinearClampMip;
             if (linear && !_linearFilterSupported)
-                throw new NotSupportedException("Vulkan RGBA8 sRGB linear filtering is required.");
+                throw new NotSupportedException("Vulkan RGBA8 linear filtering is required.");
             var mipmapped = sampler == RenderTextureSampler.LinearClampMip;
             var image = _image!;
             if (mipmapped && image.LevelCount == 1 && !request.GenerateMips)
@@ -78,13 +79,13 @@ internal sealed class VulkanTextureUpload(VulkanRenderResourceBackend backend, R
 
     private void Upload(CancellationToken token)
     {
-        backend.Api!.GetPhysicalDeviceFormatProperties(backend.Physical, VulkanTextureImage.PixelFormat, out var properties);
+        backend.Api!.GetPhysicalDeviceFormatProperties(backend.Physical, VulkanTextureImage.FormatOf(request.Texture.Definition), out var properties);
         const FormatFeatureFlags required = FormatFeatureFlags.SampledImageBit | FormatFeatureFlags.TransferDstBit;
         if ((properties.OptimalTilingFeatures & required) != required)
-            throw new NotSupportedException("Vulkan optimal RGBA8 sRGB sampling and transfer destination support is required.");
+            throw new NotSupportedException("Vulkan optimal RGBA8 sampling and transfer destination support is required.");
         _linearFilterSupported = (properties.OptimalTilingFeatures & FormatFeatureFlags.SampledImageFilterLinearBit) != 0;
         if (request.GenerateMips && !_linearFilterSupported)
-            throw new NotSupportedException("Vulkan RGBA8 sRGB linear filtering is required for LinearClampMip.");
+            throw new NotSupportedException("Vulkan RGBA8 linear filtering is required for LinearClampMip.");
 
         _image = new(backend, request, request.GenerateMips);
         _image.Upload(token);
@@ -102,7 +103,7 @@ internal sealed class VulkanTextureUpload(VulkanRenderResourceBackend backend, R
             ResourceGuard.Require(existing.View.Handle != 0, RenderResourceError.UnknownOutcome, "Mip upload completion is unconfirmed.");
             return existing;
         }
-        var texture = (BaseColorTextureDefinition)request.Texture.Definition;
+        var texture = (RgbaTextureDefinition)request.Texture.Definition;
         if (texture.Width == 1 && texture.Height == 1) return _image!;
 
         // A previous preparation may still hold descriptors for the original image.
@@ -146,7 +147,7 @@ internal sealed class VulkanTextureUpload(VulkanRenderResourceBackend backend, R
         var vk = backend.Api!;
         var device = backend.Device;
         var filter = linear ? Filter.Linear : Filter.Nearest;
-        var address = policy == RenderTextureSampler.NearestRepeat ? SamplerAddressMode.Repeat : SamplerAddressMode.ClampToEdge;
+        var address = policy is RenderTextureSampler.NearestRepeat or RenderTextureSampler.LinearRepeat ? SamplerAddressMode.Repeat : SamplerAddressMode.ClampToEdge;
         var samplerInfo = new SamplerCreateInfo
         {
             SType = StructureType.SamplerCreateInfo, MinFilter = filter, MagFilter = filter,

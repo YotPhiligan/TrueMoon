@@ -10,6 +10,7 @@ namespace TrueMoon.Aether.Runtime.Gpu.Surfaces;
 public sealed record GpuLocalSurfaceRequest(SessionIdentity Identity, IGpuSurfaceFrameSource Source,
     GpuAdapterId Adapter, GpuOpenGlContext Context, bool Validation = false)
 {
+    internal Execution.AetherWorkers? Workers { get; init; }
     internal DdaSnapshotLightingOptions? ProbeLighting { get; init; }
 }
 
@@ -25,6 +26,15 @@ public sealed class GpuLocalSurfaceSession : IGpuResource
     private GpuSurfaceImports? _imports;
     private GpuSlotLedger? _ledger;
     private ulong _generation;
+    // Serialized by _gate. At most one submitted frame plus one CPU capture.
+    private Task<ViewportFrame?>? _pending;
+
+    private async Task DrainAsync()
+    {
+        if (_pending is not { } previous) return;
+        _pending = null;
+        await previous.ConfigureAwait(false);
+    }
     private int _closed, _created, _released, _slotsCreated, _slotsReleased, _devicesCreated, _devicesReleased, _errors, _warnings;
     private readonly List<string> _messages=[];
     private readonly Queue<VulkanResourceDiagnostics> _meshes=[];
@@ -57,9 +67,9 @@ public sealed class GpuLocalSurfaceSession : IGpuResource
         await _gate.WaitAsync(linked.Token).ConfigureAwait(false);
         try
         {
-            Guard(linked.Token); await DestroyAsync().ConfigureAwait(false); _generation=checked(_generation+1);
+            Guard(linked.Token); await DrainAsync().ConfigureAwait(false); await DestroyAsync().ConfigureAwait(false); _generation=checked(_generation+1);
             if(width==0)return;
-            _surface=new(_request.Identity,_generation,_request.Adapter,width,height,_request.Validation,_request.ProbeLighting); _created++;
+            _surface=new(_request.Identity,_generation,_request.Adapter,width,height,_request.Validation,_request.ProbeLighting,_request.Workers); _created++;
             try{await _surface.InitializeAsync(linked.Token).ConfigureAwait(false); _host.ObserveDevice(_surface.DeviceObservation);}
             finally{_slotsCreated+=_surface.SlotCount;}
             _imports=new(_surface.Offer,_request.Context);
@@ -74,7 +84,15 @@ public sealed class GpuLocalSurfaceSession : IGpuResource
     /// <summary>Produces one complete snapshot, copies on the GL owner, observes GL completion and retires the slot.</summary>
     /// <param name="slot">Idle slot0..2.</param><param name="presentation">Current local presentation.</param><param name="consume">Copy/submit synchronously; never retain the borrowed texture.</param>
     /// <param name="token">Cancellation.</param><returns>The issued ticket; production/copy is not actual presentation.</returns>
-    public async Task<ViewportFrame?> ProduceAsync(int slot,ViewportPresentation presentation,Action<GpuViewportImage> consume,CancellationToken token=default)
+    public Task<ViewportFrame?> ProduceAsync(int slot,ViewportPresentation presentation,Action<GpuViewportImage> consume,CancellationToken token=default)
+        => ProduceCoreAsync(slot, presentation, consume, null, false, token);
+
+    internal Task<ViewportFrame?> QueuePlayerAsync(int slot, ViewportPresentation presentation,
+        Action<GpuViewportImage> consume, GpuFrameWork work, bool overlap, CancellationToken token)
+        => ProduceCoreAsync(slot, presentation, consume, work, overlap, token);
+
+    private async Task<ViewportFrame?> ProduceCoreAsync(int slot, ViewportPresentation presentation,
+        Action<GpuViewportImage> consume, GpuFrameWork? work, bool overlap, CancellationToken token)
     {
         ArgumentNullException.ThrowIfNull(presentation); ArgumentNullException.ThrowIfNull(consume);
         using var linked=CancellationTokenSource.CreateLinkedTokenSource(token,_end.Token); await _gate.WaitAsync(linked.Token).ConfigureAwait(false);
@@ -83,41 +101,116 @@ public sealed class GpuLocalSurfaceSession : IGpuResource
             Guard(linked.Token); var ledger=_ledger??throw new InvalidOperationException("Local surface is suspended/not configured.");
             if(presentation.Surface.Identity!=_request.Identity||presentation.Surface.Generation!=_generation||presentation.Surface.Transport!=ViewportTransportKind.Gpu)
                 throw new InvalidDataException("Presentation belongs to another local surface.");
+            if (!overlap) await DrainAsync().ConfigureAwait(false);
+            if (work != null) work.Capture = Stopwatch.GetTimestamp();
             var stamp=ledger.Begin(slot); var offer=_surface!.Offer.Slots[slot];
             var data=await _request.Source.CaptureAsync(new(stamp,offer.Width,offer.Height,_surface.RenderBackends)
-                {CaptureGiGeometry=_request.ProbeLighting!=null, ExtendedDirectLights=_request.ProbeLighting?.DirectLightBenchmark!=null},
+                {LiveFrame=work is { ScenarioTiming: true } ? null : work, CaptureGiGeometry=_request.ProbeLighting!=null, ExtendedDirectLights=_request.ProbeLighting?.DirectLightBenchmark!=null},
                 linked.Token).ConfigureAwait(false);
-            GpuFrameCompletion ready;
+            if (work != null)
+            {
+                work.FrameId = data.Metadata.FrameId;
+                work.Captured = Stopwatch.GetTimestamp();
+            }
+            // Capture N+1 may overlap the GPU and copy of N. The lighting history,
+            // submission queue, protocol publication and GL ownership stay ordered.
             try
             {
+                await DrainAsync().ConfigureAwait(false);
+                linked.Token.ThrowIfCancellationRequested();
                 data.Validate(stamp,offer.Width,offer.Height);
-                ready=data.Snapshot is {} recording ? await _surface.ProduceSnapshotAsync(stamp,recording,linked.Token,data.PreviewOverlay).ConfigureAwait(false)
-                    : await _surface.ProduceAsync(stamp,linked.Token,data.Pixels,data.Scene).ConfigureAwait(false);
-                _request.Source.Produced(data);
+                if (work != null) work.Drained = Stopwatch.GetTimestamp();
+                work?.BeforeDispatch?.Invoke(linked.Token);
             }
-            catch(Exception original)
+            catch
             {
-                if(data.Snapshot is {IsReleased:false} recording)
-                    try{await recording.DisposeAsync().ConfigureAwait(false);}catch(Exception cleanup){throw new AggregateException(original,cleanup);}
+                if (data.Snapshot is { IsReleased: false } unused) await unused.DisposeAsync().ConfigureAwait(false);
                 throw;
             }
-            ledger.Produced(ready); ledger.BeginRead(ready); ViewportFrame? frame=null;
-            await _request.Context.Invoke(()=>_imports!.Use(ready,texture=>
+            var task = FinishAsync(data, stamp, ledger, presentation, consume, work, token);
+            if (overlap && work != null && data.Snapshot != null)
             {
-                if(presentation.TryIssue(data.Metadata) is {} ticket){frame=ticket;consume(new(texture,ticket));}
-            },()=>Guard(linked.Token))).ConfigureAwait(false);
-            GpuFrameCompletion? completed=null; var clock=Stopwatch.StartNew();
-            while(completed==null)
-            {
-                linked.Token.ThrowIfCancellationRequested(); await _request.Context.Invoke(()=>completed=_imports!.Poll(slot)).ConfigureAwait(false);
-                if(clock.Elapsed>TimeSpan.FromSeconds(5))throw new TimeoutException("Local GL use remains unconfirmed.");
-                if(completed==null)await Task.Delay(2,linked.Token).ConfigureAwait(false);
+                _pending = task;
+                await Task.WhenAny(work.Admitted.Task, task).ConfigureAwait(false);
+                if (!task.IsCompleted) return null;
+                _pending = null;
             }
-            ledger.ReadCompleted(completed); ledger.Return(completed);
-            ledger.Retired(await _surface.RetireAsync(completed,linked.Token).ConfigureAwait(false)); return frame;
+            return await task.ConfigureAwait(false);
         }
-        catch{Fence();throw;}
-        finally{_gate.Release();}
+        catch
+        {
+            CloseAdmission();
+            try { await DrainAsync().ConfigureAwait(false); }
+            catch (OperationCanceledException) when (_end.IsCancellationRequested) { }
+            finally { _ledger?.Fault(); }
+            throw;
+        }
+        finally { _gate.Release(); }
+    }
+
+    private async Task<ViewportFrame?> FinishAsync(GpuFrameData data, GpuFrameStamp stamp, GpuSlotLedger ledger,
+        ViewportPresentation presentation, Action<GpuViewportImage> consume, GpuFrameWork? work, CancellationToken token)
+    {
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(token, _end.Token);
+        int slot = stamp.Slot;
+        GpuFrameCompletion ready;
+        try
+        {
+            if (work != null) work.Dispatch = Stopwatch.GetTimestamp();
+            ready=data.Snapshot is {} recording ? await _surface!.ProduceSnapshotAsync(stamp,recording,linked.Token,data.PreviewOverlay,work).ConfigureAwait(false)
+                : await _surface!.ProduceAsync(stamp,linked.Token,data.Pixels,data.Scene).ConfigureAwait(false);
+            _request.Source.Produced(data);
+        }
+        catch(Exception original)
+        {
+            if(data.Snapshot is {IsReleased:false} recording)
+                try{await recording.DisposeAsync().ConfigureAwait(false);}catch(Exception cleanup){throw new AggregateException(original,cleanup);}
+            throw;
+        }
+        ledger.Produced(ready); ledger.BeginRead(ready); ViewportFrame? frame=null;
+        GpuFrameCompletion? completed=null;
+        if (work != null) work.UiPost = Stopwatch.GetTimestamp();
+        await _request.Context.Invoke(() =>
+        {
+            if (work != null) work.UiStart = Stopwatch.GetTimestamp();
+            _imports!.Use(ready, texture =>
+            {
+                if (presentation.TryIssue(data.Metadata) is {} ticket)
+                {
+                    frame = ticket;
+                    consume(new(texture, ticket));
+                    if (work != null) work.Copied = Stopwatch.GetTimestamp();
+                }
+            }, () => Guard(linked.Token));
+            // Retire short copies before the owner can block in SwapBuffers.
+            if (work is { ScenarioTiming: true }) work.GlSignal = Stopwatch.GetTimestamp();
+            completed = Poll();
+        }).ConfigureAwait(false);
+        var clock=Stopwatch.StartNew();
+        while(completed==null)
+        {
+            linked.Token.ThrowIfCancellationRequested();
+            await _request.Context.Invoke(()=>completed=Poll()).ConfigureAwait(false);
+            if(clock.Elapsed>TimeSpan.FromSeconds(5))throw new TimeoutException("Local GL use remains unconfirmed.");
+            if(completed==null)await Task.CompletedTask.ConfigureAwait(ConfigureAwaitOptions.ForceYielding);
+        }
+        if (work is { ScenarioTiming: true }) work.RetireStart = Stopwatch.GetTimestamp();
+        ledger.ReadCompleted(completed); ledger.Return(completed);
+        ledger.Retired(await _surface.RetireAsync(completed,linked.Token).ConfigureAwait(false));
+        if (work != null) work.Retired = Stopwatch.GetTimestamp();
+        return frame;
+
+        GpuFrameCompletion? Poll()
+        {
+            if (work is not { ScenarioTiming: true }) return _imports!.Poll(slot, 250_000);
+            long start = Stopwatch.GetTimestamp();
+            var completion = _imports!.Poll(slot, 250_000);
+            long end = Stopwatch.GetTimestamp();
+            work.PollCalls++;
+            work.PollTicks += end - start;
+            if (completion != null) work.GlDone = end;
+            return completion;
+        }
     }
     private void Guard(CancellationToken token)
     {
@@ -154,7 +247,20 @@ public sealed class GpuLocalSurfaceSession : IGpuResource
     {
         CloseAdmission();await _gate.WaitAsync().ConfigureAwait(false);
         // An admitted frame owns its ledger transitions until it leaves the gate.
-        try{if(IsReleased)return;_ledger?.Fault();await DestroyAsync().ConfigureAwait(false);IsReleased=true;_host.LastSurfaceProducer=Diagnostics;_end.Dispose();}
+        try
+        {
+            if (IsReleased) return;
+            Exception? failure = null;
+            try { await DrainAsync().ConfigureAwait(false); }
+            catch (OperationCanceledException) when (_end.IsCancellationRequested) { }
+            catch (Exception error) { failure = error; }
+            _ledger?.Fault();
+            await DestroyAsync().ConfigureAwait(false);
+            IsReleased = true;
+            _host.LastSurfaceProducer = Diagnostics;
+            _end.Dispose();
+            if (failure != null) throw new InvalidOperationException("Pending Player frame failed during drain.", failure);
+        }
         finally{_gate.Release();}
     }
 }

@@ -141,7 +141,7 @@ public sealed class RenderIdentityTests
             new[] { RenderContentProfile.MeshKindId, RenderContentProfile.MaterialKindId, RenderContentProfile.BindingSetKindId,
                 RenderContentProfile.UnlitFamilyId, RenderContentProfile.CubeAssetId, RenderContentProfile.WhiteMaterialAssetId,
                 RenderContentProfile.CubeBindingSetAssetId, RenderContentProfile.DefaultSlotId });
-        Assert.Equal((65536, 196608, 8, 2097152, 4096, 1024, 262144, 1000000f),
+        Assert.Equal((65536, 196608, 8, 2097152, 4096, 2048, 262144, 1000000f),
             (RenderContentProfile.MaximumVertices, RenderContentProfile.MaximumIndices, RenderContentProfile.MaximumSlots,
                 RenderContentProfile.MaximumMeshBytes, RenderContentProfile.MaximumSmallAssetBytes,
                 RenderContentProfile.MaximumManifestEntries, RenderContentProfile.MaximumManifestBytes, RenderContentProfile.MaximumCoordinate));

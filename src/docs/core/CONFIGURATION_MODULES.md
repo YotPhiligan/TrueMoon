@@ -32,6 +32,7 @@ ARCH3.4 (2026-11-14): `UseConfiguredAetherTooling` и точный
 | `.SceneLoading` / `Aether:Ecs:SceneLoading` | `UseConfiguredAetherSceneLoading` | Entity/component/property/resource admission; registry factory передаётся отдельно |
 | `.Primitives` / `Aether:Ecs:Primitives` | `UseConfiguredAetherPrimitiveEcs` | Transform/primitive limits, fixed step, FOV/near/far; Camera только через typed callback/runtime arguments |
 | `.RenderResources` / `Aether:RenderResources` | `UseConfiguredAetherRenderResources` | CPU/GPU/staging/lease/preparation budgets |
+| `AetherRenderPipelineOptions.Schema` / `Aether:Rendering` | `UseConfiguredAetherRenderPipeline` | [Стадии локального Player](../engine/PLAN.md#arch1f9-pipeline), параметры запуска |
 | `.Authoring` / `Aether:Authoring` | `UseConfiguredAetherAuthoring` | History, batch and operation limits |
 | `EditorConfigurationSchemas.Options` / `Editor` | `UseConfiguredAetherEditor` | Initial project path и SourceTracking policy |
 | `.Diagnostics` / `Editor:Diagnostics` | `UseConfiguredAetherEditorDiagnostics` | Bounded console/presentation budgets |

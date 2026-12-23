@@ -1,7 +1,13 @@
 #Requires -Version 7.2
 [CmdletBinding()]
-param([Parameter(Mandatory)][string]$ValidationDirectory,[Parameter(Mandatory)][string]$EvidenceDirectory,
+param([Parameter(Mandatory)][string]$ValidationDirectory,[string]$EvidenceDirectory,
     [string]$RegressionVerification,[ValidateRange(20,1000)][int]$Cycles=20)
+$localLauncher = Join-Path $PSScriptRoot '../../../../Scripts/Retention/Invoke-AetherRun.ps1'
+if (!$EvidenceDirectory -and !$env:CI -and !$env:TRUEMOON_RUN_WORK -and (Test-Path -LiteralPath $localLauncher)) {
+    & $localLauncher -Mode Architecture -Options $PSBoundParameters
+    return
+}
+if (!$EvidenceDirectory) { throw 'Specify EvidenceDirectory outside the local workspace.' }
 $ErrorActionPreference='Stop';Set-StrictMode -Version Latest
 . (Join-Path $PSScriptRoot '../BuildProfile.ps1')
 $workspace=[IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../..'));$evidence=[IO.Path]::GetFullPath($EvidenceDirectory)
@@ -31,7 +37,8 @@ try{
     foreach($path in (& rg --files $workspace -g '*.cs' -g '*.csproj' -g '*.props' -g '*.targets' -g '*.ps1' -g 'global.json')){$report.Sources+=@{Path=$path;Sha256=(Get-FileHash -LiteralPath $path).Hash}}
     if(!$RegressionVerification){Invoke-Stage 'regression' 'ManualTests/ArchitectureDelivery/Regression.ps1' @('-EvidenceDirectory',"$evidence/regression");$RegressionVerification="$evidence/regression/verification.json"}
     $regression=Get-Content -LiteralPath $RegressionVerification -Raw|ConvertFrom-Json
-    if(!$regression.Completed -or $regression.Failure -or $regression.Tests.Count -ne 28){throw 'Completed full Debug/Release regression is required.'}
+    . (Join-Path $PSScriptRoot '../DeliveryInputs.ps1')
+    Assert-DeliveryRegression (Get-DeliveryInputs $workspace) $regression
     foreach($source in $regression.Sources){if((Get-FileHash -LiteralPath $source.Path).Hash -ne $source.Sha256){throw 'Regression inputs changed.'}}
     $report.Regression=@{Path=[IO.Path]::GetFullPath($RegressionVerification);Sha256=(Get-FileHash -LiteralPath $RegressionVerification).Hash};Save-Report
     Invoke-Stage 'configuration' 'ManualTests/ConfigurationDelivery/Verify.ps1' @('-EvidenceDirectory',"$evidence/configuration",'-PackageVersion',$version,'-AdditionalPackages','TrueMoon.Aether.Player')

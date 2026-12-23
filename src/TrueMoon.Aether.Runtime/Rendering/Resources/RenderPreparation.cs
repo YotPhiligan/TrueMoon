@@ -52,14 +52,14 @@ public sealed class RenderPreparation : IAsyncDisposable
             Token.ThrowIfCancellationRequested();
             var samplerUses = Manifest.Entries
                 .Select(entry => entry.Definition)
-                .OfType<OpaqueUnlitMaterialDefinition>()
-                .Where(material => material.BaseColorTexture.HasValue)
-                .Select(material => (Texture: material.BaseColorTexture!.Value, Sampler: material.Sampler!.Value))
+                .OfType<OpaqueMaterialDefinition>()
+                .SelectMany(material => new[] { material.BaseColorTexture, material.NormalTexture, material.Surface?.Texture }
+                    .OfType<RenderAssetKey>().Select(texture => (Texture: texture, Sampler: material.Sampler!.Value)))
                 .Distinct()
                 .ToLookup(use => use.Texture, use => use.Sampler);
             foreach (var entry in Manifest.Entries)
             {
-                if (entry.Definition is not (MeshDefinition or BaseColorTextureDefinition)) continue;
+                if (entry.Definition is not (MeshDefinition or RgbaTextureDefinition)) continue;
                 Token.ThrowIfCancellationRequested();
                 var samplers = samplerUses[entry.Key];
                 var lease = _owner.Acquire(entry, samplers.Contains(RenderTextureSampler.LinearClampMip)); _entries.Add(lease);

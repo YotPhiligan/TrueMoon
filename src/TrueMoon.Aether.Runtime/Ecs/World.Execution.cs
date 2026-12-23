@@ -4,6 +4,7 @@ namespace TrueMoon.Aether.Runtime.Ecs;
 
 public sealed partial class World
 {
+    internal bool RecordingSnapshot { get; set; }
     private bool _activeQuery;
     private SystemPlan? _systemPlan;
     private object? _schedulerOwner;
@@ -45,6 +46,7 @@ public sealed partial class World
 
     private void EnsureMutation(Type? type, bool structural)
     {
+        if (CapturingSnapshot || RecordingSnapshot) throw new InvalidOperationException("Use deferred snapshot commands.");
         if (_preparingReload) throw new InvalidOperationException("Reload preparation cannot mutate World.");
         EnsureHealthy();
         if (_sceneLoading && !_sceneWrite) throw new InvalidOperationException("Scene preparation cannot mutate unpublished World data.");
@@ -59,6 +61,7 @@ public sealed partial class World
 
     private void EnsureWrite(Type type)
     {
+        if (CapturingSnapshot) throw new InvalidOperationException("Snapshot capture is read-only.");
         if (_preparingReload) throw new InvalidOperationException("Reload preparation cannot write World.");
         EnsureHealthy();
         if (_sceneLoading && !_sceneWrite) throw new InvalidOperationException("Scene preparation cannot write unpublished World data.");
@@ -70,6 +73,7 @@ public sealed partial class World
     internal QueryScope BeginQuery(Type first, Type? second, bool writeFirst, bool writeSecond, QueryExclusions? exclusions)
     {
         ThrowIfDisposed();
+        if (RecordingSnapshot && (writeFirst || writeSecond)) throw new InvalidOperationException("Use deferred snapshot commands.");
         if (_activeQuery) throw new InvalidOperationException("Nested queries are not supported.");
         if (writeFirst) EnsureWrite(first); else EnsureRead(first);
         if (second != null) { if (writeSecond) EnsureWrite(second); else EnsureRead(second); }

@@ -8,7 +8,8 @@ namespace TrueMoon.Aether.Runtime.Gpu.Vulkan;
 // Access is serialized by the owning texture upload and its backend's native gate.
 internal sealed class VulkanTextureImage(VulkanRenderResourceBackend backend, RenderTextureUploadRequest request, bool generateMips)
 {
-    internal const Format PixelFormat = Format.R8G8B8A8Srgb;
+    internal static Format FormatOf(RenderAssetDefinition definition) =>
+        definition is NormalTextureDefinition or SurfaceTextureDefinition ? Format.R8G8B8A8Unorm : Format.R8G8B8A8Srgb;
     private Image _image;
     private DeviceMemory _imageMemory, _stagingMemory;
     private VkBuffer _staging;
@@ -26,13 +27,16 @@ internal sealed class VulkanTextureImage(VulkanRenderResourceBackend backend, Re
         token.ThrowIfCancellationRequested();
         var vk = backend.Api!;
         var device = backend.Device;
-        var texture = (BaseColorTextureDefinition)request.Texture.Definition;
+        var texture = (RgbaTextureDefinition)request.Texture.Definition;
+        var pixelFormat = FormatOf(texture);
+        if (generateMips && texture is NormalTextureDefinition or SurfaceTextureDefinition)
+            throw new NotSupportedException("Only base color supports mip generation.");
         var mips = new RenderTextureMips(texture.Width, texture.Height, generateMips);
         LevelCount = (uint)mips.Levels.Length;
         var extent = new Extent3D((uint)texture.Width, (uint)texture.Height, 1);
         var image = new ImageCreateInfo
         {
-            SType = StructureType.ImageCreateInfo, ImageType = ImageType.Type2D, Format = PixelFormat, Extent = extent,
+            SType = StructureType.ImageCreateInfo, ImageType = ImageType.Type2D, Format = pixelFormat, Extent = extent,
             MipLevels = LevelCount, ArrayLayers = 1, Samples = SampleCountFlags.Count1Bit, Tiling = ImageTiling.Optimal,
             Usage = ImageUsageFlags.TransferDstBit | ImageUsageFlags.SampledBit, SharingMode = SharingMode.Exclusive
         };
@@ -75,7 +79,8 @@ internal sealed class VulkanTextureImage(VulkanRenderResourceBackend backend, Re
                 var target = destination[texture.Pixels.Length..];
                 using var cpu = request.Budget.Reserve(0, 0, target.Length);
                 var tail = new byte[target.Length];
-                mips.WriteTail(texture.Pixels.AsSpan(), tail, token);
+                mips.WriteTail(texture.Pixels.AsSpan(), tail, token,
+                    preserveCoverage: texture is BaseColorTextureDefinition { AlphaCutout: true });
                 tail.CopyTo(target);
             }
         }
@@ -85,7 +90,7 @@ internal sealed class VulkanTextureImage(VulkanRenderResourceBackend backend, Re
         CopyToImage(mips.Levels);
         ReleaseStaging();
         token.ThrowIfCancellationRequested();
-        var view = new ImageViewCreateInfo { SType = StructureType.ImageViewCreateInfo, Image = _image, Format = PixelFormat,
+        var view = new ImageViewCreateInfo { SType = StructureType.ImageViewCreateInfo, Image = _image, Format = pixelFormat,
             ViewType = ImageViewType.Type2D, SubresourceRange = new(ImageAspectFlags.ColorBit, 0, LevelCount, 0, 1) };
         VulkanRenderResourceBackend.Check(vk.CreateImageView(device, in view, null, out var imageView), "CreateBaseColorView");
         View = imageView;
@@ -129,10 +134,8 @@ internal sealed class VulkanTextureImage(VulkanRenderResourceBackend backend, Re
         transition.DstAccessMask = AccessFlags.ShaderReadBit;
         vk.CmdPipelineBarrier(_command, PipelineStageFlags.TransferBit, PipelineStageFlags.FragmentShaderBit, 0, 0, null, 0, null, 1, &transition);
         VulkanRenderResourceBackend.Check(vk.EndCommandBuffer(_command), "EndTextureCommand");
-        var command = _command;
-        var submit = new SubmitInfo { SType = StructureType.SubmitInfo, CommandBufferCount = 1, PCommandBuffers = &command };
         _submitted = true;
-        var result = vk.QueueSubmit(backend.Queue, 1, in submit, _fence);
+        var result = backend.Submit(_command, _fence);
         ResourceGuard.Require(result == Result.Success, RenderResourceError.UnknownOutcome, "Texture submission outcome is unconfirmed: " + result);
         var fence = _fence;
         result = vk.WaitForFences(device, 1, &fence, true, 5_000_000_000);
@@ -156,7 +159,7 @@ internal sealed class VulkanTextureImage(VulkanRenderResourceBackend backend, Re
     {
         if (!_submitted) return;
         var idle = backend.Api!.DeviceWaitIdle(backend.Device);
-        ResourceGuard.Require(idle == Result.Success, RenderResourceError.UnknownOutcome, "Texture upload is still owned: " + idle);
+        ResourceGuard.Require(idle is Result.Success or Result.ErrorDeviceLost, RenderResourceError.UnknownOutcome, "Texture upload is still owned: " + idle);
         _submitted = false;
     }
 

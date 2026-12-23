@@ -56,7 +56,7 @@ public sealed class PlayerStart
     /// <param name="token">Read cancellation.</param><returns>Frozen inputs independent of subsequent scene-file changes.</returns>
     public static async Task<PlayerStart> CaptureAsync(string artifactDirectory, string hostId, string scenePath, bool legacySnapshot = false, CancellationToken token = default)
     {
-        token.ThrowIfCancellationRequested(); var artifact = GameBuildArtifact.Open(artifactDirectory, hostId);
+        token.ThrowIfCancellationRequested(); var artifact = await GameBuildArtifact.OpenAsync(artifactDirectory, hostId, token: token).ConfigureAwait(false);
         await using var stream = new FileStream(Path.GetFullPath(scenePath), FileMode.Open, FileAccess.Read, FileShare.Read, 4096, FileOptions.Asynchronous | FileOptions.SequentialScan);
         if (stream.Length is <= 0 or > SceneDocumentCodec.MaximumBytes) throw new InvalidDataException("Invalid Player scene size.");
         var bytes = new byte[checked((int)stream.Length)]; await stream.ReadExactlyAsync(bytes, token).ConfigureAwait(false);

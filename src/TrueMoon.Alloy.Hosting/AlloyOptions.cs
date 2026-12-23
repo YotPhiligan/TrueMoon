@@ -198,6 +198,8 @@ namespace TrueMoon.Alloy.Hosting
         public UiFrameMode FrameMode { get; set; } = UiFrameMode.Automatic;
         /// <summary>Maximum scheduled frame attempts per second (1–240). Native refresh and input layout can run immediately.</summary>
         public int FramesPerSecond { get; set; } = 60;
+        /// <summary>Let an external producer pace on-demand frames without a second UI rate limit.</summary>
+        public bool ExternallyPaced { get; set; }
         /// <summary>Explicit immutable transparency and decoration settings.</summary>
         public WindowAppearance Appearance { get; set; } = new();
         /// <summary>Optional Windows custom frame. Requires an undecorated window.</summary>
@@ -237,7 +239,7 @@ namespace TrueMoon.Alloy.Hosting
         internal SilkUiWindowOptions Snapshot() => new()
         {
             GraphicsApi = GraphicsApi, Width = Width, Height = Height, Title = Title,
-            EnableDiagnostics = EnableDiagnostics, FrameMode = FrameMode, FramesPerSecond = FramesPerSecond,
+            EnableDiagnostics = EnableDiagnostics, FrameMode = FrameMode, FramesPerSecond = FramesPerSecond, ExternallyPaced = ExternallyPaced,
             Appearance = Appearance, Chrome = Chrome, TitleBarFactory = TitleBarFactory, UseDefaultWindowFrame = UseDefaultWindowFrame,
             ConfigureDefaultTitleBar = ConfigureDefaultTitleBar, TitleBarOverContent = TitleBarOverContent,
             UseSystemAccentBorder = UseSystemAccentBorder, ValidationMessage = ValidationMessage

@@ -43,7 +43,9 @@ public static class EcsConfigurationExtensions
             services.Singleton<IFactory<EcsScheduler, World>>(resolver =>
             {
                 var registrations = definitions.Select(d => EcsSystemRegistration.FromPlan(d.Plan, d.Resolve(resolver))).ToArray();
-                return new Factory<EcsScheduler, World>(world => EcsScheduler.Create(world, registrations, limits));
+                var settings = limits.Snapshot();
+                settings.Workers ??= resolver.TryResolve<Execution.AetherWorkers>();
+                return new Factory<EcsScheduler, World>(world => EcsScheduler.Create(world, registrations, settings));
             });
         });
         return context;

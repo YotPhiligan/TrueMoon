@@ -9,6 +9,7 @@ public sealed class RenderSnapshotView : IAsyncDisposable
     private readonly RenderResourceHost _host;
     private readonly RenderSnapshotViewRequest _request;
     private readonly RenderSnapshotOptions _options;
+    private readonly MeshSnapshotExtraction.Scratch _scratch = new();
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly CancellationTokenSource _end = new();
     private readonly HashSet<Envelope> _envelopes = [];
@@ -71,11 +72,11 @@ public sealed class RenderSnapshotView : IAsyncDisposable
             candidate.Resources = await _request.Binding.CaptureSnapshotResourcesAsync(token).ConfigureAwait(false);
             Guard();
             var resources = candidate.Resources; var world = _request.Binding.World;
-            var plan = MeshSnapshotExtraction.Prepare(world, tick, resources.Manifest, configuration, _options, token);
+            var plan = MeshSnapshotExtraction.Prepare(_scratch, world, tick, resources.Manifest, configuration, _options, token);
             Reserve(plan.Bytes - candidate.Bytes); candidate.Bytes = plan.Bytes;
             var sequence = checked(_sequence + 1);
-            var data = MeshSnapshotExtraction.Capture(plan, Id, _request.Binding.Device.Identity, world, _request.SceneId, _request.SourceRevision,
-                tick, sequence, _request.Binding.Device.Generation, resources, configuration, token);
+            var data = MeshSnapshotExtraction.Capture(_scratch, plan, Id, _request.Binding.Device.Identity, _request.SceneId, _request.SourceRevision,
+                tick, sequence, _request.Binding.Device.Generation, resources, configuration, _options.Workers?.Preparation, token);
             Guard(); token.ThrowIfCancellationRequested();
             ResourceGuard.Require(_request.Binding.Revision == resources.BindingRevision && _request.Binding.Current?.Manifest.Digest == resources.Manifest.Digest,
                 RenderResourceError.Conflict, "Resource binding changed during extraction.");

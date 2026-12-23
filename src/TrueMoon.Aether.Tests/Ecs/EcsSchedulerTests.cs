@@ -13,6 +13,86 @@ public sealed class EcsSchedulerTests(ITestOutputHelper output)
 {
     private static readonly TimeSpan Step = TimeSpan.FromMilliseconds(20);
 
+    [Fact]
+    public void TaskGraph_FreezesIndependentReadersAndOrdersConflictsAfterExplicitSort()
+    {
+        var first = new EcsSystemDescription("writer").Write<Counter>().After("independent");
+        var graph = EcsTaskGraph.Compile(first,
+            new EcsSystemDescription("independent").Read<Counter>().Before("writer"),
+            new EcsSystemDescription("a").Read<Counter>(),
+            new EcsSystemDescription("b").Read<Counter>(),
+            new EcsSystemDescription("replace").Read<Counter>().Write<Counter>(),
+            new EcsSystemDescription("extract", EcsPhase.Extraction));
+        first.After("missing");
+        var nodes = graph.Nodes;
+        Assert.Equal(new[] { 1, 0, 2, 3, 4, 5 }, nodes.Select(n => n.Registration));
+        Assert.Equal(new[] { 0, 1, 2, 2, 3, 4 }, nodes.Select(n => n.Level));
+        Assert.Equal(new EcsTaskEdge(0, EcsDependency.Before | EcsDependency.After | EcsDependency.WriteAfterRead),
+            Assert.Single(nodes[1].Dependencies));
+        foreach (var reader in nodes.Skip(2).Take(2))
+            Assert.Equal(new EcsTaskEdge(1, EcsDependency.ReadAfterWrite), Assert.Single(reader.Dependencies));
+        Assert.Equal(new EcsTaskEdge[] { new(1, EcsDependency.WriteAfterWrite),
+            new(2, EcsDependency.WriteAfterRead), new(3, EcsDependency.WriteAfterRead) }, nodes[4].Dependencies);
+        Assert.Empty(nodes[5].Dependencies);
+    }
+
+    [Fact]
+    public void SerialTrace_IsOptInBoundedAndMeasuresReadyTimeSeparatelyFromPlayback()
+    {
+        using var world = new World();
+        using var scheduler = EcsScheduler.Create(world,
+        [
+            Register(new EcsSystemDescription("a"), new ProbeSystem()),
+            Register(new EcsSystemDescription("b"), new ProbeSystem()),
+            Register(new EcsSystemDescription("c").After("a"), new ProbeSystem()),
+            Register(new EcsSystemDescription("d", EcsPhase.Extraction), new ProbeSystem())
+        ]);
+        var trace = scheduler.TaskTrace;
+        Assert.True(scheduler.Tick(Step));
+        Assert.True(trace.Ticks.IsEmpty);
+        trace.Enable(1);
+        Assert.True(scheduler.Tick(Step));
+        Assert.True(scheduler.Tick(Step));
+        var tick = Assert.Single(trace.Ticks.ToArray());
+        Assert.Equal((2UL, 4, true, Environment.CurrentManagedThreadId), (tick.Tick, tick.Executed, tick.Completed, tick.Thread));
+        Assert.Equal(1L, trace.Dropped);
+        var tasks = trace.Tasks.Span;
+        Assert.Equal(tick.Start, tasks[1].Ready);
+        Assert.Equal(tasks[0].End, tasks[2].Ready);
+        Assert.True(tasks[3].Ready >= tasks[2].End);
+        for (var i = 0; i < tasks.Length; i++)
+        {
+            var sample = tasks[i];
+            Assert.True(sample.Ready <= sample.Start && sample.Start <= sample.End && sample.End <= tick.End);
+            Assert.True(sample.Bytes >= 0 && sample.Bytes <= tick.Bytes);
+            if (i > 0) Assert.True(sample.Start >= tasks[i - 1].End);
+        }
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void InterruptedTrace_RecordsOnlyAttemptedWork(bool cancel)
+    {
+        using var world = new World();
+        using var source = new CancellationTokenSource();
+        using var scheduler = EcsScheduler.Create(world,
+        [
+            Register(new EcsSystemDescription("abort"), new ProbeSystem(_ =>
+            {
+                if (!cancel) throw new InvalidOperationException("fault");
+                source.Cancel();
+            })),
+            Register(new EcsSystemDescription("never"), new ProbeSystem())
+        ]);
+        scheduler.TaskTrace.Enable(2);
+        if (cancel) Assert.Throws<OperationCanceledException>(() => scheduler.Tick(Step, source.Token));
+        else Assert.Throws<InvalidOperationException>(() => scheduler.Tick(Step, source.Token));
+        var tick = Assert.Single(scheduler.TaskTrace.Ticks.ToArray());
+        Assert.Equal((0UL, 1, false), (scheduler.TickNumber, tick.Executed, tick.Completed));
+        Assert.Equal(default, scheduler.TaskTrace.Tasks.Span[1]);
+    }
+
     [Theory]
     [InlineData("missing-after")]
     [InlineData("missing-before")]

@@ -4,12 +4,14 @@ using System.Diagnostics;
 using System.Threading.Channels;
 using SkiaSharp;
 using TrueMoon.Aether.Input;
+using TrueMoon.Aether.Sessions;
 using TrueMoon.Aether.Player.Scenarios;
 using TrueMoon.Aether.Runtime;
 using TrueMoon.Aether.Runtime.Frames;
 using TrueMoon.Aether.Runtime.Gpu;
 using TrueMoon.Aether.Runtime.Gpu.OpenGl;
 using TrueMoon.Aether.Runtime.Gpu.Surfaces;
+using TrueMoon.Aether.Runtime.Gpu.Vulkan;
 using TrueMoon.Alloy.Hosting;
 using TrueMoon.Alloy.Platform.Silk;
 using TrueMoon.Alloy.Rendering.Skia;
@@ -37,6 +39,14 @@ public sealed class PlayerWindow:IStartable,IStoppable,IAsyncDisposable
     private GpuOpenGlContext? _context;
     private Action? _current;
     private int _owner,_closing;
+    private long _extent;
+
+    private void PublishExtent()
+    {
+        var viewport = _native!.Viewport;
+        var (width, height) = FitExtent(viewport.Width, viewport.Height);
+        Volatile.Write(ref _extent, ((long)width << 32) | (uint)height);
+    }
     internal PlayerWindow(HostedUiWindow window, PlayerSession session, PlayerInput input, PlayerViewport viewport, PlayerOptions options)
     {
         _window=window;_session=session;_input=input;_viewport=viewport;_options=options;window.FramePresented+=OnPresented;window.Closing+=OnClosing;
@@ -69,7 +79,30 @@ public sealed class PlayerWindow:IStartable,IStoppable,IAsyncDisposable
                 catch(Exception error){initialized.TrySetException(error);}
             });
             await initialized.Task.WaitAsync(cancellationToken).ConfigureAwait(false);
-            var surface=await _session.AttachSurfaceAsync(adapter,_context!,_options.Validation,_options.ProbeLighting,cancellationToken).ConfigureAwait(false);
+            var lighting = _options.ProbeLighting;
+            if (_options.ProfilePipeline is { } observe)
+            {
+                var pipeline = _session.PipelineLighting ?? throw new InvalidOperationException("GPU timings require a lit pipeline.");
+                if (_options.ProfileEnvironment != EnvironmentProfile.Full && (!pipeline.DirectOnly || pipeline.Environment == null))
+                    throw new InvalidOperationException("Environment controls require a direct Forward profile with environment lighting.");
+                if ((_options.SplitGrid || _options.FullRebuild || _options.RetainDomain) && !pipeline.DirectOnly)
+                    throw new ArgumentException("Grid comparison requires direct Forward lighting.");
+                // An ordinary timing run inherits the same policy as an uninstrumented Player.
+                lighting = pipeline with { MeasureGpu = true, Observe = observe, ProfileEnvironment = _options.ProfileEnvironment };
+                if (_options.RetainDomain)
+                    lighting = lighting with { AdaptiveDomain = false };
+                if (_options.FullRebuild)
+                    lighting = lighting with { RebuildGrid = true, SplitGrid = false, SkipShortGroups = false, IncrementalCells = false };
+                else if (_options.SplitGrid)
+                    lighting = lighting with
+                    {
+                        SplitGrid = true, ProfileDdaStages = _options.ProfileDdaStages,
+                        ReprojectSkyline = _options.ReprojectSkyline, CacheRayBoxes = _options.CacheRayBoxes,
+                        SkipShortGroups = _options.SkipShortGroups, IncrementalCells = _options.IncrementalCells
+                    };
+                _options.ObserveLightingOptions?.Invoke(lighting);
+            }
+            var surface=await _session.AttachSurfaceAsync(adapter,_context!,_options.Validation,lighting,cancellationToken).ConfigureAwait(false);
             _loop=_scenario is {} scenario ? RunScenarioAsync(surface,scenario,_end.Token) : RunAsync(surface,_end.Token);
             await _first.Task.WaitAsync(cancellationToken).ConfigureAwait(false);
             await _session.SetPlayingAsync(true,cancellationToken).ConfigureAwait(false);_ready.TrySetResult();
@@ -113,27 +146,81 @@ public sealed class PlayerWindow:IStartable,IStoppable,IAsyncDisposable
         var scale=Math.Min(1d,Math.Min(1920d/width,1080d/height));var result=((int)(width*scale),(int)(height*scale));
         return result.Item1<16||result.Item2<16?(0,0):result;
     }
+    /// <summary>Most recently observed desktop refresh rate, if supplied by the platform.</summary>
+    public int? MonitorHertz { get; private set; }
+    /// <summary>Selected software ceiling. Zero indicates uncapped or legacy production.</summary>
+    public int EffectiveFramesPerSecond { get; private set; }
     private async Task RunAsync(GpuLocalSurfaceSession surface,CancellationToken token)
     {
         try
         {
-            using var timer=new PeriodicTimer(TimeSpan.FromSeconds(1d/60));var slot=0;var iteration=0; (int Width,int Height)? old=null;
+            bool legacy = _options.FrameRateMode == PlayerFrameRateMode.Configured && _options.TargetFramesPerSecond == 0;
+            using var timer = legacy ? new PeriodicTimer(TimeSpan.FromSeconds(1d / 60)) : null;
+            using var pacer = legacy ? null : new PlayerFramePacer();
+            var clock = legacy ? null : new PlayerFrameClock(Stopwatch.Frequency);
+            long nextDisplayQuery = 0;
+            var slot=0;var iteration=0; (int Width,int Height)? old=null;
             do
             {
                 token.ThrowIfCancellationRequested();if(_ack.IsFaulted)await _ack.ConfigureAwait(false);
-                (int Width,int Height) extent=default;
-                await Invoke(()=>{var viewport=_native!.Viewport;extent=FitExtent(viewport.Width,viewport.Height);}).ConfigureAwait(false);
-                if(old!=extent)
+                if (_options.OverlapFrames) pacer?.Prepare(token, _options.LateInput);
+                var work = legacy ? null : new GpuFrameWork { BeforeDispatch = pacer!.Wait, TraceMotion = _options.ObserveWork != null };
+                // The copy callback already runs on the GL owner. A second window
+                // round trip per ticket would serialize CPU work behind presentation.
+                if (legacy || old is { Width: 0 } || Stopwatch.GetTimestamp() >= nextDisplayQuery)
+                    await Invoke(() =>
+                    {
+                        PublishExtent();
+                        if (legacy || Stopwatch.GetTimestamp() < nextDisplayQuery) return;
+                        var window = _native!.NativeWindow;
+                        if (nextDisplayQuery == 0 && _options.FrameRateMode == PlayerFrameRateMode.Unlimited)
+                            window.VSync = false;
+                        MonitorHertz = window.Monitor?.VideoMode.RefreshRate;
+                        EffectiveFramesPerSecond = PlayerFramePacer.Resolve(_options, MonitorHertz);
+                        nextDisplayQuery = Stopwatch.GetTimestamp() + Stopwatch.Frequency / 2;
+                    }).ConfigureAwait(false);
+                var packed = Volatile.Read(ref _extent);
+                var extent = (Width: (int)(packed >> 32), Height: (int)packed);
+                var resized = old != extent;
+                if(resized)
                 {
                     _input.Release();await _session.ConfigureSurfaceAsync(extent.Width,extent.Height,token).ConfigureAwait(false);old=extent;slot=0;_window.RequestFrame();
                 }
-                await _session.InputAsync(_input.Take(),token).ConfigureAwait(false);await _session.FixedTickAsync(token).ConfigureAwait(false);
-                if(extent.Width!=0&&iteration++%2==0)
+                int steps = clock?.Begin(Stopwatch.GetTimestamp(), resized) ?? 1;
+                if (work != null && _options.InterpolateMotion && EffectiveFramesPerSecond is 0 or > 60)
+                    work.Phase = clock!.Phase;
+                for (int step = 0; step < steps; step++)
+                {
+                    var packet = _input.Take();
+                    var sample = Stopwatch.GetTimestamp();
+                    await _session.InputAsync(packet,token).ConfigureAwait(false);
+                    await _session.FixedTickAsync(token).ConfigureAwait(false);
+                    if (work is { TraceMotion: true, InputSample: 0 })
+                    {
+                        work.InputSample = sample;
+                        work.Buttons = (int)packet.Buttons;
+                        work.Yaw = packet.Yaw;
+                        work.AppliedTick = _session.Status.Tick;
+                    }
+                }
+                if(extent.Width!=0 && (clock != null || iteration++%2==0))
                 {
                     var presentation=_session.Presentation!;
-                    await surface.ProduceAsync(slot,presentation,Consume,token).ConfigureAwait(false);slot=(slot+1)%3;
+                    if (work == null)
+                        await surface.ProduceAsync(slot,presentation,Consume,token).ConfigureAwait(false);
+                    else
+                    {
+                        pacer!.Update(EffectiveFramesPerSecond, resized);
+                        var hud = _session.Hud;
+                        await surface.QueuePlayerAsync(slot, presentation, image => Consume(image, hud),
+                            work, _options.OverlapFrames, token).ConfigureAwait(false);
+                        _options.ObserveWork?.Invoke(work);
+                    }
+                    slot=(slot+1)%3;
                 }
-            }while(await timer.WaitForNextTickAsync(token).ConfigureAwait(false));
+                else if (extent.Width == 0 && !legacy)
+                    await Task.Delay(16, token).ConfigureAwait(false);
+            }while(timer == null || await timer.WaitForNextTickAsync(token).ConfigureAwait(false));
         }
         catch(OperationCanceledException)when(token.IsCancellationRequested){}
         catch(Exception error){_first.TrySetException(error);throw;}
@@ -160,11 +247,13 @@ public sealed class PlayerWindow:IStartable,IStoppable,IAsyncDisposable
             {
                 active = request;
                 token.ThrowIfCancellationRequested();
+                long stepStart = _options.ProfileFramePath ? Stopwatch.GetTimestamp() : 0;
                 var step = await PlayerScenarioTick.AdvanceAsync(_session, request.Input, request.Observe, paused: false, token)
                     .ConfigureAwait(false);
-                if (request.Capture || (_options.ProfileFrames != null && step.Status.Tick % (ulong)_options.ProfileFrameStride == 0))
+                if (request.Capture || (_options.ProfileFrames != null && step.Status.Tick >= _options.ProfileFromTick &&
+                    step.Status.Tick % (ulong)_options.ProfileFrameStride == 0))
                 {
-                    var frame = await PresentScenarioFrameAsync(surface, presentation, slot, step.Status.Tick, request.Capture, token).ConfigureAwait(false);
+                    var frame = await PresentScenarioFrameAsync(surface, presentation, slot, step.Status.Tick, request.Capture, stepStart, token).ConfigureAwait(false);
                     step = step with { Frame = frame };
                     slot = (slot + 1) % 3;
                 }
@@ -192,28 +281,43 @@ public sealed class PlayerWindow:IStartable,IStoppable,IAsyncDisposable
     }
 
     private async Task<PlayerScenarioFrame?> PresentScenarioFrameAsync(GpuLocalSurfaceSession surface,
-        ViewportPresentation presentation, int slot, ulong tick, bool capturePng, CancellationToken token)
+        ViewportPresentation presentation, int slot, ulong tick, bool capturePng, long stepStart, CancellationToken token)
     {
         var presented = new TaskCompletionSource<(PlayerScenarioFrame? Capture, long Timestamp)>(TaskCreationOptions.RunContinuationsAsynchronously);
         ViewportFrame? expected = null;
+        (long Start, long End) swap = default;
+        (long Paused, int Gen0, int Gen1, int Gen2) gc = default;
+        var work = _options.ProfileFramePath ? new GpuFrameWork { ScenarioTiming = true, Recording = new() { MeasureBindings = _options.ProfileBindings } } : null;
         _window.FramePresented += OnScenarioPresented;
         try
         {
             var begin = Stopwatch.GetTimestamp();
-            var frame = await surface.ProduceAsync(slot, presentation, source =>
+            void Copy(GpuViewportImage source)
             {
                 expected = source.Frame;
-                Consume(source);
-            }, token).ConfigureAwait(false);
+                Consume(source, _session.Hud, work);
+            }
+            var frame = work == null
+                ? await surface.ProduceAsync(slot, presentation, Copy, token).ConfigureAwait(false)
+                : await surface.QueuePlayerAsync(slot, presentation, Copy, work, overlap: false, token).ConfigureAwait(false);
             if (frame == null || frame.Metadata.Tick != tick)
                 throw new InvalidDataException($"Player did not produce a frame for tick {tick}.");
             var produced = Stopwatch.GetTimestamp();
             var (capture, timestamp) = await presented.Task.WaitAsync(token).ConfigureAwait(false);
+            long joined = work == null ? 0 : Stopwatch.GetTimestamp();
             if (!await AcknowledgeAsync(frame).ConfigureAwait(false))
                 throw new InvalidDataException($"Player rejected presentation of frame {frame.Metadata.FrameId} at tick {tick}.");
             _options.ProfileFrames?.Invoke(new(frame.Metadata.FrameId, tick, timestamp,
                 Stopwatch.GetElapsedTime(begin, produced).TotalMilliseconds, Stopwatch.GetElapsedTime(begin, timestamp).TotalMilliseconds,
-                capturePng, presentation.Surface.Width, presentation.Surface.Height));
+                capturePng, presentation.Surface.Width, presentation.Surface.Height)
+            {
+                Path = work == null ? null : new(stepStart, begin, work.Capture, work.Captured, work.Drained,
+                    work.Dispatch, work.LightStart, work.LightEnd, work.Record, work.Recorded, work.SubmitStart,
+                    work.Submitted, work.Fence, work.UiPost, work.UiStart, work.CopyStart, work.CopyEnd, work.Copied,
+                    work.GlSignal, work.GlDone, work.RetireStart, work.Retired, produced, swap.Start, swap.End,
+                    joined, Stopwatch.GetTimestamp(), work.FenceTimeouts, work.PollCalls, work.PollTicks, slot,
+                    gc.Paused, gc.Gen0, gc.Gen1, gc.Gen2, work.Recording)
+            });
             return capture;
         }
         finally { _window.FramePresented -= OnScenarioPresented; }
@@ -227,6 +331,12 @@ public sealed class PlayerWindow:IStartable,IStoppable,IAsyncDisposable
                 if (!ReferenceEquals(drawn.Presentation, _session.Presentation) || drawn.Metadata.Tick != tick)
                     throw new InvalidDataException($"Player presented a stale frame while capturing tick {tick}.");
                 var timestamp = Stopwatch.GetTimestamp();
+                if (work != null)
+                {
+                    swap = _window.LastOpenGlSwap;
+                    // Sample cumulative process counters at presentation, before PNG encoding.
+                    gc = (GC.GetTotalPauseDuration().Ticks, GC.CollectionCount(0), GC.CollectionCount(1), GC.CollectionCount(2));
+                }
                 if (!capturePng)
                 {
                     presented.TrySetResult((null, timestamp));
@@ -240,13 +350,18 @@ public sealed class PlayerWindow:IStartable,IStoppable,IAsyncDisposable
             catch (Exception error) { presented.TrySetException(error); }
         }
     }
-    private void Consume(GpuViewportImage source)
+    private void Consume(GpuViewportImage source) => Consume(source, _session.Hud);
+    private void Consume(GpuViewportImage source, GameHudSnapshot? hud, GpuFrameWork? timing = null)
     {
         if(_ui==null||!_viewport.IsAttached||!ReferenceEquals(_session.Presentation,source.Frame.Presentation)||Volatile.Read(ref _closing)!=0)return;
+        if (_scenario == null) PublishExtent();
+        if (timing != null) timing.CopyStart = Stopwatch.GetTimestamp();
         var image=((SkiaOpenGLSurface)_ui.Rendering).CopyTexture(source.Texture.Name,source.Texture.Width,source.Texture.Height);
-        try{_viewport.Upload(image,source.Frame,_session.Hud,()=>ReferenceEquals(_session.Presentation,source.Frame.Presentation));CopiedFrames++;}
+        if (timing != null) timing.CopyEnd = Stopwatch.GetTimestamp();
+        try{_viewport.Upload(image,source.Frame,hud,()=>ReferenceEquals(_session.Presentation,source.Frame.Presentation));CopiedFrames++;}
         catch{image.Dispose();throw;}
-        _window.RequestFrame();
+        // Upload invalidates the attached canvas and wakes the on-demand pump.
+        if (_options.TargetFramesPerSecond == 0 && _options.FrameRateMode == PlayerFrameRateMode.Configured) _window.RequestFrame();
     }
     private void OnPresented(IUiSession ui)
     {

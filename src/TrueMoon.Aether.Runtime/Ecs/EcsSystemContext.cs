@@ -9,6 +9,7 @@ public sealed class EcsSystemContext
     private readonly World _world;
     private readonly SystemPlan _plan;
     private bool _active;
+    private int _thread;
     private ulong _invocation;
     private ulong _tick;
     private TimeSpan _delta;
@@ -29,7 +30,7 @@ public sealed class EcsSystemContext
     /// <summary>Requests terminal cooperative stop after this callback, discarding pending phase commands.</summary>
     public void RequestStop() { CheckActive(); _owner.RequestStop(); }
     internal void Activate(ulong tick, TimeSpan delta, CancellationToken cancellation)
-    { _invocation = checked(_invocation + 1); _tick = tick; _delta = delta; _cancellation = cancellation; _active = true; }
+    { _invocation = checked(_invocation + 1); _tick = tick; _delta = delta; _cancellation = cancellation; _thread = Environment.CurrentManagedThreadId; _active = true; }
     internal void Deactivate() { _active = false; _cancellation = default; }
     internal EntityCommandBuffer GetBuffer(ulong invocation)
     {
@@ -37,7 +38,7 @@ public sealed class EcsSystemContext
         if (invocation != _invocation) throw new InvalidOperationException("The command writer belongs to an earlier invocation.");
         return _owner.Commands;
     }
-    private void CheckActive() { if (!_active) throw new InvalidOperationException("The system context is not active."); }
+    private void CheckActive() { if (!_active || _thread != Environment.CurrentManagedThreadId) throw new InvalidOperationException("The system context is not active."); }
 }
 
 /// <summary>Recording access tied to one active system invocation. Default/retained inactive writers are invalid.</summary>

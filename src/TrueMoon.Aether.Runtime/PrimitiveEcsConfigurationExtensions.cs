@@ -29,7 +29,11 @@ public static class PrimitiveEcsConfigurationExtensions
         if (services.Exist<IFactory<PrimitiveSimulation, PrimitiveSimulationRequest>>()) return;
         var limits = (options ?? new()).Snapshot();
         if (!services.Exist<IFactory<TransformSystem, World>>())
-            services.Singleton<IFactory<TransformSystem, World>>(_ => new Factory<TransformSystem, World>(world => new(world, limits.MaximumTransformEntities)));
+            services.Singleton<IFactory<TransformSystem, World>>(resolver =>
+            {
+                var workers = resolver.TryResolve<Execution.AetherWorkers>();
+                return new Factory<TransformSystem, World>(world => new(world, limits.MaximumTransformEntities, workers));
+            });
         if (!services.Exist<IFactory<MovementSystem, World>>())
             services.Singleton<IFactory<MovementSystem, World>>(_ => new Factory<MovementSystem, World>(world => new(world, limits.MaximumTransformEntities)));
         if (!services.Exist<IFactory<PrimitiveExtractionSystem, PrimitiveExtractionArguments>>())

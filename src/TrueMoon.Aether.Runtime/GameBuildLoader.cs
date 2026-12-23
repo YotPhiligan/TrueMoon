@@ -44,6 +44,11 @@ public sealed class GameBuildLoader : IDisposable
         ArgumentNullException.ThrowIfNull(build);
         return new(GameBuildArtifact.Open(build.DirectoryPath, hostContractId, build.BuildId), sessions ?? new GameSessionFactory(null));
     }
+    internal static GameBuildLoader LoadPrepared(GameBuildReference build, string hostContractId,
+        IFactory<IGameSession, Type> sessions, Execution.AetherWorkers? workers)
+        => new(GameBuildArtifact.OpenAsync(build.DirectoryPath, hostContractId, build.BuildId,
+            workers?.Preparation).GetAwaiter().GetResult(), sessions);
+
     /// <summary>Disposes the game, requests cooperative context unload and releases artifact pins.</summary>
     public void Dispose()
     {

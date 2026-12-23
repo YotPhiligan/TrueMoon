@@ -9,16 +9,21 @@ does not install a layer or change driver/OS settings.
 ```
 
 Optional `-RunDirectory` and `-EvidenceDirectory` must be new directories.
-RunDirectory must be outside the checkout. The defaults retain scratch files in
-TEMP and reports in `TestResults/FrameworkDelivery-*`.
+RunDirectory must be outside the checkout. In the shared workspace, omitting
+both directories starts a managed run in `.locals/framework` using PowerShell
+7.5+. Standalone defaults use TEMP and `TestResults/FrameworkDelivery-*`.
 
 The runner builds the solution in Debug and Release, then creates one unique
-local version derived from the shared framework version. It packs all 16 runtime,
+local version derived from the shared framework version. It packs the configured runtime,
 adapter, UI, Editor, Nom and generator packages, verifies matching dependency
 versions and payload hashes, and copies exact restored external nupkg into the
 local feed. It does not publish packages to a remote service.
 
-The same package bytes are used by these sequential stages:
+Run `./ManualTests/FrameworkDelivery/Test-DeliveryInputs.ps1` to validate project
+discovery and the rejection of incomplete test matrices. This inventory check
+does not run the test suites. [Shared inventory](../DeliveryInputs.ps1).
+
+The same package bytes are used by these sequential stages.
 
 | Stage | Scope |
 | --- | --- |
@@ -26,7 +31,7 @@ The same package bytes are used by these sequential stages:
 | Configuration delivery | Five consumers in source Debug, published Release and fresh-package Release; 230 checks and four owned children per delivery form; Cobalt and Microsoft DI |
 | Independent Aether package consumer | Debug build / Release publish, DLL / apphost, Cobalt / Microsoft DI: eight cases with actual game compilation, child loading, replacement, stop/reap and parent isolation |
 | Fresh native viewport | Independent package-only host, Debug build / Release publish, actual GPU pixels and validation, state and child/resource cleanup |
-| Final runtime regression | All 11 tracked test projects in both Debug and Release, ordinary restore/build, xUnit 2 / VSTest, sequential process-heavy fixtures |
+| Final runtime regression | All test projects from TrueMoon.slnx checked against the source inventory in both Debug and Release, ordinary restore/build, xUnit 2 / VSTest, sequential process-heavy fixtures |
 
 Each independent consumer has explicit SDK/TFM/language/features snapshots,
 CPM isolation, a new cache, no ProjectReference and local TrueMoon package

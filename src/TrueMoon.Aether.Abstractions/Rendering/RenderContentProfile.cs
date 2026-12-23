@@ -22,20 +22,26 @@ public static class RenderContentProfile
     /// <summary>Maximum width or height of a base-color texture.</summary>
     public const int MaximumTextureDimension = 512;
     /// <summary>Maximum distinct assets in one frozen manifest.</summary>
-    public const int MaximumManifestEntries = 1024;
+    public const int MaximumManifestEntries = 2048;
     /// <summary>Maximum canonical manifest fingerprint bytes.</summary>
     public const int MaximumManifestBytes = 256 * 1024;
     /// <summary>Largest absolute local vertex coordinate.</summary>
     public const float MaximumCoordinate = 1000000;
     /// <summary>Persistent mesh asset kind.</summary>
     public static Guid MeshKindId { get; } = Id("1201");
-    /// <summary>Persistent opaque unlit material kind.</summary>
+    /// <summary>Persistent opaque material kind.</summary>
     public static Guid MaterialKindId { get; } = Id("1202");
     /// <summary>Persistent exact binding-set kind.</summary>
     public static Guid BindingSetKindId { get; } = Id("1203");
     /// <summary>Persistent opaque sRGB base-color texture kind.</summary>
     public static Guid BaseColorTextureKindId { get; } = Id("1204");
-    /// <summary>Built-in shader family, layout version one.</summary>
+    /// <summary>Linear RGBA8 tangent-space normal map.</summary>
+    public static Guid NormalTextureKindId { get; } = Id("1205");
+    /// <summary>Linear packed surface multipliers.</summary>
+    public static Guid SurfaceTextureKindId { get; } = Id("1206");
+    /// <summary>Opaque Forward shader family.</summary>
+    public static Guid LitFamilyId { get; } = Id("1302");
+    /// <summary>Original opaque family.</summary>
     public static Guid UnlitFamilyId { get; } = Id("1301");
     /// <summary>Built-in cube asset, scoped to the manifest project.</summary>
     public static Guid CubeAssetId { get; } = Id("1401");
@@ -46,5 +52,5 @@ public static class RenderContentProfile
     /// <summary>Stable material slot of the built-in cube.</summary>
     public static Guid DefaultSlotId { get; } = Id("1404");
     internal static Guid Id(string suffix) => Guid.Parse("6fc9fce0-9547-42f5-b4df-f05f306f" + suffix);
-    internal static bool IsKind(Guid kind) => kind == MeshKindId || kind == MaterialKindId || kind == BindingSetKindId || kind == BaseColorTextureKindId;
+    internal static bool IsKind(Guid kind) => kind == MeshKindId || kind == MaterialKindId || kind == BindingSetKindId || kind == BaseColorTextureKindId || kind == NormalTextureKindId || kind == SurfaceTextureKindId;
 }

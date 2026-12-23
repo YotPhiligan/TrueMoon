@@ -5,10 +5,16 @@ param(
     [Parameter(Mandatory)][string] $BuildDirectory,
     [Parameter(Mandatory)][string] $ScenarioPath,
     [Parameter(Mandatory)][string] $ScenePath,
-    [Parameter(Mandatory)][string] $EvidenceDirectory,
+    [string]$EvidenceDirectory,
     [switch] $LegacyScene
 )
 
+$localLauncher = Join-Path $PSScriptRoot '../../../../Scripts/Retention/Invoke-AetherRun.ps1'
+if (!$EvidenceDirectory -and !$env:CI -and !$env:TRUEMOON_RUN_WORK -and (Test-Path -LiteralPath $localLauncher)) {
+    & $localLauncher -Mode Profiles -Options $PSBoundParameters
+    return
+}
+if (!$EvidenceDirectory) { throw 'Specify EvidenceDirectory outside the local workspace.' }
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 $output = [IO.Path]::GetFullPath($EvidenceDirectory)

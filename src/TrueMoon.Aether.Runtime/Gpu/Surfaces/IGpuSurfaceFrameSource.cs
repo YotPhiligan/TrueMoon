@@ -17,6 +17,8 @@ public interface IGpuSurfaceFrameSource
 public sealed record GpuSurfaceRenderRequest(GpuFrameStamp Stamp, int Width, int Height,
     IFactory<IRenderResourceBackend, RenderDeviceRequest> Backends)
 {
+    internal GpuFrameWork? LiveFrame { get; init; }
+    internal bool FrustumCulling { get; init; }
     internal bool CaptureGiGeometry { get; init; }
     internal bool ExtendedDirectLights { get; init; }
 }

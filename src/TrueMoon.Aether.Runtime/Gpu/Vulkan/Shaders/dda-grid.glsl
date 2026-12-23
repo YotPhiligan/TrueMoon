@@ -83,6 +83,10 @@ float cellRoundoff(float distance) {
     return max(1.0, abs(distance)) * 4.76837158203125e-7;
 }
 
+#ifdef AETHER_SKY_COUNTERS
+// Invocation-private scratch, reset and consumed only around a sky fallback.
+uint skyGridTests = 0u, skyGridCells = 0u;
+#endif
 RayHit traceRay(vec3 origin, vec3 direction, float minimum, float maximum, bool anyHit) {
     vec3 lower = readVector(0);
     ivec3 size = ivec3(data.words[3], data.words[4], data.words[5]);
@@ -99,6 +103,9 @@ RayHit traceRay(vec3 origin, vec3 direction, float minimum, float maximum, bool 
     float enter = start;
 
     for (int visited = 0; visited < size.x + size.y + size.z; ++visited) {
+#ifdef AETHER_SKY_COUNTERS
+        ++skyGridCells;
+#endif
         vec3 next = nextBoundaries(cell, stepAxis, lower, origin, direction);
         float crossing = min(next.x, min(next.y, next.z));
         float leave = min(end, crossing);
@@ -107,18 +114,58 @@ RayHit traceRay(vec3 origin, vec3 direction, float minimum, float maximum, bool 
         uint last = data.words[6] + data.words[cellOffsets + cellIndex + 1];
         for (uint reference = first; reference < last; ++reference) {
             uint index = data.words[reference];
+#ifdef AETHER_RAY_BOUNDS
+            if ((index & 0x80000000u) != 0u) {
+                uint box = index & 0x7fffffffu;
+                // Project the whole box onto the same two axes used by triangleHit.
+                // Include parallel directions and grazing rays. A hit only enables exact tests.
+                vec3 lo = readVector(box + 2u) - origin;
+                vec3 hi = readVector(box + 5u) - origin;
+                vec2 p = shear.xy * lo[axes.z];
+                vec2 q = shear.xy * hi[axes.z];
+                vec2 pad = max(vec2(1e-5), max(abs(p), abs(q)) * 1e-6);
+                if (any(greaterThan(vec2(lo[axes.x], lo[axes.y]), max(p,q) + pad)) ||
+                    any(lessThan(vec2(hi[axes.x], hi[axes.y]), min(p,q) - pad))) {
+                    reference += data.words[box + 1u] - 1u;
+                    continue;
+                }
+                index = data.words[box];
+            }
+#endif
+#ifdef AETHER_PACKET_CULL
+            // Scalar rays still clip to each cell. Ignore packet ownership bits.
+            index &= 0x1fffffu;
+#endif
+#ifdef AETHER_RESIDENT
+#ifndef AETHER_CELL_ADDRESS
+            uint materialOffset = data.words[7] + index*2u + 1u;
+#endif
+            vec3 a,b,c;
+            cellTriangle(index,a,b,c);
+#else
             uint triangle = data.words[7] + index * triangleWords;
             vec3 a = readVector(triangle);
             vec3 b = readVector(triangle + 3);
             vec3 c = readVector(triangle + 6);
+            uint materialOffset = triangle + 9u;
+#endif
             float distance;
+#ifdef AETHER_SKY_COUNTERS
+            ++skyGridTests;
+#endif
             if (!triangleHit(a, b, c, origin, axes, shear, distance) || distance < minimum || distance > hit.distance ||
                 distance < enter - cellRoundoff(enter) || distance > leave + cellRoundoff(leave) ||
                 (distance == hit.distance && index >= hit.index)) continue;
             if (anyHit) return RayHit(index, distance, vec3(0), 0);
+#ifdef AETHER_CELL_ADDRESS
+            // Only visibility and AO distance are queried by this profile.
+            // A physical address must never index the logical material table.
+            hit = RayHit(index, distance, vec3(0), 0);
+#else
             vec3 geometricNormal = cross(b - a, c - a);
             if (dot(geometricNormal, geometricNormal) == 0.0) continue;
-            hit = RayHit(index, distance, normalize(geometricNormal), data.words[triangle + 9]);
+            hit = RayHit(index, distance, normalize(geometricNormal), data.words[materialOffset]);
+#endif
         }
 
         if (crossing > end || (hit.index != noTriangle && crossing > hit.distance + cellRoundoff(hit.distance))) break;

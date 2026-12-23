@@ -7,9 +7,12 @@ using SkiaSharp;
 using TrueMoon.Aether.Player;
 using TrueMoon.Aether.Player.Scenarios;
 using TrueMoon.Aether.Runtime;
+using TrueMoon.Aether.Runtime.Execution;
 using TrueMoon.Aether.Runtime.Builds;
 using TrueMoon.Aether.Runtime.Gpu.Vulkan;
 using TrueMoon.Aether.Runtime.Hosting;
+using TrueMoon.Aether.Runtime.Rendering;
+using TrueMoon.Configuration;
 using TrueMoon.Alloy.Hosting;
 using TrueMoon.Alloy.Rendering.Skia;
 using TrueMoon.Argentis;
@@ -22,6 +25,8 @@ internal static class Program
 {
     internal static async Task<int> Main(string[] args)
     {
+        if (args is ["--live-profile", var liveArtifact, var liveScene, var liveOutput, var liveProfile, .. var liveFlags])
+            return await LiveFrameProof.RunAsync(liveArtifact, liveScene, liveOutput, liveProfile, liveFlags);
         if (args is ["--forward-plus-profile", var forwardScenario, var forwardBuild, var forwardScene,
             var forwardOutput, var forwardMode, var lightCount] &&
             Enum.TryParse<DdaDirectLightBenchmark>(forwardMode, out var directMode) && Enum.IsDefined(directMode) &&
@@ -42,7 +47,13 @@ internal static class Program
                 or "--four-rays-on-reprojection-reject" or "--four-rays-on-penumbra-camera-motion" or "--neighbor-penumbra-on-reset"
                 or "--neighbor-penumbra-radius=2" or "--neighbor-penumbra-radius=3"
                 or "--neighbor-penumbra-radius=4" or "--neighbor-penumbra-radius=5" or "--direct-light-tiles" or "--ignore-probe-light-range"
-                || flag.StartsWith("--direct-light-range=", StringComparison.Ordinal)) &&
+                || flag.StartsWith("--direct-light-range=", StringComparison.Ordinal)
+                || flag.StartsWith("--render-profile=", StringComparison.Ordinal)
+                || ((flag.StartsWith("--profile-from=", StringComparison.Ordinal) ||
+                     flag.StartsWith("--profile-stride=", StringComparison.Ordinal) ||
+                     flag.StartsWith("--profile-light=", StringComparison.Ordinal)) &&
+                    args.Any(a => a.StartsWith("--render-profile=", StringComparison.Ordinal)))
+                || (flag is "--target-fps=120" or "--task-trace" or "--frame-path" or "--frame-bindings" or "--dda-retain-domain" or "--dda-full-rebuild" or "--dda-split" or "--dda-stages" or "--dda-skyline-reproject" or "--dda-box-cache" or "--dda-skip-short" or "--dda-incremental-cells" && args.Any(a => a.StartsWith("--render-profile=", StringComparison.Ordinal)))) &&
             flags.Distinct(StringComparer.Ordinal).Count() == flags.Length)
         {
             using var cancellation = new CancellationTokenSource();
@@ -50,6 +61,173 @@ internal static class Program
             Console.CancelKeyPress += cancel;
             try
             {
+                const string profilePrefix = "--render-profile=";
+                var renderProfile = flags.FirstOrDefault(flag => flag.StartsWith(profilePrefix, StringComparison.Ordinal));
+                if (renderProfile != null)
+                {
+                    bool measure = flags.Contains("--gpu-timestamps", StringComparer.Ordinal);
+                    bool trace = flags.Contains("--profile-frames", StringComparer.Ordinal);
+                    bool fast = flags.Contains("--target-fps=120", StringComparer.Ordinal);
+                    bool tasks = flags.Contains("--task-trace", StringComparer.Ordinal);
+                    string? Value(string prefix) => flags.SingleOrDefault(f => f.StartsWith(prefix, StringComparison.Ordinal))?[prefix.Length..];
+                    var from = Value("--profile-from=");
+                    var stride = Value("--profile-stride=");
+                    bool splitGrid = flags.Contains("--dda-split", StringComparer.Ordinal);
+                    bool retainDomain = flags.Contains("--dda-retain-domain", StringComparer.Ordinal);
+                    bool adaptiveDomain = false;
+                    if (retainDomain && (!trace || !measure))
+                        throw new ArgumentException("--dda-retain-domain requires --profile-frames and --gpu-timestamps.");
+                    bool fullRebuild = flags.Contains("--dda-full-rebuild", StringComparer.Ordinal);
+                    if (fullRebuild && (splitGrid || !trace || !measure))
+                        throw new ArgumentException("--dda-full-rebuild requires --profile-frames and --gpu-timestamps without --dda-split.");
+                    bool ddaStages = flags.Contains("--dda-stages", StringComparer.Ordinal);
+                    bool reprojectSkyline = flags.Contains("--dda-skyline-reproject", StringComparer.Ordinal);
+                    bool boxCache = flags.Contains("--dda-box-cache", StringComparer.Ordinal);
+                    bool skipShort = flags.Contains("--dda-skip-short", StringComparer.Ordinal);
+                    bool incremental = flags.Contains("--dda-incremental-cells", StringComparer.Ordinal);
+                    if ((skipShort || incremental) && (!ddaStages || boxCache))
+                        throw new ArgumentException("Cell list profiles require --dda-stages without --dda-box-cache.");
+                    if (boxCache && !ddaStages)
+                        throw new ArgumentException("--dda-box-cache requires --dda-stages.");
+                    if (reprojectSkyline && !ddaStages)
+                        throw new ArgumentException("--dda-skyline-reproject requires --dda-stages.");
+                    if (ddaStages && !splitGrid)
+                        throw new ArgumentException("--dda-stages requires --dda-split.");
+                    if (splitGrid && (!trace || !measure))
+                        throw new ArgumentException("--dda-split requires --profile-frames and --gpu-timestamps.");
+                    bool framePath = flags.Contains("--frame-path", StringComparer.Ordinal);
+                    bool bindings = flags.Contains("--frame-bindings", StringComparer.Ordinal);
+                    if (bindings && !framePath) throw new ArgumentException("--frame-bindings requires --frame-path.");
+                    if (framePath && (!trace || !measure))
+                        throw new ArgumentException("--frame-path requires --profile-frames and --gpu-timestamps.");
+                    var light = Value("--profile-light=");
+                    var firstTick = ulong.Parse(from ?? "0", NumberStyles.None, CultureInfo.InvariantCulture);
+                    var interval = int.Parse(stride ?? "1", NumberStyles.None, CultureInfo.InvariantCulture);
+                    var environment = light switch
+                    {
+                        null => EnvironmentProfile.Full,
+                        "no-sky" => EnvironmentProfile.NoSky,
+                        "no-sun" => EnvironmentProfile.NoSun,
+                        "off" => EnvironmentProfile.NoEnvironment,
+                        "open-sky" => EnvironmentProfile.OpenSky,
+                        "sky-dda" => EnvironmentProfile.SkyDda,
+                        "sun-dda" => EnvironmentProfile.SunDda,
+                        "sun-skip" => EnvironmentProfile.SunSkip,
+                        "sun-lit" => EnvironmentProfile.SunLit,
+                        "sun-hard" => EnvironmentProfile.SunHard,
+                        "sun-filter" => EnvironmentProfile.SunFilter,
+                        "sky-grid" => EnvironmentProfile.SkyGrid,
+                        "sky-counters" => EnvironmentProfile.SkyCounters,
+                        "sky-fixed" => EnvironmentProfile.SkyFixed,
+                        "sky-pool-stress" => EnvironmentProfile.SkyPoolStress,
+                        "sky-sparse" => EnvironmentProfile.SkySparse,
+                        "sky-unsplit-counters" => EnvironmentProfile.SkyUnsplitCounters,
+                        "sky-headers" => EnvironmentProfile.SkyHeaders,
+                        "sky-entries" => EnvironmentProfile.SkyEntries,
+                        "sky-vertices" => EnvironmentProfile.SkyVertices,
+                        "sky-scan" => EnvironmentProfile.SkyScan,
+                        "mask-front" => EnvironmentProfile.MaskFront,
+                        "mask-depth" => EnvironmentProfile.MaskDepth,
+                        "mask-both" => EnvironmentProfile.MaskBoth,
+                        "mask-visibility" => EnvironmentProfile.MaskVisibility,
+                        "mask-depth-front" => EnvironmentProfile.MaskDepthFront,
+                        "mask-depth-fast" => EnvironmentProfile.MaskDepthFast,
+                        "mask-depth-fast-count" => EnvironmentProfile.MaskDepthFastCount,
+                        "mask-depth-front-count" => EnvironmentProfile.MaskDepthFrontCount,
+                        "mask-depth-dark" => EnvironmentProfile.MaskDepthDark,
+                        "mask-id-off" => EnvironmentProfile.MaskIdOff,
+                        "mask-id-on" => EnvironmentProfile.MaskIdOn,
+                        "mask-sun-count" => EnvironmentProfile.MaskSunCount,
+                        "mask-sun-focus" => EnvironmentProfile.MaskSunFocus,
+                        "mask-sun-focus-count" => EnvironmentProfile.MaskSunFocusCount,
+                        "mask-sun-adaptive" => EnvironmentProfile.MaskSunAdaptive,
+                        "mask-sun-four" => EnvironmentProfile.MaskSunFour,
+                        "mask-sun-smooth" => EnvironmentProfile.MaskSunSmooth,
+                        "mask-sun-blend" => EnvironmentProfile.MaskSunBlend,
+                        "mask-sun-thin" => EnvironmentProfile.MaskSunThin,
+                        "mask-sun-cull" => EnvironmentProfile.MaskSunCull,
+                        "mask-sun-unified" => EnvironmentProfile.MaskSunUnified,
+                        "mask-sun-packed" => EnvironmentProfile.MaskSunPacked,
+                        "mask-sun-address" => EnvironmentProfile.MaskSunAddress,
+                        "mask-sun-resident" => EnvironmentProfile.MaskSunResident,
+                        "mask-sun-stream" => EnvironmentProfile.MaskSunStream,
+                        "mask-sun-cull-count" => EnvironmentProfile.MaskSunCullCount,
+                        "mask-packet-headers" => EnvironmentProfile.MaskPacketHeaders,
+                        "mask-packet-boxes" => EnvironmentProfile.MaskPacketBoxes,
+                        "mask-packet-indices" => EnvironmentProfile.MaskPacketIndices,
+                        "mask-packet-vertices" => EnvironmentProfile.MaskPacketVertices,
+                        "mask-packet-bounds" => EnvironmentProfile.MaskPacketBounds,
+                        "mask-packet-scan" => EnvironmentProfile.MaskPacketScan,
+                        "mask-packet-legacy" => EnvironmentProfile.MaskPacketLegacy,
+                        "mask-sun-direct" => EnvironmentProfile.MaskSunDirect,
+                        "mask-sun-adaptive-count" => EnvironmentProfile.MaskSunAdaptiveCount,
+                        "mask-sun-rays" => EnvironmentProfile.MaskSunRays,
+                        "mask-fast-reference" => EnvironmentProfile.MaskFastReference,
+                        "mask-fast-open" => EnvironmentProfile.MaskFastOpen,
+                        "mask-fast-sky-map" => EnvironmentProfile.MaskFastSkyMap,
+                        "mask-fast-no-dda" => EnvironmentProfile.MaskFastNoDda,
+                        "mask-fast-hard" => EnvironmentProfile.MaskFastHard,
+                        "mask-fast-filter" => EnvironmentProfile.MaskFastFilter,
+                        "mask-fast-no-gtao" => EnvironmentProfile.MaskFastNoGtao,
+                        "mask-fast-no-air" => EnvironmentProfile.MaskFastNoAir,
+                        "mask-fast-flat-upper" => EnvironmentProfile.MaskFastFlatUpper,
+                        "mask-fast-no-transmission" => EnvironmentProfile.MaskFastNoTransmission,
+                        "mask-count" => EnvironmentProfile.MaskCount,
+                        "mask-depth-count" => EnvironmentProfile.MaskDepthCount,
+                        "mask-visibility-count" => EnvironmentProfile.MaskVisibilityCount,
+                        "sky-unsplit" => EnvironmentProfile.SkyUnsplit,
+                        "sky-split-stress" => EnvironmentProfile.SkySplitStress,
+                        _ => throw new ArgumentException("Expected no-sky, no-sun, off, open-sky, sky-dda, sun-dda, sun-skip, sun-lit, sun-hard, sun-filter, sky-grid, sky-counters, sky-fixed, sky-pool-stress, sky-unsplit, sky-split-stress, sky-unsplit-counters, sky-sparse, sky-headers, sky-entries, sky-vertices, sky-scan, mask-front, mask-depth, mask-both, mask-visibility, mask-count, mask-depth-count, mask-depth-front, mask-depth-fast, mask-depth-fast-count, mask-depth-front-count, mask-depth-dark, mask-id-off, mask-id-on, mask-sun-count, mask-sun-focus, mask-sun-focus-count, mask-sun-adaptive, mask-sun-adaptive-count, mask-sun-four, mask-sun-smooth, mask-sun-blend, mask-sun-thin, mask-sun-cull, mask-sun-stream, mask-sun-resident, mask-sun-unified, mask-sun-address, mask-sun-packed, mask-sun-cull-count, mask-packet-headers, mask-packet-boxes, mask-packet-indices, mask-packet-vertices, mask-packet-bounds, mask-packet-scan, mask-packet-legacy, mask-sun-direct, mask-sun-rays, mask-fast-reference, mask-fast-open, mask-fast-sky-map, mask-fast-no-dda, mask-fast-hard, mask-fast-filter, mask-fast-no-gtao, mask-fast-no-air, mask-fast-flat-upper, mask-fast-no-transmission or mask-visibility-count.")
+                    };
+                    if (interval < 1 || ((stride != null || from != null) && !trace) || (light != null && !measure))
+                        throw new ArgumentException("Sampling requires --profile-frames and positive stride. Light controls also require --gpu-timestamps.");
+                    int controls = (retainDomain ? 1 : 0) + (fullRebuild ? 1 : 0) + (incremental ? 1 : 0) + (skipShort ? 1 : 0) + (boxCache ? 1 : 0) + (reprojectSkyline ? 1 : 0) + (ddaStages ? 1 : 0) + (splitGrid ? 1 : 0) + (bindings ? 1 : 0) + (framePath ? 1 : 0) + (from != null ? 1 : 0) + (stride != null ? 1 : 0) + (light != null ? 1 : 0);
+                    if (flags.Length != 1 + controls + (measure ? 1 : 0) + (trace ? 1 : 0) + (fast ? 1 : 0) + (tasks ? 1 : 0) || measure && !trace || renderProfile.Length == profilePrefix.Length)
+                        throw new ArgumentException("Supply one rendering JSON file and optionally --task-trace or --profile-frames [--gpu-timestamps].");
+                    var path = Path.GetFullPath(renderProfile[profilePrefix.Length..]);
+                    var profile = ConfigurationProfiles.Create(builder =>
+                    {
+                        builder.AddSchema(AetherRenderPipelineOptions.Schema);
+                        builder.AddSchema(AetherWorkerOptions.Schema);
+                        builder.AddJsonFile("render-profile", path);
+                    });
+                    var times = new List<PlayerScenarioFrameTiming>();
+                    var frames = new List<DdaSnapshotLightingFrame>();
+                    int exit = await PlayerScenarioRunner.RunFrameProfileAsync(scenarioFile, scenarioBuild, scenarioScene,
+                        scenarioOutput, ScenarioFonts, player =>
+                        {
+                            if (fast) player.TargetFramesPerSecond = 120;
+                            if (!trace) return;
+                            player.FullRebuild = fullRebuild;
+                            player.RetainDomain = retainDomain;
+                            player.SplitGrid = splitGrid;
+                            player.ObserveLightingOptions = applied =>
+                            {
+                                adaptiveDomain = applied.AdaptiveDomain;
+                                splitGrid = applied.SplitGrid;
+                                skipShort = applied.SkipShortGroups;
+                                incremental = applied.IncrementalCells;
+                            };
+                            player.ProfileDdaStages = ddaStages;
+                            player.ReprojectSkyline = reprojectSkyline;
+                            player.CacheRayBoxes = boxCache;
+                            player.SkipShortGroups = skipShort;
+                            player.IncrementalCells = incremental;
+                            player.ProfileFramePath = framePath;
+                            player.ProfileBindings = bindings;
+                            player.ProfileFrameStride = interval;
+                            player.ProfileFromTick = firstTick;
+                            player.ProfileEnvironment = environment;
+                            player.ProfileFrames = times.Add;
+                            if (measure) player.ProfilePipeline = frames.Add;
+                        }, cancellation.Token,
+                        configureRendering: context => context.UseLayeredConfiguration(profile).UseConfiguredAetherWorkers()
+                            .UseConfiguredAetherRenderPipeline(), traceTasks: tasks);
+                    if (exit == 0 && trace)
+                        await File.WriteAllTextAsync(Path.Combine(scenarioOutput, "frame-profile.json"),
+                            JsonSerializer.Serialize(new { MeasureGpu = measure, AdaptiveDomain = adaptiveDomain, FullRebuild = fullRebuild, SplitGrid = splitGrid, DdaStages = ddaStages, ReprojectSkyline = reprojectSkyline, CacheRayBoxes = boxCache, SkipShortGroups = skipShort, IncrementalCells = incremental, StopwatchFrequency = System.Diagnostics.Stopwatch.Frequency, FirstTick = firstTick, Stride = interval, Light = environment.ToString(), Timings = times, Lighting = frames }), cancellation.Token);
+                    return exit;
+                }
                 var enableGi = flags.Contains("--experimental-gi", StringComparer.Ordinal);
                 var directOnly = flags.Contains("--direct-only", StringComparer.Ordinal);
                 var indirectOnly = flags.Contains("--indirect-only", StringComparer.Ordinal);

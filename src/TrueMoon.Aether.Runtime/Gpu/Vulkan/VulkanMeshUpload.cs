@@ -110,9 +110,8 @@ internal sealed class VulkanMeshUpload(VulkanRenderResourceBackend backend, Rend
     private unsafe void SubmitAndConfirm()
     {
         var vk = backend.Api!; VulkanRenderResourceBackend.Check(vk.EndCommandBuffer(_command), "EndResourceCommand");
-        var command = _command; var submit = new SubmitInfo { SType = StructureType.SubmitInfo, CommandBufferCount = 1, PCommandBuffers = &command };
         _submitted = true; // Retain before the call: exceptions/unknown results cannot lose the owner.
-        var result = vk.QueueSubmit(backend.Queue, 1, in submit, _fence);
+        var result = backend.Submit(_command, _fence);
         ResourceGuard.Require(result == Result.Success, RenderResourceError.UnknownOutcome, "Resource submission outcome is unconfirmed: " + result);
         var fence = _fence;
         while (true)
@@ -145,7 +144,7 @@ internal sealed class VulkanMeshUpload(VulkanRenderResourceBackend backend, Rend
             if (_submitted)
             {
                 var idle = backend.Api.DeviceWaitIdle(backend.Device);
-                ResourceGuard.Require(idle == Result.Success, RenderResourceError.UnknownOutcome, "Cannot retire an unconfirmed resource submission: " + idle); _submitted = false;
+                ResourceGuard.Require(idle is Result.Success or Result.ErrorDeviceLost, RenderResourceError.UnknownOutcome, "Cannot retire an unconfirmed resource submission: " + idle); _submitted = false;
             }
             if (_command.Handle != 0) { var command = _command; backend.Api.FreeCommandBuffers(backend.Device, backend.Pool, 1, &command); _command = default; }
             if (_fence.Handle != 0) { backend.Api.DestroyFence(backend.Device, _fence, null); _fence = default; }

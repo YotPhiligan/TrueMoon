@@ -122,17 +122,18 @@ public sealed unsafe class OpenGlSharedFrame : IGpuResource
         }
     }
     /// <summary>Nonblocking owner-thread poll; null means GPU use has not completed. No client wait timeout is issued.</summary>
-    public GpuFrameCompletion? PollCompletion()
+    public GpuFrameCompletion? PollCompletion() => PollCompletion(0);
+    internal GpuFrameCompletion? PollCompletion(ulong timeoutNanoseconds)
     {
         Verify(); if (!_returnSignaled || _fence == 0) throw new InvalidOperationException("No GL return fence.");
-        if (!Completed()) return null;
+        if (!Completed(timeoutNanoseconds)) return null;
         var completion = new GpuFrameCompletion(_stamp, true);
         if (_handshake.Phase == "Ready") _handshake.Released(completion);
         return completion;
     }
-    private bool Completed()
+    private bool Completed(ulong timeoutNanoseconds = 0)
     {
-        var result = ((delegate* unmanaged<nint, uint, ulong, uint>)F("glClientWaitSync"))(_fence, 0, 0);
+        var result = ((delegate* unmanaged<nint, uint, ulong, uint>)F("glClientWaitSync"))(_fence, 0, timeoutNanoseconds);
         if (result is 0x911a or 0x911c) return true;
         if (result == 0x911b) return false;
         throw new IOException("GL fence outcome unknown: 0x" + result.ToString("X"));

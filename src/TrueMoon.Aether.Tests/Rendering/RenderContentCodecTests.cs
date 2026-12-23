@@ -13,6 +13,7 @@ public sealed class RenderContentCodecTests
     [InlineData(RenderTextureSampler.LinearClamp, 2u)]
     [InlineData(RenderTextureSampler.NearestRepeat, 3u)]
     [InlineData(RenderTextureSampler.LinearClampMip, 4u)]
+    [InlineData(RenderTextureSampler.LinearRepeat, 5u)]
     public void TexturedMaterial_RoundTripsSamplerInExistingLayout(RenderTextureSampler sampler, uint wireValue)
     {
         var texture = new BaseColorTextureDefinition(1, 1, [255, 255, 255, 255]);
@@ -36,7 +37,7 @@ public sealed class RenderContentCodecTests
         var texture = new BaseColorTextureDefinition(1, 1, [255, 255, 255, 255]);
         var key = texture.CreateKey(Guid.NewGuid(), Guid.NewGuid());
         var encoded = RenderContentCodec.Encode(new OpaqueUnlitMaterialDefinition(Vector3.One, key));
-        BinaryPrimitives.WriteUInt32LittleEndian(encoded.AsSpan()[^sizeof(uint)..], 5);
+        BinaryPrimitives.WriteUInt32LittleEndian(encoded.AsSpan()[^sizeof(uint)..], 6);
 
         Assert.Equal(RenderContentError.UnsupportedLayout,
             Assert.Throws<RenderContentException>(() => RenderContentCodec.Decode(encoded)).Error);
@@ -184,7 +185,7 @@ public sealed class RenderContentCodecTests
             case "codec-zero": BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(4), 0); break;
             case "codec": BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(4), 2); break;
             case "tag-zero": BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(6), 0); break;
-            case "tag-next": BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(6), 5); break;
+            case "tag-next": BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(6), 8); break;
             case "tag-high": BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(6), ushort.MaxValue); break;
             case "schema-zero": BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(8), 0); break;
             default: BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(8), uint.MaxValue); break;

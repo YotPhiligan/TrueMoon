@@ -3,6 +3,23 @@ namespace TrueMoon.Configuration;
 /// <summary>Adds standard sources to an opt-in unified profile.</summary>
 public static class ConfigurationSources
 {
+    /// <summary>Adds a client source from an independent bootstrap provider, above arguments.
+    /// The caller owns the provider and keeps it alive through the last reload.</summary>
+    /// <typeparam name="TSource">Registered source service type.</typeparam>
+    /// <param name="builder">Profile being composed.</param><param name="id">Unique source identifier.</param>
+    /// <param name="bootstrap">Container ready before App module binding.</param>
+    /// <returns>The same builder.</returns>
+    public static IConfigurationProfileBuilder AddClientSource<TSource>(this IConfigurationProfileBuilder builder,
+        string id, IServiceProvider bootstrap) where TSource : class, IConfigurationSource
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        ArgumentNullException.ThrowIfNull(bootstrap);
+        var source = bootstrap.GetService(typeof(TSource)) as TSource
+            ?? throw new InvalidOperationException($"Missing bootstrap configuration source {typeof(TSource).Name}.");
+        builder.AddSource(id, ConfigurationSourcePriority.Client, source);
+        return builder;
+    }
+
     /// <summary>Adds a detached, explicit adapter snapshot without reading the OS or a legacy object bag on reload.</summary>
     /// <param name="builder">Profile builder.</param><param name="id">Safe source identifier.</param>
     /// <param name="priority">Explicit source level.</param><param name="entries">Values to copy.</param>

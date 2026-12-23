@@ -9,8 +9,9 @@ public sealed partial class EcsScheduler
     {
         world.CheckPlayback(); var options = new EcsSchedulerOptions();
         if (systems.Count > options.MaximumSystems) throw new InvalidOperationException("System budget exceeded.");
-        var registrations = systems.ToArray(); var order = SystemGraph.Order(registrations.Select(r => r.Plan).ToArray());
-        var scheduler = new EcsScheduler(world, order.Select(i => registrations[i]).ToArray(), options);
+        var registrations = systems.ToArray();
+        var graph = SystemGraph.Compile(registrations.Select(r => r.Plan).ToArray());
+        var scheduler = new EcsScheduler(world, registrations, graph, options);
         own(scheduler); // Publish ownership before any factory callback; failures retain this exact cleanup owner.
         var identities = new HashSet<object>(ReferenceEqualityComparer.Instance);
         using var preparation = world.BeginReloadPreparation();

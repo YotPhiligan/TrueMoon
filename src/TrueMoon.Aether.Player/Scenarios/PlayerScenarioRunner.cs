@@ -4,6 +4,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using TrueMoon.Aether.Input;
 using TrueMoon.Aether.Runtime;
+using TrueMoon.Aether.Runtime.Execution;
 using TrueMoon.Aether.Runtime.Gpu.Surfaces;
 using TrueMoon.Aether.Runtime.Hosting;
 using TrueMoon.Aether.Sessions;
@@ -61,13 +62,14 @@ public static class PlayerScenarioRunner
 
     internal static Task<int> RunFrameProfileAsync(string scenarioPath, string buildDirectory, string scenePath, string outputDirectory,
         Func<SkiaFontCatalog> createWindowFonts, Action<PlayerOptions> configurePlayer, CancellationToken cancellationToken,
-        bool legacyScene = false)
+        bool legacyScene = false, Action<IAppConfigurationContext>? configureRendering = null, bool traceTasks = false)
         => RunCoreAsync(scenarioPath, buildDirectory, scenePath, outputDirectory, legacyScene, createWindowFonts,
-            null, cancellationToken, null, configurePlayer);
+            null, cancellationToken, null, configurePlayer, configureRendering, traceTasks);
 
     private static async Task<int> RunCoreAsync(string scenarioPath, string buildDirectory, string scenePath, string outputDirectory,
         bool legacyScene, Func<SkiaFontCatalog>? createWindowFonts, Action<DiagnosticPipelineOptions>? configureDiagnostics,
-        CancellationToken cancellationToken, PlayerScenarioCheckpointOptions? checkpointOptions, Action<PlayerOptions>? configurePlayer = null)
+        CancellationToken cancellationToken, PlayerScenarioCheckpointOptions? checkpointOptions, Action<PlayerOptions>? configurePlayer = null,
+        Action<IAppConfigurationContext>? configureRendering = null, bool traceTasks = false)
     {
         var headless = createWindowFonts == null;
         try { outputDirectory = ReserveOutputDirectory(outputDirectory); }
@@ -135,6 +137,7 @@ public static class PlayerScenarioRunner
                 }
                 else
                 {
+                    configureRendering?.Invoke(context);
                     context.UseAetherPlayer(start, createWindowFonts(), player =>
                     {
                         player.Width = scenario.Width;
@@ -155,6 +158,8 @@ public static class PlayerScenarioRunner
                 }
                 var player = app.Services.Resolve<IPlayerScenarioDriver>() ?? throw new InvalidOperationException("Player scenario is unavailable.");
                 session = app.Services.Resolve<PlayerSession>() ?? throw new InvalidOperationException("Player session is unavailable.");
+                if (traceTasks) session.RequestTaskTrace(scenario.MaxTicks);
+                var workers = traceTasks ? app.Services.GetService(typeof(AetherWorkers)) as AetherWorkers : null;
                 await app.StartAsync(run.Token);
                 if (resumeTick != 0)
                 {
@@ -202,7 +207,8 @@ public static class PlayerScenarioRunner
                         }
                     }
 
-                    if (tick != saveAtTick) continue;
+                    var traceEnd = traceTasks && tick == scenario.MaxTicks;
+                    if (tick != saveAtTick && !traceEnd) continue;
                     // Windowed manual ticks advance in Playing mode; the request queue is idle here.
                     var wasPlaying = session.Status.State == PlayerState.Playing;
                     if (wasPlaying) await session.SetPlayingAsync(false, run.Token);
@@ -210,8 +216,22 @@ public static class PlayerScenarioRunner
                     if (captured.State.Tick != (ulong)tick)
                         throw new InvalidDataException($"Requested checkpoint at tick {tick}, captured {captured.State.Tick}.");
                     run.Token.ThrowIfCancellationRequested();
-                    save!(start, scenarioHash, captured);
-                    savedAtTick = tick;
+                    if (traceEnd)
+                    {
+                        var trace = session.TaskTrace!;
+                        if (trace.Dropped != 0 || trace.Ticks.Length != tick || trace.Ticks.Span[^1].Tick != (ulong)tick ||
+                            trace.Ticks.ToArray().Any(t => !t.Completed || t.Executed != trace.Graph.Nodes.Length))
+                            throw new InvalidDataException("Incomplete serial task trace.");
+                        var stateSha256 = Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(captured.State, Json)));
+                        await using var stream = File.Create(Path.Combine(outputDirectory, "tasks.json"));
+                        await JsonSerializer.SerializeAsync(stream, new { start.Artifact.BuildId, start.SceneHash, scenarioHash,
+                            scenario.Seed, tick, stateSha256, trace, workers = workers?.Report() }, Json, run.Token);
+                    }
+                    if (tick == saveAtTick)
+                    {
+                        save!(start, scenarioHash, captured);
+                        savedAtTick = tick;
+                    }
                     if (wasPlaying && tick < scenario.MaxTicks) await session.SetPlayingAsync(true, run.Token);
                 }
             }

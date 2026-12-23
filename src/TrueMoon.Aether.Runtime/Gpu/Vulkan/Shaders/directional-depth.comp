@@ -1,0 +1,57 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+// A group rasterizes one world-space triangle into one orthographic light map.
+// Store the largest light-facing distance. Ordered float keys allow either sign.
+layout(local_size_x=8, local_size_y=8) in;
+layout(std430, set=0, binding=0) readonly buffer TraceBuffer { uint words[]; } data;
+#ifdef AETHER_RESIDENT
+#include "resident.glsl"
+#endif
+layout(std430, set=0, binding=3) buffer ShadowDepth { uint pixels[]; } depthMap;
+
+vec3 read3(uint i) {
+    return uintBitsToFloat(uvec3(data.words[i],data.words[i+1],data.words[i+2]));
+}
+float area(vec2 a, vec2 b) { return a.x*b.y - a.y*b.x; }
+
+void main() {
+    uint i = gl_WorkGroupID.x + gl_WorkGroupID.y*32768u;
+#ifdef AETHER_RESIDENT
+    if (i >= (data.words[11]-data.words[7])/2u) return;
+#else
+    uint tri = data.words[7] + i*10u;
+    if (tri >= data.words[11]) return;
+#endif
+    uint h = data.words[9], level = gl_WorkGroupID.z;
+    int side = int(data.words[h+1]);
+    mat3 basis = transpose(mat3(read3(h+2), read3(h+5), read3(h+8)));
+    vec3 layoutInfo = read3(h+11+3*level);
+#ifdef AETHER_RESIDENT
+    vec3 a,b,c;
+    residentTriangle(i,a,b,c);
+    a = basis*a; b = basis*b; c = basis*c;
+#else
+    vec3 a = basis * read3(tri), b = basis * read3(tri+3), c = basis * read3(tri+6);
+#endif
+    vec2 shift = vec2(float(side)*0.5-0.5) - layoutInfo.xy;
+    a.xy = a.xy/layoutInfo.z + shift;
+    b.xy = b.xy/layoutInfo.z + shift;
+    c.xy = c.xy/layoutInfo.z + shift;
+    vec2 ab = b.xy-a.xy, ac = c.xy-a.xy;
+    float det = area(ab, ac);
+    if (abs(det) < 1e-6) return;
+    vec2 lo = max(ceil(min(a.xy,min(b.xy,c.xy))), vec2(0));
+    vec2 hi = min(floor(max(a.xy,max(b.xy,c.xy))), vec2(side-1));
+    if (any(greaterThan(lo,hi))) return;
+    ivec2 first = ivec2(lo) + ivec2(gl_LocalInvocationID.xy);
+    for (int y=first.y; y<=int(hi.y); y+=8)
+    for (int x=first.x; x<=int(hi.x); x+=8) {
+        vec2 d = vec2(x,y) - a.xy;
+        float u = area(d,ac)/det, v = area(ab,d)/det;
+        if (min(min(u,v),1.0-u-v) < -1e-5) continue;
+        float z = a.z + (b.z-a.z)*u + (c.z-a.z)*v;
+        uint key = floatBitsToUint(z);
+        key = (key & 0x80000000u) != 0u ? ~key : key ^ 0x80000000u;
+        atomicMax(depthMap.pixels[level*uint(side*side) + uint(y*side+x)],key);
+    }
+}

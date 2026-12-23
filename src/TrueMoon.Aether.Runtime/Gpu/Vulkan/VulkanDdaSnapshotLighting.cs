@@ -4,6 +4,7 @@ using System.Numerics;
 using System.Runtime.InteropServices;
 using TrueMoon.Aether.Rendering;
 using TrueMoon.Aether.Runtime.Gpu.Surfaces;
+using TrueMoon.Aether.Runtime.Rendering;
 using TrueMoon.Aether.Runtime.Rendering.Snapshots;
 
 namespace TrueMoon.Aether.Runtime.Gpu.Vulkan;
@@ -19,14 +20,22 @@ internal sealed record DdaSnapshotLightingOptions(DdaPointLight? Lamp = null, Ac
     float DirectLightRange = 0, bool DirectLightTiles = false, bool IgnoreProbeLightRange = false,
     RenderBounds? ProbePlacementRegion = null, int? ProbeDirections = null, int? ProbeRayBudget = null,
     bool PrioritizeProbeChanges = false, bool ObserveProbeUpdates = false, int ProbeAgeLimitFrames = 0,
-    DdaDirectLightBenchmark? DirectLightBenchmark = null)
+    DdaDirectLightBenchmark? DirectLightBenchmark = null, bool DirectOnly = false,
+    EnvironmentLighting? Environment = null, bool DynamicEnvironment = false, int DirectionalShadowCascades = 0,
+    EnvironmentProfile ProfileEnvironment = EnvironmentProfile.Full, bool SplitGrid = false, bool ProfileDdaStages = false,
+    bool ReprojectSkyline = false, bool CacheRayBoxes = false,
+    bool SkipShortGroups = false, bool IncrementalCells = false, bool AdaptiveDomain = false)
 {
     internal static DdaSnapshotLightingOptions PlayerDefaults { get; } = new(
         TemporalShadows: true, ExtraShadowRaysOnPenumbraReset: true, ShadowNeighborPenumbraRadius: 4, PrioritizeProbeChanges: true,
         ProbeAgeLimitFrames: VulkanDdaSnapshotLighting.DefaultProbeAgeLimitFrames);
 }
 
-internal enum DdaGridUpdate { Unchanged, Rebuilt, Local }
+internal enum DdaGridUpdate { Unchanged, Rebuilt, Local, Split }
+
+internal sealed record DdaSplitStats(int StaticRanges, int StaticTriangles, int DynamicTriangles,
+    int Transforms, int Meshes, int Slots, int Vertices, int Colors, int Entities, int RayFlags, long BufferBytes,
+    int PacketReferences = 0, int PacketUpdates = 0, long PacketBytes = 0);
 
 internal sealed record DdaLightingInspection(ImmutableArray<ulong> Ticks, ImmutableArray<DdaProbeReceiver> Receivers);
 internal readonly record struct DdaLightingObservation(float? CeilingDistance, int VisibleProbes, float Red, float Green, float Blue,
@@ -43,11 +52,55 @@ internal readonly record struct DdaSnapshotLightingFrame(ulong FrameId, ulong Ti
     double LightTileBuildMilliseconds = 0, int PrioritizedProbes = 0, int[]? UpdatedProbeIndices = null,
     int ProbeAgeLimitFrames = 0, int AgeLimitedProbes = 0, int ActiveDirectLights = 0,
     double? RenderPassGpuMilliseconds = null, double? LightListBuildGpuMilliseconds = null,
-    double? LightListTransitionGpuMilliseconds = null);
+    double? LightListTransitionGpuMilliseconds = null, double? DirectionalDepthGpuMilliseconds = null,
+    int ShadowCascades = 0, int ShadowTriangles = 0, int RayBoxes = 0, int BoxedReferences = 0, int SkyMapSize = 0, double? SkyBoundsGpuMilliseconds = null,
+    bool SunPacket = false, int SkyTileCapacity = 0, VulkanSkyCounters[]? SkyCounters = null,
+    int SkyPoolPages = 0, ulong DepthAllocationBytes = 0, int SkySplitBlocks = 0, SkyProjectionSample? SkyProjection = null,
+    int MaskDraws = 0, int MaskMoved = 0, int MaskDepthDraws = 0, string GridReason = "Unchanged", int GridFirstRange = -1, DdaSplitStats? GridSplit = null,
+    DdaStageTimings? DdaStages = null, int GridColumns = 0, bool DomainCompacted = false,
+    MaskFragmentCounters? MaskFragments = null, ulong VisibilityBytes = 0, MaskStageTimings? MaskStages = null,
+    VulkanSunCounters[]? SunCounters = null, SunProjectionSample? SunProjection = null,
+    ProbeUploadStats? Upload = null);
+
+internal readonly record struct SkyProjectionSample(float X, float Y, float Z, float CameraYawDegrees)
+{
+    internal static SkyProjectionSample Read(uint[] words, Matrix4x4 camera)
+    {
+        int first = (int)words[9] + DirectionalShadowLayout.SkyOffset + 1;
+        return new(BitConverter.UInt32BitsToSingle(words[first]), BitConverter.UInt32BitsToSingle(words[first+1]),
+            BitConverter.UInt32BitsToSingle(words[first+2]), MathF.Atan2(camera.M31, camera.M33) * (180f / MathF.PI));
+    }
+}
 
 // Experimental preview. Both draw paths share placement, probe updates and scene geometry.
-internal sealed class VulkanDdaSnapshotLighting(DdaSnapshotLightingOptions options)
+internal sealed partial class VulkanDdaSnapshotLighting(DdaSnapshotLightingOptions options)
 {
+    // Keep one dominant projection axis across the disk, as in scalar DDA,
+    // including samples on its rim, and keep projection roundoff within the shader pad.
+    internal static bool UseSunPacket(EnvironmentLighting? environment, RenderBounds? bounds, int cascades,
+        bool temporal, EnvironmentProfile profile)
+    {
+        if (temporal || cascades == 0 || profile is EnvironmentProfile.SunDda or EnvironmentProfile.NoSun
+            or EnvironmentProfile.NoEnvironment || environment is not { Sources.Length: > 0 } || bounds is not { } box)
+            return false;
+        var source = environment.Sources[0];
+        if (source.AngularRadius is <= 0 or > .14f) return false;
+        var axis = source.TowardLight;
+        var limit = new Vector3(1024);
+        float radius = MathF.Tan(source.AngularRadius);
+        float margin = 2 * radius + .0001f;
+        float x = MathF.Abs(axis.X), z = MathF.Abs(axis.Z);
+        // Keep the Y-layer footprint bounded for oblique light. Near the horizon
+        // or across an axis tie, use scalar DDA with per-ray projection.
+        bool up = axis.Y > MathF.Max(x, z) + margin;
+        bool oblique = axis.Y > .35f + radius && radius <= .05f &&
+            MathF.Max(x, z) > MathF.Max(axis.Y, MathF.Min(x, z)) + margin;
+        return (up || oblique) &&
+            Vector3.LessThanOrEqualAll(Vector3.Abs(box.Minimum), limit) &&
+            Vector3.LessThanOrEqualAll(Vector3.Abs(box.Maximum), limit) &&
+            Vector3.LessThanOrEqualAll(box.Maximum - box.Minimum, new Vector3(256));
+    }
+
     internal const int Directions = 64;
     internal const int RayBudget = 1024;
     internal const int DefaultProbeAgeLimitFrames = 96;
@@ -73,8 +126,10 @@ internal sealed class VulkanDdaSnapshotLighting(DdaSnapshotLightingOptions optio
         bool unobstructedHistory = true)
     {
         var snapshot = recording.Snapshot;
+        var environment = options.DynamicEnvironment && snapshot.Environment is { } scene
+            ? scene.Resolve(options.Environment, snapshot.Directions) : options.Environment;
         var frameId = GpuFrameData.FrameNumber(stamp);
-        if (snapshot.GiGeometry.IsEmpty || (options.Lamp == null && snapshot.GiLights.IsEmpty))
+        if (snapshot.GiGeometry.IsEmpty || (options.Lamp == null && snapshot.GiLights.IsEmpty && environment == null))
         {
             ResetShadowHistory();
             _probes = null;
@@ -88,8 +143,6 @@ internal sealed class VulkanDdaSnapshotLighting(DdaSnapshotLightingOptions optio
         else
             foreach (var source in snapshot.GiLights)
                 lights[lightCount++] = new(source.Position, source.LinearIntensity, source.ShadowRadius, source.InfluenceRadius);
-        var backend = recording.Resources.Device.PreparedBackend as VulkanRenderResourceBackend
-            ?? throw new InvalidOperationException("Probe preview needs the snapshot's Vulkan backend.");
         var begin = Stopwatch.GetTimestamp();
         var sameScene = _previous != null && snapshot.Identity == _previous.Identity && snapshot.SceneId == _previous.SceneId &&
             snapshot.SourceRevision == _previous.SourceRevision && snapshot.ManifestDigest == _previous.ManifestDigest;
@@ -98,20 +151,46 @@ internal sealed class VulkanDdaSnapshotLighting(DdaSnapshotLightingOptions optio
         var geometryRanges = geometryRegion is { } region
             ? snapshot.GiGeometry.Where(range => Intersects(range.Bounds, region)).ToImmutableArray()
             : snapshot.GiGeometry;
+        var adaptiveDomain = options.AdaptiveDomain && options.DirectOnly && options.Lamp == null;
         var gridUpdate = DdaGridUpdate.Unchanged;
+        string reason = "Unchanged";
+        int first = -1;
+        DdaSplitStats? split = null;
+        var stages = options.ProfileDdaStages ? new DdaStageTimings { ReprojectSkyline = options.ReprojectSkyline, CacheRayBoxes = options.CacheRayBoxes } : null;
         var changedCells = 0;
         var gridUpdateMilliseconds = 0.0;
-        if (!sameScene || !geometryRanges.AsSpan().SequenceEqual(_geometry.AsSpan()))
+        if (options.RebuildGrid || !sameScene || !geometryRanges.AsSpan().SequenceEqual(_geometry.AsSpan()))
         {
             var gridBegin = Stopwatch.GetTimestamp();
             var previousBounds = _grid?.GeometryBounds;
-            if (!options.RebuildGrid && TryUpdateGrid(geometryRanges.AsSpan(), manifest, sameScene, out changedCells))
-                gridUpdate = DdaGridUpdate.Local;
-            else
+            reason = options.RebuildGrid ? "Forced" : _grid == null ? "Initial" : !sameScene ? "SceneChanged" :
+                geometryRanges.IsEmpty ? "Empty" : geometryRanges.Length != _geometry.Length ? "RangeCount" : "MotionOnly";
+            var updated = false;
+            if (reason == "MotionOnly" || (reason == "RangeCount" && options.SplitGrid &&
+                options.DirectOnly && options.Lamp == null && _geometry.Length != 0))
             {
+                if (options.SplitGrid && options.DirectOnly && options.Lamp == null)
+                {
+                    updated = TrySplitGrid(geometryRanges.AsSpan(), manifest, ref reason, ref first, out split, stages, options.IncrementalCells, adaptiveDomain,
+                        options.MeasureGpu && options.ProfileEnvironment.Resident());
+                    if (updated)
+                    {
+                        gridUpdate = DdaGridUpdate.Split;
+                        changedCells = _active!.ChangedLists;
+                    }
+                }
+                else
+                {
+                    updated = TryUpdateGrid(geometryRanges.AsSpan(), manifest, out changedCells, ref reason, ref first);
+                    if (updated) gridUpdate = DdaGridUpdate.Local;
+                }
+            }
+            if (!updated)
+            {
+                if (!sameScene) LocalUpdatePreparation.EnsureInitialized();
                 _rangeBounds = options.RebuildGrid ? [] : new RenderBounds[geometryRanges.Length];
                 _grid = BuildGrid(geometryRanges.AsSpan(), manifest, out _albedos, _rangeBounds,
-                    reserveMotionCells: options.Lamp == null, previous: sameScene ? _grid : null);
+                    reserveMotionCells: options.Lamp == null, previous: sameScene ? _grid : null, adaptiveDomain: adaptiveDomain);
                 gridUpdate = DdaGridUpdate.Rebuilt;
             }
             gridUpdateMilliseconds = Stopwatch.GetElapsedTime(gridBegin).TotalMilliseconds;
@@ -144,13 +223,13 @@ internal sealed class VulkanDdaSnapshotLighting(DdaSnapshotLightingOptions optio
             VulkanDdaGpuLightGrid? lightGrid = benchmark == DdaDirectLightBenchmark.Forward ? null :
                 new(snapshot.Configuration.Width, snapshot.Configuration.Height, benchmark == DdaDirectLightBenchmark.GpuClusters ? 32 : 1, compact);
             var words = VulkanDdaPixelLighting.Pack(_grid!, [], [], snapshot.ViewProjection, snapshot.CameraWorld,
-                ReceiverRadius, directLights: lights[..lightCount], view: DdaLightingView.Direct, gpuGrid: lightGrid);
+                ReceiverRadius, directLights: lights[..lightCount], view: DdaLightingView.Direct, gpuGrid: lightGrid, cutaway: snapshot.Cutaway);
             return (new(null, words, GpuLightGroups: lightGrid.HasValue ? lightCount : 0, SplitGpuTiming: true,
                     CompactLightGroups: lightGrid?.CompactionGroups ?? 0, LightListDiagnostic: diagnostic, ReuseCompactLightWord: reuseWord),
                 new(frameId, snapshot.Tick, 0, 0, 0, 0, 0, geometryMs, 0, 0,
                     geometryRanges.Length, PixelDraws: snapshot.Draws.Length,
                     PixelPackingMilliseconds: Stopwatch.GetElapsedTime(packingStart).TotalMilliseconds,
-                    GridUpdate: gridUpdate, GridCells: _grid!.CellCount, CellListsChanged: changedCells,
+                    GridUpdate: gridUpdate, GridReason: reason, GridFirstRange: first, GridSplit: split, GridCells: _grid!.CellCount, CellListsChanged: changedCells,
                     GridUpdateMilliseconds: gridUpdateMilliseconds, ActiveDirectLights: lightCount));
         }
         if (options.PrioritizeProbeChanges && options.Lamp == null && _probes != null && sameScene &&
@@ -159,7 +238,11 @@ internal sealed class VulkanDdaSnapshotLighting(DdaSnapshotLightingOptions optio
             PrioritizeChangedLights(_probes, _previous.GiLights.AsSpan(), snapshot.GiLights.AsSpan());
             PrioritizeChangedLights(_probes, snapshot.GiLights.AsSpan(), _previous.GiLights.AsSpan());
         }
-        if (_probes == null || (!options.PerPixel && (!sameScene || !snapshot.Draws.AsSpan().SequenceEqual(_previous!.Draws.AsSpan()))))
+        var rebuildReceivers = _probes == null ||
+            (!options.PerPixel && (!sameScene || !snapshot.Draws.AsSpan().SequenceEqual(_previous!.Draws.AsSpan())));
+        // Current probes only bounce point lights. Keep sky and distant light active without a lamp.
+        var directOnly = options.DirectOnly || lightCount == 0;
+        if (!directOnly && rebuildReceivers)
             BuildReceivers(snapshot, manifest);
         var temporal = options.TemporalShadows && unobstructedHistory && options.PerPixel && options.Region == null &&
             options.Lamp == null && options.View != DdaLightingView.Indirect && !snapshot.Draws.IsEmpty && _grid!.GeometryBounds != null &&
@@ -190,9 +273,62 @@ internal sealed class VulkanDdaSnapshotLighting(DdaSnapshotLightingOptions optio
         }
         _previous = snapshot;
         if (_grid!.GeometryBounds == null) return (null, new(frameId, snapshot.Tick, 0, 0, 0, 0, 0,
-            Stopwatch.GetElapsedTime(begin).TotalMilliseconds, 0, 0, GridUpdate: gridUpdate, GridCells: _grid.CellCount,
+            Stopwatch.GetElapsedTime(begin).TotalMilliseconds, 0, 0, GridUpdate: gridUpdate, GridReason: reason, GridFirstRange: first, GridSplit: split, GridCells: _grid.CellCount,
             CellListsChanged: changedCells, GridUpdateMilliseconds: gridUpdateMilliseconds));
 
+        if (directOnly)
+        {
+            if (lightCount == 0)
+            {
+                _probes = null;
+                _neighborhood = null;
+            }
+            var geometryMs = Stopwatch.GetElapsedTime(begin).TotalMilliseconds;
+            var packingStart = Stopwatch.GetTimestamp();
+            var words = VulkanDdaPixelLighting.Pack(_grid, [], [], snapshot.ViewProjection, snapshot.CameraWorld,
+                ReceiverRadius, directLights: lights[..lightCount],
+                // With zero GI probes, the indirect view skips direct, sky, rim and volume lighting
+                // but preserves geometry, material sampling, cascades and the opaque GTAO input.
+                view: options.MeasureGpu && options.ProfileEnvironment == EnvironmentProfile.MaskDepthDark
+                    ? DdaLightingView.Indirect : DdaLightingView.Direct,
+                shadowHistory: shadowHistory, reprojection: reprojection, environment: environment, cutaway: snapshot.Cutaway,
+                directionalShadowCascades: options.DirectionalShadowCascades,
+                profile: options.MeasureGpu ? options.ProfileEnvironment : EnvironmentProfile.Full, rayBounds: !temporal,
+                receivers: snapshot.Draws.AsSpan(), stages: stages, skipShortGroups: options.SkipShortGroups);
+            if (split != null && _active is { PacketValid: true } cached)
+                split = split with
+                {
+                    BufferBytes = cached.Bytes + (_scratch?.Bytes ?? 0),
+                    PacketReferences = cached.Offsets[^1],
+                    PacketUpdates = cached.PacketUpdates,
+                    PacketBytes = cached.PacketBytes + (_scratch?.PacketBytes ?? 0)
+                };
+            var cascades = words[9] == 0 ? 0 : (int)words[words[9]];
+            var sunPacket = UseSunPacket(environment, _grid.GeometryBounds, cascades, temporal,
+                options.MeasureGpu ? options.ProfileEnvironment : EnvironmentProfile.Full);
+            return (new(null, words, TemporalShadows: temporal, SplitGpuTiming: options.MeasureGpu,
+                    RayBounds: _grid.RayBoxes > 0, SunPacket: sunPacket,
+                    ResidentGrid: options.MeasureGpu && options.ProfileEnvironment.Resident() ? _grid : null),
+                new(frameId, snapshot.Tick, 0, 0, 0, 0, 0, geometryMs, 0, 0, geometryRanges.Length,
+                    PixelDraws: snapshot.Draws.Length, PixelPackingMilliseconds: Stopwatch.GetElapsedTime(packingStart).TotalMilliseconds,
+                    GridUpdate: gridUpdate, GridReason: reason, GridFirstRange: first, GridSplit: split, GridCells: _grid.CellCount, CellListsChanged: changedCells,
+                    GridUpdateMilliseconds: gridUpdateMilliseconds, DdaStages: stages, ShadowHistoryFrames: _shadowFrames,
+                    GridColumns: _grid.Columns, DomainCompacted: gridUpdate == DdaGridUpdate.Rebuilt && _grid.Compacted,
+                    ShadowDirtyRegions: reprojection?.Changed.Length ?? 0, ShadowReprojectsCamera: movingCamera,
+                    ActiveDirectLights: lightCount, ShadowCascades: cascades, SunPacket: sunPacket,
+                    ShadowTriangles: cascades == 0 ? 0 : _grid.Geometry.Length,
+                    RayBoxes: _grid.RayBoxes, BoxedReferences: _grid.BoxedReferences,
+                    SunProjection: options.MeasureGpu && cascades == 2 ? SunProjectionSample.Read(words) : null,
+                    SkyProjection: options.MeasureGpu && cascades != 0 && words[words[9] + DirectionalShadowLayout.SkyOffset] != 0
+                        ? SkyProjectionSample.Read(words, snapshot.CameraWorld) : null,
+                    SkySplitBlocks: cascades == 0 ? 0 : (int)words[words[9] + DirectionalShadowLayout.SplitBlocksOffset],
+                    SkyPoolPages: cascades == 0 ? 0 : (int)words[words[9] + DirectionalShadowLayout.PoolPagesOffset],
+                    SkyTileCapacity: cascades == 0 ? 0 : (int)words[words[9] + DirectionalShadowLayout.TileCapacityOffset],
+                    SkyMapSize: cascades == 0 ? 0 : (int)words[words[9] + DirectionalShadowLayout.SkyOffset]));
+        }
+
+        var backend = recording.Resources.Device.PreparedBackend as VulkanRenderResourceBackend
+            ?? throw new InvalidOperationException("Probe preview needs the snapshot's Vulkan backend.");
         DdaProbeLayoutBounds? layoutBounds = null;
         if (_probes == null)
         {
@@ -256,7 +392,8 @@ internal sealed class VulkanDdaSnapshotLighting(DdaSnapshotLightingOptions optio
                 : null;
             // Scene lights can illuminate receivers even when placement produced no valid probes.
             ReadOnlySpan<DdaPointLight> directLights = options.Lamp == null ? lights[..lightCount] : [];
-            var pixelDraws = _probes.Positions.IsEmpty && directLights.IsEmpty ? 0 : mask?.Count(draw => draw) ?? snapshot.Draws.Length;
+            var pixelDraws = _probes.Positions.IsEmpty && directLights.IsEmpty && environment == null
+                ? 0 : mask?.Count(draw => draw) ?? snapshot.Draws.Length;
             bool[]? fullScanDraws = null;
             var indexedDraws = _neighborhood == null ? 0 : pixelDraws;
             if (pixelDraws > 0 && _neighborhood is { } neighborhood && options.PixelProbeLookup == DdaPixelProbeLookup.Auto)
@@ -276,14 +413,15 @@ internal sealed class VulkanDdaSnapshotLighting(DdaSnapshotLightingOptions optio
                 VulkanDdaPixelLighting.Pack(_grid!, _probes.Positions, _probes.Irradiance, snapshot.ViewProjection,
                     snapshot.CameraWorld, ReceiverRadius, indexedDraws > 0 ? _neighborhood : null, directLights, options.View,
                     shadowHistory, reprojection, options.DirectLightRange, tiles,
-                    options.MeasureGpu && tiles.HasValue ? elapsed => tileBuildMilliseconds = elapsed : null), mask,
+                    options.MeasureGpu && tiles.HasValue ? elapsed => tileBuildMilliseconds = elapsed : null,
+                    environment: environment, cutaway: snapshot.Cutaway, directionalShadowCascades: options.DirectionalShadowCascades), mask,
                 indexedDraws > 0 ? fullScanDraws : null, TemporalShadows: temporal);
             var preparation = Stopwatch.GetElapsedTime(begin).TotalMilliseconds;
             return (graphics, new(frameId, snapshot.Tick, _probes.Positions.Length, work.UpdatedProbes, work.ReservedRays,
                 0, 0, geometry, update, 0, geometryRanges.Length, InspectFrame(), pixelDraws, preparation,
                 ProbeUpdateGpuMilliseconds: updateGpu, MaxIndexedProbeCandidates: _neighborhood?.MaxCandidates ?? 0,
                 LayoutAgeFrames: _layoutAgeFrames, LayoutBounds: layoutBounds, IndexedPixelDraws: indexedDraws,
-                GridUpdate: gridUpdate, GridCells: _grid.CellCount, CellListsChanged: changedCells, GridUpdateMilliseconds: gridUpdateMilliseconds,
+                GridUpdate: gridUpdate, GridReason: reason, GridFirstRange: first, GridSplit: split, GridCells: _grid.CellCount, CellListsChanged: changedCells, GridUpdateMilliseconds: gridUpdateMilliseconds,
                 ShadowHistoryFrames: _shadowFrames, ShadowDirtyRegions: reprojection?.Changed.Length ?? 0, ShadowReprojectsCamera: movingCamera,
                 LightTileBuildMilliseconds: tileBuildMilliseconds, PrioritizedProbes: work.PrioritizedProbes,
                 UpdatedProbeIndices: updatedIndices, ProbeAgeLimitFrames: _probes.ProbeAgeLimitFrames,
@@ -308,7 +446,7 @@ internal sealed class VulkanDdaSnapshotLighting(DdaSnapshotLightingOptions optio
         return (new(colors), new(frameId, snapshot.Tick, _probes.Positions.Length, work.UpdatedProbes, work.ReservedRays,
             lit, peak, geometry, update, sampling, geometryRanges.Length, InspectFrame(),
             ProbeUpdateGpuMilliseconds: updateGpu, MeshVisibilityGpuMilliseconds: MeasuredGpuMilliseconds(),
-            GridUpdate: gridUpdate, GridCells: _grid.CellCount, CellListsChanged: changedCells, GridUpdateMilliseconds: gridUpdateMilliseconds,
+            GridUpdate: gridUpdate, GridReason: reason, GridFirstRange: first, GridSplit: split, GridCells: _grid.CellCount, CellListsChanged: changedCells, GridUpdateMilliseconds: gridUpdateMilliseconds,
             PrioritizedProbes: work.PrioritizedProbes, UpdatedProbeIndices: updatedIndices,
             ProbeAgeLimitFrames: _probes.ProbeAgeLimitFrames, AgeLimitedProbes: work.AgeLimitedProbes));
 
@@ -348,7 +486,7 @@ internal sealed class VulkanDdaSnapshotLighting(DdaSnapshotLightingOptions optio
         {
             var old = previous[index];
             var next = current[index];
-            if (old.Entity != next.Entity || old.Mesh != next.Mesh || old.Slot != next.Slot) return false;
+            if (old.Entity != next.Entity || old.Mesh != next.Mesh || old.Slot != next.Slot || old.Vertices != next.Vertices) return false;
             if (old.World == next.World && old.Bounds == next.Bounds) continue;
             var swept = new RenderBounds(Vector3.Min(old.Bounds.Minimum, next.Bounds.Minimum),
                 Vector3.Max(old.Bounds.Maximum, next.Bounds.Maximum));
@@ -372,15 +510,10 @@ internal sealed class VulkanDdaSnapshotLighting(DdaSnapshotLightingOptions optio
     private double? MeasuredGpuMilliseconds() =>
         _measurements is { Count: > 0 } ? _measurements.Sum(dispatch => dispatch.GpuMilliseconds) : null;
 
-    private bool TryUpdateGrid(ReadOnlySpan<RenderGiRange> ranges, RenderContentManifest manifest, bool sameScene, out int changedCells)
+    private bool TryUpdateGrid(ReadOnlySpan<RenderGiRange> ranges, RenderContentManifest manifest, out int changedCells,
+        ref string reason, ref int first)
     {
         changedCells = 0;
-        if (!sameScene)
-        {
-            LocalUpdatePreparation.EnsureInitialized();
-            return false;
-        }
-        if (_grid == null || ranges.IsEmpty || ranges.Length != _geometry.Length) return false;
 
         var bounds = (RenderBounds[])_rangeBounds.Clone();
         var updates = new List<DdaTriangleUpdate>();
@@ -389,8 +522,12 @@ internal sealed class VulkanDdaSnapshotLighting(DdaSnapshotLightingOptions optio
         {
             var range = ranges[rangeIndex];
             var previous = _geometry[rangeIndex];
-            if (range.Entity != previous.Entity || range.Mesh != previous.Mesh || range.Slot != previous.Slot ||
-                range.ColorLinear != previous.ColorLinear) return false;
+            if (Incompatible(in previous, in range) is { } mismatch)
+            {
+                first = rangeIndex;
+                reason = mismatch;
+                return false;
+            }
             if (range.World == previous.World)
             {
                 triangleIndex += (int)range.Slot.IndexCount / 3;
@@ -405,7 +542,7 @@ internal sealed class VulkanDdaSnapshotLighting(DdaSnapshotLightingOptions optio
             var end = range.Slot.FirstIndex + range.Slot.IndexCount;
             for (var index = (int)range.Slot.FirstIndex; index < end; index += 3)
             {
-                var triangle = Triangle(mesh, range.World, index, mirrored, material);
+                var triangle = Triangle(mesh, range.World, index, mirrored, material, range.Vertices);
                 updates.Add(new(triangleIndex++, triangle));
                 Include(triangle, ref minimum, ref maximum);
             }
@@ -419,7 +556,7 @@ internal sealed class VulkanDdaSnapshotLighting(DdaSnapshotLightingOptions optio
             globalMinimum = Vector3.Min(globalMinimum, range.Minimum);
             globalMaximum = Vector3.Max(globalMaximum, range.Maximum);
         }
-        if (!_grid!.TryUpdate(CollectionsMarshal.AsSpan(updates), new(globalMinimum, globalMaximum), out changedCells)) return false;
+        if (!_grid!.TryUpdate(CollectionsMarshal.AsSpan(updates), new(globalMinimum, globalMaximum), out changedCells, out reason)) return false;
         _rangeBounds = bounds;
         return true;
     }
@@ -443,10 +580,15 @@ internal sealed class VulkanDdaSnapshotLighting(DdaSnapshotLightingOptions optio
     }
 
     internal static VulkanDdaGrid BuildGrid(ReadOnlySpan<RenderGiRange> ranges, RenderContentManifest manifest, out Vector3[] albedos,
-        Span<RenderBounds> rangeBounds = default, bool reserveMotionCells = false, VulkanDdaGrid? previous = null)
+        Span<RenderBounds> rangeBounds = default, bool reserveMotionCells = false, VulkanDdaGrid? previous = null, bool adaptiveDomain = false)
     {
         var materials = new Dictionary<Vector3, int>();
-        var triangles = new List<DdaTriangle>();
+        long triangleCount = 0;
+        foreach (var range in ranges) triangleCount += range.Slot.IndexCount / 3;
+        VulkanDdaGrid.ValidateTriangleCount(triangleCount);
+        var triangles = new DdaTriangle[(int)triangleCount];
+        int[]? groupEnds = null;
+        var cursor = 0;
         for (var rangeIndex = 0; rangeIndex < ranges.Length; rangeIndex++)
         {
             var range = ranges[rangeIndex];
@@ -454,18 +596,23 @@ internal sealed class VulkanDdaSnapshotLighting(DdaSnapshotLightingOptions optio
             if (!materials.TryGetValue(range.ColorLinear, out var material)) materials.Add(range.ColorLinear, material = materials.Count);
             var mirrored = range.World.GetDeterminant() < 0;
             var end = range.Slot.FirstIndex + range.Slot.IndexCount;
-            var firstTriangle = triangles.Count;
+            var firstTriangle = cursor;
             for (var index = (int)range.Slot.FirstIndex; index < end; index += 3)
-                triangles.Add(Triangle(mesh, range.World, index, mirrored, material));
+                triangles[cursor++] = Triangle(mesh, range.World, index, mirrored, material, range.Vertices);
+            if (range.UseRayBounds)
+            {
+                groupEnds ??= new int[triangles.Length];
+                groupEnds.AsSpan(firstTriangle, cursor - firstTriangle).Fill(cursor);
+            }
             if (rangeBounds.IsEmpty) continue;
             var minimum = new Vector3(float.PositiveInfinity);
             var maximum = new Vector3(float.NegativeInfinity);
-            foreach (var triangle in CollectionsMarshal.AsSpan(triangles)[firstTriangle..])
+            foreach (var triangle in triangles.AsSpan(firstTriangle, cursor - firstTriangle))
                 Include(triangle, ref minimum, ref maximum);
             rangeBounds[rangeIndex] = new(minimum, maximum);
         }
         albedos = materials.OrderBy(entry => entry.Value).Select(entry => entry.Key).ToArray();
-        return new(CollectionsMarshal.AsSpan(triangles), reserveMotionCells, previous);
+        return VulkanDdaGrid.TakeOwnership(triangles, reserveMotionCells, previous, groupEnds, adaptiveDomain);
     }
 
     private static void Include(DdaTriangle triangle, ref Vector3 minimum, ref Vector3 maximum)
@@ -491,7 +638,7 @@ internal sealed class VulkanDdaSnapshotLighting(DdaSnapshotLightingOptions optio
             var end = draw.Slot.FirstIndex + draw.Slot.IndexCount;
             for (var index = (int)draw.Slot.FirstIndex; index < end; index += 3)
             {
-                var (a, b, c, _) = Triangle(mesh, draw.World, index, mirrored, 0);
+                var (a, b, c, _) = Triangle(mesh, draw.World, index, mirrored, 0, snapshot.Vertices(draw));
                 var normal = Vector3.Cross(b - a, c - a);
                 var area = normal.LengthSquared();
                 // Prefer an upward-facing triangle on floors, ramps and steps.
@@ -527,10 +674,18 @@ internal sealed class VulkanDdaSnapshotLighting(DdaSnapshotLightingOptions optio
         return result;
     }
 
-    private static DdaTriangle Triangle(MeshDefinition mesh, Matrix4x4 world, int index, bool mirrored, int material) =>
-        new(Vector3.Transform(mesh.Vertices[(int)mesh.Indices[index]], world),
-            Vector3.Transform(mesh.Vertices[(int)mesh.Indices[index + (mirrored ? 2 : 1)]], world),
-            Vector3.Transform(mesh.Vertices[(int)mesh.Indices[index + (mirrored ? 1 : 2)]], world), material);
+    private static DdaTriangle Triangle(MeshDefinition mesh, Matrix4x4 world, int index, bool mirrored, int material,
+        MeshVertexOverrides vertices)
+    {
+        return new(Position(0), Position(mirrored ? 2 : 1), Position(mirrored ? 1 : 2), material);
+        Vector3 Position(int corner)
+        {
+            int vertex = (int)mesh.Indices[index + corner];
+            var p = mesh.Vertices[vertex];
+            if (vertices.Count > 0) p = vertices.Adjust(vertex, p);
+            return Vector3.Transform(p, world);
+        }
+    }
 
     private static bool Intersects(RenderBounds left, RenderBounds right) =>
         Vector3.LessThanOrEqualAll(left.Minimum, right.Maximum) && Vector3.LessThanOrEqualAll(right.Minimum, left.Maximum);

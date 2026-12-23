@@ -8,7 +8,7 @@ using TrueMoon.Aether.Runtime.Rendering.Snapshots;
 namespace TrueMoon.Aether.Runtime;
 
 // One App-local required view, with early producer cleanup and retained App fallback.
-internal sealed class RuntimeMeshRenderHost(IFactory<RenderResourceHost, IFactory<IRenderResourceBackend, RenderDeviceRequest>> roots) : IAsyncDisposable
+internal sealed class RuntimeMeshRenderHost(IFactory<RenderResourceHost, IFactory<IRenderResourceBackend, RenderDeviceRequest>> roots, Execution.AetherWorkers? workers = null) : IAsyncDisposable
 {
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly CancellationTokenSource _end = new();
@@ -20,6 +20,7 @@ internal sealed class RuntimeMeshRenderHost(IFactory<RenderResourceHost, IFactor
     private IFactory<IRenderResourceBackend, RenderDeviceRequest>? _backends;
     private PreviewViewContext? _previewContext;
     private int _closed;
+    private readonly RenderMotionHistory _motion = new();
 
     internal Task<GpuFrameData> CaptureAsync(RenderSceneSource source, ulong tick, GpuSurfaceRenderRequest request, CancellationToken token)
         => CaptureCoreAsync(source, tick, request, token, null, default);
@@ -63,8 +64,11 @@ internal sealed class RuntimeMeshRenderHost(IFactory<RenderResourceHost, IFactor
                 _binding = _resources.Create(new RenderWorldBindingRequest(_device, source.World, content));
                 await _binding.InitializeAsync(token).ConfigureAwait(false);
                 _view = _resources.Create(new RenderSnapshotViewRequest(_binding, source.SceneId, source.SourceRevision,
-                    request.CaptureGiGeometry ? new RenderSnapshotOptions
-                    { CaptureGiGeometry = true, ExtendedDirectLights = request.ExtendedDirectLights } : null));
+                    new RenderSnapshotOptions
+                    {
+                        Workers = workers, FrustumCulling = request.FrustumCulling, CaptureGiGeometry = request.CaptureGiGeometry,
+                        ExtendedDirectLights = request.ExtendedDirectLights
+                    }));
             }
             if (!ReferenceEquals(_backends, request.Backends) || _source!.World != source.World || _source.SceneId != source.SceneId ||
                 _source.SourceRevision != source.SourceRevision || _device!.Generation != request.Stamp.SurfaceGeneration)
@@ -78,11 +82,29 @@ internal sealed class RuntimeMeshRenderHost(IFactory<RenderResourceHost, IFactor
             }
             var configuration = new RenderViewConfiguration(source.Camera, request.Width, request.Height, source.CameraRevision, request.Stamp.SurfaceGeneration);
             var current = _view!.Current;
+            if (request.LiveFrame is { } live)
+            {
+                if (current == null || current.BindingRevision != _binding!.Revision) _motion.Reset();
+                configuration = configuration with { Pose = _motion.Sample(source, tick, live.Phase) };
+            }
+            else _motion.Reset();
             if (current == null || current.Tick != tick || current.Configuration != configuration || current.BindingRevision != _binding.Revision)
                 await _view.CaptureAsync(tick, configuration, token).ConfigureAwait(false);
             var recording = await _view.RecordCurrentAsync(token).ConfigureAwait(false) ?? throw new InvalidOperationException("Required mesh publication unavailable.");
             try
             {
+                if (request.LiveFrame is { TraceMotion: true } trace && !source.MotionTargets.IsDefaultOrEmpty)
+                {
+                    var snapshot = recording.Snapshot;
+                    var camera = snapshot.CameraWorld;
+                    foreach (var draw in snapshot.Draws)
+                    {
+                        if (draw.Entity != source.MotionTargets[0]) continue;
+                        trace.Pose = [camera.M41, camera.M42, camera.M43, camera.M31, camera.M32, camera.M33,
+                            draw.World.M41, draw.World.M42, draw.World.M43];
+                        break;
+                    }
+                }
                 return preview == null ? GpuFrameData.FromSnapshot(request.Stamp, recording) :
                     GpuFrameData.FromPreviewSnapshot(request.Stamp, recording, preview, overlay);
             }
@@ -96,6 +118,7 @@ internal sealed class RuntimeMeshRenderHost(IFactory<RenderResourceHost, IFactor
         try
         {
             if (_resources != null) await _resources.DisposeAsync().ConfigureAwait(false);
+            _motion.Reset();
             _resources = null; _device = null; _binding = null; _view = null; _source = null; _backends = null;
         }
         finally { _gate.Release(); }

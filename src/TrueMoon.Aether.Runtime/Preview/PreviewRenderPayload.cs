@@ -177,8 +177,12 @@ internal sealed class PreviewRenderPayload
             foreach (var slot in set.Bindings)
             {
                 if (!reachable.Add(slot.Material.AssetId)) continue;
-                if (byId[slot.Material.AssetId].Definition is OpaqueUnlitMaterialDefinition { BaseColorTexture: { } texture })
-                    reachable.Add(texture.AssetId);
+                if (byId[slot.Material.AssetId].Definition is OpaqueMaterialDefinition material)
+                {
+                    if (material.BaseColorTexture is { } texture) reachable.Add(texture.AssetId);
+                    if (material.NormalTexture is { } normal) reachable.Add(normal.AssetId);
+                    if (material.Surface?.Texture is { } packed) reachable.Add(packed.AssetId);
+                }
             }
         }
         if (reachable.Count != byId.Count) throw new InvalidDataException("Preview render content includes unreachable assets.");

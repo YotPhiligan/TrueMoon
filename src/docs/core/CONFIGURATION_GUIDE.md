@@ -54,10 +54,12 @@ documents, Build/Play captures и изменяемое UI/игровое сос�
 | JSON | `{"App":{"Name":"Editor"}}` | Явно выбранный абсолютный путь; optional пропускает только отсутствие файла |
 | Environment | `MYAPP_APP__NAME=Editor` | Обязательный prefix; `__` → `:`; allowlist ограничивает выбранные ключи |
 | Arguments | `--App:Name=Editor` или `--App:Name Editor` | Без executable; команды/позиционные аргументы обработать отдельно |
+| Client | `builder.AddClientSource<ClientSettings>("client", bootstrap)` | Источник приложения, зарегистрированный в отдельном DI |
 | Explicit override | `builder.Override("App:Name", "Editor")` | Явное переопределение в profile |
 | Typed configure | `value => value.QueueCapacity = 40` | Последний чистый шаг подготовки options; raw value/provenance не переписывает |
 
-Уровни: schema defaults → files100 → environment200 → arguments300 → overrides400.
+Приоритет растёт от значений схемы через Files (100), Environment (200),
+Arguments (300) и Client (350) до Overrides (400).
 В одном уровне побеждает последний source в порядке добавления. Несовместимое
 победившее значение, включая null для nonnullable field, вызывает ошибку; fallback
 на более слабый source не маскирует ошибку. Unknown keys, коллизии и malformed JSON
@@ -71,6 +73,46 @@ Repeated fields сохраняют collection semantics. Bare flag разреш�
 соответствующей field metadata; явный boolean надёжно задаётся `=true`/`=false`.
 `AddArguments` принимает только настройки; отдельный command parser может использовать
 `Positionals` либо `ParseKnown` для явно выбранной bootstrap поверхности.
+
+<a id="layered-configuration"></a>
+## Клиентские источники и чтение через IConfiguration
+
+С 18.12.2026 `UseLayeredConfiguration(profile)` открывает в `app.Configuration`
+итоговые публичные значения профиля после связывания. Для примера ниже
+`bootstrap` — уже созданный `IServiceProvider` с регистрацией собственного
+`ClientSettings : IConfigurationSource`. Реализация `ReadAsync` сама выбирает
+формат, путь и способ загрузки. Она возвращает только ключи, которые задаёт.
+
+```csharp
+var profile = ConfigurationProfiles.Create(b =>
+{
+    b.AddSchemas();
+    b.AddClientSource<ClientSettings>("client", bootstrap);
+    b.AddArguments("cli", args);
+    b.AddEnvironment("env", "MYAPP_");
+    b.AddJsonFile("framework", Path.GetFullPath("framework.json"));
+});
+using var app = App.Build(c => c.UseLayeredConfiguration(profile).UseCoreConfiguration());
+var name = app.Configuration.Get<string>("App:Name");
+var same = app.Configuration["Name", "App"];
+```
+
+Источник разрешается один раз при сборке профиля. Его владелец обеспечивает
+срок жизни до завершения App и всех перезагрузок. Основной контейнер App
+создаётся после загрузки и проверки настроек. Источник может зависеть от
+сервисов загрузки, но циклическая зависимость от настраиваемых модулей
+невозможна. Вызов `AddSource(id, ConfigurationSourcePriority.Client, source)`
+задаёт тот же уровень при наличии готового объекта.
+
+Поиск по полному пути или в именованном разделе регистронезависимый.
+Для типизированного чтения указывайте тип поля схемы. Общий список разделов
+содержит проекцию полных путей и прежние разделы. По короткому имени поиск
+внутри всех схем не ведётся. Поля `Sensitive` из профиля в проекцию не входят.
+Секции профиля доступны для чтения. Для записи используйте `IConfigurationWriter`
+и явный reload. После успешной публикации сохранённая ссылка на секцию видит
+новые значения. Ошибка и `RestartRequired` оставляют прежний снимок.
+Источник значения доступен через `IConfigurationReader.Current.Read<T>(path).Origin`.
+Программный configure меняет только итоговые типизированные options.
 
 ## Legacy и единый reader
 

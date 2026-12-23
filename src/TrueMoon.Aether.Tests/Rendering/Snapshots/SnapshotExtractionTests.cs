@@ -3,6 +3,7 @@ using System.Runtime.CompilerServices;
 using TrueMoon.Aether.Ecs.Rendering;
 using TrueMoon.Aether.Ecs.Transforms;
 using TrueMoon.Aether.Rendering;
+using TrueMoon.Aether.Runtime.Gpu.Vulkan;
 using TrueMoon.Aether.Runtime.Rendering.Resources;
 using TrueMoon.Aether.Runtime.Rendering.Snapshots;
 using TrueMoon.Aether.Tests.Rendering.Resources;
@@ -12,6 +13,156 @@ namespace TrueMoon.Aether.Tests.Rendering.Snapshots;
 
 public sealed class SnapshotExtractionTests
 {
+    [Fact]
+    public async Task SkyProbeIsDetachedAndDoesNotAffectCasters()
+    {
+        await using var f = await SnapshotFixture.CreateAsync(new() { CaptureGiGeometry = true });
+        var field = new VoxelSkyField(1, 1, 1, [SkyOccupancy.Air]);
+        f.World.AddComponent(f.First, new MeshSkyVisibility(0) { Probe = field.Sample(0, 0, 0) });
+        var frame = await f.CaptureAsync();
+        f.Advance(1);
+        f.World.SetComponent(f.First, default(MeshSkyVisibility));
+        var after = await f.CaptureAsync(1);
+        Assert.Equal(1, frame.Draws[0].SkyProbe.Open);
+        Assert.Equal(default, after.Draws[0].SkyProbe);
+        Assert.Equal(frame.GiGeometry.ToArray(), after.GiGeometry.ToArray());
+    }
+
+    [Fact]
+    public void BoxRimPreservesNormalMapAndProbeSelection()
+    {
+        foreach (bool fullScan in new[] { false, true })
+        foreach (bool normal in new[] { false, true })
+        for (int i = 0; i <= 255; i++)
+        {
+            var flags = VulkanPrimitiveRenderer.PackDrawFlags(fullScan, normal, i / 255f);
+            Assert.Equal((float)i, MathF.Floor(flags / 4));
+            Assert.Equal(normal, flags % 4 >= 2);
+            Assert.Equal(fullScan, flags % 2 == 0);
+        }
+    }
+
+    [Theory]
+    [InlineData(-.01f)]
+    [InlineData(1.01f)]
+    [InlineData(float.NaN)]
+    public async Task BoxRimIsPerDrawAndValidatedBeforeCulling(float invalid)
+    {
+        await using var f = await SnapshotFixture.CreateAsync(new() { CaptureGiGeometry = true, FrustumCulling = true });
+        f.World.AddComponent(f.First, new MeshBoxRim(.4f));
+        var lit = await f.CaptureAsync();
+        Assert.Equal(.4f, lit.Draws[0].BoxRimStrength);
+        Assert.Equal(0f, lit.Draws[1].BoxRimStrength);
+        f.Advance(1);
+        f.World.SetComponent(f.First, new MeshBoxRim(0));
+        var off = await f.CaptureAsync(1);
+        Assert.Equal(0f, off.Draws[0].BoxRimStrength);
+        Assert.Equal(lit.GiGeometry.ToArray(), off.GiGeometry.ToArray());
+        var hidden = f.AddRenderer(Matrix4x4.CreateTranslation(0, 0, 30));
+        f.World.AddComponent(hidden, new MeshBoxRim(invalid));
+        f.Advance(2);
+        await Assert.ThrowsAsync<RenderContentException>(() => f.CaptureAsync(2));
+    }
+
+    [Fact]
+    public void ScaledGroupsKeepTheirPrefixesAndUseIndependentPivots()
+    {
+        Vector3 p = new(1,2,-1);
+        var groups = MeshVertexOverrides.ScaleGroups([p,-p], 6, 3, .25f);
+        Assert.Equal(p, groups.Pivot(0));
+        Assert.Equal(-p, groups.Pivot(1));
+        foreach (int i in new[] { 0, 2, 6, 8, 12 }) Assert.Equal(p, groups.Adjust(i,p));
+        Assert.Equal(p * .75f, groups.Adjust(3,Vector3.Zero));
+        Assert.Equal(p * -.75f, groups.Adjust(11,Vector3.Zero));
+        Assert.Equal(0, groups.Offset(0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => MeshVertexOverrides.ScaleGroups([],6,3,.5f));
+        Assert.Throws<ArgumentOutOfRangeException>(() => MeshVertexOverrides.ScaleGroups([p],6,7,.5f));
+        Assert.Throws<ArgumentOutOfRangeException>(() => MeshVertexOverrides.ScaleGroups([p],6,3,float.NaN));
+        Assert.Throws<ArgumentOutOfRangeException>(() => MeshVertexOverrides.ScaleGroups([new(6,0,0)],6,3,.5f));
+    }
+
+    [Fact]
+    public async Task GroupSizeMustAddressTheWholeMeshBeforeUpload()
+    {
+        await using var f = await SnapshotFixture.CreateAsync(new() { CaptureGiGeometry = true });
+        f.World.AddComponent(f.First, MeshVertexOverrides.ScaleGroups([Vector3.Zero],1,1,.5f));
+        await Assert.ThrowsAsync<RenderContentException>(() => f.CaptureAsync());
+    }
+
+    [Fact]
+    public async Task CameraCutawayIsDetachedOptInAndLeavesCastersIntact()
+    {
+        await using var f = await SnapshotFixture.CreateAsync(new() { CaptureGiGeometry = true });
+        f.World.AddComponent(f.First, new MeshFade(.6f) { UseCameraCutaway = true });
+        var before = await f.CaptureAsync();
+        Assert.Null(before.Cutaway);
+        var target = new CameraCutaway(new(1, 2, 3), .45f, .4f, .15f) { SpatialFeather = true };
+        f.World.AddComponent(f.Camera, target);
+        f.Advance(1);
+        var frame = await f.CaptureAsync(1);
+        Assert.Equal(target, frame.Cutaway);
+        Assert.True(frame.Draws[0].UseCameraCutaway);
+        Assert.False(frame.Draws[1].UseCameraCutaway);
+        Assert.Equal(.6f, frame.Draws[0].Fade);
+        Assert.Equal(before.PayloadBytes + Unsafe.SizeOf<CameraCutaway>(), frame.PayloadBytes);
+        Assert.Equal(before.GiGeometry.ToArray(), frame.GiGeometry.ToArray());
+        f.World.SetComponent(f.Camera, target with { Feather = float.NaN });
+        f.Advance(2);
+        await Assert.ThrowsAsync<RenderContentException>(() => f.CaptureAsync(2));
+        Assert.Equal(target, frame.Cutaway);
+        Assert.Throws<RenderContentException>(() => (target with { Radius = 0 }).Validate());
+        Assert.Throws<RenderContentException>(() => (target with { HalfLength = -1 }).Validate());
+        Assert.Throws<RenderContentException>(() => (target with { Center = new(float.PositiveInfinity) }).Validate());
+    }
+
+    [Theory]
+    [InlineData(-.01f)]
+    [InlineData(1.01f)]
+    [InlineData(float.NaN)]
+    public async Task SkyFloorIsPerReceiverAndValidatedEvenWhenCulled(float invalid)
+    {
+        await using var f = await SnapshotFixture.CreateAsync(new() { CaptureGiGeometry = true, FrustumCulling = true });
+        f.World.AddComponent(f.First, new MeshSkyVisibility(.8f));
+        var original = await f.CaptureAsync();
+        Assert.Equal(.8f, original.Draws[0].MinimumSkyVisibility);
+        Assert.Equal(0f, original.Draws[1].MinimumSkyVisibility);
+        f.Advance(1);
+        f.World.SetComponent(f.First, new MeshSkyVisibility(0));
+        var next = await f.CaptureAsync(1);
+        Assert.Equal(0f, next.Draws[0].MinimumSkyVisibility);
+        Assert.Equal(original.GiGeometry.ToArray(), next.GiGeometry.ToArray());
+        var hidden = f.AddRenderer(Matrix4x4.CreateTranslation(0, 0, 30));
+        f.World.AddComponent(hidden, new MeshSkyVisibility(invalid));
+        f.Advance(2);
+        await Assert.ThrowsAsync<RenderContentException>(() => f.CaptureAsync(2));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task FrustumAdmissionKeepsIntersectingBoundsAndOffscreenCasters(bool orthographic)
+    {
+        await using var f = await SnapshotFixture.CreateAsync(new() { CaptureGiGeometry = true, FrustumCulling = true, MaximumDrawRanges = 2 });
+        if (orthographic)
+        {
+            f.World.RemoveComponent<PerspectiveCamera>(f.Camera);
+            f.World.AddComponent(f.Camera, new OrthographicCamera(2.25f, .1f, 20, uint.MaxValue, default));
+        }
+        var behind = f.AddRenderer(Matrix4x4.CreateTranslation(0, 0, 10));
+        f.AddRenderer(Matrix4x4.CreateTranslation(-100, 0, 0));
+        f.AddRenderer(Matrix4x4.CreateTranslation(0, 100, 0));
+        f.AddRenderer(Matrix4x4.CreateTranslation(0, 0, -100000));
+        f.World.AddComponent(f.First, new MeshFade(.75f));
+        var snapshot = await f.CaptureAsync();
+        Assert.Equal(new[] { f.First, f.Second }, snapshot.Draws.Select(draw => draw.Entity));
+        Assert.Equal(.75f, snapshot.Draws[0].Fade);
+        Assert.Equal(0f, snapshot.Draws[1].Fade);
+        Assert.Equal(6, snapshot.GiGeometry.Length);
+        f.Advance(1);
+        f.World.AddComponent(behind, new MeshFade(float.NaN));
+        await Assert.ThrowsAsync<RenderContentException>(() => f.CaptureAsync(1));
+    }
+
     [Fact]
     public async Task LightingSnapshotDetachesWorldPointLightsAndIgnoresCameraLayers()
     {

@@ -96,7 +96,7 @@ public sealed class HostedUiWindow : IStartable, IStoppable, IAsyncDisposable, I
         _sessions = sessions; _root = root; _closed = closed; _dispatcher = dispatcher ?? HostedUiDispatcher.Shared;
         _close = new UiCloseCoordinator(_dispatcher.Wake);
         _presentOutput = PresentOutput;
-        _frames = new UiFramePump(_options.FrameMode, _options.FramesPerSecond, _dispatcher.Wake);
+        _frames = new UiFramePump(_options.FrameMode, _options.FramesPerSecond, _dispatcher.Wake, externallyPaced: _options.ExternallyPaced);
         _presentScheduled = () => PresentFrame(false); _presentImmediate = () => PresentFrame(true);
     }
     /// <inheritdoc />
@@ -513,13 +513,18 @@ public sealed class HostedUiWindow : IStartable, IStoppable, IAsyncDisposable, I
     }
     internal int WaitMilliseconds() => _stop ? 0 : _failure != null ? UiFramePump.NativePollMilliseconds : !_commands.IsEmpty ? 0 : _session is { IsDisposed: true } ? UiFramePump.NativePollMilliseconds : _frames.WaitMilliseconds(
         _session?.NeedsUpdate ?? true, _session?.Viewport.IsEmpty ?? false, FramePresented != null);
+    /// <summary>Stopwatch timestamps for the last completed OpenGL swap on the window thread.</summary>
+    public (long Start, long End) LastOpenGlSwap { get; private set; }
+
     private bool PresentOutput()
     {
         var window = _window!; var session = _session!;
         if (_options.GraphicsApi == UiWindowGraphicsApi.OpenGL)
         {
             session.PresentOpenGL();
+            var start = System.Diagnostics.Stopwatch.GetTimestamp();
             window.NativeWindow.GLContext!.SwapBuffers();
+            LastOpenGlSwap = (start, System.Diagnostics.Stopwatch.GetTimestamp());
             PresentedFrames++;
         }
         else

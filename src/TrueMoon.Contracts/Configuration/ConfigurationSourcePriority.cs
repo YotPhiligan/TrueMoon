@@ -11,6 +11,8 @@ public enum ConfigurationSourcePriority
     Environment = 200,
     /// <summary>Arguments.</summary>
     Arguments = 300,
+    /// <summary>Application-specific sources above command-line settings.</summary>
+    Client = 350,
     /// <summary>Overrides.</summary>
     Overrides = 400,
 }

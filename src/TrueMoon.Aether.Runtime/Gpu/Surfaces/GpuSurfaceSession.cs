@@ -258,7 +258,7 @@ internal sealed class GpuSurfaceImports(GpuSurfaceOffer surface, GpuOpenGlContex
     }
     internal byte[] Read(GpuFrameCompletion ready) => _slots[ready.Stamp.Slot].ReadSlot(ready);
     internal void Use(GpuFrameCompletion ready, Action<GpuOpenGlTexture> consume, Action verify) => _slots[ready.Stamp.Slot].UseSlot(ready, consume, verify);
-    internal GpuFrameCompletion? Poll(int slot) => _slots[slot].PollCompletion();
+    internal GpuFrameCompletion? Poll(int slot, ulong timeoutNanoseconds = 0) => _slots[slot].PollCompletion(timeoutNanoseconds);
     public async ValueTask DisposeAsync()
     {
         if (IsReleased) return; List<Exception> errors = [];

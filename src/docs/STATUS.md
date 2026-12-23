@@ -1,5 +1,14 @@
 # TrueMoon: общий статус
 
+**Core и Aether, 18.12.2026.** В исходниках `1.2612.18.1-alpha` проверена
+передача [слоёв настроек App](core/CONFIGURATION_GUIDE.md#layered-configuration)
+в [профиль Forward локального Player](engine/PLAN.md#arch1f9-pipeline).
+Область проверок Release указана в [Core](core/STATUS.md) и [Aether](engine/STATUS.md).
+В `1.2612.18.2-alpha` дополнительно проверены [пакетный PlayerProbe и шесть
+вариантов освещения](engine/HISTORY.md#arch1f9-outpost-2026-12-18).
+К `1.2612.18.5-alpha` в Forward проверены [динамический свет и UV](engine/HISTORY.md#arch1f9-dynamic-2026-12-18),
+а также [полные сутки с картами материалов](engine/HISTORY.md#arch1f10-surfaces-2026-12-18).
+
 **UI, 14.12.2026.** Пакетная форма на `1.2612.14.4-alpha` подтвердила
 привязку ключа изображения напрямую и через Hosting, включая смену модели
 и повторное подключение контрола.

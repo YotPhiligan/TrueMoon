@@ -26,8 +26,8 @@ function Invoke-Regression([string]$name,[string[]]$arguments){
 }
 try{
     foreach($path in (& rg --files $workspace -g '*.cs' -g '*.csproj' -g '*.props' -g '*.targets' -g 'global.json')){$report.Sources+=@{Path=$path;Sha256=(Get-FileHash -LiteralPath $path).Hash}}
-    $projects=@(& rg --files $workspace -g '*Tests.csproj' | Sort-Object)
-    if($projects.Count -ne 14){throw 'Review the changed test-project discovery before accepting the matrix.'}
+    . (Join-Path $PSScriptRoot '../DeliveryInputs.ps1')
+    $projects=@((Get-DeliveryInputs $workspace).Tests | ForEach-Object { Join-Path $workspace $_ })
     foreach($configuration in @('Debug','Release')){
         $name='solution-'+$configuration
         Invoke-Regression $name @('build','TrueMoon.slnx','-c',$configuration,'--no-incremental','--verbosity','minimal')

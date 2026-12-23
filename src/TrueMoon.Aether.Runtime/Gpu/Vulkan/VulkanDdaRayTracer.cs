@@ -164,9 +164,8 @@ internal static unsafe class VulkanDdaRayTracer
 
             var fenceInfo = new FenceCreateInfo { SType = StructureType.FenceCreateInfo };
             Check(vk.CreateFence(device, in fenceInfo, null, out fence), "CreateDdaFence");
-            var submit = new SubmitInfo { SType = StructureType.SubmitInfo, CommandBufferCount = 1, PCommandBuffers = &command };
             var submitBegin = measurements != null ? Stopwatch.GetTimestamp() : 0;
-            Check(vk.QueueSubmit(backend.Queue, 1, &submit, fence), "SubmitDdaRays");
+            Check(backend.Submit(command, fence), "SubmitDdaRays");
             submitted = true;
             Check(vk.WaitForFences(device, 1, &fence, true, 10_000_000_000), "WaitForDdaRays");
             submitted = false;

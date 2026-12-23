@@ -1,0 +1,145 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+layout(local_size_x=8, local_size_y=4, local_size_z=4) in;
+layout(std430, set=0, binding=0) readonly buffer TraceBuffer { uint words[]; } data;
+#ifdef AETHER_RESIDENT
+#include "resident.glsl"
+#endif
+layout(std430, set=0, binding=3) buffer ShadowDepth { uint pixels[]; } depthMap;
+#include "sky-bounds.glsl"
+#ifdef AETHER_SKY_COUNTERS
+#include "sky-counters.glsl"
+#endif
+
+vec3 point(uint at) {
+    return uintBitsToFloat(uvec3(data.words[at], data.words[at+1], data.words[at+2]));
+}
+
+// A page owner changes only from zero to one nonzero tile address until the
+// next clear. Every writer follows the same probe sequence. Earlier occupied
+// pages stay occupied, so even racing invocations find the same page or all
+// fail. No thread waits for slot 48. Only that slot publishes the directory
+// entry, consumed after the compute -> fragment barrier.
+uint claimPage(uint tile, uint start, uint pageWords, uint pages) {
+    uint hash = tile * 0x9e3779b9u;
+    hash ^= hash >> 16u;
+    uint stride = (hash >> 13u) | 1u;
+    for (uint i=0u; i<min(pages,32u); ++i) {
+        uint page = start + (hash & (pages-1u)) * pageWords;
+        uint owner = atomicCompSwap(depthMap.pixels[page],0u,tile);
+        if (owner == 0u || owner == tile) return page;
+        hash += stride;
+    }
+    return 0u;
+}
+
+// The radius is the maximum change in the edge function over a square.
+// Expand by 0.05 texel for FP32 projection and edge evaluation at the admitted scale.
+void main() {
+    // Each Z slice projects one triangle. Work-group Z still selects the sky ray.
+    uint group = gl_WorkGroupID.x + gl_WorkGroupID.y * gl_NumWorkGroups.x;
+    uint id = group * gl_WorkGroupSize.z + gl_LocalInvocationID.z;
+#ifdef AETHER_RESIDENT
+    if (id >= (data.words[11]-data.words[7])/2u) return;
+#else
+    uint tri = data.words[7] + id*10u;
+    if (tri >= data.words[11]) return;
+#endif
+    uint h = data.words[9], ray = gl_WorkGroupID.z, side = data.words[h+18u];
+    vec3 focus = point(h+19u);
+#ifdef AETHER_RESIDENT
+    vec3 va,vb,vc;
+    residentTriangle(id,va,vb,vc);
+#else
+    vec3 va = point(tri), vb = point(tri+3), vc = point(tri+6);
+#endif
+    vec2 a = skyProject(va-focus,ray,side);
+    vec2 b = skyProject(vb-focus,ray,side);
+    vec2 c = skyProject(vc-focus,ray,side);
+    vec2 lo = max(floor(min(a,min(b,c))-.05),vec2(0));
+    vec2 hi = min(floor(max(a,max(b,c))+.05),vec2(side-1u));
+    if (any(greaterThan(lo,hi))) return;
+    vec3 dx = vec3(b.x-a.x,c.x-b.x,a.x-c.x);
+    vec3 dy = vec3(b.y-a.y,c.y-b.y,a.y-c.y);
+    vec3 radius = .55*(abs(dx)+abs(dy)) + vec3(.0001);
+    uint capacity = data.words[h+22u];
+    vec3 pairRadius = 1.05*abs(dy) + .55*abs(dx) + vec3(.0001);
+    float maxY = max(va.y,max(vb.y,vc.y));
+    uint upper = skyKey(maxY);
+    uint heightKey = skyHeightKey(maxY,focus.y);
+    uint lower = skyKey(min(va.y,min(vb.y,vc.y)));
+    // Assign consecutive lanes to tiles, independently of the clipped
+    // texel rectangle. Each triangle publishes at most one entry per tile.
+    if (capacity != 0u) {
+        ivec2 tileLo = ivec2(lo) >> 2;
+        ivec2 span = (ivec2(hi) >> 2) - tileLo + 1;
+        const int lanes = int(gl_WorkGroupSize.x * gl_WorkGroupSize.y);
+        int lane = int(gl_LocalInvocationIndex) % lanes;
+        for (int i=lane; i<span.x*span.y; i+=lanes) {
+            ivec2 origin = (tileLo + ivec2(i%span.x,i/span.x))*4;
+            vec2 base = vec2(origin);
+            // Each bit covers one horizontal pair of texels. Retain the same
+            // 0.05-texel projection guard as the height map for both windings.
+            uint mask = 0u;
+            for (uint j=0u; j<8u; ++j) {
+                vec2 center = base + vec2(1.0+2.0*float(j & 1u),.5+float(j >> 1u));
+                vec3 edges = dx*(center.y-vec3(a.y,b.y,c.y)) - dy*(center.x-vec3(a.x,b.x,c.x));
+                if (!(any(lessThan(edges,-pairRadius)) && any(greaterThan(edges,pairRadius))))
+                    mask |= 1u << j;
+            }
+            if (mask != 0u) {
+                uint tile = skyTile(h,ray,side,uvec2(origin),capacity);
+                uint slot = atomicAdd(depthMap.pixels[tile],1u);
+#ifdef AETHER_SKY_COUNTERS
+                // Each threshold is crossed once, even if appends race or the list is full.
+                uint stats = skyCounterBase(ray,tile);
+                skyAdd(stats,0u,1u);
+                if (slot == 0u) skyAdd(stats,1u,1u);
+                if (slot == 8u) skyAdd(stats,2u,1u);
+                if (slot == 16u) skyAdd(stats,3u,1u);
+                if (slot == 32u) skyAdd(stats,4u,1u);
+                if (slot == capacity) skyAdd(stats,5u,1u);
+                if (slot == 64u) skyAdd(stats,6u,1u);
+                if (slot == 96u) skyAdd(stats,7u,1u);
+                atomicMax(depthMap.pixels[stats+8u*64u],slot+1u);
+                if (slot >= capacity) skyAdd(stats,9u,1u);
+#endif
+                uint entry = heightKey | (mask << skyMaskShift) | id;
+                if (slot < capacity) {
+                    depthMap.pixels[tile+1u+slot] = entry;
+                } else if (slot < 2u*capacity && data.words[h+23u] != 0u) {
+                    uint start = skyDirectory(h,side,capacity) + 5u*(side/4u)*(side/4u);
+                    uint page = claimPage(tile,start,capacity+1u,data.words[h+23u]);
+                    if (slot == capacity) {
+                        depthMap.pixels[skyDirectoryEntry(h,side,tile,capacity)] = page;
+#ifdef AETHER_SKY_COUNTERS
+                        skyAdd(stats,page == 0u ? 37u : 36u,1u);
+#endif
+                    }
+                    if (page != 0u) depthMap.pixels[page+1u+(slot-capacity)] = entry;
+                } else if (slot >= 2u*capacity && slot < splitInputLimit && data.words[h+24u] != 0u) {
+                    // Temporarily reuse child storage for the input tail. The second
+                    // dispatch consumes it only when the entire parent was captured.
+                    uint block = claimPage(tile,skySplitStart(h,side,capacity),splitWords,data.words[h+24u]);
+                    if (block != 0u) depthMap.pixels[block+1u+slot-2u*capacity] = entry;
+#ifdef AETHER_SKY_COUNTERS
+                    if (slot == 2u*capacity) skyAdd(stats,block == 0u ? 40u : 39u,1u);
+#endif
+                }
+            }
+        }
+    }
+
+    ivec2 first = ivec2(lo) + ivec2(gl_LocalInvocationID.xy);
+    for (int y=first.y; y<=int(hi.y); y+=int(gl_WorkGroupSize.y))
+    for (int x=first.x; x<=int(hi.x); x+=int(gl_WorkGroupSize.x)) {
+        vec2 p = vec2(x,y)+.5;
+        vec3 e = dx*(p.y-vec3(a.y,b.y,c.y)) - dy*(p.x-vec3(a.x,b.x,c.x));
+        // Both windings and degenerate projections are conservative for the upper bound.
+        if (any(lessThan(e,-radius)) && any(greaterThan(e,radius))) continue;
+        uint at = skyAddress(h,ray,side,uvec2(x,y));
+        atomicMax(depthMap.pixels[at],upper);
+        if (all(greaterThan(e,radius)) || all(lessThan(e,-radius)))
+            atomicMax(depthMap.pixels[at+1u],lower);
+    }
+}

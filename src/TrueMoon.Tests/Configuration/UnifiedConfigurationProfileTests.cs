@@ -45,6 +45,7 @@ public sealed class UnifiedConfigurationProfileTests
     [InlineData(ConfigurationSourcePriority.Files)]
     [InlineData(ConfigurationSourcePriority.Environment)]
     [InlineData(ConfigurationSourcePriority.Arguments)]
+    [InlineData(ConfigurationSourcePriority.Client)]
     [InlineData(ConfigurationSourcePriority.Overrides)]
     public async Task LastSourceAtSamePriorityWins(ConfigurationSourcePriority level)
     {

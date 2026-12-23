@@ -1,3 +1,27 @@
+# Reuse only the bytes selected by the current restore. The consumer feed is an independent writable copy.
+function Copy-TrueMoonExternalArchive {
+    param([Parameter(Mandatory)][string]$Source,[Parameter(Mandatory)][string]$Destination)
+    $hash=(Get-FileHash -LiteralPath $Source -Algorithm SHA256).Hash
+    $inputFile=$Source
+    if ($env:TRUEMOON_RUN_OBJECTS) {
+        $object=Join-Path $env:TRUEMOON_RUN_OBJECTS $hash
+        if ([IO.File]::Exists($object)) {
+            for($p=$object; $p; $p=[IO.Path]::GetDirectoryName($p)){
+                if ([IO.File]::GetAttributes($p) -band [IO.FileAttributes]::ReparsePoint) { throw "Link $p" }
+            }
+            if ((Get-FileHash -LiteralPath $object).Hash -cne $hash) { throw "Corrupt archive object $hash" }
+            $inputFile=$object
+        }
+    }
+    $target=Join-Path $Destination ([IO.Path]::GetFileName($Source))
+    if (![IO.File]::Exists($target)) {
+        [IO.File]::Copy($inputFile,$target,$false)
+        [IO.File]::SetAttributes($target,[IO.FileAttributes]::Normal)
+    }
+    if ((Get-FileHash -LiteralPath $target).Hash -cne $hash) { throw "Archive conflict $target" }
+    [pscustomobject]@{Sha256=$hash; Reused=($inputFile -ne $Source)}
+}
+
 # A completed local delivery is immutable; consumers copy the same archives into isolated feeds.
 function Import-TrueMoonPackageDelivery {
     param([string]$Manifest,[Parameter(Mandatory)]$Profile)

@@ -11,6 +11,7 @@
     <PackageReference Include="xunit.runner.visualstudio" PrivateAssets="all" />
   </ItemGroup>
   <ItemGroup>
+    <ProjectReference Include="../TrueMoon.Aether.Nom/TrueMoon.Aether.Nom.csproj" />
     <ProjectReference Include="../ManualTests/ModFixture/ModFixture.csproj" />
     <ProjectReference Include="../TrueMoon.Aether.Tooling/TrueMoon.Aether.Tooling.csproj" />
     <ProjectReference Include="../ManualTests/Game.Logic/Game.Logic.csproj" />

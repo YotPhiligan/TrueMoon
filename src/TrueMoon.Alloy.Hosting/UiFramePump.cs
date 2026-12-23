@@ -15,10 +15,13 @@ internal sealed class UiFramePump : IDisposable
     private long? _lastAttempt;
     internal bool UpdatedLastTick { get; private set; }
 
-    internal UiFramePump(UiFrameMode mode, int framesPerSecond, Action wake, TimeProvider? clock = null)
+    internal UiFramePump(UiFrameMode mode, int framesPerSecond, Action wake, TimeProvider? clock = null, bool externallyPaced = false)
     {
         Validate(mode, framesPerSecond); ArgumentNullException.ThrowIfNull(wake);
-        _mode = mode; _interval = TimeSpan.FromSeconds(1d / framesPerSecond);
+        if (externallyPaced && mode != UiFrameMode.OnDemand)
+            throw new ArgumentException("External pacing requires on-demand frames.", nameof(mode));
+        _mode = mode;
+        _interval = externallyPaced ? TimeSpan.Zero : TimeSpan.FromSeconds(1d / framesPerSecond);
         _clock = clock ?? TimeProvider.System; _wake = wake;
     }
 

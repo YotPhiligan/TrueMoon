@@ -1,5 +1,16 @@
 # Alloy / Argentis: история работ и проверок
 
+<a id="external-frame-rate-2026-12-19"></a>
+## 19.12.2026 UTC — внешний темп обновления окна
+
+В `1.2612.19.2-alpha` опция ExternallyPaced отключает ограничение
+попыток отрисовки только для OnDemand. В отсутствие запроса цикл
+по-прежнему засыпает. Для остальных режимов опция отклоняется.
+HostedUiWindow.LastOpenGlSwap хранит метки Stopwatch последнего вызова
+SwapBuffers на потоке окна. Проверены 248 тестов
+`dotnet test TrueMoon.Alloy.Hosting.Tests -c Release`, включая отсутствие
+повторного показа без запроса. [Потребитель в Player](../engine/RENDERING_CONTRACTS.md#frame-pacing).
+
 <a id="pa6-single-draw-2026-12-15"></a>
 ## 2026-12-15 UTC — один draw на действие в каталоге PA6
 

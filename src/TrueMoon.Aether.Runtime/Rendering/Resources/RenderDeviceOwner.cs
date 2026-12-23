@@ -88,7 +88,7 @@ public sealed class RenderDeviceOwner : IAsyncDisposable, IFactory<RenderPrepara
             {
                 foreach (var asset in content.Manifest.Entries)
                 {
-                    if (asset.Definition is not (MeshDefinition or BaseColorTextureDefinition)) continue;
+                    if (asset.Definition is not (MeshDefinition or RgbaTextureDefinition)) continue;
                     ResourceGuard.Require(_entries.TryGetValue(asset.Key, out var entry) && entry.References > 0 && entry.Error == null && entry.Completion.Task.IsCompletedSuccessfully,
                         RenderResourceError.StaleHandle, "Required mesh or texture is not completely ready.");
                     var lease = new EntryLease(this, entry!); leases.Add(lease); entry!.References++;
@@ -142,7 +142,7 @@ public sealed class RenderDeviceOwner : IAsyncDisposable, IFactory<RenderPrepara
                 }
                 try
                 {
-                    if (entry.Value.Definition is BaseColorTextureDefinition)
+                    if (entry.Value.Definition is RgbaTextureDefinition)
                     {
                         if (_backend is not IFactory<IRenderTextureUpload, RenderTextureUploadRequest> textures)
                             throw new RenderResourceException(RenderResourceError.BackendFailure, "The render backend does not support base-color textures.");

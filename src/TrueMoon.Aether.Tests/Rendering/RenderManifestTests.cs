@@ -220,16 +220,16 @@ public sealed class RenderManifestTests
     }
 
     [Fact]
-    public void Manifest_AdmitsExactlyOneThousandTwentyFourEntriesAndRejectsNextBeforeReading()
+    public void Manifest_AdmitsExactlyTwoThousandFortyEightEntriesAndRejectsNextBeforeReading()
     {
         var material = RenderContentFixture.Material();
-        var entries = Enumerable.Range(1, 1024).Select(index => new RenderAssetEntry(material.CreateKey(RenderContentFixture.Project,
+        var entries = Enumerable.Range(1, 2048).Select(index => new RenderAssetEntry(material.CreateKey(RenderContentFixture.Project,
             new Guid($"00000000-0000-0000-0000-{index:000000000000}")), material)).ToArray();
         var manifest = RenderContentFixture.Manifest(entries);
-        Assert.Equal(1024, manifest.Entries.Length);
-        Assert.Equal(86076, RenderContentCodec.EncodeManifest(manifest).Length);
+        Assert.Equal(2048, manifest.Entries.Length);
+        Assert.Equal(172092, RenderContentCodec.EncodeManifest(manifest).Length);
         Assert.Equal(entries[^1].Key, manifest.Resolve(entries[^1].Key).Key);
-        var tooMany = new CountOnlyList<RenderAssetEntry>(1025);
+        var tooMany = new CountOnlyList<RenderAssetEntry>(2049);
         Error(RenderContentError.LimitExceeded, () => RenderContentFixture.Manifest(tooMany));
         Assert.Equal(0, tooMany.Reads);
         var negative = new CountOnlyList<RenderAssetEntry>(-1);

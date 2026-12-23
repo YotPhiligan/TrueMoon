@@ -1,6 +1,7 @@
 using System.Collections.Immutable;
 using System.Numerics;
 using TrueMoon.Aether.Ecs;
+using TrueMoon.Aether.Ecs.Rendering;
 using TrueMoon.Aether.Rendering;
 using TrueMoon.Aether.Runtime.Rendering.Resources;
 using TrueMoon.Aether.Scenes;
@@ -12,11 +13,28 @@ namespace TrueMoon.Aether.Runtime.Rendering.Snapshots;
 /// <param name="Mesh">Exact mesh revision.</param><param name="Bindings">Exact binding revision.</param><param name="Material">Exact material revision.</param>
 /// <param name="Handle">Prepared device-local mesh handle.</param><param name="Slot">Ordered mesh index range.</param><param name="ColorLinear">Decoded base times effective instance tint.</param>
 public readonly record struct RenderDrawRange(EntityHandle Entity, Matrix4x4 World, RenderBounds Bounds, RenderAssetKey Mesh,
-    RenderAssetKey Bindings, RenderAssetKey Material, RenderResourceHandle Handle, MeshSlot Slot, Vector3 ColorLinear);
+    RenderAssetKey Bindings, RenderAssetKey Material, RenderResourceHandle Handle, MeshSlot Slot, Vector3 ColorLinear)
+{
+    /// <summary>Transform applied before interpolation in the textured vertex stage.</summary>
+    public TextureTransform TextureTransform { get; init; }
+    /// <summary>Optional world-projected terrain neighbourhood.</summary>
+    public TerrainProjection Terrain { get; init; }
+    internal int VertexSet { get; init; }
+    /// <summary>Screen-door coverage reduction for this draw, independent of GI.</summary>
+    public float Fade { get; init; }
+    /// <summary>Whether this draw uses the camera's cutaway when available.</summary>
+    public bool UseCameraCutaway { get; init; }
+    /// <summary>Minimum fraction of unoccluded sky irradiance on this receiver.</summary>
+    public float MinimumSkyVisibility { get; init; }
+    /// <summary>Static sky classification for this receiver.</summary>
+    public VoxelSkyProbe SkyProbe { get; init; }
+    /// <summary>Environment rim strength on a centered unit box, independent of GI.</summary>
+    public float BoxRimStrength { get; init; }
+}
 
 // CPU geometry only. The snapshot's retained manifest resolves the mesh revision.
 internal readonly record struct RenderGiRange(EntityHandle Entity, Matrix4x4 World, RenderBounds Bounds, RenderAssetKey Mesh,
-    MeshSlot Slot, Vector3 ColorLinear);
+    MeshSlot Slot, Vector3 ColorLinear, bool UseRayBounds = false, MeshVertexOverrides Vertices = default);
 
 internal readonly record struct RenderPointLight(EntityHandle Entity, Vector3 Position, Vector3 LinearIntensity,
     float ShadowRadius = 0, float InfluenceRadius = 0)
@@ -31,10 +49,13 @@ public sealed class RenderSnapshotData
     internal RenderSnapshotData(Guid viewId, RenderResourceIdentity identity, SceneId scene, long sourceRevision, ulong tick,
         ulong sequence, ulong bindingRevision, ulong deviceGeneration, RenderContentHash manifest, RenderViewConfiguration configuration,
         Matrix4x4 cameraWorld, Matrix4x4 viewProjection, Vector3 clear, ImmutableArray<RenderDrawRange> draws, long payloadBytes,
-        ImmutableArray<RenderGiRange> giGeometry = default, ImmutableArray<RenderPointLight> giLights = default)
+        ImmutableArray<RenderGiRange> giGeometry = default, ImmutableArray<RenderPointLight> giLights = default,
+        SceneEnvironment? environment = null, CameraCutaway? cutaway = null)
     { ViewId = viewId; Identity = identity; SceneId = scene; SourceRevision = sourceRevision; Tick = tick; Sequence = sequence;
         BindingRevision = bindingRevision; DeviceGeneration = deviceGeneration; ManifestDigest = manifest; Configuration = configuration;
         CameraWorld = cameraWorld; ViewProjection = viewProjection; ClearColorSrgb = clear; Draws = draws; PayloadBytes = payloadBytes;
+        Environment = environment;
+        Cutaway = cutaway;
         GiGeometry = giGeometry.IsDefault ? [] : giGeometry; GiLights = giLights.IsDefault ? [] : giLights; }
     /// <summary>Unique process-local view identity.</summary>
     public Guid ViewId { get; }
@@ -64,7 +85,15 @@ public sealed class RenderSnapshotData
     public Vector3 ClearColorSrgb { get; }
     /// <summary>Copied draw values ordered by entity index then first index.</summary>
     public ImmutableArray<RenderDrawRange> Draws { get; }
+    internal ImmutableArray<MeshVertexOverrides> VertexSets { get; init; } = [];
+    internal MeshVertexOverrides Vertices(RenderDrawRange draw) =>
+        draw.VertexSet == 0 ? default : VertexSets[draw.VertexSet - 1];
     internal ImmutableArray<RenderGiRange> GiGeometry { get; }
+    /// <summary>Detached scene sky and distant light values for this tick, if supplied.</summary>
+    public SceneEnvironment? Environment { get; }
+    /// <summary>World-space cutaway of the camera used for this snapshot.</summary>
+    public CameraCutaway? Cutaway { get; }
+    internal ImmutableArray<DirectionalLight> Directions { get; init; }
     internal ImmutableArray<RenderPointLight> GiLights { get; }
     /// <summary>Accounted header plus draw array element bytes. Caller-retained inspection copies do not grant live leases.</summary>
     public long PayloadBytes { get; }

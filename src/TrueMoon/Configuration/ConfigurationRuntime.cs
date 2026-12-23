@@ -11,7 +11,8 @@ internal sealed class ConfigurationRuntime(ConfigurationStage stage, BoundConfig
     private bool _stopped;
     private Task? _stop;
 
-    internal IConfigurationSnapshot Current => Volatile.Read(ref _current)
+    internal IConfigurationSnapshot Current => CurrentSnapshot;
+    internal BoundConfigurationSnapshot CurrentSnapshot => Volatile.Read(ref _current)
         ?? throw new ObjectDisposedException(nameof(ConfigurationRuntime));
 
     private void Active()

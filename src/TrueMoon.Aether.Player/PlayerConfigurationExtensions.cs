@@ -54,6 +54,13 @@ public static class PlayerConfigurationExtensions
                     window.Width = settings.Width;
                     window.Height = settings.Height;
                     window.Title = settings.Title;
+                    if (settings.TargetFramesPerSecond > 0 || settings.FrameRateMode != PlayerFrameRateMode.Configured)
+                    {
+                        window.ExternallyPaced = !settings.ManualTicks;
+                        if (settings.TargetFramesPerSecond > 0)
+                            window.FramesPerSecond = Math.Min(240, 2 * settings.TargetFramesPerSecond);
+                        window.FrameMode = TrueMoon.Alloy.Runtime.UiFrameMode.OnDemand;
+                    }
                 }));
         context.Services(services=>
         {
@@ -84,5 +91,10 @@ public static class PlayerConfigurationExtensions
     public static IAppConfigurationContext UseConfiguredAetherPlayer(this IAppConfigurationContext context,PlayerStart start,SkiaFontCatalog fonts,Action<PlayerOptions>? configure=null)
         =>ConfigurationModuleBinding.Configure(context,PlayerOptions.Schema,(app,value)=>app.UseAetherPlayer(start,fonts,options=>
         {options.Width=value.Width;options.Height=value.Height;options.Title=value.Title;options.Validation=value.Validation;
+            options.TargetFramesPerSecond=value.TargetFramesPerSecond;
+            options.FrameRateMode=value.FrameRateMode;
+            options.OverlapFrames=value.OverlapFrames;
+            options.InterpolateMotion=value.InterpolateMotion;
+            options.LateInput=value.LateInput;
             options.ExperimentalGlobalIllumination=value.ExperimentalGlobalIllumination;}),configure);
 }

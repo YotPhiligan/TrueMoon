@@ -7,19 +7,21 @@ namespace TrueMoon.Aether.Rendering;
 public static class RenderContentCodec
 {
     /// <summary>Encodes validated immutable data. GUIDs use RFC4122 order; scalar values are little-endian.</summary>
-    /// <param name="definition">Supported mesh, opaque material, binding set or base-color texture.</param><returns>Detached canonical payload.</returns>
+    /// <param name="definition">Supported mesh, opaque material, binding set or texture.</param><returns>Detached canonical payload.</returns>
     public static byte[] Encode(RenderAssetDefinition definition)
     {
         ArgumentNullException.ThrowIfNull(definition);
         var (tag, length) = definition switch
         {
             MeshDefinition mesh => (1, checked(60 + mesh.Vertices.Length * 12 + mesh.Uv0.Length * 8 + mesh.Indices.Length * 4 + mesh.Slots.Length * 24)),
-            OpaqueUnlitMaterialDefinition material => (2, material.BaseColorTexture.HasValue ? 132 : 44),
+            OpaqueMaterialDefinition { Surface: { } surface } lit =>
+                (2, 160 + (surface.Transmission > 0 ? 4 : 0) + (lit.NormalTexture.HasValue ? 84 : 0) + (surface.Texture.HasValue ? 84 : 0)),
+            OpaqueMaterialDefinition material => (2, material.NormalTexture.HasValue ? 216 : material.BaseColorTexture.HasValue ? 132 : 44),
             MaterialBindingSetDefinition set => (3, checked(100 + set.Bindings.Length * 100)),
-            BaseColorTextureDefinition texture => (4, checked(20 + texture.Pixels.Length)),
+            RgbaTextureDefinition texture => (texture is BaseColorTextureDefinition { AlphaCutout: true } ? 7 : texture is SurfaceTextureDefinition ? 6 : texture is NormalTextureDefinition ? 5 : 4, checked(20 + texture.Pixels.Length)),
             _ => throw new RenderContentException(RenderContentError.AssetKindMismatch, "Unknown CPU asset definition.")
         };
-        var limit = tag is 1 or 4 ? RenderContentProfile.MaximumMeshBytes : RenderContentProfile.MaximumSmallAssetBytes;
+        var limit = tag is 1 or 4 or 5 or 6 or 7 ? RenderContentProfile.MaximumMeshBytes : RenderContentProfile.MaximumSmallAssetBytes;
         ContentValidation.Require(length <= limit, RenderContentError.LimitExceeded, "Canonical asset payload exceeds admission.");
         var result = new byte[length]; var writer = new Writer(result);
         writer.Bytes("TMRA"u8); writer.U16(1); writer.U16((ushort)tag); writer.U32((uint)definition.SchemaVersion);
@@ -34,16 +36,26 @@ public static class RenderContentCodec
                 foreach (var index in mesh.Indices) writer.U32(index);
                 foreach (var slot in mesh.Slots) { writer.Guid(slot.SlotId); writer.U32(slot.FirstIndex); writer.U32(slot.IndexCount); }
                 break;
-            case OpaqueUnlitMaterialDefinition material:
+            case OpaqueMaterialDefinition material:
                 writer.Guid(material.ShaderFamilyId); writer.U32((uint)material.LayoutVersion); writer.Vector(material.BaseColorSrgb);
                 if (material.BaseColorTexture is { } textureKey)
                 { writer.Key(textureKey); writer.U32((uint)material.Sampler!.Value); }
+                if (material.Surface is { } surface)
+                {
+                    writer.U32((material.NormalTexture.HasValue ? 1u : 0u) | (surface.Texture.HasValue ? 2u : 0u) |
+                        (surface.Transmission > 0 ? 4u : 0u));
+                    writer.Float(surface.Roughness); writer.Float(surface.Metallic); writer.Float(surface.AmbientOcclusion);
+                    writer.Vector(surface.Emissive);
+                    if (surface.Transmission > 0) writer.Float(surface.Transmission);
+                }
+                if (material.NormalTexture is { } normal) writer.Key(normal);
+                if (material.Surface?.Texture is { } packed) writer.Key(packed);
                 break;
             case MaterialBindingSetDefinition set:
                 writer.Key(set.Mesh); writer.U32((uint)set.Bindings.Length);
                 foreach (var binding in set.Bindings) { writer.Guid(binding.SlotId); writer.Key(binding.Material); }
                 break;
-            case BaseColorTextureDefinition texture:
+            case RgbaTextureDefinition texture:
                 writer.U32((uint)texture.Width); writer.U32((uint)texture.Height); writer.Bytes(texture.Pixels.AsSpan());
                 break;
         }
@@ -60,7 +72,7 @@ public static class RenderContentCodec
         ContentValidation.Require(reader.U16() == 1, RenderContentError.UnsupportedVersion, "Unsupported canonical codec version.");
         var tag = reader.U16();
         ContentValidation.Require(reader.U32() == 1, RenderContentError.UnsupportedVersion, "Unsupported asset schema version.");
-        ContentValidation.Require(tag is >= 1 and <= 4, RenderContentError.AssetKindMismatch, "Unknown canonical asset kind.");
+        ContentValidation.Require(tag is >= 1 and <= 7, RenderContentError.AssetKindMismatch, "Unknown canonical asset kind.");
         if (tag is 2 or 3) ContentValidation.Require(payload.Length <= RenderContentProfile.MaximumSmallAssetBytes, RenderContentError.LimitExceeded, "Small asset admission exceeded.");
         RenderAssetDefinition result;
         if (tag == 1)
@@ -86,10 +98,31 @@ public static class RenderContentCodec
         else if (tag == 2)
         {
             var family = reader.Guid(); var layout = reader.U32(); var color = reader.Vector();
-            ContentValidation.Require(family == RenderContentProfile.UnlitFamilyId && layout is 1 or 2,
+            var lit = family == RenderContentProfile.LitFamilyId;
+            ContentValidation.Require((lit || family == RenderContentProfile.UnlitFamilyId) && (layout is 1 or 2 || lit && layout == 3),
                 RenderContentError.UnsupportedLayout, "Unsupported material family or layout.");
-            reader.Expect(layout == 1 ? 0 : 88);
-            result = layout == 1 ? new OpaqueUnlitMaterialDefinition(color, family) :
+            if (layout != 3) reader.Expect((lit ? 88 : 0) + (layout == 1 ? 0 : lit ? 84 : 88));
+            if (lit)
+            {
+                var texture = reader.Key();
+                var sampler = (RenderTextureSampler)reader.U32();
+                if (layout == 3)
+                {
+                    var flags = reader.U32();
+                    ContentValidation.Require(flags <= 7, RenderContentError.InvalidPayload, "Unknown surface map flags.");
+                    var normal = (flags & 1) != 0;
+                    var packed = (flags & 2) != 0;
+                    var transmitting = (flags & 4) != 0;
+                    reader.Expect(24 + (transmitting ? 4 : 0) + (normal ? 84 : 0) + (packed ? 84 : 0));
+                    var roughness = reader.Float(); var metallic = reader.Float(); var ao = reader.Float();
+                    var emission = reader.Vector();
+                    var transmission = transmitting ? reader.Float() : 0;
+                    result = new OpaqueLitMaterialDefinition(color, texture, normal ? reader.Key() : null, sampler,
+                        new(roughness, metallic, ao, emission, packed ? reader.Key() : null, transmission));
+                }
+                else result = new OpaqueLitMaterialDefinition(color, texture, layout == 2 ? reader.Key() : null, sampler);
+            }
+            else result = layout == 1 ? new OpaqueUnlitMaterialDefinition(color, family) :
                 new OpaqueUnlitMaterialDefinition(color, reader.Key(), (RenderTextureSampler)reader.U32());
         }
         else if (tag == 3)
@@ -106,7 +139,9 @@ public static class RenderContentCodec
             var height = Count(reader.U32(), RenderContentProfile.MaximumTextureDimension);
             var bytes = width * height * 4;
             reader.Expect(bytes);
-            result = new BaseColorTextureDefinition(width, height, reader.Bytes(bytes));
+            result = tag is 4 or 7 ? new BaseColorTextureDefinition(width, height, reader.Bytes(bytes), tag == 7) :
+                tag == 5 ? new NormalTextureDefinition(width, height, reader.Bytes(bytes)) :
+                new SurfaceTextureDefinition(width, height, reader.Bytes(bytes));
         }
         ContentValidation.Require(Encode(result).AsSpan().SequenceEqual(payload), RenderContentError.InvalidPayload, "Asset payload is not canonical.");
         return result;

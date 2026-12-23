@@ -42,6 +42,6 @@ public sealed class EcsSystemsBuilder
     internal (SystemPlan Plan, Func<IServiceResolver, IFactory<IEcsSystem, World>> Resolve)[] Snapshot(EcsSchedulerOptions options)
     {
         if (_entries.Count > options.MaximumSystems) throw new ArgumentException("The configured system limit is exceeded.");
-        var copy = _entries.ToArray(); SystemGraph.Order(copy.Select(e => e.Plan).ToArray()); return copy;
+        var copy = _entries.ToArray(); SystemGraph.Compile(copy.Select(e => e.Plan).ToArray()); return copy;
     }
 }

@@ -4,7 +4,7 @@ namespace TrueMoon.Aether.Rendering;
 
 
 /// <summary>Immutable opaque base color using the built-in unlit family.</summary>
-public sealed class OpaqueUnlitMaterialDefinition : RenderAssetDefinition
+public sealed class OpaqueUnlitMaterialDefinition : OpaqueMaterialDefinition
 {
     /// <summary>Creates an opaque material using the built-in family.</summary><param name="baseColorSrgb">Finite stored-sRGB RGB in [0,1].</param>
     public OpaqueUnlitMaterialDefinition(Vector3 baseColorSrgb) : this(baseColorSrgb, RenderContentProfile.UnlitFamilyId) { }
@@ -22,16 +22,44 @@ public sealed class OpaqueUnlitMaterialDefinition : RenderAssetDefinition
         RenderTextureSampler sampler = RenderTextureSampler.NearestClamp)
         : this(baseColorSrgb, RenderContentProfile.UnlitFamilyId, 2, 1, baseColorTexture, sampler) { }
 
-    private OpaqueUnlitMaterialDefinition(Vector3 baseColorSrgb, Guid shaderFamilyId, int layoutVersion, int schemaVersion,
-        RenderAssetKey? baseColorTexture, RenderTextureSampler? sampler)
+    private OpaqueUnlitMaterialDefinition(Vector3 color, Guid family, int layout, int schema,
+        RenderAssetKey? texture, RenderTextureSampler? sampler)
+        : base(color, family, layout, schema, texture, sampler, null) { }
+}
+
+/// <summary>Forward material with pinned sRGB color and optional linear tangent-space normals.</summary>
+public sealed class OpaqueLitMaterialDefinition : OpaqueMaterialDefinition
+{
+    /// <summary>Uses the same UV0 and sampling mode for both maps. Missing normals use the geometric normal.</summary>
+    public OpaqueLitMaterialDefinition(Vector3 baseColorSrgb, RenderAssetKey baseColorTexture,
+        RenderAssetKey? normalTexture = null, RenderTextureSampler sampler = RenderTextureSampler.LinearClamp)
+        : base(baseColorSrgb, RenderContentProfile.LitFamilyId, normalTexture.HasValue ? 2 : 1,
+            1, baseColorTexture, sampler, normalTexture) { }
+
+    /// <summary>Uses the metallic-roughness model and one shared UV0 transform for every map.</summary>
+    public OpaqueLitMaterialDefinition(Vector3 baseColorSrgb, RenderAssetKey baseColorTexture,
+        RenderAssetKey? normalTexture, RenderTextureSampler sampler, LitSurface surface)
+        : base(baseColorSrgb, RenderContentProfile.LitFamilyId, 3, 1, baseColorTexture, sampler, normalTexture,
+            surface ?? throw new ArgumentNullException(nameof(surface))) { }
+}
+
+/// <summary>Shared opaque material factors and pinned map references.</summary>
+public abstract class OpaqueMaterialDefinition : RenderAssetDefinition
+{
+    private protected OpaqueMaterialDefinition(Vector3 baseColorSrgb, Guid shaderFamilyId, int layoutVersion, int schemaVersion,
+        RenderAssetKey? baseColorTexture, RenderTextureSampler? sampler, RenderAssetKey? normalTexture, LitSurface? surface = null)
         : base(RenderContentProfile.MaterialKindId, schemaVersion)
     {
-        ContentValidation.Require(shaderFamilyId == RenderContentProfile.UnlitFamilyId &&
-            (baseColorTexture.HasValue
-                ? layoutVersion == 2 && sampler is (RenderTextureSampler.NearestClamp or RenderTextureSampler.LinearClamp or
-                    RenderTextureSampler.NearestRepeat or RenderTextureSampler.LinearClampMip)
-                : layoutVersion == 1),
-            RenderContentError.UnsupportedLayout, "Unsupported opaque material family/layout.");
+        var lit = shaderFamilyId == RenderContentProfile.LitFamilyId;
+        ContentValidation.Require((lit && baseColorTexture.HasValue || shaderFamilyId == RenderContentProfile.UnlitFamilyId) &&
+            layoutVersion == (surface != null ? 3 : (lit ? normalTexture.HasValue : baseColorTexture.HasValue) ? 2 : 1) &&
+            (!baseColorTexture.HasValue || sampler is RenderTextureSampler.NearestClamp or RenderTextureSampler.LinearClamp or
+                RenderTextureSampler.NearestRepeat or RenderTextureSampler.LinearClampMip or RenderTextureSampler.LinearRepeat) &&
+            !((normalTexture.HasValue || surface?.Texture != null) && sampler == RenderTextureSampler.LinearClampMip),
+            RenderContentError.UnsupportedLayout, "Unsupported opaque material family, layout or sampler.");
+        normalTexture?.Validate(RenderContentProfile.NormalTextureKindId);
+        NormalTexture = normalTexture;
+        Surface = surface;
         baseColorTexture?.Validate(RenderContentProfile.BaseColorTextureKindId);
         BaseColorTexture = baseColorTexture; Sampler = sampler;
         RenderColor.Validate(baseColorSrgb);
@@ -46,7 +74,11 @@ public sealed class OpaqueUnlitMaterialDefinition : RenderAssetDefinition
     public Guid ShaderFamilyId { get; }
     /// <summary>Gets the exact layout version.</summary>
     public int LayoutVersion { get; }
-    /// <summary>Gets the pinned sRGB texture for layout two, if present.</summary>
+    /// <summary>Opt-in layout three. Earlier layouts retain diffuse shading.</summary>
+    public LitSurface? Surface { get; }
+    /// <summary>Gets the pinned linear tangent-space normal map, if present.</summary>
+    public RenderAssetKey? NormalTexture { get; }
+    /// <summary>Gets the pinned sRGB texture, if present.</summary>
     public RenderAssetKey? BaseColorTexture { get; }
     /// <summary>Gets the sampling policy for the pinned texture.</summary>
     public RenderTextureSampler? Sampler { get; }

@@ -8,6 +8,21 @@ namespace TrueMoon.Alloy.Hosting.Tests;
 
 public sealed class UiFramePumpTests
 {
+    [Fact]
+    public void ExternalPacingRunsOnlyOnDemandWithoutAnExtraTimer()
+    {
+        Assert.Throws<ArgumentException>(() => new UiFramePump(UiFrameMode.Continuous, 60, () => { }, externallyPaced: true));
+        using var ui = IUiSessionFactory.Attach(new ScrollViewer(), new Surface(), new(200, 100));
+        using var pump = new UiFramePump(UiFrameMode.OnDemand, 60, () => { }, new Clock(), externallyPaced: true);
+        pump.Attach(ui);
+        Assert.True(pump.Tick(true, () => true));
+        pump.RequestPresentation();
+        Assert.Equal(0, pump.WaitMilliseconds(false, false, true));
+        Assert.True(pump.Tick(true, () => true));
+        Assert.False(pump.Tick(true, () => true));
+        Assert.True(pump.WaitMilliseconds(false, false, true) > 0);
+    }
+
     [Theory]
     [InlineData(UiFrameMode.OnDemand)]
     [InlineData(UiFrameMode.Continuous)]

@@ -141,12 +141,16 @@ internal static class GpuSurfaceProducer
 }
 
 internal sealed class VulkanSurface(SessionIdentity identity, ulong generation, GpuAdapterId adapter, int width, int height, bool validation,
-    DdaSnapshotLightingOptions? probeLighting = null) : IGpuResource
+    DdaSnapshotLightingOptions? probeLighting = null, Execution.AetherWorkers? workers = null) : IGpuResource
 {
+    private VulkanSubmissionThread? _submission;
     private readonly List<VulkanSharedFrame> _slots = [];
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly VulkanDdaSnapshotLighting? _lighting = probeLighting == null ? null : new(probeLighting);
     private readonly bool _measureGpu = probeLighting?.MeasureGpu == true;
+    private readonly bool _countSky = probeLighting is { MeasureGpu: true, ProfileEnvironment: EnvironmentProfile.SkyCounters or
+        EnvironmentProfile.SkyPoolStress or EnvironmentProfile.SkySplitStress or EnvironmentProfile.SkyUnsplitCounters } ||
+        probeLighting is { MeasureGpu: true } && probeLighting.ProfileEnvironment.SunCounters();
     public bool IsReleased { get; private set; }
     internal int SlotCount => _slots.Count;
     internal IFactory<Rendering.Resources.IRenderResourceBackend, Rendering.Resources.RenderDeviceRequest> RenderBackends => _slots[0].RenderBackends;
@@ -163,10 +167,15 @@ internal sealed class VulkanSurface(SessionIdentity identity, ulong generation, 
         try
         {
             ObjectDisposedException.ThrowIf(IsReleased, this);
+            if (workers?.Vulkan.DedicatedSubmission == true) _submission ??= new();
             for (var slot = 0; slot < 3; slot++)
             {
                 var frame = new VulkanSharedFrame(new(identity, generation, 1, slot, 2), adapter, width, height, validation,
-                    slot == 0 ? null : _slots[0], requireCompute: _lighting != null, requireTimestamps: _measureGpu);
+                    slot == 0 ? null : _slots[0], requireCompute: _lighting != null, requireTimestamps: _measureGpu, countSky: _countSky)
+                {
+                    Workers = workers, Submission = _submission,
+                    SkyProfile = _measureGpu ? probeLighting!.ProfileEnvironment : EnvironmentProfile.Full
+                };
                 _slots.Add(frame); await frame.InitializeAsync(token).ConfigureAwait(false);
             }
             Offer.Validate(identity, adapter, generation, width, height);
@@ -175,7 +184,7 @@ internal sealed class VulkanSurface(SessionIdentity identity, ulong generation, 
     }
     internal Task<GpuFrameCompletion> ProduceAsync(GpuFrameStamp stamp, CancellationToken token, byte[]? pixels = null, PrimitiveScene? scene = null) => ExecuteAsync(() => _slots[stamp.Slot].ProduceSlotAsync(stamp, token, pixels, scene), token);
     internal Task<GpuFrameCompletion> ProduceSnapshotAsync(GpuFrameStamp stamp, Rendering.Snapshots.RenderSnapshotRecording recording,
-        CancellationToken token, ImmutableArray<RenderPrimitive> overlay)
+        CancellationToken token, ImmutableArray<RenderPrimitive> overlay, GpuFrameWork? work = null)
         => ExecuteAsync(async () =>
         {
             token.ThrowIfCancellationRequested();
@@ -183,8 +192,10 @@ internal sealed class VulkanSurface(SessionIdentity identity, ulong generation, 
             (VulkanProbeLightingData? Graphics, DdaSnapshotLightingFrame Frame)? lighting;
             try
             {
+                if (work is { ScenarioTiming: true }) work.LightStart = System.Diagnostics.Stopwatch.GetTimestamp();
                 lighting = _lighting?.Prepare(stamp, recording, overlay.IsDefaultOrEmpty);
-                var use = await recording.SubmitAsync(slot.SnapshotSubmissions(stamp, recording.Resources, overlay, lighting?.Graphics, _measureGpu), token).ConfigureAwait(false);
+                if (work is { ScenarioTiming: true }) work.LightEnd = System.Diagnostics.Stopwatch.GetTimestamp();
+                var use = await recording.SubmitAsync(slot.SnapshotSubmissions(stamp, recording.Resources, overlay, lighting?.Graphics, _measureGpu, work), token).ConfigureAwait(false);
                 await use.Completion.ConfigureAwait(false);
             }
             catch
@@ -200,7 +211,19 @@ internal sealed class VulkanSurface(SessionIdentity identity, ulong generation, 
                     DrawGpuMilliseconds = timing?.TotalMilliseconds,
                     RenderPassGpuMilliseconds = timing?.RenderPassMilliseconds,
                     LightListBuildGpuMilliseconds = timing?.LightListBuildMilliseconds,
-                    LightListTransitionGpuMilliseconds = timing?.LightListTransitionMilliseconds
+                    LightListTransitionGpuMilliseconds = timing?.LightListTransitionMilliseconds,
+                    DirectionalDepthGpuMilliseconds = timing?.DirectionalDepthMilliseconds,
+                    SkyBoundsGpuMilliseconds = timing?.SkyBoundsMilliseconds,
+                    DepthAllocationBytes = slot.SnapshotDepthAllocationBytes,
+                    MaskDraws = slot.MaskStats.Count,
+                    MaskMoved = slot.MaskStats.Moved,
+                    MaskDepthDraws = slot.MaskStats.Depth,
+                    MaskFragments = slot.MaskFragments,
+                    VisibilityBytes = slot.VisibilityBytes,
+                    MaskStages = timing?.MaskStages,
+                    Upload = slot.SnapshotUpload,
+                    SunCounters = slot.SnapshotSunCounters,
+                    SkyCounters = slot.SnapshotSkyCounters
                 });
             }
             return new GpuFrameCompletion(stamp, true);
@@ -222,6 +245,8 @@ internal sealed class VulkanSurface(SessionIdentity identity, ulong generation, 
             foreach (var frame in _slots.Skip(1).Reverse()) try { await frame.DisposeAsync().ConfigureAwait(false); } catch (Exception error) { errors.Add(error); }
             if (errors.Count == 0 && _slots.Count != 0) try { await _slots[0].DisposeAsync().ConfigureAwait(false); } catch (Exception error) { errors.Add(error); }
             if (errors.Count != 0) throw new AggregateException("GPU surface cleanup retained ownership.", errors);
+            _submission?.Dispose();
+            _submission = null;
             IsReleased = true;
         }
         finally { _gate.Release(); }

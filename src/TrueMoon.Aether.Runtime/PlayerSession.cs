@@ -7,6 +7,8 @@ using TrueMoon.Aether.Runtime.Frames;
 using TrueMoon.Aether.Runtime.Gpu;
 using TrueMoon.Aether.Runtime.Gpu.OpenGl;
 using TrueMoon.Aether.Runtime.Gpu.Surfaces;
+using TrueMoon.Aether.Runtime.Gpu.Vulkan;
+using TrueMoon.Aether.Runtime.Rendering;
 using TrueMoon.Aether.Runtime.Sessions;
 using TrueMoon.Aether.Runtime.Transport;
 using TrueMoon.Aether.Sessions;
@@ -17,11 +19,25 @@ namespace TrueMoon.Aether.Runtime;
 public sealed class PlayerSession : IStartable,IStoppable,IAsyncDisposable,IGpuSurfaceFrameSource
 {
     private readonly PlayerStart _start;
+    private int _traceCapacity;
+
+    /// <summary>Detached graph and timing values. Read only once execution has stopped.</summary>
+    public Ecs.EcsTaskTrace? TaskTrace { get; private set; }
+
+    /// <summary>Requests a bounded owner-thread trace on a game that exposes its graph. Call before start.</summary>
+    /// <param name="capacity">Maximum recorded ticks.</param>
+    public void RequestTaskTrace(int capacity)
+    {
+        if (Status.State != PlayerState.Created) throw new InvalidOperationException("Request tracing before startup.");
+        if (capacity is < 1 or > 65536) throw new ArgumentOutOfRangeException(nameof(capacity));
+        _traceCapacity = capacity;
+    }
     private readonly IFactory<GameBuildLoader,GameBuildReference> _games;
     private readonly IFactory<RuntimeProtocol,(SessionIdentity Identity,IGameSession Game)> _protocols;
     private readonly IFactory<GpuLocalSurfaceSession,GpuLocalSurfaceRequest> _surfaces;
     private readonly RuntimeMeshRenderHost _meshes;
-    private readonly bool _experimentalGlobalIllumination;
+    private readonly bool _frustumCulling;
+    internal DdaSnapshotLightingOptions? PipelineLighting { get; }
     private readonly SemaphoreSlim _gate=new(1,1);
     private readonly Lock _cleanupGate=new();
     private readonly CancellationTokenSource _end=new();
@@ -37,10 +53,12 @@ public sealed class PlayerSession : IStartable,IStoppable,IAsyncDisposable,IGpuS
     private PlayerStatus _status=new(PlayerState.Created,0,false);
     internal PlayerSession(PlayerStart start,IFactory<GameBuildLoader,GameBuildReference> games,
         IFactory<RuntimeProtocol,(SessionIdentity,IGameSession)> protocols,IFactory<GpuLocalSurfaceSession,GpuLocalSurfaceRequest> surfaces,
-        RuntimeMeshRenderHost meshes, bool experimentalGlobalIllumination = false)
+        RuntimeMeshRenderHost meshes, bool experimentalGlobalIllumination = false, AetherRenderPipeline? pipeline = null)
     {
         _start=start;_games=games;_protocols=protocols;_surfaces=surfaces;_meshes=meshes;
-        _experimentalGlobalIllumination = experimentalGlobalIllumination;
+        _frustumCulling = pipeline?.FrustumCulling == true;
+        PipelineLighting = pipeline != null ? pipeline.Lighting :
+            experimentalGlobalIllumination ? DdaSnapshotLightingOptions.PlayerDefaults : null;
         Identity=new(Guid.NewGuid(),1,start.Artifact.HostContractId,start.Artifact.BuildId,Convert.ToHexString(RandomNumberGenerator.GetBytes(32)));
     }
     /// <summary>Local identity; never an environment bootstrap or a fake owned-process lease.</summary>
@@ -74,6 +92,12 @@ public sealed class PlayerSession : IStartable,IStoppable,IAsyncDisposable,IGpuS
             else await SendAsync(CommandKind.LoadScene,request=>
             {request.SceneId=_start.Snapshot!.Id;request.Revision=_start.Snapshot.Revision;request.Entities=_start.Snapshot.CopyEntities();},linked.Token).ConfigureAwait(false);
             if(_start.Checkpoint is {} checkpoint)await _protocol.RestoreLocalCheckpointAsync(checkpoint,linked.Token).ConfigureAwait(false);
+            if (_traceCapacity != 0)
+            {
+                TaskTrace = (_game.Session as Ecs.IEcsTaskTraceSource)?.TaskTrace
+                    ?? throw new NotSupportedException("The selected game has no task graph trace.");
+                TaskTrace.Enable(_traceCapacity);
+            }
             await RefreshAsync(linked.Token).ConfigureAwait(false);
             RefreshHud();
         }
@@ -99,8 +123,8 @@ public sealed class PlayerSession : IStartable,IStoppable,IAsyncDisposable,IGpuS
         {
             Ready();if(!SupportsRendering)throw new NotSupportedException("Selected game supplies no render capability.");
             if(_surface!=null)throw new InvalidOperationException("Player owns one local surface.");
-            if (probeLighting == null && _experimentalGlobalIllumination && _game!.Session is Rendering.Snapshots.IRenderSnapshotGameSession)
-                probeLighting = Gpu.Vulkan.DdaSnapshotLightingOptions.PlayerDefaults;
+            if (probeLighting == null && PipelineLighting != null && _game!.Session is Rendering.Snapshots.IRenderSnapshotGameSession)
+                probeLighting = PipelineLighting;
             return _surface=_surfaces.Create(new(Identity,this,adapter,context,validation){ProbeLighting=probeLighting});
         }
         finally{_gate.Release();}
@@ -236,7 +260,7 @@ public sealed class PlayerSession : IStartable,IStoppable,IAsyncDisposable,IGpuS
     private void Publish(PlayerStatus status)=>Volatile.Write(ref _status,status);
     private void Guard()=>ObjectDisposedException.ThrowIf(Volatile.Read(ref _closing)!=0,this);
     private void Ready(){Guard();if(_protocol==null||Status.State is not (PlayerState.Paused or PlayerState.Playing))throw new InvalidOperationException("Player scene is not active.");}
-    Task<GpuFrameData> IGpuSurfaceFrameSource.CaptureAsync(GpuSurfaceRenderRequest request,CancellationToken token)=>_protocol!.CaptureSurfaceAsync(request,_meshes,token);
+    Task<GpuFrameData> IGpuSurfaceFrameSource.CaptureAsync(GpuSurfaceRenderRequest request,CancellationToken token)=>_protocol!.CaptureSurfaceAsync(request with { FrustumCulling = _frustumCulling },_meshes,token);
     async Task IGpuSurfaceFrameSource.DetachAsync(){_protocol?.DetachRenderSurface();await _meshes.DetachAsync().ConfigureAwait(false);}
     void IGpuSurfaceFrameSource.Produced(GpuFrameData data)=>_protocol!.SurfaceProduced(data);
     /// <summary>Stops gameplay and drains local render work before game/World/context unload. Cancellation only cancels the wait.</summary>

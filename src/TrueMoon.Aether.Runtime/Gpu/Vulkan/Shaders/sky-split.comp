@@ -1,0 +1,59 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+layout(local_size_x=128) in;
+layout(std430, set=0, binding=0) readonly buffer TraceBuffer { uint words[]; } data;
+layout(std430, set=0, binding=3) buffer ShadowDepth { uint pixels[]; } depthMap;
+#include "sky-bounds.glsl"
+#ifdef AETHER_SKY_COUNTERS
+#include "sky-counters.glsl"
+#endif
+
+shared uint tile, page, count;
+shared uint sizes[4];
+shared uint children[4*96];
+
+// One group per reserve block. No second geometry projection: mask bits
+// 0/2, 1/3, 4/6, 5/7 describe the two horizontal pairs of each quadrant.
+void main() {
+    uint h = data.words[9], side = data.words[h+18u], capacity = data.words[h+22u];
+    uint block = skySplitStart(h,side,capacity) + gl_WorkGroupID.x*splitWords;
+    uint lane = gl_LocalInvocationID.x;
+    if (lane == 0u) {
+        tile = depthMap.pixels[block];
+        count = tile == 0u ? 0u : depthMap.pixels[tile];
+        page = tile == 0u ? 0u : depthMap.pixels[skyDirectoryEntry(h,side,tile,capacity)];
+    }
+    if (lane < 4u) sizes[lane] = 0u;
+    barrier();
+    if (count <= 2u*capacity || count > splitInputLimit || page == 0u) return;
+
+    for (uint i=lane; i<count; i+=128u) {
+        uint address = i < capacity ? tile+i :
+            (i < 2u*capacity ? page+i-capacity : block+i-2u*capacity);
+        uint entry = depthMap.pixels[address+1u];
+        uint mask = (entry >> skyMaskShift) & 255u;
+        for (uint q=0u; q<4u; ++q) {
+            uint shift = (q & 1u) + 2u*(q & 2u);
+            if ((mask & (5u << shift)) == 0u) continue;
+            uint at = atomicAdd(sizes[q],1u);
+            if (at < 96u) children[q*96u+at] = entry;
+        }
+    }
+    // Finish reading the tail before overwriting it with the four outputs.
+    memoryBarrierBuffer();
+    barrier();
+#ifdef AETHER_SKY_COUNTERS
+    uint index = (tile-skyAddress(h,5u,side,uvec2(0)))/(capacity+1u);
+    uint stats = skyCounterBase(index/((side/4u)*(side/4u)),tile);
+    if (lane == 0u) skyAdd(stats,41u,1u);
+    if (lane < 4u && sizes[lane] > 96u) skyAdd(stats,42u,1u);
+#endif
+    // A compute -> fragment barrier publishes the tag and all four lists.
+    if (lane == 0u) depthMap.pixels[tile] = splitTag | (block+1u);
+    if (lane < 4u) depthMap.pixels[block+1u+lane*childWords] = sizes[lane];
+    for (uint i=lane; i<384u; i+=128u) {
+        uint q = i/96u;
+        if (sizes[q] <= 96u && i%96u < sizes[q])
+            depthMap.pixels[block+2u+q+i] = children[i];
+    }
+}
